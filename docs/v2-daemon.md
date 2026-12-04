@@ -1162,7 +1162,7 @@ Claude web or ChatGPT hand tasks to perch and ask how they are doing through an 
   message per line), e.g. `["opencode", "acp"]` (the default `opencode-agent`) or any ACP adapter (Pi, Gemini
   CLI, Goose). Arguments containing `dangerously`, `yolo` or `bypass` are refused.
 - perch sends `initialize` (protocol version 1; any other answer stops the agent), then `session/new` with the
-  pane's folder and no MCP servers, or `session/load` with the stored session id when the agent says
+  pane's folder and the pane's perch MCP server when enabled, or `session/load` with the stored session id when the agent says
   `loadSession` (its replayed history is dropped, the store already has it; a failed load starts a new session).
   Prompts go out as `session/prompt` (up to 4 wait while one runs), Ctrl+C sends `session/cancel` and answers
   open permission requests `cancelled`.
@@ -1240,6 +1240,22 @@ local perch daemon processes. It has no WebSocket or remote connector access. Se
   checks a stored schedule again at every start (agent preset and its command, folder, trust rules) but
   does not treat its contents as coming from someone less trusted than the user.
 - Remote clients may send `request` with `from: None`; a remote `from` claim needs the pane's token like a local one. MCP stays local stdio.
+
+### Delegation (#112)
+
+- Ordinary Claude, Codex and ACP panes receive the local perch MCP server when `[agents] enabled` is on. The child
+  server requires its pane environment and authenticates each scoped request with the pane token. Profiles keep their own
+  tool list. Listing and waiting use the same pane tree as read, send and close, including `control_any`.
+- `list_providers` shows enabled presets, configured models, supported effort levels and known sign-in and limit state.
+  A delegate requires an installed structured agent preset. An account with a known exhausted window is refused, with
+  alternative presets when available. `spawn_agent` accepts a provider, preset, title, model, effort and safe mode.
+  Ask is the default. Plan and read-only map to Claude Plan and Codex read-only, and are refused by adapters without a
+  compatible mode. A restricted parent cannot start a delegate in Ask mode.
+- A structured parent delegates in its own folder. With `worktree: true`, the daemon starts a generated branch from
+  that folder's Git HEAD, with no supplied path or base, using the untrusted Git settings and without inheriting trust.
+- Completion and approval notices appear in the parent thread. A bounded update is passed as output data to an ordinary
+  parent when idle, without resuming a parked provider, interrupting its turn or prompting a profile, Auto or Bypass
+  session. The provider may still treat text as instructions. Keep using `wait_for_agents` for a blocking wait.
 
 ## 5. Remote security
 
