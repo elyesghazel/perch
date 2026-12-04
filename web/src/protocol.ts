@@ -90,6 +90,8 @@ export interface AgentMeta {
   parked?: string[];
   /** Context, tokens, cost and run time, as far as they are known. */
   meters?: AgentMeters;
+  /** Usage of open helpers, derived by the client. */
+  helperUsage?: { tokens?: number; microUsd?: number };
   /** The agent's newest todo list (#46), its own text: show it as text only. */
   plan?: AgentPlan;
   /** Prompts waiting for the running turn to end, next first (#80). */

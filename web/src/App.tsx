@@ -12,7 +12,7 @@ import { Usage, resetTime, useNow } from "./usage-view";
 import { usageRows } from "./usage";
 import { desktopNotify } from "./tray";
 import { useTray } from "./use-tray";
-import { type Dismissal, activity, activityLabel, buildTree, dismissal, inboxItems, moreUrgent, workspaceOf } from "./model";
+import { type Dismissal, activity, activityLabel, buildTree, panesWithHelperUsage, dismissal, inboxItems, moreUrgent, workspaceOf } from "./model";
 import { Overview } from "./overview";
 import { type ScheduleActions, Schedules } from "./schedules";
 import { Dialog, Palette, type PaletteItem, PauseAll, Settings } from "./palette";
@@ -480,7 +480,7 @@ function Session({ name, openHome, onRetry, onPaired }: SessionProps) {
             break;
           case "state":
             setWorkspaces(message.workspaces);
-            setPanes(new Map(message.panes.map((p) => [p.id, p])));
+            setPanes(panesWithHelperUsage(message.panes));
             setUsage(message.usage ?? []);
             setClients(message.clients ?? null);
             break;

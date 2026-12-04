@@ -134,6 +134,34 @@ export function buildTree(
   return [...projects.values()].sort((a, b) => rank(a) - rank(b));
 }
 
+/** Add known helper tokens and cost to each ancestor's display metadata.
+ * Context windows stay per agent and missing usage stays unknown. */
+export function panesWithHelperUsage(panes: PaneMeta[]): Map<PaneId, PaneMeta> {
+  const byId = new Map(panes.map((pane) => [pane.id, pane]));
+  const totals = new Map<PaneId, { tokens?: number; microUsd?: number }>();
+  for (const pane of panes) {
+    const meters = pane.agent?.meters;
+    if (!meters || (meters.total_tokens === undefined && !meters.cost)) continue;
+    const visited = new Set([pane.id]);
+    let parent = pane.parent;
+    while (parent !== null && !visited.has(parent)) {
+      visited.add(parent);
+      const ancestor = byId.get(parent);
+      if (!ancestor?.agent) break;
+      const total = totals.get(parent) ?? {};
+      if (meters.total_tokens !== undefined) total.tokens = (total.tokens ?? 0) + meters.total_tokens;
+      if (meters.cost) total.microUsd = (total.microUsd ?? 0) + meters.cost.micro_usd;
+      totals.set(parent, total);
+      parent = ancestor.parent;
+    }
+  }
+  for (const [id, helperUsage] of totals) {
+    const pane = byId.get(id)!;
+    byId.set(id, { ...pane, agent: { ...pane.agent!, helperUsage } });
+  }
+  return byId;
+}
+
 /** The workspace that holds `pane`. */
 export function workspaceOf(workspaces: WorkspaceMeta[], pane: PaneId): WorkspaceMeta | undefined {
   return workspaces.find((w) => leaves(w.root).includes(pane));

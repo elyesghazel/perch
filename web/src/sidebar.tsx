@@ -387,6 +387,40 @@ export function AgentTree({ projects, selectedWs, focused, onWorkspace, onPane, 
       </nav>
     );
   }
+  const workspaceByPane = new Map<PaneId, number>();
+  const shownByWorkspace = new Map<number, AgentNode[]>();
+  for (const project of projects) {
+    for (const w of project.workspaces) {
+      const shown = splitSettled(w.agents).shown;
+      shownByWorkspace.set(w.ws.id, shown);
+      for (const { pane } of shown) workspaceByPane.set(pane.id, w.ws.id);
+    }
+  }
+  const visibleParent = ({ pane }: AgentNode) =>
+    pane.parent !== null && pane.parent < pane.id && workspaceByPane.has(pane.parent)
+      ? pane.parent
+      : null;
+  const children = new Map<PaneId, AgentNode[]>();
+  for (const shown of shownByWorkspace.values()) {
+    for (const node of shown) {
+      const parent = visibleParent(node);
+      if (parent === null) continue;
+      const siblings = children.get(parent) ?? [];
+      siblings.push(node);
+      children.set(parent, siblings);
+    }
+  }
+  const nested = (shown: AgentNode[]) => {
+    const result: AgentNode[] = [];
+    const visit = ({ pane }: AgentNode, depth: number) => {
+      result.push({ pane, depth });
+      for (const child of children.get(pane.id) ?? []) visit(child, depth + 1);
+    };
+    for (const node of shown) {
+      if (visibleParent(node) === null) visit(node, 0);
+    }
+    return result;
+  };
   return (
     <nav className="tree" aria-label="Workspaces">
       {projects.map((project) => {
@@ -403,6 +437,7 @@ export function AgentTree({ projects, selectedWs, focused, onWorkspace, onPane, 
           <ul>
             {parts.map(({ w, shown }) => {
               const selected = w.ws.id === selectedWs;
+              const rows = nested(shown);
               return (
                 <li key={w.ws.id} className={`wt${selected ? " active" : ""}`}>
                   <button
@@ -437,11 +472,12 @@ export function AgentTree({ projects, selectedWs, focused, onWorkspace, onPane, 
                           : `${shown.length} panes`}
                     </span>
                   </button>
-                  {shown.length > 0 && (
+                  {rows.length > 0 && (
                     <ul className="agents">
-                      {shown.map(({ pane, depth }) => {
+                      {rows.map(({ pane, depth }) => {
                         const state = activity(pane);
-                        const current = selected && pane.id === focused;
+                        const current = pane.id === focused;
+                        const helpers = children.get(pane.id)?.filter((node) => node.pane.agent).length ?? 0;
                         const note =
                           state === "parked" ? parkedNote(pane) : visible(pane.ring?.message || pane.last_message || "");
                         return (
@@ -450,12 +486,13 @@ export function AgentTree({ projects, selectedWs, focused, onWorkspace, onPane, 
                               type="button"
                               className={`ag ${state}${current ? " selected" : ""}${depth > 0 ? " sub" : ""}`}
                               style={depth > 1 ? { paddingLeft: `${2.125 + depth * 1.125}rem` } : undefined}
-                              onClick={() => onPane(w.ws.id, pane.id)}
+                              onClick={() => onPane(workspaceByPane.get(pane.id) ?? w.ws.id, pane.id)}
                               title={note || visible(pane.title)}
                             >
                               <Avatar pane={pane} state={state} />
                               <span className="ag-name">{visible(pane.title)}</span>
                               <BypassBadge mode={pane.agent?.permission_mode} />
+                              {helpers > 0 && <span className="ag-ctx">+{helpers} {helpers === 1 ? "helper" : "helpers"}</span>}
                               <span className="ag-msg">{note || activityLabel[state]}</span>
                               {note && <span className="sr">{activityLabel[state]}</span>}
                               <ContextHint meters={pane.agent?.meters} continueAt={pane.agent?.continue_at} />

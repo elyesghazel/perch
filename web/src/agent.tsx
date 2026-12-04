@@ -19,7 +19,7 @@ import {
 import { AttachmentList, FileLinks, useAttachments, withAttachments } from "./attachments";
 import { FilePreview, type PreviewSelection } from "./file-preview";
 import { carriesFiles, inFolder } from "./files";
-import { Icon } from "./icons";
+import { Icon, ProviderMark } from "./icons";
 import { Markdown } from "./md";
 import { type WidgetAnswer, WidgetContext } from "./widget-view";
 import { MemoryCard } from "./memory";
@@ -384,6 +384,7 @@ type Item =
   | { type: "brief"; id: number; event: AgentEvent }
   | { type: "link"; id: number; event: AgentEvent }
   | { type: "ask"; id: number; text: string; to: Profile[] }
+  | { type: "delegate"; id: number; agent: string; title: string; provider: string; status: string; text: string }
   | { type: "reply"; id: number; from: Profile; agent: string; text: string; failed: boolean };
 
 /** How many files the edit tools changed since the previous turn ended. */
@@ -437,6 +438,12 @@ function toItems(events: AgentEvent[]): Item[] {
         items.push({ type: "ask", id: e.id, text: str(e.text), to });
         break;
       }
+      case "delegate_update":
+        items.push({
+          type: "delegate", id: e.id, agent: str(e.agent), title: str(e.title),
+          provider: str(e.provider), status: str(e.status), text: str(e.text),
+        });
+        break;
       case "room_reply": {
         const from = profileOf(e.from);
         if (from) items.push({ type: "reply", id: e.id, from, agent: str(e.agent), text: str(e.text), failed: e.is_error === true });
@@ -1288,6 +1295,24 @@ function ChatItem({
       );
     case "ask":
       return <RoomAsk id={item.id} text={item.text} to={item.to} />;
+    case "delegate": {
+      const pane = host.paneOf(item.agent);
+      return (
+        <div className={`room-reply${item.status === "failed" ? " failed" : ""}`} data-event={item.id}>
+          <div className="room-who">
+            <span className="room-av" aria-label={providerName(item.provider)}><ProviderMark provider={item.provider} /></span>
+            <span className="strong">{visible(item.title)}</span>
+            <span className="faint">{visible(item.status)}</span>
+            {pane !== null && (
+              <button type="button" className="link-btn" onClick={() => host.openPane(pane)}>
+                Open helper
+              </button>
+            )}
+          </div>
+          <div className="msg assistant md"><Markdown text={visible(item.text)} /></div>
+        </div>
+      );
+    }
     case "reply": {
       const pane = host.paneOf(item.agent);
       return (

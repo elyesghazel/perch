@@ -165,11 +165,11 @@ export function ContextHint({ meters, continueAt }: { meters: AgentMeters | unde
 
 /** The meters of one agent in a line; nothing when nothing is known. */
 export function Meters({ agent, className }: { agent: AgentMeta; className: string }) {
-  const m = agent.meters;
-  if (!m) return null;
+  const m = agent.meters ?? { run_ms: 0 };
+  const helpers = agent.helperUsage;
   const cost = costText(agent);
   const at = percent(m.compact_at, m.context_window);
-  if (m.context_tokens === undefined && !m.compaction && m.total_tokens === undefined && !cost && m.last_turn_ms === undefined && m.turn_started_ms === undefined) {
+  if (!helpers && m.context_tokens === undefined && !m.compaction && m.total_tokens === undefined && !cost && m.last_turn_ms === undefined && m.turn_started_ms === undefined) {
     return null;
   }
   return (
@@ -181,12 +181,16 @@ export function Meters({ agent, className }: { agent: AgentMeta; className: stri
         </span>
       )}
       {m.compaction && <Compacted meters={m} />}
-      {m.total_tokens !== undefined && (
-        <span className="m-sum" title="Tokens the provider session used in total, cached ones included">
-          {tokenCount(m.total_tokens)} tokens used
+      {(m.total_tokens !== undefined || helpers?.tokens !== undefined) && (
+        <span className="m-sum" title={helpers?.tokens === undefined ? "Tokens reported by this session, including cached tokens" : "Reported tokens for this session and its open helpers"}>
+          {tokenCount((m.total_tokens ?? 0) + (helpers?.tokens ?? 0))} tokens{helpers?.tokens !== undefined ? " with helpers" : " used"}
         </span>
       )}
-      {cost && (
+      {helpers?.microUsd ? (
+        <span className="m-cost" title="Reported cost for this session and its open helpers">
+          {money((m.cost?.micro_usd ?? 0) + helpers.microUsd)} with helpers
+        </span>
+      ) : cost && (
         <span className="m-cost" title="Session cost so far, as the provider estimates it">
           {cost}
         </span>
