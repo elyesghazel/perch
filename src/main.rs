@@ -301,7 +301,7 @@ fn real_main() -> Result<()> {
             attach_only("remote")?;
             return pairing::remote(&args[1..]);
         }
-        Some("mcp") => return mcp::serve(),
+        Some("mcp") => return mcp::serve(&args[1..]),
         Some("mention") => {
             attach_only("mention")?;
             return cli::mention(&args[1..]);

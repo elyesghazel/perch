@@ -515,6 +515,8 @@ pub struct AgentPane {
     /// Started by a watcher (#30): no MCP servers (#84). Never stored; a
     /// restored one is found by its watcher item.
     pub watcher_run: bool,
+    /// Updates from helpers waiting for this agent to finish its turn.
+    pub delegate_updates: std::collections::VecDeque<String>,
     /// Continued in / continued from another thread (#57).
     pub links: Links,
     /// Workspace to rejoin if it still exists in this daemon.
@@ -574,6 +576,7 @@ impl AgentPane {
             run_args: Vec::new(),
             mcp: Default::default(),
             watcher_run: false,
+            delegate_updates: Default::default(),
             links: Links::default(),
             archived_from: None,
             profile: None,
@@ -671,8 +674,24 @@ impl AgentPane {
         }
         let dir = self.spec.start_dir()?;
         let mut argv = self.spec.argv(self.session_id.as_deref());
+        let perch_mcp = profile.is_none() && env.iter().any(|(key, _)| key == "PERCH_PANE_TOKEN");
         if self.spec.provider == "claude" {
             argv.extend(self.run_args.iter().cloned());
+            if perch_mcp {
+                let server = json!({
+                    "mcpServers": {"perch": {"command": super::claude::exe(), "args": ["mcp", "--pane"]}}
+                });
+                argv.extend(["--mcp-config".into(), server.to_string()]);
+                let ask = !env
+                    .iter()
+                    .any(|(key, value)| key == "PERCH_MCP_ASK" && value == "0");
+                argv.push(format!(
+                    "--allowedTools={}",
+                    super::claude::allowed_tools(ask).join(",")
+                ));
+            }
+        } else if self.spec.provider == "codex" && perch_mcp {
+            codex::perch_mcp(&mut argv);
         }
         argv.extend(self.mcp.args.iter().cloned());
         let profile_session = if let Some((profile, _)) = profile {
@@ -785,7 +804,7 @@ impl AgentPane {
             return self.codex_start();
         }
         if self.spec.provider == "acp" {
-            return self.acp_start();
+            return self.acp_start(perch_mcp);
         }
         self.send(&json!({
             "type": "control_request",
@@ -1808,6 +1827,7 @@ pub fn render(event: &Value) -> String {
     let text = |key: &str| plain(str_at(event, key).unwrap_or(""));
     match str_at(event, "kind").unwrap_or("") {
         "user" | "room_user" => format!("\x1b[1;36m> {RESET}{}", text("text")),
+        "delegate_update" => format!("{} · {}: {}", text("title"), text("status"), text("text")),
         "room_reply" => format!(
             "\x1b[1;35m@{}{RESET} {}",
             plain(event["from"]["handle"].as_str().unwrap_or("")),

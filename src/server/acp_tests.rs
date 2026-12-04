@@ -84,7 +84,8 @@ fn an_acp_pane_starts_a_session_and_streams_a_turn() {
     assert_eq!(init["clientCapabilities"]["fs"]["writeTextFile"], true);
     let new = &requests(&h, "session/new")[0];
     assert_eq!(new["cwd"], h.dir.display().to_string());
-    assert_eq!(new["mcpServers"], json!([]));
+    assert_eq!(new["mcpServers"][0]["name"], "perch");
+    assert_eq!(new["mcpServers"][0]["args"], json!(["mcp", "--pane"]));
     // The agent offers perch's mode id, so it hears about it too.
     assert_eq!(requests(&h, "session/set_mode")[0]["modeId"], "default");
 

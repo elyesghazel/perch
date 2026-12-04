@@ -340,11 +340,14 @@ impl Server {
         })
     }
 
-    /// An agent pane gets neither `PERCH_SOCKET` nor its pane token: nothing
-    /// in it needs them (no hooks, no perch MCP server), and its tools should
-    /// not drive perch. `PERCH_PANE` without the token makes a `perch` call
-    /// from it fail instead of acting as the pane.
-    pub(super) fn agent_env(&self, pane: PaneId, parent: Option<PaneId>) -> Vec<(String, String)> {
+    /// Only ordinary agent panes with delegation enabled get pane credentials.
+    /// Profiles have their own tool list and never receive the MCP server.
+    pub(super) fn agent_env(
+        &self,
+        pane: PaneId,
+        parent: Option<PaneId>,
+        token: Option<&PaneToken>,
+    ) -> Vec<(String, String)> {
         let mut env = vec![
             ("PERCH_ENV".into(), self.env.clone()),
             ("PERCH".into(), "1".into()),
@@ -352,6 +355,23 @@ impl Server {
         ];
         if let Some(parent) = parent {
             env.push(("PERCH_PARENT".into(), parent.to_string()));
+        }
+        if self.cfg.agents.enabled
+            && let Some(token) = token
+        {
+            env.extend([
+                ("PERCH_SOCKET".into(), self.socket.display().to_string()),
+                ("PERCH_PANE_TOKEN".into(), token.expose().into()),
+                (
+                    "PERCH_MCP_ASK".into(),
+                    if self.cfg.agents.ask_before_spawn {
+                        "1"
+                    } else {
+                        "0"
+                    }
+                    .into(),
+                ),
+            ]);
         }
         env
     }
@@ -388,10 +408,18 @@ impl Server {
         agent.preset = label.to_string();
         agent.watcher_run = watcher_args.is_some();
         agent.run_args = watcher_args.unwrap_or_default();
-        let id =
-            self.spawn_structured_agent(label, agent, (rows, cols), parent, None, Vec::new())?;
-        if let Some(task) = task.filter(|t| !t.trim().is_empty()) {
-            self.agent_prompt(id, task)?;
+        let id = self.spawn_structured_agent(label, agent, (rows, cols), parent, None, Vec::new())?;
+        if let Some(task) = task.filter(|t| !t.trim().is_empty())
+            && let Err(error) = self.agent_prompt(id, task)
+        {
+            if let Some(mut pane) = self.panes.remove(&id) {
+                if let (Some(agent), Some(store)) = (pane.agent.as_ref(), self.store.as_mut()) {
+                    store.close_agent(&agent.id, now_ms());
+                }
+                pane.kill();
+            }
+            self.unwatch(id);
+            return Err(error);
         }
         Ok(id)
     }
@@ -417,7 +445,7 @@ impl Server {
         agent.links.last_activity_ms = Some(created_ms);
         agent.continue_at = self.cfg.agents.continue_at();
         let runtime = self.prompt_dir();
-        let mut env = self.agent_env(id, parent);
+        let mut env = self.agent_env(id, parent, agent.profile.is_none().then_some(&token));
         let (allocation, warning) = self.worktree_environment(agent.spec.cwd.as_deref(), &mut env);
         let preview = super::ports::new_cap(&mut env)?;
         agent.mcp = self.mcp_launch(&agent)?;
@@ -729,7 +757,7 @@ impl Server {
         if agent.running() {
             return Ok(());
         }
-        let mut env = self.agent_env(pane, p.parent);
+        let mut env = self.agent_env(pane, p.parent, agent.profile.is_none().then_some(&p.token));
         let events = self.events.clone();
         let spec = agent.spec.clone();
         let binding = agent.profile.clone();
@@ -816,32 +844,33 @@ impl Server {
     /// handing over to each other until the user speaks again (#36).
     pub fn agent_prompt(&mut self, pane: PaneId, text: &str) -> Result<(), String> {
         self.room_stop(pane);
-        self.send_agent_prompt(pane, text, None)
+        self.send_agent_prompt(pane, text, None, None)
     }
 
     pub(super) fn user_agent_prompt(&mut self, pane: PaneId, text: &str) -> Result<(), String> {
         self.room_stop(pane);
-        self.send_agent_prompt(pane, text, Some(true))
+        self.send_agent_prompt(pane, text, Some(true), None)
     }
 
     /// A handoff brief a person sends on: it gets the folder's memory, but an
     /// agent wrote it, so nothing in it is saved.
     pub(super) fn brief_agent_prompt(&mut self, pane: PaneId, text: &str) -> Result<(), String> {
         self.room_stop(pane);
-        self.send_agent_prompt(pane, text, Some(false))
+        self.send_agent_prompt(pane, text, Some(false), None)
     }
 
     /// Start or add to a turn, leaving the room as it is.
     pub(super) fn send_prompt(&mut self, pane: PaneId, text: &str) -> Result<(), String> {
-        self.send_agent_prompt(pane, text, None)
+        self.send_agent_prompt(pane, text, None, None)
     }
 
     /// `person`: sent by a client outside panes; true when the words are theirs.
-    fn send_agent_prompt(
+    pub(super) fn send_agent_prompt(
         &mut self,
         pane: PaneId,
         text: &str,
         person: Option<bool>,
+        event_kind: Option<&str>,
     ) -> Result<(), String> {
         self.active_agent_mut(pane)?;
         if text.trim().is_empty() {
@@ -859,7 +888,10 @@ impl Server {
         };
         let agent = self.agent_mut(pane)?;
         let parked = agent.limit.is_some();
-        let event = agent.prompt_with_context(text, &context)?;
+        let mut event = agent.prompt_with_context(text, &context)?;
+        if let Some(kind) = event_kind {
+            event["kind"] = kind.into();
+        }
         if let Some(own_words) = person {
             self.memory_track(pane, folder, context, text, own_words);
         }
@@ -1177,7 +1209,9 @@ impl Server {
             // a handoff brief is not an answer.
             let brief = agent.brief_writing();
             match event["kind"].as_str() {
-                Some("user" | "room_user") if event["steer"] != true && !brief => {
+                Some("user" | "room_user" | "delegate_prompt")
+                    if event["steer"] != true && !brief =>
+                {
                     agent.turn_text = None;
                     p.reply = None;
                 }
@@ -1390,6 +1424,7 @@ impl Server {
             );
         }
         self.room_turn(pane, &events);
+        self.delegate_observe(pane, &events);
         if events.iter().any(|e| e["kind"] == "limit") {
             self.auto_fallback(pane);
             // Not handed over: parked until the limit resets (#31).
@@ -1413,6 +1448,7 @@ impl Server {
             self.queue_hold(pane);
         } else if events.iter().any(|e| e["kind"] == "turn_end") {
             self.queue_next(pane);
+            self.delegate_deliver(pane);
         }
         // Last: a used reset resumes parked agents, this one among them.
         self.usage_take(pane);
@@ -2976,8 +3012,9 @@ pub(super) mod tests {
     }
 
     #[test]
-    fn agent_panes_get_no_socket_or_pane_token() {
+    fn agent_panes_get_no_socket_or_pane_token_when_tools_are_disabled() {
         let mut h = Harness::new("agent-env");
+        h.server.cfg.agents.enabled = false;
         let pane = h.new_agent();
         h.pump("init", |s| {
             s.panes[&pane].agent.as_ref().unwrap().session_id.is_some()
@@ -2990,7 +3027,12 @@ pub(super) mod tests {
             .unwrap()["env"]
             .clone();
         assert!(env.get("PERCH_SOCKET").is_none(), "{env}");
-        assert!(env.get("PERCH_PANE_TOKEN").is_none(), "{env}");
+        assert!(
+            h.server
+                .agent_env(pane, None, Some(&h.server.panes[&pane].token))
+                .iter()
+                .all(|(key, _)| key != "PERCH_PANE_TOKEN")
+        );
         assert_eq!(env["PERCH_PANE"], pane.to_string());
         // Its own session: tools that daemonize are still traced to it.
         assert_eq!(env["SID"], env["PID"], "{env}");

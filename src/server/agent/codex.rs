@@ -138,6 +138,17 @@ pub(super) fn argv(spec: &AgentSpec) -> Vec<String> {
     argv
 }
 
+/// Stdio MCP children only inherit whitelisted variables in Codex.
+pub(super) fn perch_mcp(argv: &mut Vec<String>) {
+    argv.extend([
+        "-c".into(),
+        format!(
+            "mcp_servers.perch={{command={},args=[\"mcp\",\"--pane\"],env_vars=[\"PERCH_SOCKET\",\"PERCH_PANE\",\"PERCH_PANE_TOKEN\"]}}",
+            toml_string(&super::super::claude::exe())
+        ),
+    ]);
+}
+
 /// `projects={"/a/b"={trust_level="untrusted"}, "/a"=..., "/"=...}`: Codex
 /// takes trust from the folder or a parent (the repository root), so every
 /// one of them is marked, in both the given and the resolved spelling.

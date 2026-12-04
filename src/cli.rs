@@ -11,7 +11,11 @@ use crate::ipc::{self, Request, SpawnReq};
 use crate::proto::WorktreeSpec;
 
 pub fn list() -> Result<Vec<Value>> {
-    let v = ipc::request(&Request::List)?;
+    list_for(&Request::List)
+}
+
+pub(crate) fn list_for(req: &Request) -> Result<Vec<Value>> {
+    let v = ipc::request(req)?;
     Ok(v.get("panes")
         .and_then(Value::as_array)
         .cloned()
@@ -42,10 +46,19 @@ pub fn my_agents(panes: &[Value]) -> Vec<u32> {
 /// Block until the agents are settled (done, needs input, exited) - all of
 /// them, or any one with `any`. Returns their final status, with replies.
 pub fn wait(ids: Option<Vec<u32>>, any: bool, timeout: Duration) -> Result<(bool, Vec<Value>)> {
+    wait_for(ids, any, timeout, &Request::List)
+}
+
+pub(crate) fn wait_for(
+    ids: Option<Vec<u32>>,
+    any: bool,
+    timeout: Duration,
+    listing: &Request,
+) -> Result<(bool, Vec<Value>)> {
     let start = Instant::now();
     let ids = match ids {
         Some(ids) if !ids.is_empty() => ids,
-        _ => my_agents(&list()?),
+        _ => my_agents(&list_for(listing)?),
     };
     if ids.is_empty() {
         bail!("no agents to wait for");
@@ -53,7 +66,7 @@ pub fn wait(ids: Option<Vec<u32>>, any: bool, timeout: Duration) -> Result<(bool
     // Last seen status per id, so an agent whose pane closed keeps its name.
     let mut seen: std::collections::HashMap<u32, Value> = Default::default();
     loop {
-        let panes = list()?;
+        let panes = list_for(listing)?;
         let status: Vec<Value> = ids
             .iter()
             .map(|id| {

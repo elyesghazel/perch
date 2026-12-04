@@ -1041,6 +1041,16 @@ pub struct NewChat {
 }
 
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[serde(default)]
+pub struct DelegateOptions {
+    pub provider: Option<String>,
+    pub model: Option<String>,
+    pub effort: Option<String>,
+    pub mode: Option<String>,
+    pub worktree: bool,
+}
+
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct SpawnReq {
     /// Pane asking (PERCH_PANE of the caller). Becomes the parent.
     #[serde(default)]
@@ -1066,6 +1076,8 @@ pub struct SpawnReq {
     /// Move keyboard focus to the new pane.
     #[serde(default)]
     pub focus: bool,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub delegate: Option<DelegateOptions>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -1075,6 +1087,18 @@ pub enum Request {
     Notify(NotifyMsg),
     Spawn(SpawnReq),
     List,
+    /// Pane-scoped listing for the MCP tools.
+    ListAgents {
+        from: Option<u32>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        token: Option<PaneToken>,
+    },
+    /// The agent-facing provider catalog, without commands, paths or credentials.
+    ListDelegateProviders {
+        from: Option<u32>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        token: Option<PaneToken>,
+    },
     /// The configured presets and the default one, for a client's
     /// new-workspace menu.
     Presets,

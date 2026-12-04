@@ -181,7 +181,7 @@ impl TrustedFolders {
 /// Whether `dir` is a linked worktree of the repository whose working tree is
 /// `repo`: `dir/.git` is a file naming `repo/.git/worktrees/<name>`, and that
 /// folder's `gitdir` names `dir/.git` back. Reads two files, runs no git.
-fn is_worktree_of(dir: &Path, repo: &Path) -> bool {
+pub(super) fn is_worktree_of(dir: &Path, repo: &Path) -> bool {
     let dotgit = dir.join(".git");
     if !std::fs::symlink_metadata(&dotgit).is_ok_and(|m| m.is_file()) {
         return false;

@@ -4,9 +4,10 @@
 
 use serde_json::{Value, json};
 
+use super::agent::{self, AgentSpec};
 use super::state::Server;
 use crate::layout::{PaneId, Split, inner};
-use crate::proto::{AgentState, PaneToken, Request, SpawnReq};
+use crate::proto::{AgentState, DelegateOptions, PaneToken, Request, SpawnReq};
 
 fn err(msg: impl Into<String>) -> Value {
     json!({ "ok": false, "error": msg.into() })
@@ -16,7 +17,9 @@ impl Server {
     pub fn request(&mut self, req: Request) -> Value {
         let (from, token) = match &req {
             Request::Spawn(s) => (s.from, s.token.as_ref()),
-            Request::Read { from, token, .. }
+            Request::ListAgents { from, token }
+            | Request::ListDelegateProviders { from, token }
+            | Request::Read { from, token, .. }
             | Request::Send { from, token, .. }
             | Request::Close { from, token, .. } => (*from, token.as_ref()),
             Request::KillServer
@@ -180,10 +183,11 @@ impl Server {
                 .unwrap_or_else(err),
             Request::Worktrees => self.worktrees_json(),
             Request::WorktreeInfo { pane } => self.worktree_info(pane),
-            Request::List => {
+            Request::List | Request::ListAgents { .. } => {
                 let panes: Vec<Value> = self
                     .all_panes()
                     .into_iter()
+                    .filter(|&id| self.may_control(from, id).is_ok())
                     .map(|id| self.pane_json(id))
                     .collect();
                 json!({ "ok": true, "panes": panes })
@@ -235,6 +239,9 @@ impl Server {
                 Ok(()) => json!({ "ok": true, "default": preset }),
                 Err(e) => err(format!("{e:#}")),
             },
+            Request::ListDelegateProviders { .. } => {
+                err("provider listing goes through Server::answer")
+            }
             Request::Providers => err("providers requires an attached client"),
             Request::DictationSetup
             | Request::DictationInstall { .. }
@@ -399,7 +406,7 @@ impl Server {
             .collect()
     }
 
-    fn pane_json(&self, id: PaneId) -> Value {
+    pub(super) fn pane_json(&self, id: PaneId) -> Value {
         let Some(p) = self.panes.get(&id) else {
             return json!({ "id": id, "state": "gone" });
         };
@@ -443,7 +450,11 @@ impl Server {
     /// send `from: None`, which is the user: the socket is owner-only, so
     /// anything that reaches it already runs as the user. The token stops one
     /// pane impersonating another, not a pane acting as the user.
-    fn verify_caller(&self, from: Option<u32>, token: Option<&PaneToken>) -> Result<(), String> {
+    pub(super) fn verify_caller(
+        &self,
+        from: Option<u32>,
+        token: Option<&PaneToken>,
+    ) -> Result<(), String> {
         let Some(from) = from else { return Ok(()) };
         let Some(token) = token else {
             return Err(format!(
@@ -489,12 +500,112 @@ impl Server {
         ))
     }
 
-    fn spawn_agent(&mut self, req: SpawnReq, active: usize) -> Result<(PaneId, usize), String> {
+    pub(super) fn delegate_spec(
+        &self,
+        req: &SpawnReq,
+        options: &DelegateOptions,
+        cwd: Option<std::path::PathBuf>,
+    ) -> Result<(String, AgentSpec), String> {
+        if req.command.is_some() {
+            return Err("delegation starts an agent preset, not a shell command".into());
+        }
+        let task = req.task.as_deref().unwrap_or("").trim();
+        if task.is_empty() || task.len() > agent::MAX_PROMPT {
+            return Err("give the delegate a nonempty task up to 64 KiB".into());
+        }
+        let preset = match (&req.preset, &options.provider) {
+            (Some(name), _) => self.cfg.preset(name),
+            (None, Some(provider)) => super::setup::preset_of(&self.cfg, provider),
+            (None, None) => self
+                .cfg
+                .preset(&self.cfg.agents.preset)
+                .filter(|p| p.agent.is_some())
+                .or_else(|| {
+                    let pane = self.panes.get(&req.from?)?;
+                    self.cfg.preset(&pane.agent.as_ref()?.preset)
+                }),
+        }
+        .ok_or("no enabled agent preset matches that selection")?;
+        let provider = preset
+            .agent
+            .as_deref()
+            .ok_or("choose a structured agent preset")?;
+        if options
+            .provider
+            .as_deref()
+            .is_some_and(|want| want != provider)
+        {
+            return Err(format!("preset '{}' uses {provider}", preset.name));
+        }
+        let parent = req.from.and_then(|id| self.panes.get(&id));
+        let agent_parent = parent.and_then(|pane| pane.agent.as_ref());
+        if let Some(parent) = agent_parent {
+            if parent.profile.is_some() {
+                return Err("profile sessions cannot delegate".into());
+            }
+            if req.cwd.is_some() {
+                return Err("delegates use their parent's folder".into());
+            }
+        }
+
+        let mut spec = self.agent_spec(preset, provider.into(), cwd, options.model.clone());
+        spec.effort = options.effort.clone();
+        let restricted = agent_parent.is_some_and(|parent| {
+            matches!(parent.spec.permission_mode.as_str(), "plan" | "read-only")
+                || parent.spec.provider == "codex" && !parent.spec.project_settings
+        });
+        let mode = match (provider, options.mode.as_deref(), restricted) {
+            ("claude", None | Some("plan" | "read-only"), true)
+            | ("claude", Some("plan" | "read-only"), false) => "plan",
+            ("codex", None | Some("plan" | "read-only"), true)
+            | ("codex", Some("plan" | "read-only"), false) => "read-only",
+            (_, None | Some("ask" | "default"), false) => "default",
+            _ => {
+                return Err(format!(
+                    "{provider} cannot delegate with the requested permission mode"
+                ));
+            }
+        };
+        spec.permission_mode = mode.into();
+        spec.validate()?;
+        spec.start_dir()?;
+        if super::setup::program(preset).is_none() {
+            return Err(format!("the CLI for '{}' is unavailable", preset.name));
+        }
+        if self.delegation_limited(&spec) == Some(true) {
+            let alternatives = self
+                .cfg
+                .presets
+                .iter()
+                .filter(|candidate| candidate.name != preset.name && !candidate.disabled)
+                .filter_map(|candidate| {
+                    let provider = candidate.agent.as_ref()?;
+                    super::setup::program(candidate)?;
+                    let spec = self.agent_spec(candidate, provider.clone(), None, None);
+                    (self.delegation_limited(&spec) != Some(true))
+                        .then_some(candidate.name.as_str())
+                })
+                .collect::<Vec<_>>();
+            let advice = if alternatives.is_empty() {
+                "No other installed agent preset is available.".into()
+            } else {
+                format!("Try one of these presets: {}.", alternatives.join(", "))
+            };
+            return Err(format!(
+                "'{}' has reached its provider usage limit. {advice}",
+                preset.name
+            ));
+        }
+        Ok((preset.name.clone(), spec))
+    }
+
+    pub(super) fn check_spawn_request(&self, req: &SpawnReq) -> Result<(), String> {
         let a = self.cfg.agents.clone();
         if !a.enabled {
             return Err("agent tools are off (agents.enabled)".into());
         }
-        let from = req.from.filter(|f| self.panes.contains_key(f));
+        self.verify_caller(req.from, req.token.as_ref())?;
+        let from = req.from;
         let live = self
             .panes
             .values()
@@ -526,6 +637,24 @@ impl Server {
             return Err("cwd must be an absolute folder".into());
         }
 
+        Ok(())
+    }
+
+    fn spawn_agent(&mut self, req: SpawnReq, active: usize) -> Result<(PaneId, usize), String> {
+        self.check_spawn_request(&req)?;
+        if req
+            .delegate
+            .as_ref()
+            .is_some_and(|options| options.worktree)
+        {
+            return Err("delegate worktrees go through Server::answer".into());
+        }
+        let a = &self.cfg.agents;
+        let from = req.from;
+        let delegation = req.delegate.clone().or_else(|| {
+            from.and_then(|id| self.panes[&id].agent.as_ref())
+                .map(|_| DelegateOptions::default())
+        });
         let preset = req.preset.clone().unwrap_or_else(|| {
             if req.command.is_some() {
                 self.cfg.default_preset.clone()
@@ -540,7 +669,7 @@ impl Server {
             .or_else(|| from.and_then(|f| self.panes.get(&f)?.cwd.clone()))
             // An agent pane never falls back to the daemon's folder.
             .or_else(|| {
-                (req.command.is_some() || !self.agent_preset(&preset))
+                (delegation.is_none() && (req.command.is_some() || !self.agent_preset(&preset)))
                     .then(|| std::env::current_dir().ok())
                     .flatten()
             });
@@ -555,20 +684,28 @@ impl Server {
 
         // A split into a worktree workspace starts inside its worktree.
         let cwd = match target {
-            Some((wi, _, _)) => self.in_worktree(wi, cwd),
-            None => cwd,
+            Some((wi, _, _)) if delegation.is_none() => self.in_worktree(wi, cwd),
+            _ => cwd,
         };
         let nominal = self.nominal(target.map_or(base_ws, |(wi, _, _)| wi));
         let r = inner(nominal);
-        let id = self.spawn_with(
-            &preset,
-            cwd,
-            r.height.max(10),
-            r.width.max(20),
-            req.task.as_deref(),
-            req.command.as_deref(),
-            from,
-        )?;
+        let rows = r.height.max(10);
+        let cols = r.width.max(20);
+        let id = match delegation {
+            Some(options) => {
+                let (preset, spec) = self.delegate_spec(&req, &options, cwd)?;
+                self.spawn_structured(&preset, spec, rows, cols, from, req.task.as_deref())?
+            }
+            None => self.spawn_with(
+                &preset,
+                cwd,
+                rows,
+                cols,
+                req.task.as_deref(),
+                req.command.as_deref(),
+                from,
+            )?,
+        };
         if let Some(p) = self.panes.get_mut(&id) {
             p.label = req.name.clone().filter(|n| !n.trim().is_empty());
         }
@@ -709,6 +846,35 @@ mod tests {
         assert_eq!(f.read(Some(f.a), token.clone(), f.a)["ok"], true);
         // A controls the pane it spawned.
         assert_eq!(f.read(Some(f.a), token, f.b)["ok"], true);
+    }
+
+    #[test]
+    fn scoped_listing_checks_identity_and_hides_other_trees() {
+        let mut f = fixture();
+        f.server.add_workspace(f.a, None, f.server.nominal(0));
+        f.server.add_workspace(f.b, None, f.server.nominal(0));
+        let list = |f: &mut Fixture, pane| {
+            f.server.request(Request::ListAgents {
+                from: Some(pane),
+                token: f.token(pane),
+            })
+        };
+        let a = f.a;
+        let b = f.b;
+        assert_eq!(list(&mut f, a)["panes"].as_array().unwrap().len(), 2);
+        let visible = list(&mut f, b);
+        assert_eq!(visible["panes"].as_array().unwrap().len(), 1);
+        assert_eq!(visible["panes"][0]["id"], b);
+        let wrong = f.token(a);
+        assert_eq!(
+            f.server.request(Request::ListAgents {
+                from: Some(b),
+                token: wrong
+            })["ok"],
+            false
+        );
+        f.server.cfg.agents.control_any = true;
+        assert_eq!(list(&mut f, b)["panes"].as_array().unwrap().len(), 2);
     }
 
     #[test]

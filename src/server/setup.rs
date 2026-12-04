@@ -52,7 +52,7 @@ pub(super) const PROVIDERS: [Provider; 2] = [
 
 /// The agent preset setup checks for `provider`: `<provider>-agent`, else the
 /// first one of that provider. Only a configured one: nothing is guessed.
-fn preset_of<'a>(cfg: &'a Config, provider: &str) -> Option<&'a Preset> {
+pub(super) fn preset_of<'a>(cfg: &'a Config, provider: &str) -> Option<&'a Preset> {
     let ours =
         |p: &&Preset| p.agent.as_deref() == Some(provider) && !p.command.is_empty() && !p.disabled;
     cfg.presets

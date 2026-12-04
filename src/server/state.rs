@@ -109,6 +109,7 @@ pub(super) struct Server {
     pub(super) searcher: Option<super::search::Searcher>,
     pub(super) memory: super::memory::Memory,
     pub(super) worktree_conflicts_running: bool,
+    pub(super) delegate_worktree_running: bool,
     pub(super) worktree_envs: super::worktree_env::WorktreeEnvironments,
     /// A setup check is running (#35): one at a time.
     pub(super) setup_busy: std::sync::Arc<std::sync::atomic::AtomicBool>,
@@ -178,6 +179,7 @@ impl Server {
             searcher: None,
             memory: Default::default(),
             worktree_conflicts_running: false,
+            delegate_worktree_running: false,
             worktree_envs: Default::default(),
             setup_busy: Default::default(),
             installer: Default::default(),

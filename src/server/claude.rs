@@ -21,7 +21,7 @@ pub fn claude_hooks_json() -> serde_json::Value {
     })
 }
 
-fn exe() -> String {
+pub(super) fn exe() -> String {
     std::env::current_exe()
         .map(|p| p.display().to_string())
         .unwrap_or_else(|_| "perch".into())
@@ -37,13 +37,14 @@ pub fn claude_mcp_json() -> Value {
 pub fn allowed_tools(ask: bool) -> Vec<String> {
     let all = [
         "list_agents",
+        "list_providers",
         "read_agent",
         "wait_for_agents",
         "spawn_agent",
         "send_to_agent",
         "close_agent",
     ];
-    let n = if ask { 3 } else { all.len() };
+    let n = if ask { 4 } else { all.len() };
     all[..n]
         .iter()
         .map(|t| format!("mcp__perch__{t}"))

@@ -13,12 +13,13 @@ use anyhow::{Result, bail, ensure};
 use serde_json::{Value, json};
 
 use crate::config::Preset;
-use crate::proto::{ProviderChange, ServerMsg};
+use crate::proto::{PaneToken, ProviderChange, ServerMsg};
 
 use super::agent::forbidden_arg;
 use super::setup::{PROVIDERS, check, model_token, program};
 use super::state::{IN_PANE, Server};
 use super::tailscale::clean;
+use super::worktree::{Refused, Reply};
 use super::worktree_env::reserved_key;
 use super::{ClientId, ServerEvent};
 
@@ -148,6 +149,79 @@ impl Server {
             let response = report(presets, default);
             busy.store(false, Ordering::SeqCst);
             let _ = events.send(ServerEvent::SetupDone(client, id, response));
+        });
+    }
+
+    /// Reuse the setup probes with a separate, deliberately small response.
+    pub(super) fn delegate_providers(
+        &mut self,
+        from: Option<u32>,
+        token: Option<&PaneToken>,
+        reply: Reply,
+    ) {
+        if let Err(error) = self.verify_caller(from, token) {
+            return self.deliver(reply, Err(Refused::other(&error)));
+        }
+        if !self.cfg.agents.enabled {
+            return self.deliver(
+                reply,
+                Err(Refused::other("agent tools are off (agents.enabled)")),
+            );
+        }
+        if self.setup_busy.swap(true, Ordering::SeqCst) {
+            return self.deliver(
+                reply,
+                Err(Refused::other("a provider check is already running")),
+            );
+        }
+        let presets: Vec<_> = self
+            .cfg
+            .presets
+            .iter()
+            .filter_map(|preset| {
+                let provider = preset.agent.as_ref()?;
+                if preset.disabled {
+                    return None;
+                }
+                let spec = self.agent_spec(preset, provider.clone(), None, None);
+                Some((preset.clone(), self.delegation_limited(&spec)))
+            })
+            .collect();
+        let busy = self.setup_busy.clone();
+        let default = self.cfg.agents.preset.clone();
+        self.request_worker(reply, move || {
+            let reports = report(presets.iter().map(|(p, _)| p.clone()).collect(), default);
+            let cards: Vec<_> = presets
+                .iter()
+                .filter_map(|(preset, limited)| {
+                    let provider = preset.agent.as_deref()?;
+                    let probe = reports["providers"]
+                        .as_array()?
+                        .iter()
+                        .find(|probe| probe["preset"] == preset.name)?;
+                    let mut models = preset.models.clone();
+                    if let Some(model) = &preset.model
+                        && !models.contains(model)
+                    {
+                        models.insert(0, model.clone());
+                    }
+                    let installed = probe["installed"]
+                        .as_bool()
+                        .unwrap_or_else(|| program(preset).is_some());
+                    Some(json!({
+                        "preset": preset.name,
+                        "provider": provider,
+                        "default_model": preset.model,
+                        "models": models,
+                        "efforts": super::agent::provider_efforts(provider),
+                        "installed": installed,
+                        "signed_in": probe["signed_in"],
+                        "limited": limited,
+                    }))
+                })
+                .collect();
+            busy.store(false, Ordering::SeqCst);
+            Ok(json!({"ok": true, "providers": cards}))
         });
     }
 

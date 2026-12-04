@@ -490,7 +490,7 @@ impl Server {
         agent.preset = preset;
 
         let parent = self.panes[&pane].parent;
-        let env = self.agent_env(pane, parent);
+        let env = self.agent_env(pane, parent, Some(&self.panes[&pane].token));
         let events = self.events.clone();
         let agent = self.agent_mut(pane)?;
         agent.mcp = mcp;

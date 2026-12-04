@@ -735,6 +735,11 @@ enum Step {
         area: Rect,
         result: Result<Created, String>,
     },
+    DelegateWorktree {
+        req: crate::proto::SpawnReq,
+        source: PathBuf,
+        result: Result<Created, String>,
+    },
     Checked {
         ws: WorkspaceId,
         meta: WorktreeMeta,
@@ -755,20 +760,22 @@ enum Step {
 
 /// Requests answered by a worker thread, through `Server::answer`.
 pub(super) fn is_async(req: &Request) -> bool {
-    matches!(
-        req,
-        Request::NewWorktree { .. }
-            | Request::CloseWorkspace { .. }
-            | Request::WorktreeConflicts
-            | Request::WorkspaceDiff { .. }
-            | Request::DiffHunk { .. }
-            | Request::WorkspaceGit { .. }
-            | Request::WorkspaceCommit { .. }
-            | Request::WorkspacePush { .. }
-            | Request::WorkspacePr { .. }
-            | Request::WorkspacePrCreate { .. }
-            | Request::AgentFiles { .. }
-    )
+    matches!(req, Request::Spawn(req) if req.delegate.as_ref().is_some_and(|d| d.worktree))
+        || matches!(
+            req,
+            Request::NewWorktree { .. }
+                | Request::CloseWorkspace { .. }
+                | Request::WorktreeConflicts
+                | Request::WorkspaceDiff { .. }
+                | Request::DiffHunk { .. }
+                | Request::WorkspaceGit { .. }
+                | Request::WorkspaceCommit { .. }
+                | Request::WorkspacePush { .. }
+                | Request::WorkspacePr { .. }
+                | Request::WorkspacePrCreate { .. }
+                | Request::AgentFiles { .. }
+                | Request::ListDelegateProviders { .. }
+        )
 }
 
 /// The refusal for a request from inside a pane.
@@ -800,6 +807,14 @@ fn reply_json(outcome: &Result<Value, Refused>) -> Value {
 }
 
 impl Server {
+    pub(super) fn request_worker(
+        &self,
+        reply: Reply,
+        work: impl FnOnce() -> Result<Value, String> + Send + 'static,
+    ) {
+        self.worktree_job(reply, move || Step::Diff(work()));
+    }
+
     fn worktree_job(&self, reply: Reply, work: impl FnOnce() -> Step + Send + 'static) {
         let events = self.events.clone();
         std::thread::spawn(move || {
@@ -915,6 +930,12 @@ impl Server {
     /// The caller has already refused requests from inside a pane.
     pub(super) fn answer(&mut self, req: Request, reply: Reply) {
         match req {
+            Request::ListDelegateProviders { from, token } => {
+                self.delegate_providers(from, token.as_ref(), reply);
+            }
+            Request::Spawn(req) if req.delegate.as_ref().is_some_and(|d| d.worktree) => {
+                self.start_delegate_worktree(req, reply);
+            }
             Request::NewWorktree {
                 cwd,
                 preset,
@@ -1008,6 +1029,120 @@ impl Server {
         });
     }
 
+    fn delegate_worktree_source(&self, req: &crate::proto::SpawnReq) -> Result<PathBuf, String> {
+        self.check_spawn_request(req)?;
+        let parent = req
+            .from
+            .and_then(|id| self.panes.get(&id))
+            .ok_or("a delegate worktree needs a parent pane")?;
+        if req.cwd.is_some() {
+            return Err("delegate worktrees use the parent's folder".into());
+        }
+        parent
+            .cwd
+            .as_ref()
+            .and_then(|cwd| std::fs::canonicalize(cwd).ok())
+            .ok_or_else(|| "the parent pane has no accessible folder".into())
+    }
+
+    fn start_delegate_worktree(&mut self, req: crate::proto::SpawnReq, reply: Reply) {
+        let options = req.delegate.as_ref().unwrap();
+        let checked = (|| {
+            if self.delegate_worktree_running {
+                return Err("a delegate worktree is already being created".into());
+            }
+            let source = self.delegate_worktree_source(&req)?;
+            self.delegate_spec(&req, options, Some(source.clone()))?;
+            let spec = WorktreeSpec {
+                branch: format!("perch/delegate-{}", super::agent::new_agent_id()?),
+                base: None,
+                path: None,
+            };
+            Ok::<_, String>((source, spec))
+        })();
+        let (source, spec) = match checked {
+            Ok(checked) => checked,
+            Err(error) => return self.deliver(reply, Err(Refused::other(error))),
+        };
+        self.delegate_worktree_running = true;
+        let configured = self.cfg.worktrees.dir.clone();
+        self.worktree_job(reply, move || {
+            let result = (|| {
+                let plan = plan(
+                    &source,
+                    &spec,
+                    configured.as_deref(),
+                    &TrustedFolders::default(),
+                )?;
+                let top = git(&source, false, ["rev-parse", "--show-toplevel"])?;
+                let top =
+                    std::fs::canonicalize(Path::new(&top)).map_err(|error| error.to_string())?;
+                if !source.starts_with(&top)
+                    || (top != plan.root && !super::trust::is_worktree_of(&top, &plan.root))
+                {
+                    return Err("the parent's folder does not belong to this repository".into());
+                }
+                add(plan)
+            })();
+            Step::DelegateWorktree {
+                req,
+                source,
+                result,
+            }
+        });
+    }
+
+    fn finish_delegate_worktree(
+        &mut self,
+        req: crate::proto::SpawnReq,
+        source: PathBuf,
+        created: Created,
+        reply: Reply,
+    ) {
+        let meta = created.meta;
+        let started = (|| {
+            if self.delegate_worktree_source(&req)? != source {
+                return Err("the parent pane's folder changed".into());
+            }
+            let options = req.delegate.as_ref().unwrap();
+            let (preset, mut spec) = self.delegate_spec(&req, options, Some(source))?;
+            spec.cwd = Some(meta.path.clone());
+            let parent = req.from.unwrap();
+            let area = self.nominal(self.ws_of(parent).unwrap_or(self.active_workspace()));
+            let r = inner(area);
+            let id = self.spawn_structured(
+                &preset,
+                spec,
+                r.height.max(10),
+                r.width.max(20),
+                Some(parent),
+                req.task.as_deref(),
+            )?;
+            Ok::<_, String>((id, area))
+        })();
+        match started {
+            Ok((pane, area)) => {
+                self.panes.get_mut(&pane).unwrap().label = req.name.clone();
+                let wi = self.add_workspace(pane, req.name, area);
+                self.workspaces[wi].worktree = Some(meta.clone());
+                self.spawned(pane, wi, false, true);
+                self.deliver(
+                    reply,
+                    Ok(json!({
+                        "ok": true, "pane": self.pane_json(pane), "worktree": meta
+                    })),
+                );
+            }
+            Err(error) => self.worktree_job(reply, move || {
+                let error = match remove(&meta, false, false) {
+                    Ok(_) => format!("{error} (worktree removed, branch {} kept)", meta.branch),
+                    Err(r) => format!("{error} (worktree kept: {})", r.error),
+                };
+                Step::RolledBack { error }
+            }),
+        }
+    }
+
     fn start_close_workspace(
         &mut self,
         ws: WorkspaceId,
@@ -1095,6 +1230,17 @@ impl Server {
                 Ok(created) => self.created(client, &preset, area, created, reply),
                 Err(e) => self.deliver(reply, Err(Refused::other(e))),
             },
+            Step::DelegateWorktree {
+                req,
+                source,
+                result,
+            } => {
+                self.delegate_worktree_running = false;
+                match result {
+                    Ok(created) => self.finish_delegate_worktree(req, source, created, reply),
+                    Err(error) => self.deliver(reply, Err(Refused::other(error))),
+                }
+            }
             Step::Checked {
                 ws,
                 meta,

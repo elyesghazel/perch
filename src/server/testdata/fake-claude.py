@@ -36,7 +36,7 @@ mcp_file = arg("--mcp-config")
 if mcp_file:
     with open(mcp_file) as f:
         record({"mcp": json.load(f), "mode": oct(os.stat(mcp_file).st_mode & 0o777)})
-record({"env": {k: v for k, v in os.environ.items() if k.startswith(("PERCH", "AMUX", "FAKE_MCP"))}
+record({"env": {k: v for k, v in os.environ.items() if k.startswith(("PERCH", "AMUX", "FAKE_MCP")) and not k.endswith("PANE_TOKEN")}
         | {"PID": str(os.getpid()), "SID": str(os.getsid(0))}})
 session = arg("--resume") or arg("--session-id") or str(uuid.uuid4())
 if arg("--resume") and os.environ.get("FAKE_WRONG_RESUME"):

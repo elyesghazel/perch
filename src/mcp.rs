@@ -11,6 +11,7 @@ use serde_json::{Value, json};
 
 use crate::cli;
 use crate::ipc::{self, Request, SpawnReq};
+use crate::proto::DelegateOptions;
 
 const INSTRUCTIONS: &str = "\
 You run inside perch, a terminal multiplexer the user is watching. These tools \
@@ -40,6 +41,12 @@ fn tools() -> Value {
                 "properties": {
                     "task": { "type": "string", "description": "Complete instructions for the agent, sent as its first prompt. Self-contained: it does not see your conversation." },
                     "name": { "type": "string", "description": "Short label shown on its pane and in the sidebar, e.g. 'tests' or 'api-docs'." },
+                    "title": { "type": "string", "description": "Label for the delegate, equivalent to name." },
+                    "provider": { "type": "string", "enum": ["claude", "codex", "acp"], "description": "Provider to use. Use preset to pick a specific account." },
+                    "model": { "type": "string", "description": "Provider model override." },
+                    "effort": { "type": "string", "description": "Provider reasoning effort." },
+                    "mode": { "type": "string", "enum": ["ask", "plan", "read-only"], "description": "Permission mode where supported." },
+                    "worktree": { "type": "boolean", "description": "Start from your current repository HEAD in a new branch and worktree." },
                     "preset": { "type": "string", "description": "perch preset to run (default from config, usually 'claude'). Other presets e.g. 'codex' if configured." },
                     "command": { "type": "string", "description": "Instead of an agent: a shell command to run in the pane (dev server, test watcher). Leave task empty then." },
                     "cwd": { "type": "string", "description": "Working directory. Default: yours." },
@@ -48,8 +55,13 @@ fn tools() -> Value {
             }
         },
         {
+            "name": "list_providers",
+            "description": "List configured delegate presets, their provider, models, effort levels and known availability.",
+            "inputSchema": { "type": "object", "properties": {} }
+        },
+        {
             "name": "list_agents",
-            "description": "List the agents you spawned with their state (starting, working, done, needs_input, exited) and last message. all=true lists every perch pane.",
+            "description": "List the agents you spawned with their state (starting, working, done, needs_input, exited) and last message. all=true includes every pane you are allowed to control.",
             "inputSchema": { "type": "object", "properties": { "all": { "type": "boolean" } } }
         },
         {
@@ -120,19 +132,36 @@ fn arg_str(a: &Value, k: &str) -> Option<String> {
 fn arg_pane(a: &Value) -> Result<u32> {
     a.get("pane")
         .and_then(Value::as_u64)
-        .map(|p| p as u32)
+        .and_then(|p| u32::try_from(p).ok())
         .context("pane (integer) is required")
 }
 
 fn call(name: &str, a: &Value) -> Result<Value> {
     let from = ipc::own_pane();
     let token = ipc::own_token();
+    let listing = Request::ListAgents {
+        from,
+        token: token.clone(),
+    };
     Ok(match name {
         "spawn_agent" => {
+            let options = DelegateOptions {
+                provider: arg_str(a, "provider"),
+                model: arg_str(a, "model"),
+                effort: arg_str(a, "effort"),
+                mode: arg_str(a, "mode"),
+                worktree: a.get("worktree").and_then(Value::as_bool).unwrap_or(false),
+            };
+            let delegate = (options.provider.is_some()
+                || options.model.is_some()
+                || options.effort.is_some()
+                || options.mode.is_some()
+                || options.worktree)
+                .then_some(options);
             let req = SpawnReq {
                 from,
                 token,
-                name: arg_str(a, "name"),
+                name: arg_str(a, "title").or_else(|| arg_str(a, "name")),
                 task: arg_str(a, "task"),
                 preset: arg_str(a, "preset"),
                 command: arg_str(a, "command"),
@@ -141,6 +170,7 @@ fn call(name: &str, a: &Value) -> Result<Value> {
                     .transpose()?,
                 placement: arg_str(a, "placement"),
                 focus: false,
+                delegate,
             };
             anyhow::ensure!(
                 req.task.is_some() || req.command.is_some(),
@@ -149,8 +179,9 @@ fn call(name: &str, a: &Value) -> Result<Value> {
             let v = ipc::request(&Request::Spawn(req))?;
             json!({ "spawned": v["pane"], "next": "call wait_for_agents to collect the result" })
         }
+        "list_providers" => ipc::request(&Request::ListDelegateProviders { from, token })?,
         "list_agents" => {
-            let panes = cli::list()?;
+            let panes = cli::list_for(&listing)?;
             if a.get("all").and_then(Value::as_bool) == Some(true) || from.is_none() {
                 json!(panes)
             } else {
@@ -167,7 +198,7 @@ fn call(name: &str, a: &Value) -> Result<Value> {
             let ids = a.get("panes").and_then(Value::as_array).map(|v| {
                 v.iter()
                     .filter_map(Value::as_u64)
-                    .map(|i| i as u32)
+                    .filter_map(|i| u32::try_from(i).ok())
                     .collect()
             });
             let any = a.get("until").and_then(Value::as_str) == Some("any");
@@ -176,7 +207,7 @@ fn call(name: &str, a: &Value) -> Result<Value> {
                 .and_then(Value::as_u64)
                 .unwrap_or(300)
                 .clamp(1, 1800);
-            let (finished, agents) = cli::wait(ids, any, Duration::from_secs(secs))?;
+            let (finished, agents) = cli::wait_for(ids, any, Duration::from_secs(secs), &listing)?;
             json!({ "finished": finished, "agents": agents })
         }
         "read_agent" => {
@@ -256,7 +287,17 @@ fn handle(msg: &Value) -> Option<Value> {
     Some(json!({ "jsonrpc": "2.0", "id": id, "result": result }))
 }
 
-pub fn serve() -> Result<()> {
+pub fn serve(args: &[String]) -> Result<()> {
+    match args {
+        [] => {}
+        [flag] if flag == "--pane" => anyhow::ensure!(
+            ipc::own_pane().is_some()
+                && ipc::own_token().is_some()
+                && crate::compat::env_var_os("SOCKET").is_some(),
+            "the perch MCP server requires its pane environment"
+        ),
+        _ => anyhow::bail!("usage: perch mcp"),
+    }
     let out = Arc::new(Mutex::new(std::io::stdout()));
     let mut calls = Vec::new();
     for line in std::io::stdin().lock().lines() {
@@ -307,6 +348,7 @@ mod tests {
             names,
             [
                 "spawn_agent",
+                "list_providers",
                 "list_agents",
                 "wait_for_agents",
                 "read_agent",

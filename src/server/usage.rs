@@ -105,6 +105,34 @@ fn new_key() -> Result<String, String> {
 }
 
 impl Server {
+    /// An exhausted account stays unavailable until its known reset time.
+    pub(super) fn delegation_limited(&self, spec: &AgentSpec) -> Option<bool> {
+        let now = self.wall_ms() / 1000;
+        let account = Account::of(spec);
+        let parked = self.panes.values().any(|pane| {
+            pane.agent.as_ref().is_some_and(|agent| {
+                account.is(&agent.spec)
+                    && agent
+                        .limit
+                        .as_ref()
+                        .is_some_and(|limit| limit.resets_at.is_none_or(|reset| reset > now))
+            })
+        });
+        if parked {
+            return Some(true);
+        }
+        let entry = self
+            .usage
+            .accounts
+            .iter()
+            .find(|entry| entry.account.is(spec))?;
+        Some(
+            entry.usage.windows.iter().any(|window| {
+                window.used >= 100 && window.resets_at.is_none_or(|reset| reset > now)
+            }),
+        )
+    }
+
     /// The accounts and their agents, for the state message.
     pub(super) fn usage_list(&self) -> Vec<ProviderUsage> {
         self.usage

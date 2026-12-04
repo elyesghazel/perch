@@ -179,8 +179,13 @@ for line in sys.stdin:
                                    "agentCapabilities": {"loadSession": True}, "authMethods": []}})
     elif method in ("session/new", "session/load"):
         cwd = params.get("cwd")
-        if not cwd or not os.path.isabs(cwd) or params.get("mcpServers") != []:
+        servers = params.get("mcpServers")
+        if not cwd or not os.path.isabs(cwd) or not isinstance(servers, list):
             fail(f"bad session params {params!r}")
+        for server in servers:
+            if (server.get("name") != "perch" or not os.path.isabs(server.get("command", ""))
+                    or server.get("args") != ["mcp", "--pane"] or server.get("env") != []):
+                fail(f"bad session MCP server {server!r}")
         modes = {"currentModeId": "default",
                  "availableModes": [{"id": "default", "name": "Ask"}, {"id": "acceptEdits", "name": "Edits"}]}
         if method == "session/new":

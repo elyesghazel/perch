@@ -59,6 +59,7 @@ struct Request {
 /// The state of one ACP agent process.
 #[derive(Default)]
 pub(super) struct Acp {
+    perch_mcp: bool,
     next_id: u64,
     calls: HashMap<u64, Call>,
     /// `agentCapabilities.loadSession`.
@@ -315,8 +316,11 @@ impl AgentPane {
     }
 
     /// A fresh process: forget the old one's state and say hello.
-    pub(super) fn acp_start(&mut self) -> Result<(), String> {
-        self.acp = Some(Acp::default());
+    pub(super) fn acp_start(&mut self, perch_mcp: bool) -> Result<(), String> {
+        self.acp = Some(Acp {
+            perch_mcp,
+            ..Acp::default()
+        });
         self.acp_call(
             Call::Initialize,
             "initialize",
@@ -340,6 +344,14 @@ impl AgentPane {
 
     fn acp_open_session(&mut self, out: &mut Vec<Value>) {
         let cwd = self.acp_cwd();
+        let mcp_servers = if self.acp().perch_mcp {
+            json!([{
+                "name": "perch", "command": super::super::claude::exe(),
+                "args": ["mcp", "--pane"], "env": [],
+            }])
+        } else {
+            json!([])
+        };
         let stored = self.session_id.clone().filter(|s| valid_session_id(s));
         let sent = match stored {
             Some(session) if self.acp().can_load => {
@@ -347,7 +359,7 @@ impl AgentPane {
                 self.acp_call(
                     Call::LoadSession,
                     "session/load",
-                    json!({"sessionId": session, "cwd": cwd, "mcpServers": []}),
+                    json!({"sessionId": session, "cwd": cwd, "mcpServers": mcp_servers}),
                 )
             }
             stored => {
@@ -361,7 +373,7 @@ impl AgentPane {
                 self.acp_call(
                     Call::NewSession,
                     "session/new",
-                    json!({"cwd": cwd, "mcpServers": []}),
+                    json!({"cwd": cwd, "mcpServers": mcp_servers}),
                 )
             }
         };

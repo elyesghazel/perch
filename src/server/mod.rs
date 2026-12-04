@@ -11,6 +11,7 @@ mod composer;
 mod connector;
 mod continuation;
 mod cron;
+mod delegation;
 mod dictation;
 mod files;
 mod fork_history;
