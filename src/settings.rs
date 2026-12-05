@@ -266,7 +266,7 @@ pub const SECTIONS: &[(&str, &[Item])] = &[
                 key: "theme.variant",
                 label: "Colours",
                 kind: Kind::Choice(&["dark", "light"]),
-                help: "the web client's dark or light tokens",
+                help: "fallback when the environment has no shared appearance",
             },
             Item {
                 key: "theme.accent",

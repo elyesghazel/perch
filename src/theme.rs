@@ -4,6 +4,7 @@
 
 use ratatui::style::{Color, Modifier, Style};
 
+use crate::appearance::{Appearance, ColorMode, ColorTheme};
 use crate::config::{Theme, parse_color};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -53,6 +54,7 @@ impl Depth {
 type Rgb = (u8, u8, u8);
 
 /// One set of tokens, named like the CSS variables.
+#[derive(Clone, Copy)]
 pub struct Tokens {
     pub canvas: Rgb,
     pub chrome: Rgb,
@@ -102,6 +104,33 @@ pub const LIGHT: Tokens = Tokens {
     ok: (0x1e, 0x7a, 0x44),
     bad: (0xc4, 0x28, 0x1f),
 };
+
+// Keep the neutral surfaces and state colours. Match the accessibility
+// palette in the web client at colour depths that can represent it.
+const DARK_CONTRAST: Tokens = Tokens {
+    text: (0xff, 0xff, 0xff),
+    text2: (0xda, 0xda, 0xda),
+    text3: (0xbc, 0xbc, 0xbc),
+    line: (0x78, 0x78, 0x78),
+    ..DARK
+};
+
+const LIGHT_CONTRAST: Tokens = Tokens {
+    text: (0x00, 0x00, 0x00),
+    text2: (0x30, 0x30, 0x30),
+    text3: (0x4a, 0x4a, 0x4a),
+    line: (0x7a, 0x7a, 0x7a),
+    ..LIGHT
+};
+
+fn terminal_uses_light_colors() -> bool {
+    // When the emulator reports a background through COLORFGBG, use its
+    // light ANSI background. Some terminals give no hint.
+    std::env::var("COLORFGBG")
+        .ok()
+        .and_then(|value| value.rsplit(';').next()?.parse::<u8>().ok())
+        .is_some_and(|index| matches!(index, 7 | 15))
+}
 
 /// The nearest xterm 256-colour index: the 6x6x6 cube or the grey ramp.
 pub fn ansi256((r, g, b): Rgb) -> u8 {
@@ -213,7 +242,23 @@ impl Palette {
     }
 
     pub fn with_depth(t: &Theme, depth: Depth) -> Palette {
-        let k = if t.variant == "light" { &LIGHT } else { &DARK };
+        Self::for_appearance(t, depth, None)
+    }
+
+    pub fn for_appearance(t: &Theme, depth: Depth, appearance: Option<Appearance>) -> Palette {
+        let light = match appearance.map(|a| a.mode) {
+            Some(ColorMode::System) => terminal_uses_light_colors(),
+            Some(ColorMode::Light) => true,
+            Some(ColorMode::Dark) => false,
+            None => t.variant == "light",
+        };
+        let contrast = appearance.is_some_and(|a| a.theme == ColorTheme::HighContrast);
+        let k = match (light, contrast) {
+            (false, false) => &DARK,
+            (true, false) => &LIGHT,
+            (false, true) => &DARK_CONTRAST,
+            (true, true) => &LIGHT_CONTRAST,
+        };
         let tok = |c: Rgb| at(Color::Rgb(c.0, c.1, c.2), depth);
         let p = Palette {
             depth,

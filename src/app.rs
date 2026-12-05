@@ -241,6 +241,7 @@ pub struct App {
     pending_cmd: Option<u64>,
     deferred_input: VecDeque<Event>,
     pub pal: Palette,
+    appearance: Option<crate::appearance::Appearance>,
     pub active: usize,
     zoom: HashMap<WorkspaceId, PaneId>,
     pub prefix: KeySpec,
@@ -297,6 +298,7 @@ impl App {
         let mut app = App {
             send: Box::new(send),
             pal: Palette::from(&cfg.theme),
+            appearance: None,
             cfg,
             views: HashMap::new(),
             workspaces: Vec::new(),
@@ -857,8 +859,13 @@ impl App {
                 rev,
                 workspaces,
                 panes,
+                appearance,
                 ..
             } if rev > self.rev => {
+                if self.appearance != appearance {
+                    self.appearance = appearance;
+                    self.pal = Palette::for_appearance(&self.cfg.theme, self.pal.depth, appearance);
+                }
                 let resubscribe = self.rev == 0;
                 self.rev = rev;
                 self.apply_state(workspaces, panes, resubscribe);
@@ -1770,7 +1777,7 @@ impl App {
                 cfg: Box::new(self.cfg.clone()),
             });
         }
-        self.pal = Palette::from(&self.cfg.theme);
+        self.pal = Palette::for_appearance(&self.cfg.theme, self.pal.depth, self.appearance);
         self.rebuild_keys();
         let mut buf = vec![];
         if self.cfg.mouse {
