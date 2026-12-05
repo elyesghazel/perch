@@ -782,8 +782,18 @@ fn read_config_path() -> PathBuf {
     dir.join("config.toml")
 }
 
+pub struct ConfigWriteLock(std::fs::File);
+
+impl Drop for ConfigWriteLock {
+    fn drop(&mut self) {
+        // A concurrent fork can still hold a copy of the descriptor until
+        // exec. Release the lock even while that descriptor is open.
+        let _ = self.0.unlock();
+    }
+}
+
 /// Serialize config read-modify-write across daemons and TUI processes.
-pub fn config_write_lock(path: &Path) -> Result<std::fs::File> {
+pub fn config_write_lock(path: &Path) -> Result<ConfigWriteLock> {
     use std::os::unix::fs::OpenOptionsExt as _;
 
     let dir = path.parent().context("config path has no parent")?;
@@ -798,7 +808,7 @@ pub fn config_write_lock(path: &Path) -> Result<std::fs::File> {
         .context("opening the config write lock")?;
     lock.try_lock()
         .context("config is busy; try saving again")?;
-    Ok(lock)
+    Ok(ConfigWriteLock(lock))
 }
 
 impl Config {
@@ -973,6 +983,18 @@ mod save_tests {
     use std::os::unix::fs::PermissionsExt;
 
     use super::Config;
+
+    #[test]
+    fn config_unlocks_even_when_the_descriptor_has_been_copied() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("config.toml");
+        let lock = super::config_write_lock(&path).unwrap();
+        let inherited = lock.0.try_clone().unwrap();
+        assert!(super::config_write_lock(&path).is_err());
+        drop(lock);
+        assert!(super::config_write_lock(&path).is_ok());
+        drop(inherited);
+    }
 
     #[test]
     fn client_save_keeps_notification_preferences_written_after_it_loaded() {
