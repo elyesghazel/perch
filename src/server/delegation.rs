@@ -42,7 +42,6 @@ impl Delegation {
         let (mode, acp) = match (spec.provider.as_str(), self.read_only) {
             ("claude", true) => ("plan", None),
             ("codex", true) => ("read-only", None),
-            ("codex", false) if spec.permission_mode == "untrusted" => ("untrusted", None),
             ("claude" | "codex", false) => ("default", None),
             ("acp", true) => {
                 return Err("this adapter has no verified read-only mode for delegation".into());

@@ -584,6 +584,7 @@ impl Server {
     pub fn restore_agents(&mut self, mut store: store::Store) {
         let agents = store.open_agents();
         self.store = Some(store);
+        self.load_watchers();
         for stored in agents {
             if let Err(error) = self.restore_agent(stored) {
                 eprintln!("perch: could not restore an agent pane: {error}");
@@ -602,7 +603,6 @@ impl Server {
             self.panes.get_mut(&pane).unwrap().parent = Some(parent);
         }
         self.load_schedules();
-        self.load_watchers();
     }
 
     fn restore_agent(&mut self, stored: store::StoredAgent) -> Result<(), String> {
@@ -696,6 +696,7 @@ impl Server {
             .as_deref()
             .and_then(|json| serde_json::from_str(json).ok())
             .unwrap_or_default();
+        links.watcher_managed |= self.watcher_agent(&stored.id);
         let model = spec.model.clone();
         // Re-read the preset without losing the helper's permission ceiling.
         spec = self.refresh_spec(&preset_name, spec);

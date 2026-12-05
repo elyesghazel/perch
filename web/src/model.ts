@@ -140,6 +140,7 @@ export function panesWithHelperUsage(panes: PaneMeta[]): Map<PaneId, PaneMeta> {
   const byId = new Map(panes.map((pane) => [pane.id, pane]));
   const totals = new Map<PaneId, { tokens?: number; microUsd?: number }>();
   for (const pane of panes) {
+    if (pane.agent?.profile) continue;
     const meters = pane.agent?.meters;
     if (!meters || (meters.total_tokens === undefined && !meters.cost)) continue;
     const visited = new Set([pane.id]);

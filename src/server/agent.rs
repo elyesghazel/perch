@@ -91,15 +91,16 @@ pub const CLAUDE_MODES: &[&str] = &[
 /// pane may prompt an agent in one of them.
 pub const ELEVATED_MODES: &[&str] = &["auto", "bypassPermissions"];
 
-/// The permission modes `provider` can run in when a client picks one.
+/// Codex runs read-only in untrusted folders and folders holding settings.
 pub(super) fn codex_forces_read_only(spec: &AgentSpec) -> bool {
     spec.provider == "codex"
         && (!spec.project_settings
             || spec
                 .workdir()
-                .is_some_and(|dir| codex::protected_folder(&dir).is_some()))
+                .is_none_or(|dir| codex::protected_folder(&dir).is_some()))
 }
 
+/// The permission modes `provider` can run in when a client picks one.
 pub fn provider_modes(provider: &str) -> &'static [&'static str] {
     if provider == "codex" {
         codex::CODEX_MODES
@@ -520,9 +521,6 @@ pub struct AgentPane {
     /// The MCP servers of the running process (#84); its config file lives
     /// as long as this does. Never stored.
     pub mcp: super::mcp_servers::McpLaunch,
-    /// Started by a watcher (#30): no MCP servers (#84). Never stored; a
-    /// restored one is found by its watcher item.
-    pub watcher_run: bool,
     /// The ACP mode a trusted adapter must acknowledge for a helper.
     pub acp_delegate_mode: Option<String>,
     /// Continued in / continued from another thread (#57).
@@ -583,7 +581,6 @@ impl AgentPane {
             continue_at: None,
             run_args: Vec::new(),
             mcp: Default::default(),
-            watcher_run: false,
             acp_delegate_mode: None,
             links: Links::default(),
             archived_from: None,
@@ -686,10 +683,6 @@ impl AgentPane {
         if self.spec.provider == "claude" {
             argv.extend(self.run_args.iter().cloned());
             if perch_mcp {
-                let server = json!({
-                    "mcpServers": {"perch": {"command": super::claude::exe(), "args": ["mcp", "--pane"]}}
-                });
-                argv.extend(["--mcp-config".into(), server.to_string()]);
                 let ask = !env
                     .iter()
                     .any(|(key, value)| key == "PERCH_MCP_ASK" && value == "0");

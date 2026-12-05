@@ -480,7 +480,7 @@ export function AgentTree({ projects, selectedWs, focused, onWorkspace, onPane, 
                       {rows.map(({ pane, depth }) => {
                         const state = activity(pane);
                         const current = pane.id === focused;
-                        const helpers = children.get(pane.id)?.filter((node) => node.pane.agent).length ?? 0;
+                        const helpers = children.get(pane.id)?.filter((node) => node.pane.agent && !node.pane.agent.profile).length ?? 0;
                         const note =
                           state === "parked" ? parkedNote(pane) : visible(pane.ring?.message || pane.last_message || "");
                         return (

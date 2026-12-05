@@ -226,7 +226,12 @@ fn codex_override(index: usize, server: &McpServer, env: &mut Vec<(String, Strin
 }
 
 /// The launch additions for an agent of `spec` in `runtime`.
-pub fn launch(cfg: &Config, spec: &AgentSpec, runtime: &Path) -> Result<McpLaunch, String> {
+pub fn launch(
+    cfg: &Config,
+    spec: &AgentSpec,
+    runtime: &Path,
+    perch: bool,
+) -> Result<McpLaunch, String> {
     let dir = spec.workdir();
     let servers: Vec<&McpServer> = cfg
         .mcp
@@ -234,15 +239,23 @@ pub fn launch(cfg: &Config, spec: &AgentSpec, runtime: &Path) -> Result<McpLaunc
         .filter(|s| valid(s) && applies(s, dir.as_deref()))
         .collect();
     let mut out = McpLaunch::default();
-    if servers.is_empty() {
+    if servers.is_empty() && (!perch || spec.provider != "claude") {
         return Ok(out);
     }
     match spec.provider.as_str() {
         "claude" => {
-            let entries: serde_json::Map<String, Value> = servers
+            let mut entries: serde_json::Map<String, Value> = servers
                 .iter()
                 .map(|s| (s.name.clone(), claude_entry(s)))
                 .collect();
+            if perch {
+                entries.insert(
+                    "perch".into(),
+                    json!({
+                        "command": super::claude::exe(), "args": ["mcp", "--pane"],
+                    }),
+                );
+            }
             let body = json!({ "mcpServers": entries }).to_string();
             let write = || -> std::io::Result<NamedTempFile> {
                 DirBuilder::new()
@@ -520,10 +533,10 @@ impl Server {
     /// before the old provider stops). Watcher runs work on outside input,
     /// so they get none, also once restored.
     pub(super) fn mcp_for(&self, spec: &AgentSpec, agent: &AgentPane) -> Result<McpLaunch, String> {
-        if agent.profile.is_some() || agent.watcher_run || self.watcher_agent(&agent.id) {
+        if agent.profile.is_some() || agent.links.watcher_managed || self.watcher_agent(&agent.id) {
             return Ok(McpLaunch::default());
         }
-        launch(&self.cfg, spec, &self.prompt_dir())
+        launch(&self.cfg, spec, &self.prompt_dir(), self.cfg.agents.enabled)
     }
 
     /// Whether skill `name` is hidden from the slash menu.
@@ -590,6 +603,10 @@ mod tests {
         );
         let mcp = &log(&h, "mcp")[0];
         assert_eq!(mcp["mode"], "0o600");
+        assert_eq!(
+            mcp["mcp"]["mcpServers"]["perch"]["args"],
+            json!(["mcp", "--pane"])
+        );
         let server = &mcp["mcp"]["mcpServers"]["tickets"];
         assert_eq!(server["command"], "tickets-mcp");
         assert_eq!(server["args"], json!(["--stdio"]));
@@ -667,12 +684,13 @@ mod tests {
         h.pump("reply", |s| s.panes[&pane].state == AgentState::Done);
         let servers = &log(&h, "mcp")[0]["mcp"]["mcpServers"];
         let names: Vec<&String> = servers.as_object().unwrap().keys().collect();
-        assert_eq!(names, vec!["here"]);
+        assert_eq!(names, vec!["here", "perch"]);
     }
 
     #[test]
     fn no_servers_means_no_mcp_flag_and_profiles_get_none() {
         let mut h = Harness::new("mcp-none");
+        h.server.cfg.agents.enabled = false;
         let pane = h.new_agent();
         h.server.agent_prompt(pane, "hi").unwrap();
         h.pump("reply", |s| s.panes[&pane].state == AgentState::Done);
@@ -685,10 +703,10 @@ mod tests {
         let agent = h.server.panes[&pane].agent.as_deref().unwrap();
         let mut fixed = AgentPane::new("a".into(), agent.spec.clone());
         // A watcher run with default limits has no run args: still none.
-        fixed.watcher_run = true;
+        fixed.links.watcher_managed = true;
         assert!(fixed.run_args.is_empty());
         assert!(h.server.mcp_launch(&fixed).unwrap().args.is_empty());
-        fixed.watcher_run = false;
+        fixed.links.watcher_managed = false;
         assert_eq!(h.server.mcp_launch(&fixed).unwrap().args.len(), 2);
         // A hand-edited entry that mcp_set would refuse never reaches an agent.
         h.server.cfg.mcp.push(McpServer {
