@@ -55,6 +55,8 @@ daemon's `Host` allowlist holds its listen address and `localhost:PORT`.
 Installers (`.deb`, AppImage, MSI) come from `cargo install tauri-cli` and
 `cargo tauri build` in `desktop/`.
 
+<p align="center"><img src="../assets/readme/desktop-environments.jpg" width="840" alt="The desktop app with two environments at the top of the sidebar, each with its round trip, and the environment menu open in the status bar"></p>
+
 **Several environments.** Every environment with a `url` in
 `environments.toml` sits at the top of the sidebar with its round trip, and in
 a menu at the left of the status bar; click one, press `Ctrl+Alt+1` to `9`, or

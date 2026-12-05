@@ -33,6 +33,10 @@ with `perch -L work`.
 
 ## Remote access via tailscale serve
 
+<p align="center"><img src="../assets/readme/remote-access.jpg" width="640" alt="The setup step Remote access: Tailscale (recommended), local network only, own domain, or only this machine"></p>
+
+The first run of the web client or desktop app asks how other devices reach the daemon (later in Settings, Remote access). To set it up by hand:
+
 The daemon only listens on loopback and never speaks TLS itself. `tailscale serve`
 terminates TLS with a valid certificate for `https://<machine>.<tailnet>.ts.net`
 and forwards to it. On the server, in `~/.config/perch/config.toml`:
@@ -67,6 +71,11 @@ Open the link or scan the QR code that `perch pair` prints on the phone, pick a
 device name, and the page pairs itself: the token lands in an HttpOnly cookie
 that no script can read and that lasts 30 days. Pages without a cookie show how
 to pair.
+
+<p align="center">
+  <img src="../assets/readme/web-client.jpg" width="560" alt="The web client: sidebar with workspaces, rooms and watchers, and the overview of every agent">
+  <img src="../assets/readme/pairing.jpg" width="300" alt="The pairing page with an 8 character code and a device name">
+</p>
 
 Release binaries carry the web client. A `cargo build` embeds `web/dist` if it
 exists and a placeholder page otherwise, so node is only needed for the web
