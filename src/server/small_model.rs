@@ -377,3 +377,170 @@ impl Server {
         }
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use std::io::{BufRead, BufReader};
+    use std::net::TcpListener;
+    use std::time::Duration;
+
+    use super::*;
+    use crate::proto::Request;
+
+    #[test]
+    fn plain_http_only_uses_literal_loopback_and_urls_cannot_hide_credentials() {
+        for url in [
+            "http://127.0.0.1:11434/v1",
+            "http://[::1]:11434/v1",
+            "https://example.invalid/v1",
+        ] {
+            assert!(compatible_base(url), "{url}");
+        }
+        for url in [
+            "file:///etc/hosts",
+            "http://127.0.0.1.example.invalid/v1",
+            "http://127.0.0.1:0/v1",
+            "http://192.0.2.1/v1",
+            "https://u:p@example.invalid/v1",
+            "https://example.invalid/v1?key=secret",
+            "https://example.invalid\\@another.invalid/v1",
+        ] {
+            assert!(!compatible_base(url), "{url}");
+        }
+        let external = SmallModelConfig {
+            provider: SmallModelProvider::OpenAi,
+            model: "example".into(),
+            base_url: Some("https://example.invalid/v1".into()),
+            ..Default::default()
+        };
+        assert!(endpoint(&external).is_err());
+    }
+
+    #[test]
+    fn drafts_are_bounded_and_branch_text_is_a_safe_ref_component() {
+        assert_eq!(
+            clean(SmallModelTask::Branch, " `Fix / Login` ").unwrap(),
+            "fix-login"
+        );
+        assert_eq!(
+            clean(SmallModelTask::Title, "Review \u{202e}login\x1b\nMore").unwrap(),
+            "Review login"
+        );
+        assert_eq!(
+            clean(SmallModelTask::PullRequest, "Fix login\n\n- Handle errors").unwrap(),
+            "Fix login\n- Handle errors"
+        );
+        assert!(clean(SmallModelTask::Branch, "⚠").is_err());
+        assert!(clean(SmallModelTask::Test, "No").is_err());
+    }
+
+    #[test]
+    fn title_generation_uses_the_local_completion_api_without_an_agent() {
+        check_endpoint(
+            "200 OK",
+            SmallModelTask::Title,
+            "Draft a login fix",
+            "Fix login validation",
+        );
+    }
+
+    #[test]
+    fn connectivity_test_uses_a_fixed_message_and_redirects_are_refused() {
+        check_endpoint(
+            "307 Temporary Redirect",
+            SmallModelTask::Test,
+            "do not send",
+            "Connection test",
+        );
+    }
+
+    fn check_endpoint(
+        status: &'static str,
+        task: SmallModelTask,
+        input: &'static str,
+        expected: &str,
+    ) {
+        let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+        listener.set_nonblocking(true).unwrap();
+        let base = format!("http://{}/v1", listener.local_addr().unwrap());
+        let client = std::thread::spawn(move || {
+            generate(
+                &SmallModelConfig {
+                    model: "tiny".into(),
+                    base_url: Some(base),
+                    ..Default::default()
+                },
+                task,
+                input,
+            )
+        });
+        let start = std::time::Instant::now();
+        let mut stream = loop {
+            match listener.accept() {
+                Ok((stream, _)) => break stream,
+                Err(err)
+                    if err.kind() == std::io::ErrorKind::WouldBlock
+                        && start.elapsed() < Duration::from_secs(5) =>
+                {
+                    std::thread::sleep(Duration::from_millis(10));
+                }
+                Err(err) => panic!("missing local completion request: {err}"),
+            }
+        };
+        stream
+            .set_read_timeout(Some(Duration::from_secs(5)))
+            .unwrap();
+        let mut reader = BufReader::new(&mut stream);
+        let mut line = String::new();
+        reader.read_line(&mut line).unwrap();
+        assert_eq!(line.trim(), "POST /v1/chat/completions HTTP/1.1");
+        let mut size = 0;
+        loop {
+            line.clear();
+            assert!(reader.read_line(&mut line).unwrap() > 0);
+            let line = line.trim().to_ascii_lowercase();
+            if line.is_empty() {
+                break;
+            }
+            assert!(!line.starts_with("authorization:"));
+            if let Some(value) = line.strip_prefix("content-length: ") {
+                size = value.parse().unwrap();
+            }
+        }
+        let mut body = vec![0; size];
+        reader.read_exact(&mut body).unwrap();
+        let body: Value = serde_json::from_slice(&body).unwrap();
+        assert_eq!(body["model"], "tiny");
+        let user = if task == SmallModelTask::Test {
+            expected
+        } else {
+            input
+        };
+        assert_eq!(body["messages"][1]["content"], user);
+        assert!(body.get("tools").is_none());
+        let reply = json!({"choices":[{"message":{"content": expected}}]}).to_string();
+        write!(stream, "HTTP/1.1 {status}\r\nContent-Length: {}\r\nLocation: /must-not-follow\r\nConnection: close\r\n\r\n{reply}", reply.len()).unwrap();
+        drop(stream);
+        if task == SmallModelTask::Test {
+            assert_eq!(
+                client.join().unwrap().unwrap_err(),
+                "the small model returned HTTP 307"
+            );
+            assert!(listener.accept().is_err());
+        } else {
+            assert_eq!(client.join().unwrap().unwrap(), expected);
+        }
+    }
+
+    #[test]
+    fn generation_and_status_are_refused_inside_panes() {
+        assert!(Request::SmallModelStatus.refused_in_pane());
+        assert!(
+            Request::SmallModelGenerate {
+                task: SmallModelTask::Test,
+                text: String::new(),
+            }
+            .refused_in_pane()
+        );
+    }
+}
