@@ -244,6 +244,17 @@ export function ShipBar({
             if (e.key === "Enter" && (e.ctrlKey || e.metaKey)) e.currentTarget.form?.requestSubmit();
           }}
         />
+        {model?.enabled && git.trusted && (
+          <div className="ship-row">
+            <span className="spacer" />
+              <button type="button" className="button small-btn"
+                title={`Send the change summary to ${model.model}`}
+                disabled={!live || busy || suggesting || (all ? !git.changed : !git.staged.length)}
+                onClick={() => void suggestCommit()}>
+                {suggesting ? "Generating…" : "Suggest message"}
+              </button>
+          </div>
+        )}
         <div className="ship-row">
           <label className="ship-check">
             <input type="checkbox" checked={all} disabled={!git.trusted} onChange={(e) => setAll(e.target.checked)} />
@@ -254,14 +265,6 @@ export function ShipBar({
             {all && git.untracked_count > 0 ? `, ${git.untracked_count} new` : ""}
           </span>
           <span className="spacer" />
-          {model?.enabled && git.trusted && (
-            <button type="button" className="button small-btn"
-              title={`Send the change summary to ${model.model}`}
-              disabled={!live || busy || suggesting || (all ? !git.changed : !git.staged.length)}
-              onClick={() => void suggestCommit()}>
-              {suggesting ? "Generating…" : "Suggest message"}
-            </button>
-          )}
           <button type="submit" className="button small-btn primary" disabled={!canCommit}>
             Commit
           </button>
@@ -396,6 +399,17 @@ export function ShipBar({
             value={prForm.body}
             onChange={(e) => setPrForm({ ...prForm, body: e.target.value })}
           />
+          {model?.enabled && (
+            <div className="ship-row">
+              <span className="spacer" />
+                <button type="button" className="button small-btn"
+                  title={`Send the PR summary to ${model.model}`}
+                  disabled={!live || busy || suggesting}
+                  onClick={() => void suggestPr()}>
+                  {suggesting ? "Generating…" : "Suggest PR text"}
+                </button>
+            </div>
+          )}
           <div className="ship-row">
             <label className="ship-check">
               into
@@ -415,14 +429,6 @@ export function ShipBar({
               Draft
             </label>
             <span className="spacer" />
-            {model?.enabled && (
-              <button type="button" className="button small-btn"
-                title={`Send the PR summary to ${model.model}`}
-                disabled={!live || busy || suggesting}
-                onClick={() => void suggestPr()}>
-                {suggesting ? "Generating…" : "Suggest PR text"}
-              </button>
-            )}
             <button type="button" className="button small-btn quiet" disabled={suggesting} onClick={() => setPrForm(null)}>
               Cancel
             </button>

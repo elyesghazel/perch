@@ -291,7 +291,7 @@ export function DiffPanel({
           </p>
         )}
         {diff && (
-          <ShipBar ws={ws} live={live} version={version} request={request} onChanged={() => void load()} onPr={onPr} />
+          <ShipBar key={ws} ws={ws} live={live} version={version} request={request} onChanged={() => void load()} onPr={onPr} />
         )}
         {diff && files.length === 0 && <p className="faint">No uncommitted changes.</p>}
         {files.length > 0 && (
