@@ -1194,9 +1194,18 @@ Claude web or ChatGPT hand tasks to perch and ask how they are doing through an 
 
 ### Phone notifications (#35)
 
+Kinds and sound (#85): `[notify] finished`, `needs_you`, `failed` and `sound` (all on by default) are
+daemon-owned and set with `notify_kinds` (full scope, refused in a pane; `notify_status` returns them).
+A ring is "failed" when it marks a failure (pane exit code, failed turn, agent exit, failed resume);
+it stays an attention ring on the pane. A kind that is off sends nothing anywhere (command, Web Push,
+ntfy, clients), and the ring still shows in the sidebar and inbox. The notify command also gets
+`PERCH_NOTICE`. With sound off, the Web Push payload includes `silent`, ntfy gets `Priority: 2`,
+and browser and desktop notifications request silent delivery. Terminal alerts with no portable silence flag
+are skipped while the attention ring stays visible.
+
 `fire()` sends every ring, next to `notify.command`, to each Web Push subscription and to an
 optional ntfy topic. Web Push follows RFC 8030/8291/8292: one aes128gcm record (ECDH P-256, HKDF-SHA256,
-AES-128-GCM) carrying `{title, body, pane, kind}`, and a 12-hour ES256 VAPID token. The VAPID key
+AES-128-GCM) carrying `{title, body, pane, kind, silent}`, and a 12-hour ES256 VAPID token. The VAPID key
 (`push-<env>.key`) and up to 20 subscriptions (`push-<env>.json`, oldest dropped, a 404/410 reply drops
 one) live in the state directory as 0600 files. ntfy gets a plain POST with `Title` and `Tags`
 to `[notify] ntfy_url`, with `ntfy_token` as bearer. The token is never sent to clients, and
@@ -1212,7 +1221,7 @@ be https, name a host (no IP literal, not `localhost`) and end in a topic. `noti
 a pane. Full-scope paired phones may subscribe themselves; a subscription remembers the device, and
 revoking the device drops it. A kept ntfy token only stays with a URL on the same host and port.
 config.toml is written atomically (private temp file, then rename; 0600 before a token is in it), and
-the daemon's writers (setup, ntfy, remote access) take one lock around read-modify-write. A TUI that
+the daemon's writers (setup, ntfy, notify kinds, remote access) share a read-modify-write lock. A TUI that
 saves settings it loaded earlier can still overwrite them (not fixed). A TCP client counts as on this
 machine only without forwarding headers, with a loopback `Host` and with no `Origin` or a loopback one,
 so a proxy in front of an own domain that rewrites `Host` does not make remote browsers local.

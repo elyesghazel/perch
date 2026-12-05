@@ -271,7 +271,17 @@ export type ServerMsg =
   | { t: "snapshot_begin"; pane: PaneId; epoch: number; offset: number; rows: number; cols: number }
   | { t: "size"; pane: PaneId; rows: number; cols: number; epoch: number; owner: number | null }
   | { t: "error"; message: string }
-  | { t: "ring"; pane: PaneId; kind: RingKind; title: string; message: string }
+  | {
+      t: "ring";
+      pane: PaneId;
+      kind: RingKind;
+      title: string;
+      message: string;
+      /** "done", "attention" or "failed" (#85); older daemons send none. */
+      notice?: string;
+      /** Whether the notification may make a sound (#85). */
+      sound?: boolean;
+    }
   | { t: "reply"; id: number; result: ReplyResult }
   | { t: "spawned"; pane: PaneId; activate: boolean; agent: boolean }
   | { t: "exited"; pane: PaneId; code: number }
@@ -438,6 +448,7 @@ export type Request =
   | { op: "push_unsubscribe"; endpoint: string }
   | { op: "ntfy_set"; url: string | null; token?: string | null }
   | { op: "notify_test" }
+  | ({ op: "notify_kinds" } & Partial<NotifyKinds>)
   | { op: "pair"; label?: string; scope: "full" | "view" }
   | { op: "revoke"; device: string }
   | ({ op: "search" } & SearchQuery)
@@ -841,4 +852,14 @@ export interface NotifyStatus {
   ok: true;
   push: { key: string; subscriptions: number };
   ntfy: { url: string | null; token: boolean };
+  /** Which rings notify, and whether with a sound (#85). */
+  kinds?: NotifyKinds;
+}
+
+/** `[notify]` kinds and sound (#85), set with `notify_kinds`. */
+export interface NotifyKinds {
+  finished: boolean;
+  needs_you: boolean;
+  failed: boolean;
+  sound: boolean;
 }

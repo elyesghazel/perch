@@ -31,6 +31,7 @@ pub struct Notice {
     pane: u32,
     title: String,
     body: String,
+    silent: bool,
 }
 
 /// The notification as it may be shown.
@@ -44,6 +45,7 @@ fn checked(notice: Notice) -> Notice {
             title
         },
         body: clean(&notice.body, MAX_BODY),
+        silent: notice.silent,
     }
 }
 
@@ -301,7 +303,10 @@ mod system {
             notice.body.clone()
         };
         let replaces = SHOWN.with_borrow(|s| s.replaces(&back.from, notice.pane));
-        let hints = std::collections::HashMap::<String, glib::Variant>::new();
+        let mut hints = std::collections::HashMap::<String, glib::Variant>::new();
+        if notice.silent {
+            hints.insert("suppress-sound".to_string(), true.to_variant());
+        }
         let args = (
             "perch",
             replaces,
@@ -346,7 +351,7 @@ mod system {
 /// Windows toasts. The click comes back as a callback while the app runs.
 #[cfg(windows)]
 mod system {
-    use tauri_winrt_notification::Toast;
+    use tauri_winrt_notification::{Sound, Toast};
 
     use super::{Back, Notice};
 
@@ -363,6 +368,7 @@ mod system {
         let shown = Toast::new(&app_id)
             .title(&notice.title)
             .text1(&notice.body)
+            .sound((!notice.silent).then_some(Sound::Default))
             .on_activated(move |_| {
                 back.open(pane);
                 Ok(())
@@ -423,9 +429,11 @@ mod tests {
             pane: 7,
             title: "a\nb\u{202e}c\u{e0041}\u{ad}d".into(),
             body: "x".repeat(5000),
+            silent: true,
         });
         assert_eq!(notice.title, "a b c  d");
         assert_eq!(notice.body.len(), MAX_BODY);
+        assert!(notice.silent);
         assert_eq!(checked(Notice::default()).title, "perch");
     }
 

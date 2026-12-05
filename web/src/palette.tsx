@@ -19,6 +19,7 @@ import { ShortcutSettings } from "./shortcut-settings";
 import { desktopTray } from "./tray";
 import { SmallModelSettings } from "./small-model";
 import { TraySection } from "./tray-settings";
+import { NotifyKindsSettings } from "./notify-settings";
 import { Avatar } from "./sidebar";
 
 export interface PaletteItem {
@@ -369,6 +370,7 @@ export function Settings({
             <h3 id="set-remote">Remote access</h3>
             <RemoteSettings request={request} live={live} env={env} />
             <h3 id="set-notifications">Notifications</h3>
+            <NotifyKindsSettings request={request} live={live} />
         <div className="setting">
           <span>Web Push and ntfy</span>
           <button type="button" className="button" onClick={() => onSetup("Notifications")}>

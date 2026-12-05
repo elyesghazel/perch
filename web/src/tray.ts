@@ -189,6 +189,7 @@ export interface DesktopNotice {
   pane: number;
   title: string;
   body: string;
+  silent: boolean;
 }
 
 /** The desktop app's native notifications, or null in a browser. A click on

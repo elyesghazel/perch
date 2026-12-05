@@ -11,6 +11,7 @@ import { WatcherApproval, type WatcherCreate, Watchers, waitingWatcherItems } fr
 import { Usage, resetTime, useNow } from "./usage-view";
 import { usageRows } from "./usage";
 import { desktopNotify } from "./tray";
+import { ringOptions } from "./notify-kinds";
 import { useTray } from "./use-tray";
 import { type Dismissal, activity, activityLabel, buildTree, panesWithHelperUsage, dismissal, inboxItems, moreUrgent, workspaceOf } from "./model";
 import { Overview } from "./overview";
@@ -542,7 +543,7 @@ function Session({ name, openHome, systemLight, onRetry, onPaired }: SessionProp
             terms.get(message.pane)?.size(message.epoch, message.rows, message.cols, message.owner);
             break;
           case "ring":
-            notify(message.pane, message.title, message.message);
+            notify(message.pane, message.title, message.message, message.sound);
             break;
           case "agent_events":
             agentLogs.apply(message.pane, message.agent, message.reset, message.events);
@@ -578,18 +579,18 @@ function Session({ name, openHome, systemLight, onRetry, onPaired }: SessionProp
     conn.current = connection;
     connection.open();
 
-    function notify(id: PaneId, title: string, body: string) {
+    function notify(id: PaneId, title: string, body: string, sound?: boolean) {
       const looking = id === view.current.focused && document.visibilityState === "visible";
       if (looking && document.hasFocus()) return;
       const native = desktopNotify();
       if (native) {
         // Refused when too many arrive at once; the tray count still has them.
-        native({ pane: id, title: title || "perch", body }).catch(() => {});
+        native({ pane: id, title: title || "perch", body, silent: sound === false }).catch(() => {});
         return;
       }
       if (notificationPermission() !== "granted") return;
       try {
-        const n = new Notification(title || "perch", { body, tag: `perch-${id}` });
+        const n = new Notification(title || "perch", ringOptions(id, body, sound));
         n.onclick = () => {
           window.focus();
           n.close();

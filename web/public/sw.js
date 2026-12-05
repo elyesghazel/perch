@@ -8,7 +8,7 @@ self.addEventListener("activate", (event) => event.waitUntil(self.clients.claim(
 self.addEventListener("push", (event) => {
   let data = {};
   try {
-    data = event.data ? event.data.json() : {};
+    data = event.data?.json() ?? {};
   } catch {
     data = { body: event.data ? event.data.text() : "" };
   }
@@ -20,6 +20,8 @@ self.addEventListener("push", (event) => {
       body,
       icon: "/icon-192.png",
       tag: pane === null ? "perch" : `perch-pane-${pane}`,
+      // Sound off in Settings, Notifications (#85).
+      silent: data.silent === true,
       data: { pane },
     }),
   );
