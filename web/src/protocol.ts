@@ -2,6 +2,8 @@
 // frames tagged with `t`, PTY bytes in binary frames
 // `[u8 kind][u32 pane][u64 offset][bytes]`, big endian.
 
+import type { Appearance, AppearanceEdit } from "./appearance";
+
 export const PROTOCOL_VERSION = 2;
 
 export const OUTPUT = 0;
@@ -252,8 +254,6 @@ export interface WorktreeSpec {
   base?: string;
   path?: string;
 }
-
-import type { Appearance, AppearanceEdit } from "./appearance";
 
 export type ServerMsg =
   | {

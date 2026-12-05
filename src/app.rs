@@ -1938,6 +1938,33 @@ mod tests {
     }
 
     #[test]
+    fn tui_applies_shared_appearance_and_keeps_it_when_local_settings_change() {
+        use crate::appearance::{Appearance, ColorMode, ColorTheme};
+        use crate::theme::Depth;
+        use ratatui::style::Color;
+
+        let mut app = App::new(Config::default(), |_| {});
+        app.pal.depth = Depth::True;
+        app.handle_message(ServerMsg::State {
+            rev: 1,
+            workspaces: vec![],
+            panes: vec![],
+            usage: vec![],
+            clients: 1,
+            appearance: Some(Appearance {
+                mode: ColorMode::Light,
+                theme: ColorTheme::HighContrast,
+                ..Appearance::default()
+            }),
+        });
+        assert_eq!(app.pal.canvas, Color::Rgb(255, 255, 255));
+        assert_eq!(app.pal.text, Color::Rgb(0, 0, 0));
+        app.applied("theme.variant");
+        assert_eq!(app.pal.canvas, Color::Rgb(255, 255, 255));
+        assert_eq!(app.pal.text, Color::Rgb(0, 0, 0));
+    }
+
+    #[test]
     fn an_archived_thread_is_neither_viewed_nor_subscribed() {
         let mut app = App::new(Config::default(), |_| {});
         emit_state(&mut app, vec![workspace(1, 1, Node::Leaf(1))]);

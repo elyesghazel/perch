@@ -1,3 +1,4 @@
+import type { ITheme } from "@xterm/xterm";
 // The daemon's split tree as nested flex boxes, one xterm.js per leaf, and a
 // draggable divider per split that sends the new ratio to the daemon.
 
@@ -25,7 +26,7 @@ export interface PaneHost {
   events: TermEvents;
   live: boolean;
   fontSize: number;
-  terminalTheme: ReturnType<typeof import("./terminal").termTheme>;
+  terminalTheme: ITheme;
   subscribe(pane: PaneId): void;
   unsubscribe(pane: PaneId): void;
   agents: AgentHost;

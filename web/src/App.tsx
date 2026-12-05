@@ -2,7 +2,7 @@ import { profilesOf } from "./mentions";
 import { DictationEnv, DictationOffer, DictationShown } from "./dictate";
 import { DictationInstall } from "./dictate-install";
 import { archivedThreads, threadChoices } from "./threads";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { type AgentHost, AgentLogs, PermissionAnswer, visible } from "./agent";
 import { Connection, type Status } from "./connection";
 import { type ContinueDraft, continueDraft } from "./continuation";
@@ -51,7 +51,6 @@ import {
 } from "./protocol";
 import { usePrefs } from "./prefs";
 import { DEFAULT_APPEARANCE, readAppearance } from "./appearance";
-import { termTheme } from "./terminal";
 import { Home, type HomeStart } from "./home";
 import { Icon, type IconName, Logo } from "./icons";
 import { SearchView } from "./search";
@@ -61,7 +60,7 @@ import { askMention } from "./mention-ask";
 import { useMemoryCount } from "./memory";
 import { EnvStatus, Machines, useEnvironments } from "./env-view";
 import { environmentLabel } from "./environments";
-import { type TermEvents, Terminals } from "./terminal";
+import { type TermEvents, Terminals, termTheme } from "./terminal";
 import { CloseWorkspace, NewWorktree } from "./worktree";
 import { DiffPanel } from "./diff";
 import type { PrInfo } from "./ship";
@@ -79,6 +78,10 @@ export function App() {
   });
   const [name, setName] = useState(defaultLabel);
   const [session, setSession] = useState({ key: 0, home: false });
+  const systemLight = useSystemLight();
+  useLayoutEffect(() => {
+    if (pairLink) document.documentElement.dataset.colorScheme = systemLight ? "light" : "dark";
+  }, [pairLink, systemLight]);
   useVisualViewport();
 
   useEffect(() => {
@@ -107,6 +110,7 @@ export function App() {
     <Session
       key={session.key}
       name={name}
+      systemLight={systemLight}
       openHome={session.home}
       onRetry={() => setSession(({ key }) => ({ key: key + 1, home: false }))}
       onPaired={(label) => {
@@ -170,6 +174,18 @@ function useVisualViewport() {
       html.removeAttribute("data-kb");
     };
   }, []);
+}
+
+function useSystemLight() {
+  const [systemLight, setSystemLight] = useState(() => matchMedia("(prefers-color-scheme: light)").matches);
+  useEffect(() => {
+    const query = matchMedia("(prefers-color-scheme: light)");
+    const change = () => setSystemLight(query.matches);
+    change();
+    query.addEventListener("change", change);
+    return () => query.removeEventListener("change", change);
+  }, []);
+  return systemLight;
 }
 
 function usePhone(): boolean {
@@ -247,32 +263,26 @@ function useShortcuts(handlers: {
 interface SessionProps {
   name: string;
   openHome: boolean;
+  systemLight: boolean;
   onRetry(): void;
   onPaired(label: string): void;
 }
 
-function Session({ name, openHome, onRetry, onPaired }: SessionProps) {
+function Session({ name, openHome, systemLight, onRetry, onPaired }: SessionProps) {
   const phone = usePhone();
   const prefs = usePrefs();
   const [appearance, setAppearance] = useState(DEFAULT_APPEARANCE);
-  const [systemLight, setSystemLight] = useState(() => matchMedia("(prefers-color-scheme: light)").matches);
-  useEffect(() => {
-    const query = matchMedia("(prefers-color-scheme: light)");
-    const change = () => setSystemLight(query.matches);
-    change();
-    query.addEventListener("change", change);
-    return () => query.removeEventListener("change", change);
-  }, []);
   const light = appearance.mode === "system" ? systemLight : appearance.mode === "light";
   const terminalTheme = useMemo(() => termTheme(light, appearance.theme), [light, appearance.theme]);
-  useEffect(() => {
+  useLayoutEffect(() => {
+    document.documentElement.dataset.colorScheme = light ? "light" : "dark";
+  }, [light]);
+  useLayoutEffect(() => {
     const root = document.documentElement;
-    root.dataset.colorMode = appearance.mode;
     root.dataset.theme = appearance.theme;
     if (appearance.chat_size === null) root.style.removeProperty("--chat-font-size");
     else root.style.setProperty("--chat-font-size", `calc(${appearance.chat_size}px * var(--zoom))`);
     return () => {
-      delete root.dataset.colorMode;
       delete root.dataset.theme;
       root.style.removeProperty("--chat-font-size");
     };
