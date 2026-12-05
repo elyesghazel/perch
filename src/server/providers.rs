@@ -255,7 +255,7 @@ impl Server {
 
     /// `provider_set` (#76): change one agent preset in config.toml.
     pub(super) fn provider_set(&mut self, name: &str, change: ProviderChange) -> Result<()> {
-        let _config = crate::config::config_write_lock();
+        let _config = crate::config::config_write_lock(&self.config_file)?;
         let mut cfg = self.read_config_file()?;
         let Some(preset) = cfg
             .presets
@@ -356,7 +356,7 @@ impl Server {
             name_ok(name),
             "an account name is lowercase letters, digits and -"
         );
-        let _config = crate::config::config_write_lock();
+        let _config = crate::config::config_write_lock(&self.config_file)?;
         let mut cfg = self.read_config_file()?;
         let Some(source) = cfg
             .presets

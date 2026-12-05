@@ -188,7 +188,7 @@ impl Drop for TestDaemon {
     }
 }
 
-fn notification_daemon() -> TestDaemon {
+fn notification_daemon(sound: bool) -> TestDaemon {
     TestDaemon::start_with(|dir| {
         let socket = dir.join("test.sock");
         ipc::ensure_socket_dir(&socket).unwrap();
@@ -196,13 +196,14 @@ fn notification_daemon() -> TestDaemon {
         std::fs::write(
             &script,
             r#"cd -- "$(dirname -- "$0")" || exit 1
-printf '%s\n' "$PERCH_TITLE" "$PERCH_MESSAGE" "$PERCH_RING_KIND" "$PERCH_PANE" "$PERCH_WORKSPACE" > ring.tmp &&
+printf '%s\n' "$PERCH_TITLE" "$PERCH_MESSAGE" "$PERCH_RING_KIND" "$PERCH_PANE" "$PERCH_WORKSPACE" "$PERCH_NOTICE" "$PERCH_NOTIFY_SOUND" > ring.tmp &&
     mv ring.tmp ring.env
 "#,
         )
         .unwrap();
         let mut cfg = Config::default();
         cfg.notify.command = format!("exec sh '{}'", script.display());
+        cfg.notify.sound = sound;
         cfg
     })
 }
@@ -256,16 +257,16 @@ fn capture_ring(daemon: &TestDaemon, message: &str) -> String {
 
 #[test]
 fn notify_command_delivers_ring_without_attached_clients() {
-    let daemon = notification_daemon();
+    let daemon = notification_daemon(false);
     assert_eq!(
         capture_ring(&daemon, "approval needed"),
-        "perch · ring test\napproval needed\nattention\n1\nring test\n"
+        "perch · ring test\napproval needed\nattention\n1\nring test\nattention\n0\n"
     );
 }
 
 #[test]
 fn notify_command_treats_shell_syntax_in_ring_message_as_data() {
-    let daemon = notification_daemon();
+    let daemon = notification_daemon(true);
     let marker = daemon.socket.with_file_name("unexpected");
     let message = format!(
         "$(touch '{}'); touch '{}'",
@@ -274,6 +275,7 @@ fn notify_command_treats_shell_syntax_in_ring_message_as_data() {
     );
     let output = capture_ring(&daemon, &message);
     assert_eq!(output.lines().nth(1), Some(message.as_str()));
+    assert_eq!(output.lines().last(), Some("1"));
     assert!(!marker.exists());
 }
 

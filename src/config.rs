@@ -6,14 +6,6 @@ use std::path::{Path, PathBuf};
 
 use anyhow::{Context, Result};
 
-/// Held around every read-modify-write of config.toml inside the daemon
-/// (setup, ntfy, remote access), so one writer never drops another's change.
-pub static CONFIG_WRITE: std::sync::Mutex<()> = std::sync::Mutex::new(());
-
-/// Take [`CONFIG_WRITE`]; a panicked holder left nothing half-written.
-pub fn config_write_lock() -> std::sync::MutexGuard<'static, ()> {
-    CONFIG_WRITE.lock().unwrap_or_else(|e| e.into_inner())
-}
 use ratatui::style::Color;
 use serde::{Deserialize, Serialize};
 
@@ -359,7 +351,8 @@ pub struct NotifyConfig {
     /// Only forward terminal notifications while the pane is not focused.
     pub only_unfocused: bool,
     /// Optional shell command run by the daemon on every ring, even when detached.
-    /// Gets PERCH_TITLE, PERCH_MESSAGE, PERCH_RING_KIND, PERCH_PANE and PERCH_WORKSPACE.
+    /// Gets PERCH_TITLE, PERCH_MESSAGE, PERCH_RING_KIND, PERCH_NOTICE,
+    /// PERCH_NOTIFY_SOUND, PERCH_PANE and PERCH_WORKSPACE.
     pub command: String,
     /// An ntfy topic URL (https) the daemon posts every ring to (#35).
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -789,6 +782,25 @@ fn read_config_path() -> PathBuf {
     dir.join("config.toml")
 }
 
+/// Serialize config read-modify-write across daemons and TUI processes.
+pub fn config_write_lock(path: &Path) -> Result<std::fs::File> {
+    use std::os::unix::fs::OpenOptionsExt as _;
+
+    let dir = path.parent().context("config path has no parent")?;
+    std::fs::create_dir_all(dir)?;
+    let lock = std::fs::OpenOptions::new()
+        .write(true)
+        .create(true)
+        .truncate(false)
+        .mode(0o600)
+        .custom_flags(libc::O_NOFOLLOW)
+        .open(path.with_extension("lock"))
+        .context("opening the config write lock")?;
+    lock.try_lock()
+        .context("config is busy; try saving again")?;
+    Ok(lock)
+}
+
 impl Config {
     pub fn load() -> Result<(Config, Option<String>)> {
         Config::load_from(&read_config_path())
@@ -809,11 +821,26 @@ impl Config {
         }
     }
 
-    /// Always writes to the new dir, never into a legacy one.
-    pub fn save(&self) -> Result<PathBuf> {
-        let path = config_path();
-        self.save_to(&path)?;
-        Ok(path)
+    /// Save TUI edits in the current config directory.
+    pub fn save_client_settings(&mut self, path: &Path) -> Result<()> {
+        let _lock = config_write_lock(path)?;
+        if path.try_exists()? {
+            let (disk, warning) = Self::load_from(path)?;
+            if let Some(warning) = warning {
+                anyhow::bail!("fix config.toml before saving: {warning}");
+            }
+            // These can be edited in another client while this TUI is open.
+            self.presets = disk.presets;
+            self.mcp = disk.mcp;
+            self.skills = disk.skills;
+            self.notify.finished = disk.notify.finished;
+            self.notify.needs_you = disk.notify.needs_you;
+            self.notify.failed = disk.notify.failed;
+            self.notify.sound = disk.notify.sound;
+            self.notify.ntfy_url = disk.notify.ntfy_url;
+            self.notify.ntfy_token = disk.notify.ntfy_token;
+        }
+        self.save_to_mode(path, self.has_secrets())
     }
 
     pub fn save_to(&self, path: &Path) -> Result<()> {
@@ -946,6 +973,34 @@ mod save_tests {
     use std::os::unix::fs::PermissionsExt;
 
     use super::Config;
+
+    #[test]
+    fn client_save_keeps_notification_preferences_written_after_it_loaded() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("config.toml");
+        let mut client = Config::default();
+        let mut daemon = client.clone();
+        daemon.notify.finished = false;
+        daemon.notify.needs_you = false;
+        daemon.notify.failed = false;
+        daemon.notify.sound = false;
+        daemon.notify.ntfy_url = Some("https://ntfy.sh/example".into());
+        daemon.notify.ntfy_token = Some("test-token".into());
+        daemon.save_to_mode(&path, true).unwrap();
+
+        let lock = super::config_write_lock(&path).unwrap();
+        assert!(client.save_client_settings(&path).is_err());
+        drop(lock);
+
+        client.notify.only_unfocused = false;
+        client.save_client_settings(&path).unwrap();
+        let (saved, _) = Config::load_from(&path).unwrap();
+        let n = saved.notify;
+        assert!(!n.finished && !n.needs_you && !n.failed && !n.sound);
+        assert!(!n.only_unfocused);
+        assert_eq!(n.ntfy_url, daemon.notify.ntfy_url);
+        assert_eq!(n.ntfy_token, daemon.notify.ntfy_token);
+    }
 
     #[test]
     fn saving_is_atomic_keeps_the_mode_and_goes_private_for_secrets() {

@@ -770,7 +770,7 @@ impl Server {
             write_private(file, &serde_json::to_vec_pretty(content)?)?;
             env_path = Some(file.display().to_string());
         }
-        let _config = crate::config::config_write_lock();
+        let _config = crate::config::config_write_lock(&self.config_file)?;
         let mut cfg = self.read_config_file()?;
         let index = match cfg.presets.iter().position(|p| p.name == plan.preset) {
             Some(index) => index,

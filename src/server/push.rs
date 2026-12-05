@@ -801,7 +801,7 @@ impl Server {
     /// Write `[notify] finished/needs_you/failed/sound` to config.toml
     /// (#85); `None` keeps a value as it is.
     fn notify_kinds_set(&mut self, change: [Option<bool>; 4]) -> Result<()> {
-        let _config = crate::config::config_write_lock();
+        let _config = crate::config::config_write_lock(&self.config_file)?;
         let mut cfg = self.read_config_file()?;
         let [finished, needs_you, failed, sound] = change;
         let n = &mut cfg.notify;
@@ -835,7 +835,7 @@ impl Server {
         if let Some(token) = token.as_deref().filter(|t| !t.is_empty()) {
             ntfy_token(token)?;
         }
-        let _config = crate::config::config_write_lock();
+        let _config = crate::config::config_write_lock(&self.config_file)?;
         let mut cfg = self.read_config_file()?;
         // A kept token only goes back to the same server: a new host must be
         // given its own token (or none), so a changed URL never carries it.

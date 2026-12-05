@@ -1221,8 +1221,8 @@ be https, name a host (no IP literal, not `localhost`) and end in a topic. `noti
 a pane. Full-scope paired phones may subscribe themselves; a subscription remembers the device, and
 revoking the device drops it. A kept ntfy token only stays with a URL on the same host and port.
 config.toml is written atomically (private temp file, then rename; 0600 before a token is in it), and
-the daemon's writers (setup, ntfy, notify kinds, remote access) share a read-modify-write lock. A TUI that
-saves settings it loaded earlier can still overwrite them (not fixed). A TCP client counts as on this
+daemon and TUI writers share a file lock around read-modify-write. TUI saves preserve notification
+kinds, sound and ntfy settings from disk. A TCP client counts as on this
 machine only without forwarding headers, with a loopback `Host` and with no `Origin` or a loopback one,
 so a proxy in front of an own domain that rewrites `Host` does not make remote browsers local.
 

@@ -285,7 +285,7 @@ impl RemoteAccess {
             None => None,
         };
         let mut inner = self.inner();
-        let _config = crate::config::config_write_lock();
+        let _config = crate::config::config_write_lock(&self.config)?;
         let mut cfg = self.read_config(&inner)?;
         let result = if enabled {
             let method = method.or(inner.method).unwrap_or(RemoteMethod::Tailscale);

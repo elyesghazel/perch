@@ -271,7 +271,7 @@ impl Server {
         model: Option<String>,
         mode: Option<String>,
     ) -> Result<()> {
-        let _config = crate::config::config_write_lock();
+        let _config = crate::config::config_write_lock(&self.config_file)?;
         let mut cfg = self.read_config_file()?;
         let Some(found) = cfg.presets.iter_mut().find(|p| p.name == preset) else {
             bail!("no preset '{}' in config.toml", tailscale::clean(preset));

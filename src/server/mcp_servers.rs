@@ -451,7 +451,7 @@ impl Server {
     }
 
     fn mcp_write(&mut self, edit: impl FnOnce(&mut Config) -> Result<()>) -> Result<()> {
-        let _config = crate::config::config_write_lock();
+        let _config = crate::config::config_write_lock(&self.config_file)?;
         let mut cfg = self.read_config_file()?;
         edit(&mut cfg)?;
         cfg.save_to_mode(&self.config_file, cfg.has_secrets())?;
