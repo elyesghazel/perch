@@ -1,6 +1,7 @@
 // Commit, push and open a PR from the diff panel (#83).
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { ReplyResult, Request } from "./protocol";
+import { generateText, useSmallModel } from "./small-model";
 import { safeUrl, unpushed as hasUnpushed } from "./ship-parse";
 
 export interface WorkspaceGit {
@@ -87,6 +88,8 @@ export function ShipBar({
   onChanged(): void;
   onPr?(ws: number, pr: PrInfo | null): void;
 }) {
+  const model = useSmallModel(request, live);
+  const [suggesting, setSuggesting] = useState(false);
   const [git, setGit] = useState<WorkspaceGit | null>(null);
   const [message, setMessage] = useState("");
   const editedRef = useRef(false);
@@ -160,8 +163,37 @@ export function ShipBar({
     await load();
   }
 
+  async function suggestCommit() {
+    if (!git) return;
+    setSuggesting(true);
+    setError(null);
+    const reply = await generateText(request, "commit", [
+      git.draft_message,
+      ...(all ? git.untracked : git.staged),
+    ].join("\n"));
+    setSuggesting(false);
+    if ("error" in reply) setError(reply.error);
+    else {
+      setEdited(true);
+      setMessage(reply.text);
+    }
+  }
+
+  async function suggestPr() {
+    if (!prForm) return;
+    setSuggesting(true);
+    setError(null);
+    const reply = await generateText(request, "pull_request", `${prForm.title}\n${prForm.body}`);
+    setSuggesting(false);
+    if ("error" in reply) setError(reply.error);
+    else {
+      const [title, ...body] = reply.text.split("\n");
+      setPrForm((form) => form && { ...form, title, body: body.join("\n") });
+    }
+  }
+
   if (!git) return loadError ? <p className="dp-err">{loadError}</p> : null;
-  const canCommit = git.trusted && live && !busy && !!message.trim() && (all ? git.changed > 0 : git.staged.length > 0);
+  const canCommit = git.trusted && live && !busy && !suggesting && !!message.trim() && (all ? git.changed > 0 : git.staged.length > 0);
   const unpushed = hasUnpushed(git.upstream_sha, git.ahead);
   const canPush = git.trusted && live && !busy && !!git.branch && !!git.remote && unpushed;
   const prUrl = safeUrl(pr?.url);
@@ -203,7 +235,7 @@ export function ShipBar({
           aria-label="Commit message"
           placeholder="Commit message"
           value={message}
-          disabled={!git.trusted}
+          disabled={!git.trusted || suggesting}
           onChange={(e) => {
             setMessage(e.target.value);
             setEdited(true);
@@ -222,6 +254,14 @@ export function ShipBar({
             {all && git.untracked_count > 0 ? `, ${git.untracked_count} new` : ""}
           </span>
           <span className="spacer" />
+          {model?.enabled && git.trusted && (
+            <button type="button" className="button small-btn"
+              title={`Send the change summary to ${model.model}`}
+              disabled={!live || busy || suggesting || (all ? !git.changed : !git.staged.length)}
+              onClick={() => void suggestCommit()}>
+              {suggesting ? "Generating…" : "Suggest message"}
+            </button>
+          )}
           <button type="submit" className="button small-btn primary" disabled={!canCommit}>
             Commit
           </button>
@@ -323,6 +363,7 @@ export function ShipBar({
           aria-label="Pull request"
           onSubmit={(e) => {
             e.preventDefault();
+            if (suggesting) return;
             void run(
               {
                 op: "workspace_pr_create",
@@ -342,6 +383,7 @@ export function ShipBar({
         >
           <input
             aria-label="PR title"
+            disabled={suggesting}
             maxLength={256}
             value={prForm.title}
             onChange={(e) => setPrForm({ ...prForm, title: e.target.value })}
@@ -349,6 +391,7 @@ export function ShipBar({
           <textarea
             rows={4}
             aria-label="PR description"
+            disabled={suggesting}
             maxLength={65536}
             value={prForm.body}
             onChange={(e) => setPrForm({ ...prForm, body: e.target.value })}
@@ -372,10 +415,18 @@ export function ShipBar({
               Draft
             </label>
             <span className="spacer" />
-            <button type="button" className="button small-btn quiet" onClick={() => setPrForm(null)}>
+            {model?.enabled && (
+              <button type="button" className="button small-btn"
+                title={`Send the PR summary to ${model.model}`}
+                disabled={!live || busy || suggesting}
+                onClick={() => void suggestPr()}>
+                {suggesting ? "Generating…" : "Suggest PR text"}
+              </button>
+            )}
+            <button type="button" className="button small-btn quiet" disabled={suggesting} onClick={() => setPrForm(null)}>
               Cancel
             </button>
-            <button type="submit" className="button small-btn primary" disabled={busy || !live || !prForm.title.trim()}>
+            <button type="submit" className="button small-btn primary" disabled={busy || suggesting || !live || !prForm.title.trim()}>
               Create PR
             </button>
           </div>

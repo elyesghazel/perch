@@ -67,6 +67,7 @@ export function workspaceLabel(ws: WorkspaceMeta, index: number, panes: Map<Pane
   if (ws.name) return ws.name;
   const pane = panes.get(ws.focus) ?? panes.get(leaves(ws.root)[0]);
   if (!pane) return `workspace ${index + 1}`;
+  if (pane.agent?.generated_title) return pane.agent.generated_title;
   if (pane.cwd) return basename(pane.cwd);
   return pane.title;
 }

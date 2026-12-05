@@ -1641,6 +1641,7 @@ function Session({ name, openHome, systemLight, onRetry, onPaired }: SessionProp
           presets={presets?.presets ?? []}
           defaultPreset={defaultPreset}
           trusted={repoTrusted}
+          request={request}
           onCreate={newWorktree}
           onClose={() => setDialog(null)}
         />

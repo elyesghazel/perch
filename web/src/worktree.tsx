@@ -5,8 +5,9 @@ import { type FormEvent, useEffect, useRef, useState } from "react";
 import { Icon, ProviderMark } from "./icons";
 import { modeLabel } from "./modes";
 import { Dialog } from "./palette";
-import type { CloseRefusal, Presets, WorkspaceMeta, WorktreeSpec } from "./protocol";
+import type { CloseRefusal, Presets, ReplyResult, Request, WorkspaceMeta, WorktreeSpec } from "./protocol";
 import { basename } from "./model";
+import { generateText, useSmallModel } from "./small-model";
 import { shortPath } from "./sidebar";
 
 /** A quick client-side check; the daemon runs `git check-ref-format`. */
@@ -46,11 +47,15 @@ interface NewProps {
   defaultPreset: string;
   /** Whether the repository is trusted in perch; null while unknown. */
   trusted: boolean | null;
+  request(req: Request): Promise<ReplyResult>;
   onCreate(preset: string, spec: WorktreeSpec): Promise<string | null>;
   onClose(): void;
 }
 
-export function NewWorktree({ repo, presets, defaultPreset, trusted, onCreate, onClose }: NewProps) {
+export function NewWorktree({ repo, presets, defaultPreset, trusted, request, onCreate, onClose }: NewProps) {
+  const model = useSmallModel(request);
+  const [purpose, setPurpose] = useState("");
+  const [suggesting, setSuggesting] = useState(false);
   const [branch, setBranch] = useState("");
   const [base, setBase] = useState("");
   const [preset, setPreset] = useState(defaultPreset);
@@ -63,12 +68,21 @@ export function NewWorktree({ repo, presets, defaultPreset, trusted, onCreate, o
   async function submit(event?: FormEvent) {
     event?.preventDefault();
     const name = branch.trim();
-    if (!name || problem || busy) return;
+    if (!name || problem || busy || suggesting) return;
     setBusy(true);
     const err = await onCreate(preset, { branch: name, ...(base.trim() ? { base: base.trim() } : {}) });
     setBusy(false);
     if (err) setError(err);
     else onClose();
+  }
+
+  async function suggestBranch() {
+    setSuggesting(true);
+    setError(null);
+    const result = await generateText(request, "branch", purpose);
+    setSuggesting(false);
+    if ("error" in result) setError(result.error);
+    else setBranch(result.text);
   }
 
   return (
@@ -104,6 +118,20 @@ export function NewWorktree({ repo, presets, defaultPreset, trusted, onCreate, o
               <span>{shortPath(repo)}</span>
             </p>
           </div>
+          {model?.enabled && (
+            <div className="dlg-field">
+              <label className="dlg-l" htmlFor="branch-purpose">Task summary</label>
+              <span className="dlg-in">
+                <input id="branch-purpose" value={purpose} maxLength={1024} disabled={suggesting}
+                  onChange={(e) => setPurpose(e.target.value)} />
+                <button type="button" className="button small-btn" disabled={!purpose.trim() || busy || suggesting}
+                  onClick={() => void suggestBranch()}>
+                  {suggesting ? "Generating…" : "Suggest branch"}
+                </button>
+              </span>
+              <span className="dlg-hint">The task summary goes to {model.model}.</span>
+            </div>
+          )}
           <div className="dlg-two">
             <label className="dlg-field">
               <span className="dlg-l">Worktree branch</span>
@@ -112,6 +140,7 @@ export function NewWorktree({ repo, presets, defaultPreset, trusted, onCreate, o
                 <input
                   ref={first}
                   value={branch}
+                  disabled={suggesting}
                   onChange={(e) => {
                     setBranch(e.target.value);
                     setError(null);
@@ -158,7 +187,7 @@ export function NewWorktree({ repo, presets, defaultPreset, trusted, onCreate, o
           <button type="button" className="button quiet" onClick={onClose}>
             Cancel
           </button>
-          <button type="submit" className="button primary" disabled={!branch.trim() || !!problem || busy}>
+          <button type="submit" className="button primary" disabled={!branch.trim() || !!problem || busy || suggesting}>
             Create
           </button>
         </footer>

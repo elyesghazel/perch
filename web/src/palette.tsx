@@ -17,6 +17,7 @@ import type { SetupStep } from "./setup";
 import type { Binding, Host } from "./keymap";
 import { ShortcutSettings } from "./shortcut-settings";
 import { desktopTray } from "./tray";
+import { SmallModelSettings } from "./small-model";
 import { TraySection } from "./tray-settings";
 import { Avatar } from "./sidebar";
 
@@ -358,6 +359,7 @@ export function Settings({
         </div>
             <h3 id="set-providers">Providers</h3>
             <ProvidersSettings request={request} live={live} onSignIn={onSignIn} />
+            <SmallModelSettings request={request} live={live} />
             <h3 id="set-mcp">MCP servers and skills</h3>
             <McpSettings request={request} live={live} />
             <h3 id="set-dictation">Dictation</h3>

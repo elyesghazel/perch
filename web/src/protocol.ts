@@ -69,6 +69,7 @@ export interface PendingPermission {
 }
 
 export interface AgentMeta {
+  generated_title?: string;
   /** Set on a mentioned profile's session (#34). */
   profile?: { handle: string; name: string; avatar?: string | null } | null;
   id: string;
@@ -373,6 +374,8 @@ export type Command =
 export type AgentDecision = "allow" | "deny" | "always";
 
 /** The control requests a browser uses (`proto::Request`), always as the user. */
+export type SmallModelTask = "test" | "title" | "branch" | "commit" | "pull_request";
+
 export type Request =
   | { op: "chat_to_workspace"; path: string; dest: string; check?: boolean }
   | { op: "read"; pane: PaneId; lines?: number }
@@ -419,6 +422,8 @@ export type Request =
   | { op: "mcp_remove"; name: string }
   | { op: "skill_set"; name: string; hidden: boolean }
   | { op: "provider_suggest" }
+  | { op: "small_model_status" }
+  | { op: "small_model_generate"; task: SmallModelTask; text?: string }
   | {
       op: "provider_install";
       package: string;

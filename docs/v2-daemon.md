@@ -1512,3 +1512,38 @@ The TUI keeps working after each step.
 5. **Daemon upgrades kill every pty** (no fd handoff). The `proto` version goes in `hello` and clients warn on a mismatch; `perch serve --replace` comes later.
 6. **One actor parses every pane**, so a flooding pane delays the rest. If profiling shows it, move `process()` onto the reader threads with a `Mutex<Parser>` per session.
 7. **Refactoring `app.rs` (1555 lines)** is the risk in steps 1-3. Keep `ui.rs` compiling against a `PaneView` with the same accessors (`parser.screen()`, `title()`, `ring`, `state`).
+
+## Optional small model for drafts (#88)
+
+Set `[small_model]` in the daemon's `config.toml`, then restart the daemon. This
+example uses an Ollama server on the same host and a model already installed
+there.
+
+```toml
+[small_model]
+provider = "compatible"
+base_url = "http://127.0.0.1:11434/v1"
+model = "your-installed-model"
+thread_titles = true
+```
+
+Set `provider = "anthropic"`, `"openai"`, or `"openrouter"` and omit
+`base_url` for the provider's hosted API. Set the model ID and provide
+`ANTHROPIC_API_KEY`, `OPENAI_API_KEY`, or `OPENROUTER_API_KEY` in the daemon's
+environment. `api_key_env` names a different variable, including for a
+compatible server that needs a bearer credential. A compatible endpoint
+must use HTTPS or literal loopback HTTP. The daemon needs `curl` on its path.
+
+Settings → Providers → Small model → Test sends a fixed probe. Branch, commit
+and PR suggestions send the entered task summary, change summary or PR draft
+when requested and fill editable fields. With `thread_titles = true`, the
+first user prompt of a thread is also sent to this endpoint to generate its
+title. Choose an endpoint permitted to receive that text. This title setting
+defaults to off. Model responses are text only, and the worktree and shipping
+commands still apply their usual validation and confirmation.
+
+Endpoint and key selection are daemon configuration. The request protocol
+offers status and bounded text generation to full clients outside panes, with
+no URL or key accepted from a request. The transport skips proxy and curl
+configuration, checks HTTPS certificates, follows no redirects and caps time,
+response size and concurrent requests.
