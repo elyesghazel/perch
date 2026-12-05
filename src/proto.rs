@@ -16,6 +16,10 @@ use crate::auth::Scope;
 use crate::config::Config;
 use crate::layout::{Dir, Node, PaneId, Split};
 
+fn default_true() -> bool {
+    true
+}
+
 pub type WorkspaceId = u32;
 pub use crate::protocol_version::PROTOCOL_VERSION;
 
@@ -450,7 +454,7 @@ pub enum ServerMsg {
         #[serde(default)]
         notice: String,
         /// Whether the notification should make a sound (#85).
-        #[serde(default)]
+        #[serde(default = "default_true")]
         sound: bool,
     },
     Reply {

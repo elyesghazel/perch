@@ -1411,7 +1411,12 @@ impl Server {
         if code == 0 && self.cfg.close_on_clean_exit {
             self.close_pane(id);
         } else {
-            p.set_failed(format!("exited with {code}"));
+            let message = format!("exited with {code}");
+            if code == 0 {
+                p.set_ring(RingKind::Done, message);
+            } else {
+                p.set_failed(message);
+            }
             p.state = AgentState::Exited;
             self.publish_state();
             self.fire(id);

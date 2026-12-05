@@ -954,8 +954,13 @@ impl App {
                 pane,
                 title,
                 message,
+                sound,
                 ..
-            } => self.show_ring(pane, &title, &message),
+            } => {
+                if sound {
+                    self.show_ring(pane, &title, &message);
+                }
+            }
             ServerMsg::Reply { id, result } => {
                 self.composer_reply(id, &result);
                 if let Err(error) = result {
