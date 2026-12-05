@@ -925,24 +925,33 @@ impl Server {
     /// handing over to each other until the user speaks again (#36).
     pub fn agent_prompt(&mut self, pane: PaneId, text: &str) -> Result<(), String> {
         self.room_stop(pane);
-        self.send_agent_prompt(pane, text, None)
+        self.send_agent_prompt(pane, text, None, None)
     }
 
     pub(super) fn user_agent_prompt(&mut self, pane: PaneId, text: &str) -> Result<(), String> {
+        self.user_agent_prompt_with_title(pane, text, text)
+    }
+
+    pub(super) fn user_agent_prompt_with_title(
+        &mut self,
+        pane: PaneId,
+        prompt: &str,
+        title_input: &str,
+    ) -> Result<(), String> {
         self.room_stop(pane);
-        self.send_agent_prompt(pane, text, Some(true))
+        self.send_agent_prompt(pane, prompt, Some(true), Some(title_input))
     }
 
     /// A handoff brief a person sends on: it gets the folder's memory, but an
     /// agent wrote it, so nothing in it is saved.
     pub(super) fn brief_agent_prompt(&mut self, pane: PaneId, text: &str) -> Result<(), String> {
         self.room_stop(pane);
-        self.send_agent_prompt(pane, text, Some(false))
+        self.send_agent_prompt(pane, text, Some(false), None)
     }
 
     /// Start or add to a turn, leaving the room as it is.
     pub(super) fn send_prompt(&mut self, pane: PaneId, text: &str) -> Result<(), String> {
-        self.send_agent_prompt(pane, text, None)
+        self.send_agent_prompt(pane, text, None, None)
     }
 
     /// `person`: sent by a client outside panes; true when the words are theirs.
@@ -951,6 +960,7 @@ impl Server {
         pane: PaneId,
         text: &str,
         person: Option<bool>,
+        title_input: Option<&str>,
     ) -> Result<(), String> {
         self.active_agent_mut(pane)?;
         if text.trim().is_empty() {
@@ -977,8 +987,8 @@ impl Server {
             let id = &self.panes[&pane].agent.as_deref().unwrap().id;
             store.set_limit(id, None);
         }
-        if person == Some(true) {
-            self.start_thread_title(pane, text);
+        if let Some(input) = title_input {
+            self.start_thread_title(pane, input);
         }
         let p = self.panes.get_mut(&pane).unwrap();
         p.ring = None;

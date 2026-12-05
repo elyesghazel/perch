@@ -1,6 +1,9 @@
 //! Text-only model requests. No tools, provider SDK or coding agent process.
 
+use std::fs::OpenOptions;
 use std::io::{Read, Write};
+use std::os::unix::fs::{MetadataExt, OpenOptionsExt};
+use std::path::Path;
 use std::process::{Command, Stdio};
 use std::sync::atomic::{AtomicUsize, Ordering};
 
@@ -59,48 +62,68 @@ fn compatible_base(base: &str) -> bool {
     })
 }
 
-fn endpoint(cfg: &SmallModelConfig) -> Result<(String, Option<&str>), String> {
+fn endpoint(cfg: &SmallModelConfig) -> Result<String, String> {
     use SmallModelProvider::*;
     if cfg.model.is_empty() || cfg.model.len() > 256 || cfg.model.chars().any(char::is_control) {
         return Err("set a model in [small_model] on the daemon".into());
     }
-    let (base, route, default_key) = match cfg.provider {
-        Anthropic => (
-            "https://api.anthropic.com/v1",
-            "messages",
-            Some("ANTHROPIC_API_KEY"),
-        ),
-        OpenAi => (
-            "https://api.openai.com/v1",
-            "chat/completions",
-            Some("OPENAI_API_KEY"),
-        ),
-        OpenRouter => (
-            "https://openrouter.ai/api/v1",
-            "chat/completions",
-            Some("OPENROUTER_API_KEY"),
-        ),
+    let (base, route) = match cfg.provider {
+        Anthropic => ("https://api.anthropic.com/v1", "messages"),
+        OpenAi => ("https://api.openai.com/v1", "chat/completions"),
+        OpenRouter => ("https://openrouter.ai/api/v1", "chat/completions"),
         Compatible => (
             cfg.base_url
                 .as_deref()
                 .filter(|url| compatible_base(url))
                 .ok_or_else(|| {
-                    "set [small_model] base_url to HTTPS or a loopback HTTP address".to_string()
+                    "set [small_model] base_url to HTTPS or a literal loopback HTTP address"
+                        .to_string()
                 })?,
             "chat/completions",
-            None,
         ),
     };
-    if cfg.provider != Compatible && cfg.base_url.is_some() {
-        return Err("choose the compatible provider for a custom base_url".into());
+    if cfg.provider != Compatible {
+        if cfg.base_url.is_some() {
+            return Err("choose the compatible provider for a custom base_url".into());
+        }
+        if cfg.api_key_file.is_none() {
+            return Err("set [small_model] api_key_file on the daemon".into());
+        }
     }
-    let key = cfg.api_key_env.as_deref().or(default_key);
-    if key.is_some_and(|name| {
-        name.is_empty() || !name.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'_')
-    }) {
-        return Err("invalid [small_model] api_key_env variable name".into());
+    if base.starts_with("http://") && (!cfg.allow_loopback_http || cfg.api_key_file.is_some()) {
+        return Err("plain loopback needs allow_loopback_http = true and no API key".into());
     }
-    Ok((format!("{}/{route}", base.trim_end_matches('/')), key))
+    if cfg
+        .api_key_file
+        .as_ref()
+        .is_some_and(|path| !path.is_absolute())
+    {
+        return Err("set an absolute [small_model] api_key_file path".into());
+    }
+    Ok(format!("{}/{route}", base.trim_end_matches('/')))
+}
+
+fn read_key(path: &Path) -> Result<String, String> {
+    let bad_file =
+        "the small model API key file must be a private regular file owned by the daemon user";
+    let file = OpenOptions::new()
+        .read(true)
+        .custom_flags(libc::O_NOFOLLOW | libc::O_NONBLOCK)
+        .open(path)
+        .map_err(|_| bad_file)?;
+    let meta = file.metadata().map_err(|_| bad_file)?;
+    if !meta.is_file() || meta.uid() != crate::ipc::uid() || meta.mode() & 0o077 != 0 {
+        return Err(bad_file.into());
+    }
+    let mut key = String::new();
+    file.take(4099)
+        .read_to_string(&mut key)
+        .map_err(|_| "could not read the small model API key")?;
+    let key = key.trim_end_matches(['\r', '\n']);
+    if key.is_empty() || key.len() > 4096 || !key.bytes().all(|b| b.is_ascii_graphic()) {
+        return Err("invalid small model API key".into());
+    }
+    Ok(key.to_owned())
 }
 
 fn instruction(task: SmallModelTask) -> &'static str {
@@ -179,7 +202,7 @@ pub(super) fn generate(
     if task != SmallModelTask::Test && text.trim().is_empty() {
         return Err("enter a description for the small model".into());
     }
-    let (url, key) = endpoint(cfg)?;
+    let url = endpoint(cfg)?;
     let text = if task == SmallModelTask::Test {
         "Connection test"
     } else {
@@ -192,20 +215,7 @@ pub(super) fn generate(
     let text = &text[..limit];
     let system = instruction(task);
     let anthropic = cfg.provider == SmallModelProvider::Anthropic;
-    let key = key
-        .map(|name| {
-            std::env::var(name)
-                .ok()
-                .filter(|key| {
-                    !key.is_empty()
-                        && key.len() <= 4096
-                        && key.bytes().all(|b| b.is_ascii_graphic())
-                })
-                .ok_or_else(|| {
-                    "the small model API key is missing or invalid on the daemon".to_string()
-                })
-        })
-        .transpose()?;
+    let key = cfg.api_key_file.as_deref().map(read_key).transpose()?;
     let mut headers = String::from("Content-Type: application/json\n");
     if let Some(key) = key {
         if anthropic {
@@ -330,12 +340,16 @@ impl Server {
             "model": cfg.model, "thread_titles": cfg.thread_titles})
     }
 
-    pub(super) fn start_thread_title(&self, pane: PaneId, text: &str) {
+    pub(super) fn start_thread_title(&mut self, pane: PaneId, text: &str) {
         let cfg = &self.cfg.small_model;
         if !cfg.thread_titles || endpoint(cfg).is_err() {
             return;
         }
-        let Some(agent) = self.panes.get(&pane).and_then(|p| p.agent.as_deref()) else {
+        let Some(agent) = self
+            .panes
+            .get_mut(&pane)
+            .and_then(|p| p.agent.as_deref_mut())
+        else {
             return;
         };
         if agent.profile.is_some()
@@ -351,18 +365,17 @@ impl Server {
         let Ok(slot) = Slot::take() else { return };
         let cfg = cfg.clone();
         let text: String = text.chars().take(MAX_INPUT).collect();
+        agent.pending_title = true;
         let agent = agent.id.clone();
         let events = self.events.clone();
         std::thread::spawn(move || {
             let title = generate(&cfg, SmallModelTask::Title, &text);
             drop(slot);
-            if let Ok(title) = title {
-                let _ = events.send(ServerEvent::ThreadTitle(pane, agent, title));
-            }
+            let _ = events.send(ServerEvent::ThreadTitle(pane, agent, title.ok()));
         });
     }
 
-    pub(super) fn thread_title_done(&mut self, pane: PaneId, id: &str, title: String) {
+    pub(super) fn thread_title_done(&mut self, pane: PaneId, id: &str, title: Option<String>) {
         let Some(agent) = self
             .panes
             .get_mut(&pane)
@@ -370,8 +383,8 @@ impl Server {
         else {
             return;
         };
-        if agent.id == id && agent.links.title.is_none() {
-            agent.links.title = Some(title);
+        if agent.id == id && std::mem::take(&mut agent.pending_title) && title.is_some() {
+            agent.links.title = title;
             self.save_links(pane);
             self.publish_state();
         }
@@ -414,6 +427,59 @@ mod tests {
             ..Default::default()
         };
         assert!(endpoint(&external).is_err());
+    }
+
+    #[test]
+    fn loopback_requires_opt_in_and_refuses_credentials() {
+        let mut cfg = SmallModelConfig {
+            model: "tiny".into(),
+            base_url: Some("http://127.0.0.1:11434/v1".into()),
+            ..Default::default()
+        };
+        assert!(endpoint(&cfg).is_err());
+        cfg.allow_loopback_http = true;
+        assert!(endpoint(&cfg).is_ok());
+        cfg.api_key_file = Some("/run/credentials/perch/tiny".into());
+        assert!(endpoint(&cfg).is_err());
+    }
+
+    #[test]
+    fn credentials_must_come_from_a_private_regular_file() {
+        use std::os::unix::fs::{PermissionsExt, symlink};
+        let dir = tempfile::tempdir().unwrap();
+        let file = dir.path().join("key");
+        std::fs::write(&file, "fixture-key\n").unwrap();
+        std::fs::set_permissions(&file, std::fs::Permissions::from_mode(0o644)).unwrap();
+        assert!(read_key(&file).is_err());
+        std::fs::set_permissions(&file, std::fs::Permissions::from_mode(0o600)).unwrap();
+        assert_eq!(read_key(&file).unwrap(), "fixture-key");
+        let alias = dir.path().join("alias");
+        symlink(&file, &alias).unwrap();
+        assert!(read_key(&alias).is_err());
+        std::fs::write(&file, "fixture-key\r\nExtra: header").unwrap();
+        assert!(read_key(&file).is_err());
+    }
+
+    #[test]
+    fn generated_title_is_display_only_and_cannot_reappear_after_purge() {
+        use super::super::agent_panes::tests::Harness;
+
+        let mut h = Harness::with_store("small-model-purge");
+        let pane = h.new_agent();
+        let wi = h.server.ws_of(pane).unwrap();
+        let workspace = h.server.ws_name(wi);
+        let id = h.server.panes[&pane].agent.as_ref().unwrap().id.clone();
+        h.server.agent_mut(pane).unwrap().pending_title = true;
+        h.server
+            .thread_title_done(pane, &id, Some("A private title".into()));
+        assert_eq!(h.server.panes[&pane].meta().title, "A private title");
+        assert_eq!(h.server.ws_name(wi), workspace);
+        assert_ne!(h.server.panes[&pane].title(), "A private title");
+        h.server.agent_mut(pane).unwrap().pending_title = true;
+        h.server.agents_purge(Some(pane)).unwrap();
+        h.server
+            .thread_title_done(pane, &id, Some("A delayed private title".into()));
+        assert!(h.server.agent_mut(pane).unwrap().links.title.is_none());
     }
 
     #[test]
@@ -468,12 +534,31 @@ mod tests {
                 &SmallModelConfig {
                     model: "tiny".into(),
                     base_url: Some(base),
+                    allow_loopback_http: true,
                     ..Default::default()
                 },
                 task,
                 input,
             )
         });
+        let user = if task == SmallModelTask::Test {
+            expected
+        } else {
+            input
+        };
+        reply_to_completion(&listener, status, user, expected);
+        if task == SmallModelTask::Test {
+            assert_eq!(
+                client.join().unwrap().unwrap_err(),
+                "the small model returned HTTP 307"
+            );
+            assert!(listener.accept().is_err());
+        } else {
+            assert_eq!(client.join().unwrap().unwrap(), expected);
+        }
+    }
+
+    fn reply_to_completion(listener: &TcpListener, status: &str, user: &str, response: &str) {
         let start = std::time::Instant::now();
         let mut stream = loop {
             match listener.accept() {
@@ -511,24 +596,47 @@ mod tests {
         reader.read_exact(&mut body).unwrap();
         let body: Value = serde_json::from_slice(&body).unwrap();
         assert_eq!(body["model"], "tiny");
-        let user = if task == SmallModelTask::Test {
-            expected
-        } else {
-            input
-        };
         assert_eq!(body["messages"][1]["content"], user);
         assert!(body.get("tools").is_none());
-        let reply = json!({"choices":[{"message":{"content": expected}}]}).to_string();
+        let reply = json!({"choices":[{"message":{"content": response}}]}).to_string();
         write!(stream, "HTTP/1.1 {status}\r\nContent-Length: {}\r\nLocation: /must-not-follow\r\nConnection: close\r\n\r\n{reply}", reply.len()).unwrap();
         drop(stream);
-        if task == SmallModelTask::Test {
-            assert_eq!(
-                client.join().unwrap().unwrap_err(),
-                "the small model returned HTTP 307"
-            );
-            assert!(listener.accept().is_err());
-        } else {
-            assert_eq!(client.join().unwrap().unwrap(), expected);
+    }
+
+    #[test]
+    fn diff_comment_title_only_sends_the_authors_words() {
+        use super::super::agent_panes::tests::Harness;
+
+        let mut h = Harness::new("small-model-comment");
+        let pane = h.new_agent();
+        let ws = h.server.workspaces[h.server.ws_of(pane).unwrap()].id;
+        let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+        listener.set_nonblocking(true).unwrap();
+        h.server.cfg.small_model = SmallModelConfig {
+            model: "tiny".into(),
+            base_url: Some(format!("http://{}/v1", listener.local_addr().unwrap())),
+            allow_loopback_http: true,
+            thread_titles: true,
+            ..Default::default()
+        };
+        h.server
+            .diff_comment(
+                ws,
+                "private.rs",
+                Some(3),
+                "private source",
+                "Please remove this",
+                Some(pane),
+            )
+            .unwrap();
+        reply_to_completion(&listener, "200 OK", "Please remove this", "Remove old code");
+        loop {
+            if let ServerEvent::ThreadTitle(_, _, title) =
+                h.rx.recv_timeout(Duration::from_secs(5)).unwrap()
+            {
+                assert_eq!(title.as_deref(), Some("Remove old code"));
+                break;
+            }
         }
     }
 

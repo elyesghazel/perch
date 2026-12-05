@@ -247,12 +247,12 @@ export function ShipBar({
         {model?.enabled && git.trusted && (
           <div className="ship-row">
             <span className="spacer" />
-              <button type="button" className="button small-btn"
-                title={`Send the change summary to ${model.model}`}
-                disabled={!live || busy || suggesting || (all ? !git.changed : !git.staged.length)}
-                onClick={() => void suggestCommit()}>
-                {suggesting ? "Generating…" : "Suggest message"}
-              </button>
+            <button type="button" className="button small-btn"
+              title={`Send the change summary to ${model.model}`}
+              disabled={!live || busy || suggesting || (all ? !git.changed : !git.staged.length)}
+              onClick={() => void suggestCommit()}>
+              {suggesting ? "Generating…" : "Suggest message"}
+            </button>
           </div>
         )}
         <div className="ship-row">
@@ -402,12 +402,12 @@ export function ShipBar({
           {model?.enabled && (
             <div className="ship-row">
               <span className="spacer" />
-                <button type="button" className="button small-btn"
-                  title={`Send the PR summary to ${model.model}`}
-                  disabled={!live || busy || suggesting}
-                  onClick={() => void suggestPr()}>
-                  {suggesting ? "Generating…" : "Suggest PR text"}
-                </button>
+              <button type="button" className="button small-btn"
+                title={`Send the PR summary to ${model.model}`}
+                disabled={!live || busy || suggesting}
+                onClick={() => void suggestPr()}>
+                {suggesting ? "Generating…" : "Suggest PR text"}
+              </button>
             </div>
           )}
           <div className="ship-row">

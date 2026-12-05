@@ -525,6 +525,7 @@ pub struct AgentPane {
     pub acp_delegate_mode: Option<String>,
     /// Continued in / continued from another thread (#57).
     pub links: Links,
+    pub(super) pending_title: bool,
     /// Workspace to rejoin if it still exists in this daemon.
     pub archived_from: Option<crate::proto::WorkspaceId>,
     pub(super) profile: Option<profiles::Binding>,
@@ -583,6 +584,7 @@ impl AgentPane {
             mcp: Default::default(),
             acp_delegate_mode: None,
             links: Links::default(),
+            pending_title: false,
             archived_from: None,
             profile: None,
             profile_meta: None,
@@ -1512,6 +1514,8 @@ impl AgentPane {
     /// Drop the memory tail. Ids go on from `last_id`.
     pub fn forget(&mut self) {
         self.tail.clear();
+        self.links.title = None;
+        self.pending_title = false;
     }
 
     /// The oldest event id still in memory.

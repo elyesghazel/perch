@@ -653,6 +653,11 @@ impl Store {
                     tx.execute("DELETE FROM events", [])?
                 }
             };
+            tx.execute(
+                "UPDATE agents SET links = json_remove(links, '$.title')
+                 WHERE (?1 IS NULL OR id = ?1) AND json_valid(links)",
+                [agent],
+            )?;
             tx.commit()?;
             // A reader (the search thread) can hold the log; the busy timeout
             // waits for it, and a log that still could not be emptied is an error.
@@ -1317,6 +1322,10 @@ mod tests {
         let mut store = Store::open(&path).unwrap();
         for agent in ["a1", "a2", "gone"] {
             store.add_agent(agent, "x", &spec(), 1);
+            store.set_links(
+                agent,
+                &serde_json::json!({"title": format!("title-{agent}"), "pinned": true}).to_string(),
+            );
         }
         let secret = |agent: &str| vec![format!("{{\"text\":\"marker-{agent}-0123456789\"}}")];
         for agent in ["a1", "a2", "gone"] {
@@ -1340,14 +1349,17 @@ mod tests {
                     .is_ok_and(|bytes| bytes.windows(needle.len()).any(|w| w == needle.as_bytes()))
             })
         };
-        assert!(on_disk("marker-a1"));
+        assert!(on_disk("marker-a1") && on_disk("title-a1"));
 
         assert_eq!(store.purge(Some("a1")).unwrap(), 2);
         assert_eq!(store.event_count("a1"), 0);
         assert_eq!(store.event_count("a2"), 1);
         assert!(!on_disk("marker-a1"), "no copy left in the file or the log");
         assert!(on_disk("marker-a2"));
+        assert!(!on_disk("title-a1") && on_disk("title-a2"));
         let open = store.open_agents();
+        let kept = open.iter().find(|thread| thread.id == "a1").unwrap();
+        assert_eq!(kept.links.as_deref(), Some(r#"{"pinned":true}"#));
         assert_eq!(open.len(), 2, "purging keeps open agents");
         assert_eq!(
             open[0].pending,
@@ -1357,6 +1369,7 @@ mod tests {
 
         assert_eq!(store.purge(None).unwrap(), 2);
         assert!(!on_disk("marker-a2") && !on_disk("marker-gone"));
+        assert!(!on_disk("title-a2") && !on_disk("title-gone"));
         assert_eq!(store.open_agents().len(), 2);
         let closed: i64 = store
             .db

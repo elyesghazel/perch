@@ -598,7 +598,7 @@ impl Server {
                 .first()
                 .ok_or_else(|| format!("workspace {ws} has no agent to send the comment to"))?,
         };
-        self.user_agent_prompt(target, &comment_prompt(path, line, quote, text))?;
+        self.user_agent_prompt_with_title(target, &comment_prompt(path, line, quote, text), text)?;
         Ok(json!({ "ok": true, "pane": target }))
     }
 }

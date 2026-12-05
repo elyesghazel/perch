@@ -59,14 +59,15 @@ pub struct Config {
 }
 
 /// Optional text generation on the daemon (#88). The credential stays in
-/// the daemon's environment; the client sees only the model and provider.
+/// a private file; the client sees only the model and provider.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct SmallModelConfig {
     pub provider: SmallModelProvider,
     pub model: String,
     pub base_url: Option<String>,
-    pub api_key_env: Option<String>,
+    pub api_key_file: Option<PathBuf>,
+    pub allow_loopback_http: bool,
     pub thread_titles: bool,
 }
 

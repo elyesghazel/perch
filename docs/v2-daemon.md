@@ -1524,22 +1524,26 @@ there.
 provider = "compatible"
 base_url = "http://127.0.0.1:11434/v1"
 model = "your-installed-model"
+allow_loopback_http = true
 thread_titles = true
 ```
 
 Set `provider = "anthropic"`, `"openai"`, or `"openrouter"` and omit
-`base_url` for the provider's hosted API. Set the model ID and provide
-`ANTHROPIC_API_KEY`, `OPENAI_API_KEY`, or `OPENROUTER_API_KEY` in the daemon's
-environment. `api_key_env` names a different variable, including for a
-compatible server that needs a bearer credential. A compatible endpoint
-must use HTTPS or literal loopback HTTP. The daemon needs `curl` on its path.
+`base_url` for the provider's hosted API. Set the model ID and set
+`api_key_file` to an absolute path to a private regular file (mode 0600)
+owned by the daemon user and containing only the key. Compatible HTTPS
+endpoints can also use this file for bearer authentication. Plain HTTP
+requires literal loopback, explicit opt-in and no key. A process able to
+bind the same port can receive these requests when the model server stops.
+The daemon needs `curl` on its path.
 
 Settings → Providers → Small model → Test sends a fixed probe. Branch, commit
 and PR suggestions send the entered task summary, change summary or PR draft
 when requested and fill editable fields. With `thread_titles = true`, the
 first user prompt of a thread is also sent to this endpoint to generate its
-title. Choose an endpoint permitted to receive that text. This title setting
-defaults to off. Model responses are text only, and the worktree and shipping
+title. A diff comment sends only the author's words for the title. Choose an
+endpoint permitted to receive that text. This title setting defaults to off.
+Generated titles stay in the client display and are removed by history purge. Model responses are text only, and the worktree and shipping
 commands still apply their usual validation and confirmation.
 
 Endpoint and key selection are daemon configuration. The request protocol

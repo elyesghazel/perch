@@ -94,7 +94,7 @@ enum ServerEvent {
     AgentLine(PaneId, u64, agent::Line),
     /// An agent pane's process closed its output.
     AgentExited(PaneId, u64),
-    ThreadTitle(PaneId, String, String),
+    ThreadTitle(PaneId, String, Option<String>),
     /// A worker thread finished a git worktree step (#40).
     Worktree(Box<worktree::Job>),
     /// A worker thread finished a watcher step (#30).
