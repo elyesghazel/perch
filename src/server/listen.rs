@@ -879,13 +879,17 @@ fn same_user(stream: &UnixStream) -> bool {
 const MAX_ANCESTORS: usize = 128;
 
 /// Whether the peer runs inside a pane, so must not mint or revoke network
-/// credentials, nor answer, start, configure, purge or search agents. Fails closed when the
-/// peer or the panes cannot be read.
+/// credentials, nor answer, start, configure, purge or search agents. Also
+/// checks ancestry under other local environments. An unreadable peer fails
+/// closed.
 #[cfg(target_os = "linux")]
 fn peer_in_pane(stream: &UnixStream, shared: &Shared) -> bool {
     let Some(pid) = peer_cred(stream).and_then(|creds| u32::try_from(creds.pid).ok()) else {
         return true;
     };
+    if has_daemon_ancestor(pid) {
+        return true;
+    }
     let (send, reply) = mpsc::channel();
     if shared.events.send(ServerEvent::PanePids(send)).is_err() {
         return true;
@@ -931,17 +935,12 @@ pub(super) fn descends_from_pane(pid: u32, panes: &[u32], daemon: Option<u32>) -
     true
 }
 
-/// History is private across environments under the same uid. A daemon's
-/// main thread has a kernel-visible name even when its executable was renamed
-/// or upgraded on disk. Recognise older perch/amux daemons by their command
-/// line, for environments that have not been restarted after upgrading.
+/// A daemon's main thread has a kernel-visible name even when its executable
+/// was renamed or upgraded on disk. Recognise older perch/amux daemons by
+/// their command line.
 #[cfg(target_os = "linux")]
-fn peer_has_daemon_ancestor(stream: &UnixStream) -> bool {
+fn has_daemon_ancestor(mut pid: u32) -> bool {
     use std::io::Read;
-
-    let Some(mut pid) = peer_cred(stream).and_then(|cred| u32::try_from(cred.pid).ok()) else {
-        return true;
-    };
     for _ in 0..MAX_ANCESTORS {
         let Some((_, parent, _)) = super::reaper::proc_stat(pid) else {
             return true;
@@ -979,11 +978,6 @@ fn peer_has_daemon_ancestor(stream: &UnixStream) -> bool {
         }
         pid = parent;
     }
-    true
-}
-
-#[cfg(not(target_os = "linux"))]
-fn peer_has_daemon_ancestor(_stream: &UnixStream) -> bool {
     true
 }
 
@@ -1025,7 +1019,7 @@ fn tcp_peer_owner(tcp: &TcpPeer, shared: &Shared) -> Result<bool, &'static str> 
     let daemon = Some(std::process::id());
     match pids
         .iter()
-        .any(|pid| descends_from_pane(*pid, &panes, daemon))
+        .any(|pid| descends_from_pane(*pid, &panes, daemon) || has_daemon_ancestor(*pid))
     {
         true => Err(remote_access::IN_PANE),
         false => Ok(true),
@@ -1064,9 +1058,7 @@ fn legacy(mut stream: UnixStream, shared: &Shared) -> Result<()> {
         Ok(Request::HistoryExport(_)) if !cfg!(target_os = "linux") => {
             json!({"ok": false, "error": "history export needs Linux peer process verification"})
         }
-        Ok(Request::HistoryExport(_))
-            if peer_in_pane(&stream, shared) || peer_has_daemon_ancestor(&stream) =>
-        {
+        Ok(Request::HistoryExport(_)) if peer_in_pane(&stream, shared) => {
             json!({"ok": false, "error": super::history::OUTSIDE_PANES})
         }
         Ok(Request::Pair { .. } | Request::Revoke { .. }) if peer_in_pane(&stream, shared) => {

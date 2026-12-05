@@ -8,6 +8,11 @@ use std::time::{Duration, Instant};
 
 use serde_json::{Value, json};
 
+#[path = "../src/protocol_version.rs"]
+mod protocol_version;
+
+const _: &str = protocol_version::PROTOCOL_HEADER;
+
 struct Daemon {
     child: Child,
     socket: PathBuf,
@@ -69,7 +74,7 @@ impl Drop for Daemon {
 }
 
 #[test]
-fn history_export_refuses_panes_from_another_environment() {
+fn history_export_and_appearance_refuse_panes_from_another_environment() {
     // SAFETY: getuid reads this process's uid without memory arguments.
     let runtime = PathBuf::from(format!("/run/user/{}", unsafe { libc::getuid() }));
     let root = if runtime.is_dir() {
@@ -89,36 +94,53 @@ fn history_export_refuses_panes_from_another_environment() {
     let b = Daemon::start(binary, &root.path().join("b"), "target");
     assert_eq!(b.request(json!({"op": "history_export"}))["ok"], true);
 
+    let appearance = json!({"op":"appearance_set", "edit":{"field":"mode", "value":"light"}});
+    assert_eq!(b.request(appearance.clone())["ok"], true);
     let script = root.path().join("pane.py");
     let result = root.path().join("result");
+    let ws = root.path().join("ws.py");
+    let ws_result = root.path().join("ws-result");
+    std::fs::write(&ws, include_str!("../src/server/testdata/unix-request.py")).unwrap();
     std::fs::write(
         &script,
         r#"import socket, sys
-with socket.socket(socket.AF_UNIX) as s:
-    s.settimeout(4)
-    s.connect(sys.argv[1])
-    s.sendall(b'{"op":"history_export"}' + bytes([10]))
-    reply = s.makefile().readline()
 with open(sys.argv[2], "w") as out:
-    out.write(reply)
+    for request in [b'{"op":"history_export"}', sys.argv[3].encode()]:
+        with socket.socket(socket.AF_UNIX) as s:
+            s.settimeout(4)
+            s.connect(sys.argv[1])
+            s.sendall(request + bytes([10]))
+            out.write(s.makefile().readline())
+    out.write("end\n")
 "#,
     )
     .unwrap();
-    let quote = |path: &Path| format!("'{}'", path.to_string_lossy().replace('\'', "'\\''"));
+    let quote = |text: &str| format!("'{}'", text.replace('\'', "'\\''"));
+    let quote_path = |path: &Path| quote(&path.to_string_lossy());
+    let ws_request = json!({"t":"request", "id":1, "req":appearance});
     let command = format!(
-        "python3 -I {} {} {} 2>&1; exec sleep 15",
-        quote(&script),
-        quote(&b.socket),
-        quote(&result)
+        "python3 -I {} {socket} {} {}; python3 -I {} {socket} {} {} {}; exec sleep 15",
+        quote_path(&script),
+        quote_path(&result),
+        quote(&appearance.to_string()),
+        quote_path(&ws),
+        quote_path(&ws_result),
+        protocol_version::PROTOCOL_VERSION,
+        quote(&ws_request.to_string()),
+        socket = quote_path(&b.socket)
     );
     let spawned = a.request(json!({"op": "spawn", "command": command}));
     assert_eq!(spawned["ok"], true, "{spawned}");
     let deadline = Instant::now() + Duration::from_secs(5);
-    let response: Value = loop {
-        if let Ok(line) = std::fs::read_to_string(&result)
-            && line.ends_with('\n')
+    let responses = |file: &Path| loop {
+        if let Ok(lines) = std::fs::read_to_string(file)
+            && lines.ends_with("end\n")
         {
-            break serde_json::from_str(&line).unwrap();
+            break lines
+                .lines()
+                .take_while(|line| *line != "end")
+                .map(|line| serde_json::from_str::<Value>(line).unwrap())
+                .collect::<Vec<_>>();
         }
         if Instant::now() >= deadline {
             let pane = &spawned["pane"]["id"];
@@ -127,12 +149,18 @@ with open(sys.argv[2], "w") as out:
         }
         std::thread::sleep(Duration::from_millis(10));
     };
-    assert_eq!(response["ok"], false, "{response}");
-    assert!(
-        response["error"]
-            .as_str()
-            .unwrap()
-            .contains("inside a perch pane"),
-        "{response}"
-    );
+    let legacy = responses(&result);
+    assert_eq!(legacy.len(), 2);
+    let websocket = responses(&ws_result);
+    assert_eq!(websocket.len(), 1);
+    for response in [&legacy[0], &legacy[1], &websocket[0]["result"]["Ok"]] {
+        assert_eq!(response["ok"], false, "{response}");
+        assert!(
+            response["error"]
+                .as_str()
+                .unwrap()
+                .contains("inside a perch pane"),
+            "{response}"
+        );
+    }
 }
