@@ -1863,6 +1863,18 @@ kbd {
   padding: 0.5rem 0;
   border-bottom: 1px solid var(--line);
 }
+.appearance-export {
+  display: grid;
+  gap: var(--gap);
+}
+.appearance-export textarea {
+  width: 100%;
+  padding: var(--pad);
+  border: 1px solid var(--line-2);
+  border-radius: var(--r);
+  background: var(--inset);
+  font-family: var(--f-mono);
+}
 .segmented {
   display: inline-flex;
   align-items: center;

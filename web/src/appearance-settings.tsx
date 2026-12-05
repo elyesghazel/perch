@@ -1,4 +1,4 @@
-import { useId, useRef, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import {
   APPEARANCE_MAX_BYTES, FONT_MAX, FONT_MIN,
   exportAppearance, importAppearance,
@@ -36,7 +36,13 @@ export function AppearanceSettings({ appearance, supported, live, request }: {
   const modeId = useId();
   const themeId = useId();
   const input = useRef<HTMLInputElement>(null);
+  const exportBox = useRef<HTMLTextAreaElement>(null);
   const [message, setMessage] = useState("");
+  const [exportText, setExportText] = useState<string | null>(null);
+  useEffect(() => {
+    exportBox.current?.focus();
+    exportBox.current?.select();
+  }, [exportText]);
   const disabled = !live || !supported;
 
   async function save(edit: AppearanceEdit) {
@@ -64,7 +70,15 @@ export function AppearanceSettings({ appearance, supported, live, request }: {
   }
 
   function download() {
-    const url = URL.createObjectURL(new Blob([exportAppearance(appearance)], { type: "application/json" }));
+    const text = exportAppearance(appearance);
+    // The desktop shell disables file downloads from its webview.
+    if (window.__PERCH_DESKTOP__?.environments) {
+      setExportText(text);
+      exportBox.current?.focus();
+      exportBox.current?.select();
+      return;
+    }
+    const url = URL.createObjectURL(new Blob([text], { type: "application/json" }));
     const link = document.createElement("a");
     link.href = url;
     link.download = "perch-appearance.json";
@@ -115,6 +129,12 @@ export function AppearanceSettings({ appearance, supported, live, request }: {
             if (file) void readFile(file);
           }} />
       </div>
+      {exportText !== null && (
+        <label className="appearance-export small">
+          Copy the appearance JSON to save it as a file.
+          <textarea ref={exportBox} aria-label="Exported appearance JSON" value={exportText} readOnly rows={8} />
+        </label>
+      )}
       {message && <p className="small" role="status">{message}</p>}
     </>
   );
