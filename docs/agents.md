@@ -5,7 +5,7 @@
 ## Agents that run agents
 
 <p align="center">
-  <img src="../assets/swarm.gif" width="900" alt="Claude splits a code review across three sub-agents in perch panes, waits for them and merges their findings">
+  <img src="../assets/swarm.gif" width="900" alt="A Claude thread splits a review across three sub-agents that open as panes next to it, waits for them and merges their notes; then a reviewer profile mentioned with @reviewer checks the commit in the same thread">
 </p>
 
 Inside perch, Claude Code starts with an extra MCP server, `perch mcp`. It gives Claude these tools:

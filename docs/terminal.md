@@ -39,7 +39,7 @@ command = 'curl -fsS --data-raw "$PERCH_TITLE: $PERCH_MESSAGE" https://ntfy.exam
 ## Keys
 
 <p align="center">
-  <img src="../assets/demo.gif" width="800" alt="Splits, workspaces, jumping to the agent that needs you, the ring inbox and zoom, with every hotkey shown as a caption">
+  <img src="../assets/demo.gif" width="800" alt="The terminal client: jumping to the agent that needs you, the ring inbox, switching workspace, a split, zoom and the sidebar, with every hotkey shown as a caption">
 </p>
 
 The screen is one thread and one input, with a narrow column on the left like the web's: what needs you, workspaces, rooms, and watchers at the bottom. `ctrl+k` searches everything (in a terminal pane it goes to the program; use `ctrl+b ctrl+k` there). In an agent pane `/` completes its commands and `@` files and profiles.
