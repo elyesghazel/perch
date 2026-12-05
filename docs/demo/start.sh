@@ -20,5 +20,8 @@ case "\$1 \$2" in "login status") echo "Logged in using ChatGPT"; exit 0;; esac
 exec python3 $A/demo-codex.py "\$@"
 S
 chmod +x /tmp/perch-demo/bin/claude /tmp/perch-demo/bin/codex
+# shell panes: no rc files, so no user@host prompt or window title
+printf '#!/bin/bash\nexport PS1="$ "\nexec /bin/bash --norc --noprofile "$@"\n' > /tmp/perch-demo/bin/demo-sh; chmod +x /tmp/perch-demo/bin/demo-sh
+export SHELL=/tmp/perch-demo/bin/demo-sh
 cd $HOME; setsid perch serve --env server > /tmp/perch-demo/serve.log 2>&1 < /dev/null &
 sleep 2; perch -L server ls >/dev/null && echo "daemon up: $(ls $XDG_RUNTIME_DIR/perch/server.sock)"
