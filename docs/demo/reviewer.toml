@@ -1,0 +1,4 @@
+name = "Reviewer"
+avatar = "R"
+instructions = "Review the changes. Report bugs with file and line."
+tools = ["Read", "Grep", "Bash"]

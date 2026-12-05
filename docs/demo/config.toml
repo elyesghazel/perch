@@ -1,0 +1,28 @@
+default_preset = "shell"
+
+[server]
+exit_when_empty = false
+listen = "127.0.0.1:7979"
+public_url = "http://127.0.0.1:7979"
+
+[agents]
+preset = "claude-agent"
+
+[dictation]
+enabled = false
+
+[[presets]]
+name = "shell"
+command = []
+
+[[presets]]
+name = "claude-agent"
+command = ["claude"]
+agent = "claude"
+permission_mode = "default"
+
+[[presets]]
+name = "codex-agent"
+command = ["codex"]
+agent = "codex"
+permission_mode = "default"

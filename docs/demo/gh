@@ -1,0 +1,8 @@
+#!/bin/sh
+# demo stand-in for gh: no network, one fixed PR
+case "$1 $2" in
+  "pr list") echo '[]';;
+  "pr create") cat >/dev/null; echo "https://github.com/tidewater-demo/tidewater/pull/14";;
+  "pr view") echo '{}';;
+  *) echo "gh demo: unsupported $*" >&2; exit 1;;
+esac
