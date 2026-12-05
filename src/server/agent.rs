@@ -1522,6 +1522,7 @@ impl AgentPane {
     pub fn meta(&self) -> AgentMeta {
         AgentMeta {
             profile: self.profile_meta.clone(),
+            generated_title: self.links.title.clone(),
             id: self.id.clone(),
             provider: self.spec.provider.clone(),
             session_id: self.session_id.clone(),

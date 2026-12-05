@@ -818,6 +818,7 @@ pub(super) fn is_async(req: &Request) -> bool {
                 | Request::WorkspacePrCreate { .. }
                 | Request::AgentFiles { .. }
                 | Request::ListDelegateProviders { .. }
+                | Request::SmallModelGenerate { .. }
         )
 }
 
@@ -828,7 +829,7 @@ pub(super) fn in_pane_error(req: &Request) -> &'static str {
         Request::WorkspaceDiff { .. } | Request::DiffHunk { .. } | Request::DiffComment { .. } => {
             "the diff panel is for clients outside perch's panes"
         }
-        Request::AgentFiles { .. } => IN_PANE,
+        Request::AgentFiles { .. } | Request::SmallModelGenerate { .. } => IN_PANE,
         Request::WorkspaceGit { .. }
         | Request::WorkspaceCommit { .. }
         | Request::WorkspacePush { .. }
@@ -1021,6 +1022,17 @@ impl Server {
                 base,
                 draft,
             } => self.start_workspace_pr_create(ws, title, body, base, draft, reply),
+            Request::SmallModelGenerate { task, text } => match super::small_model::Slot::take() {
+                Ok(slot) => {
+                    let cfg = self.cfg.small_model.clone();
+                    self.worktree_job(reply, move || {
+                        let output = super::small_model::generate(&cfg, task, &text);
+                        drop(slot);
+                        Step::Diff(output.map(|text| json!({"ok": true, "text": text})))
+                    });
+                }
+                Err(error) => self.deliver(reply, Err(Refused::other(error))),
+            },
             // The walk reads the disk, so it runs off the daemon's loop.
             Request::AgentFiles { pane, query } => match self.agent_files_root(pane) {
                 Ok(root) => match super::composer::Walk::take() {

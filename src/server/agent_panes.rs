@@ -977,6 +977,9 @@ impl Server {
             let id = &self.panes[&pane].agent.as_deref().unwrap().id;
             store.set_limit(id, None);
         }
+        if person == Some(true) {
+            self.start_thread_title(pane, text);
+        }
         let p = self.panes.get_mut(&pane).unwrap();
         p.ring = None;
         p.state = AgentState::Working;

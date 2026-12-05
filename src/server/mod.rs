@@ -37,6 +37,7 @@ mod schedules;
 mod search;
 mod session;
 mod setup;
+mod small_model;
 mod state;
 mod store;
 mod tailscale;
@@ -93,6 +94,7 @@ enum ServerEvent {
     AgentLine(PaneId, u64, agent::Line),
     /// An agent pane's process closed its output.
     AgentExited(PaneId, u64),
+    ThreadTitle(PaneId, String, String),
     /// A worker thread finished a git worktree step (#40).
     Worktree(Box<worktree::Job>),
     /// A worker thread finished a watcher step (#30).
@@ -524,6 +526,9 @@ fn run(
                 server.agent_line(pane, generation, line)
             }
             Ok(ServerEvent::AgentExited(pane, generation)) => server.agent_exited(pane, generation),
+            Ok(ServerEvent::ThreadTitle(pane, agent, title)) => {
+                server.thread_title_done(pane, &agent, title)
+            }
             Ok(ServerEvent::Request(Request::KillServer, reply)) => {
                 return Some((reply, json!({"ok": true})));
             }

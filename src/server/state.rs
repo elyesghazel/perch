@@ -1267,6 +1267,13 @@ impl Server {
     pub fn ws_name(&self, i: usize) -> String {
         let ws = &self.workspaces[i];
         let pane = self.panes.get(&ws.focus);
+        if let Some(title) = ws
+            .name
+            .as_deref()
+            .or_else(|| pane.and_then(Session::generated_title))
+        {
+            return title.to_owned();
+        }
         let title = pane.map(Session::title);
         workspace_name(
             i,

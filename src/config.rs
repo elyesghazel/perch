@@ -47,6 +47,7 @@ pub struct Config {
     pub server: ServerConfig,
     pub connector: ConnectorConfig,
     pub dictation: DictationConfig,
+    pub small_model: SmallModelConfig,
     pub worktrees: WorktreesConfig,
     pub chats: ChatsConfig,
     pub theme: Theme,
@@ -55,6 +56,30 @@ pub struct Config {
     pub mcp: Vec<McpServer>,
     pub skills: SkillsConfig,
     pub keys: Keys,
+}
+
+/// Optional text generation on the daemon (#88). The credential stays in
+/// the daemon's environment; the client sees only the model and provider.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct SmallModelConfig {
+    pub provider: SmallModelProvider,
+    pub model: String,
+    pub base_url: Option<String>,
+    pub api_key_env: Option<String>,
+    pub thread_titles: bool,
+}
+
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum SmallModelProvider {
+    Anthropic,
+    #[serde(rename = "openai")]
+    OpenAi,
+    #[serde(rename = "openrouter")]
+    OpenRouter,
+    #[default]
+    Compatible,
 }
 
 /// One `[[mcp]]` server (#84): a command (stdio) or a URL (streamable HTTP).
@@ -585,6 +610,7 @@ impl Default for Config {
             server: ServerConfig::default(),
             connector: ConnectorConfig::default(),
             dictation: DictationConfig::default(),
+            small_model: SmallModelConfig::default(),
             worktrees: WorktreesConfig::default(),
             chats: ChatsConfig::default(),
             theme: Theme::default(),

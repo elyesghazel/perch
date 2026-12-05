@@ -592,9 +592,16 @@ impl Session {
         }
     }
 
+    pub(super) fn generated_title(&self) -> Option<&str> {
+        self.agent.as_ref()?.links.title.as_deref()
+    }
+
     pub fn title(&self) -> String {
         if let Some(l) = &self.label {
             return l.clone();
+        }
+        if let Some(title) = self.generated_title() {
+            return title.to_owned();
         }
         if let Some(t) = self.osc_title.as_deref().filter(|t| !t.is_empty()) {
             return t.to_string();

@@ -549,6 +549,8 @@ pub enum ThreadAction {
 pub struct AgentMeta {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub profile: Option<AgentProfileMeta>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub generated_title: Option<String>,
     /// Stable across daemon restarts; event cursors belong to it.
     pub id: String,
     pub provider: String,
@@ -1399,6 +1401,14 @@ pub enum Request {
     /// Local model runtimes and agent CLIs on this machine, and the vetted
     /// packages that fit (#79). Attached clients only; refused in a pane.
     ProviderSuggest,
+    /// Read the configured text model, without credentials or URL.
+    SmallModelStatus,
+    /// Return editable text or test connectivity with a fixed message.
+    SmallModelGenerate {
+        task: SmallModelTask,
+        #[serde(default)]
+        text: String,
+    },
     /// Install a vetted package (#79). Without `confirm` the reply is the
     /// plan (URL, pinned hash, folder, exact commands, preset) and its hash;
     /// sending that hash back as `confirm` runs exactly that plan.
@@ -1574,6 +1584,16 @@ pub struct ProviderChange {
     pub env_remove: Vec<String>,
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum SmallModelTask {
+    Test,
+    Title,
+    Branch,
+    Commit,
+    PullRequest,
+}
+
 impl Request {
     /// Requests a process inside a pane may not make: they start agents
     /// somewhere new, change what is on disk, delete or read every agent's
@@ -1594,6 +1614,8 @@ impl Request {
                 | Request::McpRemove { .. }
                 | Request::SkillSet { .. }
                 | Request::ProviderSuggest
+                | Request::SmallModelStatus
+                | Request::SmallModelGenerate { .. }
                 | Request::ProviderInstall { .. }
                 | Request::DictationSetup
                 | Request::DictationInstall { .. }

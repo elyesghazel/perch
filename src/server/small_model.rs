@@ -1,0 +1,379 @@
+//! Text-only model requests. No tools, provider SDK or coding agent process.
+
+use std::io::{Read, Write};
+use std::process::{Command, Stdio};
+use std::sync::atomic::{AtomicUsize, Ordering};
+
+use serde_json::{Value, json};
+
+use crate::config::{SmallModelConfig, SmallModelProvider};
+use crate::layout::PaneId;
+use crate::proto::SmallModelTask;
+
+use super::{Server, ServerEvent};
+
+const MAX_INPUT: usize = 8192;
+const MAX_RESPONSE: u64 = 65_536;
+static RUNNING: AtomicUsize = AtomicUsize::new(0);
+
+pub(super) struct Slot;
+
+impl Slot {
+    pub(super) fn take() -> Result<Self, String> {
+        RUNNING
+            .try_update(Ordering::Relaxed, Ordering::Relaxed, |n| {
+                (n < 2).then_some(n + 1)
+            })
+            .map(|_| Self)
+            .map_err(|_| "the small model is busy, try again shortly".into())
+    }
+}
+
+impl Drop for Slot {
+    fn drop(&mut self) {
+        RUNNING.fetch_sub(1, Ordering::Relaxed);
+    }
+}
+
+fn compatible_base(base: &str) -> bool {
+    if base.len() > 512
+        || !base.bytes().all(|b| b.is_ascii_graphic())
+        || base.contains(['@', '?', '#', '%', '\\', '{', '}'])
+    {
+        return false;
+    }
+    if let Some(rest) = base.strip_prefix("https://") {
+        return !rest.split('/').next().unwrap_or("").is_empty();
+    }
+    let Some(rest) = base.strip_prefix("http://") else {
+        return false;
+    };
+    let authority = rest.split('/').next().unwrap_or("");
+    ["127.0.0.1", "[::1]"].iter().any(|host| {
+        authority.strip_prefix(host).is_some_and(|suffix| {
+            suffix.is_empty()
+                || suffix
+                    .strip_prefix(':')
+                    .is_some_and(|port| port.parse::<u16>().is_ok_and(|port| port > 0))
+        })
+    })
+}
+
+fn endpoint(cfg: &SmallModelConfig) -> Result<(String, Option<&str>), String> {
+    use SmallModelProvider::*;
+    if cfg.model.is_empty() || cfg.model.len() > 256 || cfg.model.chars().any(char::is_control) {
+        return Err("set a model in [small_model] on the daemon".into());
+    }
+    let (base, route, default_key) = match cfg.provider {
+        Anthropic => (
+            "https://api.anthropic.com/v1",
+            "messages",
+            Some("ANTHROPIC_API_KEY"),
+        ),
+        OpenAi => (
+            "https://api.openai.com/v1",
+            "chat/completions",
+            Some("OPENAI_API_KEY"),
+        ),
+        OpenRouter => (
+            "https://openrouter.ai/api/v1",
+            "chat/completions",
+            Some("OPENROUTER_API_KEY"),
+        ),
+        Compatible => (
+            cfg.base_url
+                .as_deref()
+                .filter(|url| compatible_base(url))
+                .ok_or_else(|| {
+                    "set [small_model] base_url to HTTPS or a loopback HTTP address".to_string()
+                })?,
+            "chat/completions",
+            None,
+        ),
+    };
+    if cfg.provider != Compatible && cfg.base_url.is_some() {
+        return Err("choose the compatible provider for a custom base_url".into());
+    }
+    let key = cfg.api_key_env.as_deref().or(default_key);
+    if key.is_some_and(|name| {
+        name.is_empty() || !name.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'_')
+    }) {
+        return Err("invalid [small_model] api_key_env variable name".into());
+    }
+    Ok((format!("{}/{route}", base.trim_end_matches('/')), key))
+}
+
+fn instruction(task: SmallModelTask) -> &'static str {
+    match task {
+        SmallModelTask::Test => "Reply with the single word OK.",
+        SmallModelTask::Title => "Name this thread in 3 to 7 words. Return only the title.",
+        SmallModelTask::Branch => {
+            "Suggest a short lowercase git branch name. Use only letters, numbers and hyphens. Return only the name."
+        }
+        SmallModelTask::Commit => {
+            "Write one imperative git commit subject under 72 characters. Return only the subject."
+        }
+        SmallModelTask::PullRequest => {
+            "Draft a pull request from this summary. Return a short title on the first line and a concise description after it. Don't claim tests were run."
+        }
+    }
+}
+
+fn clean(task: SmallModelTask, raw: &str) -> Result<String, String> {
+    use SmallModelTask::*;
+    let text: String = raw
+        .chars()
+        .filter(|&c| {
+            c == '\n' || (!c.is_control() && !matches!(c, '\u{200e}' | '\u{200f}' | '\u{202a}'..='\u{202e}' | '\u{2066}'..='\u{2069}'))
+        })
+        .collect();
+    let mut lines = text
+        .trim()
+        .lines()
+        .map(str::trim)
+        .filter(|line| !line.is_empty());
+    let first = lines
+        .next()
+        .unwrap_or_default()
+        .trim_matches(['`', '"', '\''])
+        .trim();
+    let output: String = match task {
+        Branch => {
+            let name: String = first
+                .chars()
+                .flat_map(char::to_lowercase)
+                .map(|c| if c.is_ascii_alphanumeric() { c } else { '-' })
+                .take(64)
+                .collect();
+            name.split('-')
+                .filter(|part| !part.is_empty())
+                .collect::<Vec<_>>()
+                .join("-")
+        }
+        PullRequest => {
+            let title: String = first.chars().take(100).collect();
+            let body: String = lines
+                .collect::<Vec<_>>()
+                .join("\n")
+                .chars()
+                .take(4000)
+                .collect();
+            format!("{title}\n{body}").trim().to_owned()
+        }
+        Test | Title | Commit => first.chars().take(72).collect(),
+    };
+    if output.is_empty() {
+        return Err("the small model returned no usable text".into());
+    }
+    if task == Test && !output.eq_ignore_ascii_case("ok") {
+        return Err("the small model did not return OK".into());
+    }
+    Ok(output)
+}
+
+pub(super) fn generate(
+    cfg: &SmallModelConfig,
+    task: SmallModelTask,
+    text: &str,
+) -> Result<String, String> {
+    if task != SmallModelTask::Test && text.trim().is_empty() {
+        return Err("enter a description for the small model".into());
+    }
+    let (url, key) = endpoint(cfg)?;
+    let text = if task == SmallModelTask::Test {
+        "Connection test"
+    } else {
+        text
+    };
+    let mut limit = text.len().min(MAX_INPUT);
+    while !text.is_char_boundary(limit) {
+        limit -= 1;
+    }
+    let text = &text[..limit];
+    let system = instruction(task);
+    let anthropic = cfg.provider == SmallModelProvider::Anthropic;
+    let key = key
+        .map(|name| {
+            std::env::var(name)
+                .ok()
+                .filter(|key| {
+                    !key.is_empty()
+                        && key.len() <= 4096
+                        && key.bytes().all(|b| b.is_ascii_graphic())
+                })
+                .ok_or_else(|| {
+                    "the small model API key is missing or invalid on the daemon".to_string()
+                })
+        })
+        .transpose()?;
+    let mut headers = String::from("Content-Type: application/json\n");
+    if let Some(key) = key {
+        if anthropic {
+            headers.push_str(&format!(
+                "x-api-key: {key}\nanthropic-version: 2023-06-01\n"
+            ));
+        } else {
+            headers.push_str(&format!("Authorization: Bearer {key}\n"));
+        }
+    }
+
+    let body = if anthropic {
+        json!({
+            "model": cfg.model, "system": system, "max_tokens": 512,
+            "messages": [{"role": "user", "content": text}],
+        })
+    } else {
+        let mut body = json!({
+            "model": cfg.model,
+            "messages": [
+                {"role": "system", "content": system},
+                {"role": "user", "content": text},
+            ],
+        });
+        let cap = if cfg.provider == SmallModelProvider::OpenAi {
+            "max_completion_tokens"
+        } else {
+            "max_tokens"
+        };
+        body[cap] = 512.into();
+        body
+    };
+
+    let response = post(&url, &headers, &body)?;
+    let raw = if anthropic {
+        response["content"].as_array().and_then(|blocks| {
+            blocks.iter().find(|block| block["type"] == "text")?["text"].as_str()
+        })
+    } else {
+        response["choices"][0]["message"]["content"].as_str()
+    };
+    clean(task, raw.unwrap_or_default())
+}
+
+fn post(url: &str, headers: &str, body: &Value) -> Result<Value, String> {
+    // The request is private, and headers (including the API key) go over
+    // stdin instead of appearing in argv. No user curl config or redirects.
+    let mut data =
+        tempfile::NamedTempFile::new().map_err(|_| "could not prepare the small model request")?;
+    serde_json::to_writer(data.as_file_mut(), body)
+        .map_err(|_| "could not write the small model request")?;
+    let protocol = if url.starts_with("https://") {
+        "=https"
+    } else {
+        "=http"
+    };
+    let mut child = Command::new("curl")
+        .env_clear()
+        .args([
+            "-q",
+            "--silent",
+            "--globoff",
+            "--noproxy",
+            "*",
+            "--proto",
+            protocol,
+            "--connect-timeout",
+            "3",
+            "--max-time",
+            "12",
+            "--max-filesize",
+            "65536",
+            "--write-out",
+            "\n%{http_code}",
+            "--header",
+            "@-",
+        ])
+        .arg("--data-binary")
+        .arg(format!("@{}", data.path().display()))
+        .args(["--", url])
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::null())
+        .spawn()
+        .map_err(|_| "could not run curl for the small model")?;
+    let written = child.stdin.take().unwrap().write_all(headers.as_bytes());
+    let mut output = Vec::new();
+    let read = child
+        .stdout
+        .take()
+        .unwrap()
+        .take(MAX_RESPONSE + 5)
+        .read_to_end(&mut output);
+    if output.len() as u64 > MAX_RESPONSE + 4 || read.is_err() || written.is_err() {
+        let _ = child.kill();
+        let _ = child.wait();
+        return Err("could not read a bounded small model response".into());
+    }
+    let status = child.wait().map_err(|_| "could not wait for curl")?;
+    if !status.success() {
+        return Err("could not reach the small model or read its response".into());
+    }
+    let split = output
+        .iter()
+        .rposition(|&b| b == b'\n')
+        .ok_or("missing small model response")?;
+    let code = std::str::from_utf8(&output[split + 1..])
+        .ok()
+        .and_then(|code| code.parse::<u16>().ok())
+        .filter(|code| (100..600).contains(code))
+        .ok_or("invalid small model HTTP status")?;
+    if !(200..300).contains(&code) {
+        return Err(format!("the small model returned HTTP {code}"));
+    }
+    serde_json::from_slice(&output[..split]).map_err(|_| "invalid small model response".into())
+}
+
+impl Server {
+    pub(super) fn small_model_status(&self) -> Value {
+        let cfg = &self.cfg.small_model;
+        json!({"ok": true, "enabled": endpoint(cfg).is_ok(), "provider": cfg.provider,
+            "model": cfg.model, "thread_titles": cfg.thread_titles})
+    }
+
+    pub(super) fn start_thread_title(&self, pane: PaneId, text: &str) {
+        let cfg = &self.cfg.small_model;
+        if !cfg.thread_titles || endpoint(cfg).is_err() {
+            return;
+        }
+        let Some(agent) = self.panes.get(&pane).and_then(|p| p.agent.as_deref()) else {
+            return;
+        };
+        if agent.profile.is_some()
+            || agent.links.title.is_some()
+            || agent.in_memory(0, usize::MAX).is_none_or(|events| {
+                events.iter().any(|(_, event)| {
+                    serde_json::from_str::<Value>(event).is_ok_and(|event| event["kind"] == "user")
+                })
+            })
+        {
+            return;
+        }
+        let Ok(slot) = Slot::take() else { return };
+        let cfg = cfg.clone();
+        let text: String = text.chars().take(MAX_INPUT).collect();
+        let agent = agent.id.clone();
+        let events = self.events.clone();
+        std::thread::spawn(move || {
+            let title = generate(&cfg, SmallModelTask::Title, &text);
+            drop(slot);
+            if let Ok(title) = title {
+                let _ = events.send(ServerEvent::ThreadTitle(pane, agent, title));
+            }
+        });
+    }
+
+    pub(super) fn thread_title_done(&mut self, pane: PaneId, id: &str, title: String) {
+        let Some(agent) = self
+            .panes
+            .get_mut(&pane)
+            .and_then(|p| p.agent.as_deref_mut())
+        else {
+            return;
+        };
+        if agent.id == id && agent.links.title.is_none() {
+            agent.links.title = Some(title);
+            self.save_links(pane);
+            self.publish_state();
+        }
+    }
+}

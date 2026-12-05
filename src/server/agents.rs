@@ -75,6 +75,8 @@ impl Server {
             | Request::McpRemove { .. }
             | Request::SkillSet { .. }
             | Request::ProviderSuggest
+            | Request::SmallModelStatus
+            | Request::SmallModelGenerate { .. }
             | Request::ProviderInstall { .. }
             | Request::DictationSetup
             | Request::DictationInstall { .. }
@@ -247,6 +249,8 @@ impl Server {
             Request::ListDelegateProviders { .. } => {
                 err("provider listing goes through Server::answer")
             }
+            Request::SmallModelStatus => self.small_model_status(),
+            Request::SmallModelGenerate { .. } => err("small model generation needs a worker"),
             Request::Providers => err("providers requires an attached client"),
             Request::DictationSetup
             | Request::DictationInstall { .. }

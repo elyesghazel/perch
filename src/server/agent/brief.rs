@@ -70,6 +70,8 @@ pub struct Links {
     pub pinned: bool,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub last_activity_ms: Option<u64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub title: Option<String>,
 }
 
 impl AgentPane {
