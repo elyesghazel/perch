@@ -1,0 +1,106 @@
+# Agents, schedules, profiles and watchers
+
+[Back to the README](../README.md)
+
+## Agents that run agents
+
+<p align="center">
+  <img src="../assets/swarm.gif" width="900" alt="Claude splits a code review across three sub-agents in perch panes, waits for them and merges their findings">
+</p>
+
+Inside perch, Claude Code starts with an extra MCP server, `perch mcp`. It gives Claude these tools:
+
+| tool | what it does |
+|---|---|
+| `spawn_agent` | start a sub-agent with a task in a new pane next to it (or in its own workspace) |
+| `wait_for_agents` | block until the agents are done or need input, then return each one's final answer |
+| `list_agents` | the agents it started, with state: running, working, done, needs input, exited |
+| `read_agent` | an agent's last answer and the text on its screen |
+| `send_to_agent` | type into an agent: a follow-up task, or the answer to its question |
+| `close_agent` | stop an agent and close its pane |
+
+So you can just ask:
+
+```
+Review src/ for bugs: one perch agent per file, then give me one combined list.
+Split this migration across agents, one per service, and check their diffs when they're done.
+Have an agent run the test suite in a pane while you fix the lint errors.
+```
+
+New panes tile themselves next to the agent that started them, always splitting the biggest pane along its long side. Past 6 panes (`agents.max_per_workspace`) they go to an overflow workspace, so a large swarm never squeezes your screen into slivers. The sub-agents show up as a tree under their workspace in the sidebar, the parent pane shows how many it is running, and each sub-agent's pane title starts with `↳`.
+
+A sub-agent that finishes doesn't ring, it gets a check mark: its parent collects the result and rings when it is done. A sub-agent that is waiting on a permission prompt does ring, since that's on you.
+
+**Guardrails**, all in `[agents]` in the config:
+
+- `max_agents = 12` running at once, `max_depth = 2` levels of agents starting agents.
+- An agent can only read and type into panes it started itself (or that its sub-agents started), unless you set `control_any = true`.
+- Each pane gets a secret `PERCH_PANE_TOKEN`, so an agent can't claim to be another pane. These guardrails keep cooperative agents in line, they are not a sandbox: anything running as you can still talk to perch as you.
+- `spawn_agent`, `send_to_agent` and `close_agent` go through Claude's normal permission prompt (`ask_before_spawn = true`). The read-only tools don't ask.
+- Each sub-agent is a normal Claude Code with your settings, so it asks for permissions like any other.
+- `fallback = ["codex"]` continues an agent pane on another provider when its provider hits a usage limit, without a click (off by default: the pane only offers it). The other provider gets a transcript of the conversation, including tool output the old one saw (file contents, command output), so turning it on sends that to the other vendor whenever a limit hits.
+- `auto_resume = true` (default) resumes an agent parked at a usage limit once the limit resets (when the provider says when, plus `resume_margin_secs = 60`), with a short continuation prompt in the same session; off, the pane only offers "Resume now".
+- The **Usage** pill shows each account's 5-hour window and weekly cap as the provider reports them; agents with another program or environment (say another `CODEX_HOME`) are another account with its own row. Where Codex reports free limit resets, "Use 1 of N" spends one after a confirm and resumes the paused agents; perch never spends one by itself. Claude Code offers its free resets only in its own terminal.
+- `room_turns = 4`: mention a profile in an agent thread (`@reviewer look at this`) and its reply shows there. A reply line that starts with `@handle` brings in another profile you have already mentioned in that thread, for at most this many turns before the room waits for you. `0`: agents never bring each other in.
+- `handoff_at = 70` (percent of the context window): from there an agent pane offers "Continue in new thread". The agent writes a short brief (goal, what is done, decisions, open items, files, branch, pitfalls) in one turn without tools, and the brief opens in the new-task box to edit; nothing is sent until you press Send. `0` turns the offer off.
+- `settle_after_days = 0`, `archive_after_days = 0`: settle or archive agent threads idle for that many days (0 turns the rule off). Pinned threads are never archived automatically; archived threads stay searchable and can be restored.
+
+The same works from a shell or a script, from inside any pane:
+
+```sh
+perch spawn -n tests "run the test suite and fix what fails"   # prints the new pane's id
+perch spawn -n server -c "npm run dev"                          # any command, not only agents
+perch ls                                                        # panes, state, parent
+perch wait 4 5                                                  # until they're done or need you
+perch read 4 --reply                                            # pane 4's last answer
+perch send 4 "now add a test for the empty cart"
+perch close 4
+```
+
+Other MCP clients can use the tools too: point them at `perch mcp` as a stdio server.
+
+## Schedules
+
+**Schedules** start an agent preset with a prompt in a folder on a cron expression (local time), and keep a run history with each run's status and last message. Create them in the web client's Schedules view or from a shell outside perch:
+
+```sh
+perch schedule add -n "nightly tests" --daily 02:00 -p claude-agent --cwd ~/src/app "run the tests and summarise failures"
+perch schedule add -n triage --cron "*/30 9-17 * * 1-5" -p codex-agent --cwd ~/src/app "triage new issues"
+perch schedule ls                # next run and last result
+perch schedule run-now 1
+perch schedule rm 1
+```
+
+Scheduled agents follow the same rules as any other: their approvals wait in the inbox and nothing approves by itself. `[schedules] max_concurrent = 2` runs at once (a run whose previous run is still going is skipped and recorded), and a run missed while perch was down starts once on start-up if it is at most `missed_grace_secs = 3600` old.
+
+## Agent profiles and rooms
+
+**Agent profiles** are recurring roles with their own instructions. A profile is a file `profiles/NAME.toml` in perch's config folder (`~/.config/perch/profiles/reviewer.toml`):
+
+```toml
+name = "Reviewer"
+avatar = "R"                 # optional, short text
+model = "sonnet"             # optional
+instructions = "Review the changes. Report bugs with file and line."
+tools = ["Read", "Grep"]     # optional: the only built-in tools it gets, and no MCP servers
+memory = "We use tabs."      # optional, added after the instructions
+```
+
+Keep the profile owned by the daemon user with permissions `0600` or stricter.
+
+Mention it from a shell outside perch with the pane id of a thread:
+
+```sh
+perch mention 3 @reviewer "check the last commit"
+```
+
+The first mention starts a Claude session next to that thread, in its folder, and later ones go to the same session, also after the pane was closed or perch restarted. Every thread has its own session per profile. The file is read again at every start; a session whose profile is gone or invalid does not start. Profiles run on Claude only.
+
+## Watchers
+
+**Watchers** are in **Schedules** in the web client. Start with **New watcher** or turn a plain-language description into an editable draft with **Describe a watcher**. Choose a GitHub issue, review comment, CI failure, Maildir message, native webhook, cron schedule or file change as the source. Set the agent preset, working folder, prompt template, filters and run limits before enabling the watcher.
+
+GitHub and Maildir watchers require an author allowlist. Maildir, GitHub issue and review comment watchers always ask before starting, since who wrote the current text cannot be verified. A run gets the cost limit (Claude) and a limit of 0 sub-agents at launch; the cost is the provider's estimate, which a running turn can overshoot, and a higher sub-agent limit stops the run once it is passed. Watchers and their items are hidden from view-only devices and from processes inside panes. The default **Ask in inbox** setting shows the complete prompt for each matching item. For a GitHub pull request, select **Open pull request** and use a local checkout of the watched repository that is trusted in perch (open an agent in it and press **Trust folder**). The agent commits in a separate worktree; only committed work is published, and only to a `github.com` origin that names the watched repository. With **Ask before publishing** enabled, the inbox shows the proposed result before perch pushes that commit. GitHub polling and publishing use the daemon user's authenticated `gh`.
+
+A webhook watcher shows its secret when created or rotated. Send JSON to `POST /hook/<id>` on the daemon using either `X-Hub-Signature-256: sha256=<HMAC>` (SHA-256 over the raw body with the secret) or an `Authorization: Bearer <secret>` header. Keep the secret on the sender and use TLS when sending it across a network.
+
