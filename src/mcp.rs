@@ -35,7 +35,7 @@ fn tools() -> Value {
     json!([
         {
             "name": "spawn_agent",
-            "description": "Start a sub-agent (default: Claude Code) in a new visible perch pane with a task. Returns its pane id right away; the agent works in parallel. Use wait_for_agents to collect results.",
+            "description": "Start a sub-agent (default: Claude Code) in a new visible perch pane with a task. Returns its pane id right away; the agent works in parallel. Structured parents receive updates in their thread. Use wait_for_agents for a blocking wait.",
             "inputSchema": {
                 "type": "object",
                 "properties": {
@@ -145,13 +145,8 @@ fn call(name: &str, a: &Value) -> Result<Value> {
     };
     Ok(match name {
         "spawn_agent" => {
-            let options = DelegateOptions {
-                provider: arg_str(a, "provider"),
-                model: arg_str(a, "model"),
-                effort: arg_str(a, "effort"),
-                mode: arg_str(a, "mode"),
-                worktree: a.get("worktree").and_then(Value::as_bool).unwrap_or(false),
-            };
+            let options: DelegateOptions =
+                serde_json::from_value(a.clone()).context("invalid delegation options")?;
             let delegate = (options.provider.is_some()
                 || options.model.is_some()
                 || options.effort.is_some()
@@ -177,7 +172,14 @@ fn call(name: &str, a: &Value) -> Result<Value> {
                 "give a task (or a command)"
             );
             let v = ipc::request(&Request::Spawn(req))?;
-            json!({ "spawned": v["pane"], "next": "call wait_for_agents to collect the result" })
+            let mut answer = json!({
+                "spawned": v["pane"],
+                "next": "use wait_for_agents if you need to block until the helper finishes"
+            });
+            if let Some(worktree) = v.get("worktree") {
+                answer["worktree"] = worktree.clone();
+            }
+            answer
         }
         "list_providers" => ipc::request(&Request::ListDelegateProviders { from, token })?,
         "list_agents" => {

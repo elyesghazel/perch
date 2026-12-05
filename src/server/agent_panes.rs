@@ -3172,7 +3172,14 @@ pub(super) mod tests {
         assert!(agent.session_id.is_some());
 
         assert!(codex_log(&h, "schema_error").is_empty());
-        assert_eq!(codex_log(&h, "argv")[0]["argv"], json!(["app-server"]));
+        let argv = &codex_log(&h, "argv")[0]["argv"];
+        assert_eq!(argv[0], "app-server");
+        assert_eq!(argv[1], "-c");
+        let mcp: toml::Value = toml::from_str(argv[2].as_str().unwrap()).unwrap();
+        assert_eq!(
+            mcp["mcp_servers"]["perch"]["args"][1].as_str(),
+            Some("--pane")
+        );
         assert_eq!(
             codex_log(&h, "notification")[0]["notification"],
             "initialized"
