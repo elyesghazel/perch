@@ -224,7 +224,33 @@ where
     I: IntoIterator<Item = S>,
     S: AsRef<OsStr>,
 {
-    let out = run_git(git_command(dir, trusted), args, timeout)?;
+    git_output(git_command(dir, trusted), args, timeout)
+}
+
+/// Git in an untrusted repository that may use the network: no hooks and
+/// no `GIT_*` variables from the daemon, but the user's own settings and
+/// transports stay, so a watcher can push the commit it showed for review.
+/// Only for a push to a URL perch verified first.
+pub(super) fn git_networked_for<I, S>(
+    dir: &Path,
+    args: I,
+    timeout: Duration,
+) -> Result<String, String>
+where
+    I: IntoIterator<Item = S>,
+    S: AsRef<OsStr>,
+{
+    let mut cmd = git_command(dir, true);
+    cmd.args(["-c", "core.hooksPath=/dev/null"]);
+    git_output(cmd, args, timeout)
+}
+
+fn git_output<I, S>(cmd: Command, args: I, timeout: Duration) -> Result<String, String>
+where
+    I: IntoIterator<Item = S>,
+    S: AsRef<OsStr>,
+{
+    let out = run_git(cmd, args, timeout)?;
     if out.code == Some(0) {
         return Ok(String::from_utf8_lossy(&out.stdout).trim_end().to_string());
     }

@@ -11,7 +11,7 @@ use std::time::{Duration, Instant};
 use serde_json::Value;
 
 use super::super::agent::clip;
-use super::super::worktree::{git, git_for};
+use super::super::worktree::{git, git_networked_for};
 
 const GH_TIMEOUT: Duration = Duration::from_secs(30);
 const PUSH_TIMEOUT: Duration = Duration::from_secs(120);
@@ -220,9 +220,8 @@ pub fn pull_request(pr: &PullRequest) -> Result<Option<String>, String> {
         return Err("Git rewrites the verified push URL: nothing pushed".into());
     }
     let refspec = format!("{}:refs/heads/{}", pr.commit, pr.branch);
-    git_for(
+    git_networked_for(
         &pr.root,
-        false,
         ["push", "--no-verify", "--", &url, &refspec],
         PUSH_TIMEOUT,
     )
