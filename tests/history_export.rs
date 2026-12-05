@@ -74,7 +74,7 @@ impl Drop for Daemon {
 }
 
 #[test]
-fn history_export_and_appearance_refuse_panes_from_another_environment() {
+fn history_export_appearance_and_notifications_refuse_panes_from_another_environment() {
     // SAFETY: getuid reads this process's uid without memory arguments.
     let runtime = PathBuf::from(format!("/run/user/{}", unsafe { libc::getuid() }));
     let root = if runtime.is_dir() {
@@ -96,16 +96,23 @@ fn history_export_and_appearance_refuse_panes_from_another_environment() {
 
     let appearance = json!({"op":"appearance_set", "edit":{"field":"mode", "value":"light"}});
     assert_eq!(b.request(appearance.clone())["ok"], true);
+    let notify = json!({"op":"notify_kinds", "needs_you":false});
+    assert_eq!(
+        b.request(json!({"op":"notify_kinds", "needs_you":true}))["ok"],
+        true
+    );
+
     let script = root.path().join("pane.py");
     let result = root.path().join("result");
     let ws = root.path().join("ws.py");
     let ws_result = root.path().join("ws-result");
+    let notify_ws_result = root.path().join("notify-ws-result");
     std::fs::write(&ws, include_str!("../src/server/testdata/unix-request.py")).unwrap();
     std::fs::write(
         &script,
         r#"import socket, sys
 with open(sys.argv[2], "w") as out:
-    for request in [b'{"op":"history_export"}', sys.argv[3].encode()]:
+    for request in [b'{"op":"history_export"}', *(arg.encode() for arg in sys.argv[3:])]:
         with socket.socket(socket.AF_UNIX) as s:
             s.settimeout(4)
             s.connect(sys.argv[1])
@@ -118,15 +125,21 @@ with open(sys.argv[2], "w") as out:
     let quote = |text: &str| format!("'{}'", text.replace('\'', "'\\''"));
     let quote_path = |path: &Path| quote(&path.to_string_lossy());
     let ws_request = json!({"t":"request", "id":1, "req":appearance});
+    let notify_ws_request = json!({"t":"request", "id":1, "req":notify});
     let command = format!(
-        "python3 -I {} {socket} {} {}; python3 -I {} {socket} {} {} {}; exec sleep 15",
+        "python3 -I {} {socket} {} {} {}; python3 -I {} {socket} {} {} {}; python3 -I {} {socket} {} {} {}; exec sleep 15",
         quote_path(&script),
         quote_path(&result),
         quote(&appearance.to_string()),
+        quote(&notify.to_string()),
         quote_path(&ws),
         quote_path(&ws_result),
         protocol_version::PROTOCOL_VERSION,
         quote(&ws_request.to_string()),
+        quote_path(&ws),
+        quote_path(&notify_ws_result),
+        protocol_version::PROTOCOL_VERSION,
+        quote(&notify_ws_request.to_string()),
         socket = quote_path(&b.socket)
     );
     let spawned = a.request(json!({"op": "spawn", "command": command}));
@@ -150,10 +163,15 @@ with open(sys.argv[2], "w") as out:
         std::thread::sleep(Duration::from_millis(10));
     };
     let legacy = responses(&result);
-    assert_eq!(legacy.len(), 2);
+    assert_eq!(legacy.len(), 3);
     let websocket = responses(&ws_result);
     assert_eq!(websocket.len(), 1);
-    for response in [&legacy[0], &legacy[1], &websocket[0]["result"]["Ok"]] {
+    let notify_ws = responses(&notify_ws_result);
+    assert_eq!(notify_ws.len(), 1);
+    for response in legacy
+        .iter()
+        .chain([&websocket[0]["result"]["Ok"], &notify_ws[0]["result"]["Ok"]])
+    {
         assert_eq!(response["ok"], false, "{response}");
         assert!(
             response["error"]
@@ -163,4 +181,8 @@ with open(sys.argv[2], "w") as out:
             "{response}"
         );
     }
+    assert_eq!(
+        b.request(json!({"op":"notify_status"}))["kinds"]["needs_you"],
+        true
+    );
 }
