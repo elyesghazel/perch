@@ -370,7 +370,7 @@ impl Store {
             {
                 return Err(rusqlite::Error::InvalidQuery);
             }
-            self.insert_agent(&agent.id, label, &agent.spec, None, created_ms)?;
+            self.insert_agent(&agent.id, label, &agent.spec, None, None, created_ms)?;
             tx.execute(
                 "UPDATE agents SET codex_fork = ?2 WHERE id = ?1",
                 params![agent.id, point],
