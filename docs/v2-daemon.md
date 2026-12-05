@@ -1199,7 +1199,7 @@ daemon-owned and set with `notify_kinds` (full scope, refused in a pane; `notify
 A ring is "failed" when it marks a failure (pane exit code, failed turn, agent exit, failed resume);
 it stays an attention ring on the pane. A kind that is off sends nothing anywhere (command, Web Push,
 ntfy, clients), and the ring still shows in the sidebar and inbox. The notify command also gets
-`PERCH_NOTICE`. With sound off, the Web Push payload includes `silent`, ntfy gets `Priority: 2`,
+`PERCH_NOTICE` and `PERCH_NOTIFY_SOUND` (0 or 1). With sound off, the Web Push payload includes `silent`, ntfy gets `Priority: 2`,
 and browser and desktop notifications request silent delivery. Terminal alerts with no portable silence flag
 are skipped while the attention ring stays visible.
 

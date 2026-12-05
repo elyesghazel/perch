@@ -1523,6 +1523,10 @@ impl Server {
                 .env("PERCH_MESSAGE", &message)
                 .env("PERCH_RING_KIND", kind)
                 .env("PERCH_NOTICE", notice)
+                .env(
+                    "PERCH_NOTIFY_SOUND",
+                    if self.cfg.notify.sound { "1" } else { "0" },
+                )
                 .env("PERCH_PANE", id.to_string())
                 .env("PERCH_WORKSPACE", workspace)
                 .stdin(Stdio::null())

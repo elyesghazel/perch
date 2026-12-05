@@ -533,10 +533,7 @@ impl Server {
             let p = self.panes.get_mut(&pane).unwrap();
             p.working = false;
             p.state = AgentState::Exited;
-            p.set_ring(
-                RingKind::Attention,
-                format!("could not continue on {}", provider_name(provider)),
-            );
+            p.set_failed(format!("could not continue on {}", provider_name(provider)));
             self.publish_state();
             self.fire(pane);
             return Err(error);
@@ -597,10 +594,10 @@ impl Server {
             p.working = true;
         }
         if let Err(error) = &sent {
-            p.set_ring(
-                RingKind::Attention,
-                format!("{} started without the transcript", provider_name(provider)),
-            );
+            p.set_failed(format!(
+                "{} started without the transcript",
+                provider_name(provider)
+            ));
             let text = format!(
                 "{} started, but the conversation so far could not be handed to it: {error}",
                 provider_name(provider)
@@ -1235,6 +1232,7 @@ mod tests {
         }));
         let ring = h.server.panes[&pane].ring.clone().unwrap();
         assert_eq!(ring.kind, RingKind::Attention);
+        assert!(ring.failed);
         // The next prompt resumes Claude.
         h.server.agent_prompt(pane, "still here").unwrap();
         h.pump("claude again", |s| {

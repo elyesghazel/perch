@@ -28,12 +28,12 @@ A ring goes up when:
 
 **Desktop notifications, also over ssh.** perch forwards rings to your terminal as escape sequences (`notify.terminal`), which travel through ssh: `osc9` for Ghostty, iTerm2 and WezTerm, `osc99` for kitty, `osc777` for foot and others. Inside tmux it uses passthrough. With `notify.only_unfocused` enabled, the client suppresses these notifications while you're looking at the pane.
 
-The daemon runs `notify.command` on every ring, including when no client is attached, and kills commands that exceed 10 seconds. The command gets `PERCH_TITLE`, `PERCH_MESSAGE`, `PERCH_RING_KIND` (`attention` or `done`), `PERCH_PANE` (pane ID), and `PERCH_WORKSPACE` (workspace name). Quote the variables when using them in a shell command. For example, set your own ntfy topic in `config.toml`:
+The daemon runs `notify.command` for enabled notification kinds, including when no client is attached, and kills commands that exceed 10 seconds. The command gets `PERCH_TITLE`, `PERCH_MESSAGE`, `PERCH_RING_KIND` (`attention` or `done`), `PERCH_PANE` (pane ID), and `PERCH_WORKSPACE` (workspace name). It also gets `PERCH_NOTICE` (`attention`, `done` or `failed`) and `PERCH_NOTIFY_SOUND` (`1` for sound, `0` for silent). Custom commands choose how to honor the sound preference. Quote the variables when using them in a shell command. For example, set your own ntfy topic in `config.toml`:
 
 ```toml
 [notify]
 # Replace the URL with your own ntfy topic.
-command = 'curl -fsS --data-raw "$PERCH_TITLE: $PERCH_MESSAGE" https://ntfy.example.com/your-topic'
+command = 'priority=3; if [ "$PERCH_NOTIFY_SOUND" = 0 ]; then priority=2; fi; curl -fsS -H "Priority: $priority" --data-raw "$PERCH_TITLE: $PERCH_MESSAGE" https://ntfy.example.com/your-topic'
 ```
 
 ## Keys

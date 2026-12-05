@@ -10,7 +10,7 @@ export const KIND_OPTIONS: { key: keyof NotifyKinds; name: string; note: string 
   { key: "needs_you", name: "Needs you", note: "a question, a permission or a bell" },
   { key: "finished", name: "Finished", note: "an agent ended its turn" },
   { key: "failed", name: "Failed", note: "a failed turn, an agent or a pane exiting with an error" },
-  { key: "sound", name: "Sound", note: "notifications play a sound; off keeps them silent" },
+  { key: "sound", name: "Sound", note: "custom commands must honor the sound preference themselves" },
 ];
 
 /** The kinds from a `notify_status` or `notify_kinds` reply; anything
