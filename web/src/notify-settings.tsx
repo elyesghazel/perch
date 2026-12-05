@@ -34,11 +34,16 @@ export function NotifyKindsSettings({ request, live }: { request: Ask; live: boo
     };
   }, [live, request]);
   const set = async (key: keyof NotifyKinds, on: boolean) => {
+    const before = kinds;
     setBusy(true);
+    // A controlled switch would snap back until the reply arrives.
+    setKinds(before && { ...before, [key]: on });
     const got = reply(await request({ op: "notify_kinds", [key]: on }));
     setBusy(false);
-    if ("error" in got) setError(got.error);
-    else {
+    if ("error" in got) {
+      setKinds(before);
+      setError(got.error);
+    } else {
       setError(null);
       setKinds(got.kinds);
     }
