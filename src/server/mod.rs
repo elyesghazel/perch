@@ -4,6 +4,7 @@ mod agent;
 pub(crate) use agent::{suggestion_label, summary};
 mod agent_panes;
 mod agents;
+mod appearance;
 mod chats;
 mod claude;
 mod client;
@@ -295,6 +296,7 @@ fn serve_at(
         Ok(dir) => {
             server.trust = trust::TrustedFolders::open(trust::TrustedFolders::path(&dir));
             server.push = push::Push::open(&dir, &server.env);
+            server.appearance = appearance::AppearanceStore::open(&dir, &server.env);
             match memory::Memory::open(dir.join(format!("memory-{}", server.env))) {
                 Ok(memory) => server.memory = memory,
                 Err(error) => eprintln!("perch: agent memory unavailable: {error}"),

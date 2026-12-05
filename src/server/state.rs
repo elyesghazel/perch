@@ -70,6 +70,7 @@ pub(super) struct Workspace {
 
 pub(super) struct Server {
     pub(super) cfg: Config,
+    pub(super) appearance: super::appearance::AppearanceStore,
     pub(super) panes: HashMap<PaneId, Session>,
     pub(super) workspaces: Vec<Workspace>,
     pub(super) archived_workspaces: HashMap<WorkspaceId, Workspace>,
@@ -145,6 +146,7 @@ impl Server {
         Self {
             whisper,
             cfg,
+            appearance: Default::default(),
             panes: HashMap::new(),
             workspaces: Vec::new(),
             archived_workspaces: HashMap::new(),
@@ -790,6 +792,7 @@ impl Server {
                     "thread_forks".into(),
                     "composer".into(),
                     "chats".into(),
+                    "appearance".into(),
                 ],
                 chats_dir: self.chats_dir().ok().map(|d| d.display().to_string()),
             },
@@ -968,6 +971,7 @@ impl Server {
             panes: self.panes.values().map(Session::meta).collect(),
             usage: self.usage_list(),
             clients: self.attached_clients(),
+            appearance: self.appearance.current,
         }
     }
 

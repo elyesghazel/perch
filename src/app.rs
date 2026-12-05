@@ -1926,6 +1926,7 @@ mod tests {
             panes,
             usage: Vec::new(),
             clients: 0,
+            appearance: None,
         });
     }
 
@@ -1947,6 +1948,7 @@ mod tests {
             panes: vec![app.views[&1].meta.clone(), archived],
             usage: Vec::new(),
             clients: 0,
+            appearance: None,
         });
         assert!(!app.views.contains_key(&2));
     }

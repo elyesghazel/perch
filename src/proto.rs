@@ -406,6 +406,9 @@ pub enum ServerMsg {
         /// clients' footers. 0 from older daemons.
         #[serde(default)]
         clients: u32,
+        /// Shared display preferences for this environment (#86).
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        appearance: Option<crate::appearance::Appearance>,
     },
     #[serde(skip)]
     Output {
@@ -1109,6 +1112,9 @@ pub enum Request {
     /// The configured presets and the default one, for a client's
     /// new-workspace menu.
     Presets,
+    AppearanceSet {
+        edit: crate::appearance::AppearanceEdit,
+    },
     Read {
         #[serde(default)]
         from: Option<u32>,
@@ -1578,6 +1584,7 @@ impl Request {
             Request::AgentsPurge { .. }
                 | Request::Search(_)
                 | Request::SetupStatus
+                | Request::AppearanceSet { .. }
                 | Request::SetupDefaults { .. }
                 | Request::Providers
                 | Request::ProviderSet { .. }

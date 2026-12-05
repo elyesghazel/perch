@@ -27,6 +27,7 @@ impl Server {
             Request::KillServer
             | Request::Notify(_)
             | Request::List
+            | Request::AppearanceSet { .. }
             | Request::Presets
             | Request::Pair { .. }
             | Request::Devices
@@ -195,6 +196,7 @@ impl Server {
                     .collect();
                 json!({ "ok": true, "panes": panes })
             }
+            Request::AppearanceSet { edit } => self.appearance_set(edit),
             Request::Search(search) => self.search(search),
             Request::HistoryExport(_) => err(super::history::LOCAL_ONLY),
             Request::ProfileMention {

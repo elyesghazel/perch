@@ -1,6 +1,8 @@
 #[cfg(unix)]
 mod app;
 #[cfg(unix)]
+mod appearance;
+#[cfg(unix)]
 mod auth;
 #[cfg(unix)]
 mod chat;

@@ -92,6 +92,7 @@ fn state(app: &mut App, panes: Vec<PaneMeta>) {
         panes,
         usage: Vec::new(),
         clients: 0,
+        appearance: None,
     });
 }
 
@@ -763,6 +764,7 @@ fn the_column_follows_the_daemon() {
         panes: vec![p],
         usage: Vec::new(),
         clients: 0,
+        appearance: None,
     });
     let t = text(&render(&mut a, 120, 40));
     assert!(
@@ -858,6 +860,7 @@ fn palette_enter_runs_the_item_shown_even_if_the_list_shifts() {
         ],
         usage: Vec::new(),
         clients: 0,
+        appearance: None,
     });
     let first = a.palette_items("@logs").first().map(|i| i.pick);
     assert_ne!(first, want, "the test needs the list to shift");
@@ -1030,6 +1033,7 @@ fn attaching_takes_the_welcome_before_the_state() {
         panes: vec![],
         usage: Vec::new(),
         clients: 0,
+        appearance: None,
     }))
     .unwrap();
     assert!(a.attach_state(&rx).unwrap());
