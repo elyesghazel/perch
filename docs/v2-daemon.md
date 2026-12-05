@@ -1245,17 +1245,22 @@ local perch daemon processes. It has no WebSocket or remote connector access. Se
 
 - Ordinary Claude, Codex and ACP panes receive the local perch MCP server when `[agents] enabled` is on. The child
   server requires its pane environment and authenticates each scoped request with the pane token. Profiles keep their own
-  tool list. Listing and waiting use the same pane tree as read, send and close, including `control_any`.
+  tool list. Watcher runs keep their configured native sub-agent and cost limits by omitting the delegation server.
+  Listing and waiting use the same pane tree as read, send and close, including `control_any`.
 - `list_providers` shows enabled presets, configured models, supported effort levels and known sign-in and limit state.
-  A delegate requires an installed structured agent preset. An account with a known exhausted window is refused, with
-  alternative presets when available. `spawn_agent` accepts a provider, preset, title, model, effort and safe mode.
-  Ask is the default. Plan and read-only map to Claude Plan and Codex read-only, and are refused by adapters without a
-  compatible mode. A restricted parent cannot start a delegate in Ask mode.
+  Sign-in is cached for up to one minute, separately from Settings. An account with a known exhausted window is
+  refused, with alternative presets when available.
+- `spawn_agent` accepts a provider, preset, title, model, effort and safe mode. A helper's permission ceiling is
+  stored across daemon restarts and provider handoffs. Plan and read-only map to Claude Plan and Codex read-only.
+  For an ACP helper, set `acp_delegate_mode` on a preset only after configuring and checking that the adapter asks
+  for tool actions in that mode. perch verifies that the adapter offers and acknowledges the mode before sending the
+  task. A preset without this setting can start a normal ACP pane and cannot be selected as a helper.
 - A structured parent delegates in its own folder. With `worktree: true`, the daemon starts a generated branch from
-  that folder's Git HEAD, with no supplied path or base, using the untrusted Git settings and without inheriting trust.
-- Completion and approval notices appear in the parent thread. A bounded update is passed as output data to an ordinary
-  parent when idle, without resuming a parked provider, interrupting its turn or prompting a profile, Auto or Bypass
-  session. The provider may still treat text as instructions. Keep using `wait_for_agents` for a blocking wait.
+  that folder's Git HEAD, with no supplied path or base. Git runs offline, with a cleared environment, no global
+  configuration, hooks or remote protocols. The worktree does not inherit trust.
+- Completion and approval notices appear in the parent thread. The parent agent can fetch them without blocking with
+  `delegate_updates`, passing the last event id as its cursor. Results never start model turns. `wait_for_agents`
+  stays available when the parent wants to wait.
 
 ## 5. Remote security
 

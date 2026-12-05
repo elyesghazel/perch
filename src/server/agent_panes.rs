@@ -386,29 +386,59 @@ impl Server {
         parent: Option<PaneId>,
         task: Option<&str>,
     ) -> Result<PaneId, String> {
-        self.spawn_limited(label, spec, rows, cols, parent, task, None)
-    }
-
-    /// `spawn_structured` with `run_args` added to the agent's command.
-    #[allow(clippy::too_many_arguments)]
-    pub(super) fn spawn_limited(
-        &mut self,
-        label: &str,
-        spec: AgentSpec,
-        rows: u16,
-        cols: u16,
-        parent: Option<PaneId>,
-        task: Option<&str>,
-        watcher_args: Option<Vec<String>>,
-    ) -> Result<PaneId, String> {
         let mut spec = spec;
         spec.validate()?;
         spec.project_settings = self.folder_trusted(&spec);
+        let agent = AgentPane::new(agent::new_agent_id()?, spec);
+        self.spawn_and_prompt(label, agent, (rows, cols), parent, task)
+    }
+
+    pub(super) fn spawn_watcher_agent(
+        &mut self,
+        label: &str,
+        mut spec: AgentSpec,
+        size: (u16, u16),
+        task: &str,
+        run_args: Vec<String>,
+    ) -> Result<PaneId, String> {
+        spec.validate()?;
+        spec.project_settings = self.folder_trusted(&spec);
         let mut agent = AgentPane::new(agent::new_agent_id()?, spec);
+        agent.links.watcher_managed = true;
+        agent.run_args = run_args;
+        self.spawn_and_prompt(label, agent, size, None, Some(task))
+    }
+
+    pub(super) fn spawn_prepared_delegate(
+        &mut self,
+        prepared: super::delegation::Prepared,
+        size: (u16, u16),
+        parent: Option<PaneId>,
+        task: Option<&str>,
+    ) -> Result<PaneId, String> {
+        let super::delegation::Prepared {
+            preset,
+            mut spec,
+            policy,
+            acp_mode,
+        } = prepared;
+        spec.project_settings = self.folder_trusted(&spec);
+        let mut agent = AgentPane::new(agent::new_agent_id()?, spec);
+        agent.links.delegation = Some(policy);
+        agent.acp_delegate_mode = acp_mode;
+        self.spawn_and_prompt(&preset, agent, size, parent, task)
+    }
+
+    fn spawn_and_prompt(
+        &mut self,
+        label: &str,
+        mut agent: AgentPane,
+        size: (u16, u16),
+        parent: Option<PaneId>,
+        task: Option<&str>,
+    ) -> Result<PaneId, String> {
         agent.preset = label.to_string();
-        agent.watcher_run = watcher_args.is_some();
-        agent.run_args = watcher_args.unwrap_or_default();
-        let id = self.spawn_structured_agent(label, agent, (rows, cols), parent, None, Vec::new())?;
+        let id = self.spawn_structured_agent(label, agent, size, parent, None, Vec::new())?;
         if let Some(task) = task.filter(|t| !t.trim().is_empty())
             && let Err(error) = self.agent_prompt(id, task)
         {
@@ -445,7 +475,11 @@ impl Server {
         agent.links.last_activity_ms = Some(created_ms);
         agent.continue_at = self.cfg.agents.continue_at();
         let runtime = self.prompt_dir();
-        let mut env = self.agent_env(id, parent, agent.profile.is_none().then_some(&token));
+        let mut env = self.agent_env(
+            id,
+            parent,
+            (agent.profile.is_none() && !agent.links.watcher_managed).then_some(&token),
+        );
         let (allocation, warning) = self.worktree_environment(agent.spec.cwd.as_deref(), &mut env);
         let preview = super::ports::new_cap(&mut env)?;
         agent.mcp = self.mcp_launch(&agent)?;
@@ -485,6 +519,16 @@ impl Server {
                         return Err("the fork history could not be saved".into());
                     }
                 }
+                None if agent.links.delegation.is_some() || agent.links.watcher_managed => {
+                    let saved = serde_json::to_string(&agent.links).is_ok_and(|links| {
+                        store.add_scoped_agent(&agent.id, label, &agent.spec, &links, created_ms)
+                    });
+                    if !saved {
+                        agent.kill();
+                        self.claim_pane_id(id);
+                        return Err("agent policy could not be saved".into());
+                    }
+                }
                 None => store.add_agent(&agent.id, label, &agent.spec, created_ms),
                 Some(binding) => {
                     let saved = binding.to_json().is_some_and(|json| {
@@ -503,7 +547,7 @@ impl Server {
         session.parent = parent;
         session.worktree_env = allocation;
         session.preview = Some(preview);
-        session.label = Self::profile_title(&session);
+        session.label = Self::agent_title(&session);
         self.claim_pane_id(id);
         self.panes.insert(id, session);
         if !fork_events.is_empty() {
@@ -515,6 +559,19 @@ impl Server {
     }
 
     /// A profile session is titled with the profile's name.
+    fn agent_title(session: &Session) -> Option<String> {
+        Self::profile_title(session).or_else(|| {
+            session
+                .agent
+                .as_ref()?
+                .links
+                .delegation
+                .as_ref()?
+                .title
+                .clone()
+        })
+    }
+
     fn profile_title(session: &Session) -> Option<String> {
         let agent = session.agent.as_deref()?;
         Some(agent.profile_meta.as_ref()?.name.clone())
@@ -531,6 +588,18 @@ impl Server {
             if let Err(error) = self.restore_agent(stored) {
                 eprintln!("perch: could not restore an agent pane: {error}");
             }
+        }
+        let bindings: Vec<_> = self
+            .panes
+            .iter()
+            .filter_map(|(&pane, session)| {
+                let child = session.agent.as_ref()?;
+                let parent = self.pane_of(child.links.delegation.as_ref()?.parent.as_deref()?)?;
+                (parent != pane).then_some((pane, parent))
+            })
+            .collect();
+        for (pane, parent) in bindings {
+            self.panes.get_mut(&pane).unwrap().parent = Some(parent);
         }
         self.load_schedules();
         self.load_watchers();
@@ -622,9 +691,19 @@ impl Server {
             return Err("a stored profile session cannot be read".into());
         }
         let preset_name = preset_name.unwrap_or_else(|| stored.label.clone());
-        // The settings come from the preset as it is now, so stored ones
-        // can't outlive a fixed preset. Either way they are checked again.
+        let mut links: agent::brief::Links = stored
+            .links
+            .as_deref()
+            .and_then(|json| serde_json::from_str(json).ok())
+            .unwrap_or_default();
+        let model = spec.model.clone();
+        // Re-read the preset without losing the helper's permission ceiling.
         spec = self.refresh_spec(&preset_name, spec);
+        let mut acp_mode = None;
+        if let Some(policy) = &mut links.delegation {
+            spec.model = model;
+            acp_mode = policy.constrain(&mut spec, self.cfg.preset(&preset_name))?;
+        }
         spec.validate()?;
         spec.project_settings = self.folder_trusted(&spec);
         let untrusted = (!spec.project_settings).then(|| Self::untrusted_notice(&spec));
@@ -633,16 +712,13 @@ impl Server {
         let mut agent = AgentPane::new(stored.id.clone(), spec);
         agent.preset = preset_name;
         agent.parked = parked;
+        agent.acp_delegate_mode = acp_mode;
         if let Some(binding) = binding {
             agent.profile_meta = Some(binding.metadata(&self.profile_dir));
             agent.profile = Some(binding);
         }
         agent.continue_at = self.cfg.agents.continue_at();
-        agent.links = stored
-            .links
-            .as_deref()
-            .and_then(|json| serde_json::from_str(json).ok())
-            .unwrap_or_default();
+        agent.links = links;
         agent
             .links
             .last_activity_ms
@@ -716,7 +792,7 @@ impl Server {
             self.cfg.scrollback,
             token,
         );
-        session.label = Self::profile_title(&session);
+        session.label = Self::agent_title(&session);
         self.claim_pane_id(id);
         self.panes.insert(id, session);
         let mut notes = Vec::new();
@@ -757,7 +833,11 @@ impl Server {
         if agent.running() {
             return Ok(());
         }
-        let mut env = self.agent_env(pane, p.parent, agent.profile.is_none().then_some(&p.token));
+        let mut env = self.agent_env(
+            pane,
+            p.parent,
+            (agent.profile.is_none() && !agent.links.watcher_managed).then_some(&p.token),
+        );
         let events = self.events.clone();
         let spec = agent.spec.clone();
         let binding = agent.profile.clone();
@@ -844,33 +924,32 @@ impl Server {
     /// handing over to each other until the user speaks again (#36).
     pub fn agent_prompt(&mut self, pane: PaneId, text: &str) -> Result<(), String> {
         self.room_stop(pane);
-        self.send_agent_prompt(pane, text, None, None)
+        self.send_agent_prompt(pane, text, None)
     }
 
     pub(super) fn user_agent_prompt(&mut self, pane: PaneId, text: &str) -> Result<(), String> {
         self.room_stop(pane);
-        self.send_agent_prompt(pane, text, Some(true), None)
+        self.send_agent_prompt(pane, text, Some(true))
     }
 
     /// A handoff brief a person sends on: it gets the folder's memory, but an
     /// agent wrote it, so nothing in it is saved.
     pub(super) fn brief_agent_prompt(&mut self, pane: PaneId, text: &str) -> Result<(), String> {
         self.room_stop(pane);
-        self.send_agent_prompt(pane, text, Some(false), None)
+        self.send_agent_prompt(pane, text, Some(false))
     }
 
     /// Start or add to a turn, leaving the room as it is.
     pub(super) fn send_prompt(&mut self, pane: PaneId, text: &str) -> Result<(), String> {
-        self.send_agent_prompt(pane, text, None, None)
+        self.send_agent_prompt(pane, text, None)
     }
 
     /// `person`: sent by a client outside panes; true when the words are theirs.
-    pub(super) fn send_agent_prompt(
+    fn send_agent_prompt(
         &mut self,
         pane: PaneId,
         text: &str,
         person: Option<bool>,
-        event_kind: Option<&str>,
     ) -> Result<(), String> {
         self.active_agent_mut(pane)?;
         if text.trim().is_empty() {
@@ -888,10 +967,7 @@ impl Server {
         };
         let agent = self.agent_mut(pane)?;
         let parked = agent.limit.is_some();
-        let mut event = agent.prompt_with_context(text, &context)?;
-        if let Some(kind) = event_kind {
-            event["kind"] = kind.into();
-        }
+        let event = agent.prompt_with_context(text, &context)?;
         if let Some(own_words) = person {
             self.memory_track(pane, folder, context, text, own_words);
         }
@@ -1448,7 +1524,6 @@ impl Server {
             self.queue_hold(pane);
         } else if events.iter().any(|e| e["kind"] == "turn_end") {
             self.queue_next(pane);
-            self.delegate_deliver(pane);
         }
         // Last: a used reset resumes parked agents, this one among them.
         self.usage_take(pane);
@@ -1799,6 +1874,7 @@ pub(super) mod tests {
             name: "fake-acp".into(),
             command: vec![FAKE_ACP.into(), "acp".into()],
             agent: Some("acp".into()),
+            acp_delegate_mode: Some("default".into()),
             permission_mode: Some("default".into()),
             env: [("FAKE_CLAUDE_LOG".to_string(), log.display().to_string())].into(),
             ..Preset::default()

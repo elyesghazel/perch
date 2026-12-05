@@ -22,6 +22,7 @@ and can step in. Use them for independent subtasks that can run in parallel \
 - spawn_agent: one clear, self-contained task per agent. They do not see this \
 conversation, so include the context, files and the expected output. Give each a \
 short name.
+- delegate_updates: reads new helper messages from your thread without blocking.\n\
 - wait_for_agents: blocks until they finish and returns each agent's final reply. \
 Call it again if it times out.
 - An agent in state needs_input is waiting on a permission prompt or a question: \
@@ -63,6 +64,11 @@ fn tools() -> Value {
             "name": "list_agents",
             "description": "List the agents you spawned with their state (starting, working, done, needs_input, exited) and last message. all=true includes every pane you are allowed to control.",
             "inputSchema": { "type": "object", "properties": { "all": { "type": "boolean" } } }
+        },
+        {
+            "name": "delegate_updates",
+            "description": "Read up to 16 recent helper updates for this thread without waiting. Pass the last event id as after to skip earlier updates.",
+            "inputSchema": { "type": "object", "properties": { "after": { "type": "integer", "minimum": 0 } } }
         },
         {
             "name": "wait_for_agents",
@@ -196,6 +202,11 @@ fn call(name: &str, a: &Value) -> Result<Value> {
                 )
             }
         }
+        "delegate_updates" => ipc::request(&Request::DelegateUpdates {
+            from: from.context("helper updates require a parent pane")?,
+            token: token.context("helper updates require a pane token")?,
+            after: a.get("after").and_then(Value::as_u64).unwrap_or(0),
+        })?,
         "wait_for_agents" => {
             let ids = a.get("panes").and_then(Value::as_array).map(|v| {
                 v.iter()
@@ -352,6 +363,7 @@ mod tests {
                 "spawn_agent",
                 "list_providers",
                 "list_agents",
+                "delegate_updates",
                 "wait_for_agents",
                 "read_agent",
                 "send_to_agent",

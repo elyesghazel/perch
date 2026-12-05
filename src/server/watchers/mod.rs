@@ -1247,14 +1247,12 @@ impl Server {
             self.resolve_agent(Some(provider), Some(action.preset), Some(cwd), None)?;
         let area = self.nominal(0);
         let r = inner(area);
-        let pane = self.spawn_limited(
+        let pane = self.spawn_watcher_agent(
             &label,
             agent,
-            r.height.max(10),
-            r.width.max(20),
-            None,
-            Some(&prompt),
-            Some(run_args),
+            (r.height.max(10), r.width.max(20)),
+            &prompt,
+            run_args,
         )?;
         let wi = self.add_workspace(pane, Some(format!("{name} #{id}")), area);
         self.workspaces[wi].worktree = worktree;

@@ -4,7 +4,8 @@
 
 use serde_json::{Value, json};
 
-use super::agent::{self, AgentSpec};
+use super::agent;
+use super::delegation::{Delegation, Prepared};
 use super::state::Server;
 use crate::layout::{PaneId, Split, inner};
 use crate::proto::{AgentState, DelegateOptions, PaneToken, Request, SpawnReq};
@@ -17,6 +18,7 @@ impl Server {
     pub fn request(&mut self, req: Request) -> Value {
         let (from, token) = match &req {
             Request::Spawn(s) => (s.from, s.token.as_ref()),
+            Request::DelegateUpdates { from, token, .. } => (Some(*from), Some(token)),
             Request::ListAgents { from, token }
             | Request::ListDelegateProviders { from, token }
             | Request::Read { from, token, .. }
@@ -183,6 +185,7 @@ impl Server {
                 .unwrap_or_else(err),
             Request::Worktrees => self.worktrees_json(),
             Request::WorktreeInfo { pane } => self.worktree_info(pane),
+            Request::DelegateUpdates { from, after, .. } => self.delegate_updates(from, after),
             Request::List | Request::ListAgents { .. } => {
                 let panes: Vec<Value> = self
                     .all_panes()
@@ -505,7 +508,7 @@ impl Server {
         req: &SpawnReq,
         options: &DelegateOptions,
         cwd: Option<std::path::PathBuf>,
-    ) -> Result<(String, AgentSpec), String> {
+    ) -> Result<Prepared, String> {
         if req.command.is_some() {
             return Err("delegation starts an agent preset, not a shell command".into());
         }
@@ -551,23 +554,37 @@ impl Server {
         let mut spec = self.agent_spec(preset, provider.into(), cwd, options.model.clone());
         spec.effort = options.effort.clone();
         let restricted = agent_parent.is_some_and(|parent| {
-            matches!(parent.spec.permission_mode.as_str(), "plan" | "read-only")
-                || parent.spec.provider == "codex" && !parent.spec.project_settings
+            matches!(
+                parent.spec.permission_mode.as_str(),
+                "plan" | "read-only" | "untrusted"
+            ) || agent::codex_forces_read_only(&parent.spec)
+                || parent
+                    .links
+                    .delegation
+                    .as_ref()
+                    .is_some_and(|policy| policy.read_only)
         });
-        let mode = match (provider, options.mode.as_deref(), restricted) {
-            ("claude", None | Some("plan" | "read-only"), true)
-            | ("claude", Some("plan" | "read-only"), false) => "plan",
-            ("codex", None | Some("plan" | "read-only"), true)
-            | ("codex", Some("plan" | "read-only"), false) => "read-only",
-            (_, None | Some("ask" | "default"), false) => "default",
+        let read_only = match options.mode.as_deref() {
+            None => restricted,
+            Some("plan" | "read-only") => true,
+            Some("ask" | "default") if !restricted => false,
             _ => {
                 return Err(format!(
                     "{provider} cannot delegate with the requested permission mode"
                 ));
             }
         };
-        spec.permission_mode = mode.into();
-        spec.validate()?;
+        let mut policy = Delegation {
+            parent: agent_parent.map(|parent| parent.id.clone()),
+            title: req
+                .name
+                .as_deref()
+                .map(str::trim)
+                .filter(|title| !title.is_empty())
+                .map(|title| agent::clip(title, 120)),
+            read_only,
+        };
+        let acp_mode = policy.constrain(&mut spec, Some(preset))?;
         spec.start_dir()?;
         if super::setup::program(preset).is_none() {
             return Err(format!("the CLI for '{}' is unavailable", preset.name));
@@ -580,6 +597,11 @@ impl Server {
                 .filter(|candidate| candidate.name != preset.name && !candidate.disabled)
                 .filter_map(|candidate| {
                     let provider = candidate.agent.as_ref()?;
+                    if provider == "acp"
+                        && (policy.read_only || candidate.acp_delegate_mode.is_none())
+                    {
+                        return None;
+                    }
                     super::setup::program(candidate)?;
                     let spec = self.agent_spec(candidate, provider.clone(), None, None);
                     (self.delegation_limited(&spec) != Some(true))
@@ -596,7 +618,12 @@ impl Server {
                 preset.name
             ));
         }
-        Ok((preset.name.clone(), spec))
+        Ok(Prepared {
+            preset: preset.name.clone(),
+            spec,
+            policy,
+            acp_mode,
+        })
     }
 
     pub(super) fn check_spawn_request(&self, req: &SpawnReq) -> Result<(), String> {
@@ -606,6 +633,12 @@ impl Server {
         }
         self.verify_caller(req.from, req.token.as_ref())?;
         let from = req.from;
+        if from
+            .and_then(|id| self.panes[&id].agent.as_ref())
+            .is_some_and(|agent| agent.links.watcher_managed)
+        {
+            return Err("watcher runs use their configured sub-agent budget".into());
+        }
         let live = self
             .panes
             .values()
@@ -693,8 +726,8 @@ impl Server {
         let cols = r.width.max(20);
         let id = match delegation {
             Some(options) => {
-                let (preset, spec) = self.delegate_spec(&req, &options, cwd)?;
-                self.spawn_structured(&preset, spec, rows, cols, from, req.task.as_deref())?
+                let ready = self.delegate_spec(&req, &options, cwd)?;
+                self.spawn_prepared_delegate(ready, (rows, cols), from, req.task.as_deref())?
             }
             None => self.spawn_with(
                 &preset,
@@ -706,7 +739,11 @@ impl Server {
                 from,
             )?,
         };
-        if let Some(p) = self.panes.get_mut(&id) {
+        if let Some(p) = self.panes.get_mut(&id)
+            && p.agent
+                .as_ref()
+                .is_none_or(|agent| agent.links.delegation.is_none())
+        {
             p.label = req.name.clone().filter(|n| !n.trim().is_empty());
         }
 

@@ -298,8 +298,22 @@ impl Store {
     }
 
     pub fn add_agent(&mut self, id: &str, label: &str, spec: &AgentSpec, now_ms: u64) {
-        let result = self.insert_agent(id, label, spec, None, now_ms);
+        let result = self.insert_agent(id, label, spec, None, None, now_ms);
         self.check("adding an agent", result);
+    }
+
+    pub fn add_scoped_agent(
+        &mut self,
+        id: &str,
+        label: &str,
+        spec: &AgentSpec,
+        links: &str,
+        now_ms: u64,
+    ) -> bool {
+        let result = self.insert_agent(id, label, spec, None, Some(links), now_ms);
+        let ok = result.is_ok();
+        self.check("adding a scoped agent", result);
+        ok
     }
 
     fn insert_agent(
@@ -308,6 +322,7 @@ impl Store {
         label: &str,
         spec: &AgentSpec,
         profile: Option<&str>,
+        links: Option<&str>,
         now_ms: u64,
     ) -> rusqlite::Result<usize> {
         let program = serde_json::to_string(&spec.program).unwrap_or_else(|_| "[]".into());
@@ -315,8 +330,8 @@ impl Store {
         self.db.execute(
             "INSERT OR REPLACE INTO agents
              (id, label, provider, program, cwd, model, permission_mode, session_id, created_ms,
-              profile)
-             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, NULL, ?8, ?9)",
+              profile, links)
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, NULL, ?8, ?9, ?10)",
             params![
                 id,
                 label,
@@ -327,6 +342,7 @@ impl Store {
                 spec.permission_mode,
                 now_ms as i64,
                 profile,
+                links,
             ],
         )
     }
@@ -461,7 +477,7 @@ impl Store {
         profile: &str,
         now_ms: u64,
     ) -> bool {
-        let result = self.insert_agent(id, label, spec, Some(profile), now_ms);
+        let result = self.insert_agent(id, label, spec, Some(profile), None, now_ms);
         self.check("adding a profile session", result) == Some(1)
     }
 

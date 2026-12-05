@@ -48,6 +48,7 @@ enum Call {
     LoadSession,
     Prompt,
     SetMode,
+    DelegateMode,
 }
 
 /// An open permission request: its JSON-RPC id and the options offered.
@@ -450,6 +451,16 @@ impl AgentPane {
         self.send(&json!({"jsonrpc": "2.0", "method": "session/cancel", "params": {"sessionId": session}}))
     }
 
+    fn acp_refuse_delegate(&mut self, reason: &str) -> Vec<Value> {
+        self.acp().queued.clear();
+        self.kill();
+        let message = format!("ACP helper stopped before sending its task: {reason}");
+        vec![
+            notice("error", &message),
+            json!({"kind": "turn_end", "subtype": "error", "is_error": true, "text": message}),
+        ]
+    }
+
     /// The mode changed in perch: tell the agent too when it offers the same
     /// mode id (perch applies the mode itself either way).
     pub(super) fn acp_set_mode(&mut self, mode: &str) -> Result<(), String> {
@@ -637,20 +648,53 @@ impl AgentPane {
                     .map(|m| clip(m, 100))
                     .collect();
                 self.model = str_at(&result["models"], "currentModelId").map(|m| clip(m, 100));
+                let required = self.acp_delegate_mode.clone();
                 let acp = self.acp();
                 acp.modes = modes;
                 acp.loading = false;
-                acp.ready = true;
                 out.push(json!({
                     "kind": "session",
                     "session_id": self.session_id,
                     "model": self.model,
                 }));
-                let mode = self.spec.permission_mode.clone();
-                if let Err(e) = self.acp_set_mode(&mode) {
-                    out.push(notice("warn", &e));
+                if let Some(mode) = required {
+                    let session = self.session_id.clone().unwrap();
+                    if !self.acp().modes.contains(&mode) {
+                        out.extend(
+                            self.acp_refuse_delegate("the configured approval mode is unavailable"),
+                        );
+                    } else if let Err(error) = self.acp_call(
+                        Call::DelegateMode,
+                        "session/set_mode",
+                        json!({"sessionId": session, "modeId": mode}),
+                    ) {
+                        out.extend(self.acp_refuse_delegate(&error));
+                    }
+                } else {
+                    self.acp().ready = true;
+                    let mode = self.spec.permission_mode.clone();
+                    if let Err(e) = self.acp_set_mode(&mode) {
+                        out.push(notice("warn", &e));
+                    }
+                    self.acp_next_prompt(&mut out);
                 }
-                self.acp_next_prompt(&mut out);
+            }
+            (Call::DelegateMode, error) => {
+                if let Some(error) = error {
+                    out.extend(self.acp_refuse_delegate(&error));
+                } else if !result.is_object()
+                    || str_at(result, "currentModeId")
+                        .is_some_and(|mode| self.acp_delegate_mode.as_deref() != Some(mode))
+                {
+                    out.extend(
+                        self.acp_refuse_delegate(
+                            "the adapter did not acknowledge the approval mode",
+                        ),
+                    );
+                } else {
+                    self.acp().ready = true;
+                    self.acp_next_prompt(&mut out);
+                }
             }
             (Call::LoadSession, Some(e)) => {
                 let old = self.session_id.take().unwrap_or_default();

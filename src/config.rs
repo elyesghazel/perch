@@ -463,6 +463,11 @@ pub struct Preset {
     /// Agent panes: extra model ids offered next to the provider's own (#76).
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub models: Vec<String>,
+    /// An ACP mode the operator has configured and verified asks for
+    /// actions. Agent-initiated delegation requires the adapter to offer
+    /// this mode and confirm setting it before perch sends the task.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub acp_delegate_mode: Option<String>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]

@@ -112,6 +112,7 @@ pub(super) struct Server {
     pub(super) delegate_worktree_running: bool,
     pub(super) worktree_envs: super::worktree_env::WorktreeEnvironments,
     /// A setup check is running (#35): one at a time.
+    pub(super) delegate_probes: std::sync::Arc<std::sync::Mutex<super::providers::DelegateProbes>>,
     pub(super) setup_busy: std::sync::Arc<std::sync::atomic::AtomicBool>,
     /// The vetted packages and runtime addresses (#79).
     pub(crate) installer: super::install::Installer,
@@ -182,6 +183,7 @@ impl Server {
             delegate_worktree_running: false,
             worktree_envs: Default::default(),
             setup_busy: Default::default(),
+            delegate_probes: Default::default(),
             installer: Default::default(),
             profile_dir: crate::config::config_dir().join("profiles"),
             rooms: Default::default(),

@@ -66,20 +66,37 @@ fn last_line(text: &str) -> String {
 
 fn git_command(dir: &Path, trusted: bool) -> Command {
     let mut cmd = Command::new("git");
-    // Variables that would point git at another repository or index.
-    for (key, _) in std::env::vars_os() {
-        if key.to_string_lossy().starts_with("GIT_") {
-            cmd.env_remove(key);
+    if trusted {
+        // Variables that would point git at another repository or index.
+        for (key, _) in std::env::vars_os() {
+            if key.to_string_lossy().starts_with("GIT_") {
+                cmd.env_remove(key);
+            }
         }
+    } else {
+        // An untrusted checkout must stay offline even when Git would fetch
+        // a missing object. Do not pass credentials or user/system settings.
+        cmd.env_clear()
+            .env(
+                "PATH",
+                std::env::var_os("PATH").unwrap_or_else(|| "/usr/bin:/bin".into()),
+            )
+            .env("GIT_CONFIG_NOSYSTEM", "1")
+            .env("GIT_CONFIG_GLOBAL", "/dev/null")
+            .env("GIT_NO_LAZY_FETCH", "1")
+            .env("GIT_ALLOW_PROTOCOL", "")
+            .args([
+                "-c",
+                "core.hooksPath=/dev/null",
+                "-c",
+                "protocol.allow=never",
+            ]);
     }
     cmd.env("GIT_TERMINAL_PROMPT", "0")
         .env("GIT_OPTIONAL_LOCKS", "0")
         .arg("-C")
         .arg(dir)
         .args(["-c", "core.fsmonitor=false"]);
-    if !trusted {
-        cmd.args(["-c", "core.hooksPath=/dev/null"]);
-    }
     cmd
 }
 
@@ -1105,16 +1122,14 @@ impl Server {
                 return Err("the parent pane's folder changed".into());
             }
             let options = req.delegate.as_ref().unwrap();
-            let (preset, mut spec) = self.delegate_spec(&req, options, Some(source))?;
-            spec.cwd = Some(meta.path.clone());
+            let mut ready = self.delegate_spec(&req, options, Some(source))?;
+            ready.spec.cwd = Some(meta.path.clone());
             let parent = req.from.unwrap();
             let area = self.nominal(self.ws_of(parent).unwrap_or(self.active_workspace()));
             let r = inner(area);
-            let id = self.spawn_structured(
-                &preset,
-                spec,
-                r.height.max(10),
-                r.width.max(20),
+            let id = self.spawn_prepared_delegate(
+                ready,
+                (r.height.max(10), r.width.max(20)),
                 Some(parent),
                 req.task.as_deref(),
             )?;
@@ -1122,7 +1137,6 @@ impl Server {
         })();
         match started {
             Ok((pane, area)) => {
-                self.panes.get_mut(&pane).unwrap().label = req.name.clone();
                 let wi = self.add_workspace(pane, req.name, area);
                 self.workspaces[wi].worktree = Some(meta.clone());
                 self.spawned(pane, wi, false, true);
@@ -1500,6 +1514,23 @@ pub(super) mod tests {
         ] {
             assert!(validate_branch(bad).is_err(), "{bad:?} accepted");
         }
+    }
+
+    #[test]
+    fn untrusted_git_has_no_global_configuration_or_remote_transport() {
+        let (dir, repo) = repo("wt-offline");
+        let command = git_command(&repo, false);
+        let value = |key| {
+            command
+                .get_envs()
+                .find_map(|(name, value)| (name == key).then_some(value).flatten())
+        };
+        assert_eq!(value("GIT_CONFIG_GLOBAL"), Some(OsStr::new("/dev/null")));
+        assert_eq!(value("GIT_NO_LAZY_FETCH"), Some(OsStr::new("1")));
+        assert_eq!(value("GIT_ALLOW_PROTOCOL"), Some(OsStr::new("")));
+        let result = git(&repo, false, ["ls-remote", repo.to_str().unwrap()]);
+        assert!(result.unwrap_err().contains("transport 'file' not allowed"));
+        std::fs::remove_dir_all(dir).unwrap();
     }
 
     #[test]

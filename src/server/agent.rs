@@ -92,6 +92,14 @@ pub const CLAUDE_MODES: &[&str] = &[
 pub const ELEVATED_MODES: &[&str] = &["auto", "bypassPermissions"];
 
 /// The permission modes `provider` can run in when a client picks one.
+pub(super) fn codex_forces_read_only(spec: &AgentSpec) -> bool {
+    spec.provider == "codex"
+        && (!spec.project_settings
+            || spec
+                .workdir()
+                .is_some_and(|dir| codex::protected_folder(&dir).is_some()))
+}
+
 pub fn provider_modes(provider: &str) -> &'static [&'static str] {
     if provider == "codex" {
         codex::CODEX_MODES
@@ -515,8 +523,8 @@ pub struct AgentPane {
     /// Started by a watcher (#30): no MCP servers (#84). Never stored; a
     /// restored one is found by its watcher item.
     pub watcher_run: bool,
-    /// Updates from helpers waiting for this agent to finish its turn.
-    pub delegate_updates: std::collections::VecDeque<String>,
+    /// The ACP mode a trusted adapter must acknowledge for a helper.
+    pub acp_delegate_mode: Option<String>,
     /// Continued in / continued from another thread (#57).
     pub links: Links,
     /// Workspace to rejoin if it still exists in this daemon.
@@ -576,7 +584,7 @@ impl AgentPane {
             run_args: Vec::new(),
             mcp: Default::default(),
             watcher_run: false,
-            delegate_updates: Default::default(),
+            acp_delegate_mode: None,
             links: Links::default(),
             archived_from: None,
             profile: None,

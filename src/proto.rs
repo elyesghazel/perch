@@ -1099,6 +1099,13 @@ pub enum Request {
         #[serde(default, skip_serializing_if = "Option::is_none")]
         token: Option<PaneToken>,
     },
+    /// Recorded helper events of the authenticated parent.
+    DelegateUpdates {
+        from: u32,
+        token: PaneToken,
+        #[serde(default)]
+        after: u64,
+    },
     /// The configured presets and the default one, for a client's
     /// new-workspace menu.
     Presets,

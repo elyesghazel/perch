@@ -328,11 +328,7 @@ impl AgentPane {
     /// not trusted in perch or a protected one (see `protected_folder`).
     fn codex_policy(&self) -> (&'static str, &'static str) {
         let (approval, sandbox) = policy(&self.spec.permission_mode);
-        let protected = self
-            .spec
-            .workdir()
-            .is_none_or(|d| protected_folder(&d).is_some());
-        if !self.spec.project_settings || protected {
+        if super::codex_forces_read_only(&self.spec) {
             return (approval, "read-only");
         }
         (approval, sandbox)

@@ -8,6 +8,7 @@ use std::os::unix::fs::DirBuilderExt;
 use std::path::Path;
 use std::sync::atomic::Ordering;
 use std::thread;
+use std::time::{Duration, Instant};
 
 use anyhow::{Result, bail, ensure};
 use serde_json::{Value, json};
@@ -30,6 +31,44 @@ const EXTRA_FLAGS: &[&str] = &["--plugin-dir", "--plugin-url", "--agents", "--ag
 const MAX_MODELS: usize = 32;
 const MAX_ENV_VALUE: usize = 8 * 1024;
 
+#[derive(Default)]
+pub(super) enum DelegateProbes {
+    #[default]
+    Empty,
+    Running,
+    Ready(Instant, Value),
+}
+
+fn delegate_catalog(presets: &[(Preset, Option<bool>)], report: &Value) -> Value {
+    let cards: Vec<_> = presets
+        .iter()
+        .filter_map(|(preset, limited)| {
+            let provider = preset.agent.as_deref()?;
+            let probe = report["providers"]
+                .as_array()
+                .and_then(|probes| probes.iter().find(|probe| probe["preset"] == preset.name));
+            let mut models = preset.models.clone();
+            if let Some(model) = &preset.model
+                && !models.contains(model)
+            {
+                models.insert(0, model.clone());
+            }
+            let installed = program(preset).is_some();
+            Some(json!({
+                "preset": preset.name,
+                "provider": provider,
+                "default_model": preset.model,
+                "models": models,
+                "efforts": super::agent::provider_efforts(provider),
+                "installed": installed,
+                "signed_in": probe.and_then(|probe| probe["signed_in"].as_bool()),
+                "limited": limited,
+                "can_delegate": provider != "acp" || preset.acp_delegate_mode.is_some(),
+            }))
+        })
+        .collect();
+    json!({"ok": true, "providers": cards})
+}
 /// The variable that gives each provider's CLI its own config folder, so a
 /// second account signs in apart from the first.
 fn account_var(provider: &str) -> Option<&'static str> {
@@ -168,12 +207,6 @@ impl Server {
                 Err(Refused::other("agent tools are off (agents.enabled)")),
             );
         }
-        if self.setup_busy.swap(true, Ordering::SeqCst) {
-            return self.deliver(
-                reply,
-                Err(Refused::other("a provider check is already running")),
-            );
-        }
         let presets: Vec<_> = self
             .cfg
             .presets
@@ -187,41 +220,36 @@ impl Server {
                 Some((preset.clone(), self.delegation_limited(&spec)))
             })
             .collect();
-        let busy = self.setup_busy.clone();
+        let cache = self.delegate_probes.clone();
+        let mut state = cache.lock().unwrap();
+        let cached = match &*state {
+            DelegateProbes::Ready(at, report) if at.elapsed() < Duration::from_secs(60) => {
+                Some(report)
+            }
+            DelegateProbes::Running => Some(&Value::Null),
+            _ => None,
+        };
+        if let Some(report) = cached {
+            let cards = delegate_catalog(&presets, report);
+            drop(state);
+            return self.deliver(reply, Ok(cards));
+        }
+        *state = DelegateProbes::Running;
+        drop(state);
         let default = self.cfg.agents.preset.clone();
         self.request_worker(reply, move || {
             let reports = report(presets.iter().map(|(p, _)| p.clone()).collect(), default);
-            let cards: Vec<_> = presets
-                .iter()
-                .filter_map(|(preset, limited)| {
-                    let provider = preset.agent.as_deref()?;
-                    let probe = reports["providers"]
-                        .as_array()?
-                        .iter()
-                        .find(|probe| probe["preset"] == preset.name)?;
-                    let mut models = preset.models.clone();
-                    if let Some(model) = &preset.model
-                        && !models.contains(model)
-                    {
-                        models.insert(0, model.clone());
-                    }
-                    let installed = probe["installed"]
-                        .as_bool()
-                        .unwrap_or_else(|| program(preset).is_some());
-                    Some(json!({
-                        "preset": preset.name,
-                        "provider": provider,
-                        "default_model": preset.model,
-                        "models": models,
-                        "efforts": super::agent::provider_efforts(provider),
-                        "installed": installed,
-                        "signed_in": probe["signed_in"],
-                        "limited": limited,
-                    }))
-                })
+            let cards = delegate_catalog(&presets, &reports);
+            // Keep only the redacted status fields in the pane-facing cache.
+            let redacted: Vec<_> = reports["providers"]
+                .as_array()
+                .into_iter()
+                .flatten()
+                .map(|report| json!({"preset": report["preset"], "signed_in": report["signed_in"]}))
                 .collect();
-            busy.store(false, Ordering::SeqCst);
-            Ok(json!({"ok": true, "providers": cards}))
+            *cache.lock().unwrap() =
+                DelegateProbes::Ready(Instant::now(), json!({"providers": redacted}));
+            Ok(cards)
         });
     }
 

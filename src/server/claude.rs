@@ -40,11 +40,12 @@ pub fn allowed_tools(ask: bool) -> Vec<String> {
         "list_providers",
         "read_agent",
         "wait_for_agents",
+        "delegate_updates",
         "spawn_agent",
         "send_to_agent",
         "close_agent",
     ];
-    let n = if ask { 4 } else { all.len() };
+    let n = if ask { 5 } else { all.len() };
     all[..n]
         .iter()
         .map(|t| format!("mcp__perch__{t}"))

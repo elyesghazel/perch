@@ -397,7 +397,7 @@ export function AgentTree({ projects, selectedWs, focused, onWorkspace, onPane, 
     }
   }
   const visibleParent = ({ pane }: AgentNode) =>
-    pane.parent !== null && pane.parent < pane.id && workspaceByPane.has(pane.parent)
+    pane.parent !== null && pane.parent !== pane.id && workspaceByPane.has(pane.parent)
       ? pane.parent
       : null;
   const children = new Map<PaneId, AgentNode[]>();
@@ -412,7 +412,10 @@ export function AgentTree({ projects, selectedWs, focused, onWorkspace, onPane, 
   }
   const nested = (shown: AgentNode[]) => {
     const result: AgentNode[] = [];
+    const seen = new Set<PaneId>();
     const visit = ({ pane }: AgentNode, depth: number) => {
+      if (seen.has(pane.id)) return;
+      seen.add(pane.id);
       result.push({ pane, depth });
       for (const child of children.get(pane.id) ?? []) visit(child, depth + 1);
     };

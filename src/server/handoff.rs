@@ -389,6 +389,7 @@ impl Server {
             return Err(format!("this agent already runs on {provider}"));
         }
         let cwd = agent.spec.cwd.clone();
+        let mut policy = agent.links.delegation.clone();
         let parked = agent
             .parked
             .iter()
@@ -411,6 +412,10 @@ impl Server {
             }
         };
         spec.cwd = cwd.clone();
+        let acp_mode = match policy.as_mut() {
+            Some(policy) => policy.constrain(&mut spec, self.cfg.preset(&preset))?,
+            None => None,
+        };
         spec.validate()?;
         spec.start_dir()?;
         spec.project_settings = self.folder_trusted(&spec);
@@ -467,6 +472,8 @@ impl Server {
             agent.session_id.clone(),
             agent.parked.clone(),
             agent.limit.clone(),
+            agent.acp_delegate_mode.clone(),
+            agent.links.delegation.clone(),
         );
         agent.pending.clear();
         agent.kill();
@@ -486,17 +493,21 @@ impl Server {
         agent.parked.push(old);
         agent.reset_protocol();
         agent.spec = spec;
+        agent.acp_delegate_mode = acp_mode;
+        agent.links.delegation = policy;
         agent.session_id = session.clone();
         agent.preset = preset;
 
         let parent = self.panes[&pane].parent;
-        let env = self.agent_env(pane, parent, Some(&self.panes[&pane].token));
+        let p = &self.panes[&pane];
+        let token = (!p.agent.as_ref().unwrap().links.watcher_managed).then_some(&p.token);
+        let env = self.agent_env(pane, parent, token);
         let events = self.events.clone();
         let agent = self.agent_mut(pane)?;
         agent.mcp = mcp;
         if let Err(error) = agent.start(pane, &env, events) {
             // Back to the old provider, stopped: the next prompt resumes it.
-            let (preset, spec, session, parked, limit) = before;
+            let (preset, spec, session, parked, limit, acp_mode, policy) = before;
             agent.reset_protocol();
             // The stopped process's exit is already said here.
             agent.generation += 1;
@@ -505,6 +516,8 @@ impl Server {
             agent.session_id = session;
             agent.parked = parked;
             agent.limit = limit;
+            agent.acp_delegate_mode = acp_mode;
+            agent.links.delegation = policy;
             let error = format!(
                 "could not start {}: {error}. This pane stays on {}; the next prompt resumes it.",
                 provider_name(provider),
@@ -528,6 +541,8 @@ impl Server {
             self.fire(pane);
             return Err(error);
         }
+        self.save_links(pane);
+        let agent = self.agent_mut(pane)?;
 
         // The new provider's context, tokens and compactions are its own.
         agent.meters.new_session();

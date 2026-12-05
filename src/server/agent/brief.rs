@@ -55,6 +55,10 @@ pub struct Brief {
 #[serde(default)]
 pub struct Links {
     #[serde(skip_serializing_if = "Option::is_none")]
+    pub delegation: Option<crate::server::delegation::Delegation>,
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub watcher_managed: bool,
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub continued_to: Option<AgentLink>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub continued_from: Option<AgentLink>,
