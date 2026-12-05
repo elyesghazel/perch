@@ -74,7 +74,8 @@ impl Server {
 
         let agent = self.agent_mut(pane)?;
         if agent.spec.provider != "codex"
-            || agent.watcher_run
+            || agent.links.watcher_managed
+            || agent.links.delegation.is_some()
             || agent.profile.is_some()
             || agent.codex_fork.is_some()
         {
