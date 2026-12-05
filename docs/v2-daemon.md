@@ -1225,6 +1225,20 @@ page through retained structured events and history deletions. The
 after the Linux peer process check. The ancestry check also recognises other
 local perch daemon processes. It has no WebSocket or remote connector access. See [the record format and consumer example](history-export.md).
 
+### Appearance settings (#86)
+
+- An environment publishes optional `state.appearance` with its state and advertises the
+  `appearance` feature in `welcome`. A full device outside the panes can send
+  `appearance_set` with one edit or a complete import. View devices can read the theme.
+- The daemon validates the mode, preset and nullable 10–28 px sizes, then atomically writes
+  `appearance-<env>.json` in its private state directory before publishing the change.
+  There is no custom CSS in the versioned export file.
+- System mode follows the browser or desktop webview preference. The TUI uses
+  `COLORFGBG` if it reports a light background and defaults to dark otherwise. Terminal
+  font sizes in the TUI are controlled by the outer terminal.
+- The Linux pane guard recognizes ancestors in other local perch environments through the
+  daemon's process name, including a renamed binary. It still checks local pane and session IDs.
+
 ## 4. CLI, hooks, MCP
 
 - `cli.rs` and `mcp.rs` only call `ipc::request`, so they stay unchanged: `PERCH_SOCKET` now points at the daemon.
