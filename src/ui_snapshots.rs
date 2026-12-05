@@ -239,6 +239,7 @@ fn asking(depth: Depth, lines: usize) -> (App, Sent) {
         kind: RingKind::Attention,
         message: "Bash wants to run".into(),
         at: std::time::SystemTime::UNIX_EPOCH,
+        failed: false,
     });
     p.state = crate::proto::AgentState::NeedsInput;
     state(&mut a, vec![p]);
@@ -646,6 +647,7 @@ fn full(depth: Depth) -> (App, Sent) {
         kind: RingKind::Attention,
         message: "Bash wants to run".into(),
         at: std::time::SystemTime::UNIX_EPOCH,
+        failed: false,
     });
     main.state = crate::proto::AgentState::NeedsInput;
     let mut member = pane(

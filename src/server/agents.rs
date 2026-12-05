@@ -87,6 +87,7 @@ impl Server {
             | Request::PushUnsubscribe { .. }
             | Request::NtfySet { .. }
             | Request::NotifyTest
+            | Request::NotifyKinds { .. }
             | Request::ProfileMention { .. }
             | Request::Memory(_)
             | Request::RoomSay { .. }
@@ -288,7 +289,8 @@ impl Server {
             | Request::PushSubscribe { .. }
             | Request::PushUnsubscribe { .. }
             | Request::NtfySet { .. }
-            | Request::NotifyTest) => self.notify_request(req, None),
+            | Request::NotifyTest
+            | Request::NotifyKinds { .. }) => self.notify_request(req, None),
             Request::Presets => {
                 let presets: Vec<Value> = self
                     .cfg

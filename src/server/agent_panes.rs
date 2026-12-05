@@ -1569,6 +1569,7 @@ impl Server {
         };
         let agent = p.agent.as_deref().unwrap();
         let mut ring = None;
+        let mut failed = false;
         if let Some(limit) = events.iter().find(|e| e["kind"] == "limit") {
             let provider = limit["provider"].as_str().unwrap_or("the agent");
             ring = Some((
@@ -1602,6 +1603,7 @@ impl Server {
             let text = agent::clip(text.lines().last().unwrap_or(""), 200);
             if end["is_error"] == true {
                 ring = Some((RingKind::Attention, format!("turn failed: {text}")));
+                failed = true;
             } else {
                 ring = Some((
                     RingKind::Done,
@@ -1614,7 +1616,11 @@ impl Server {
             changed = true;
         }
         if let Some((kind, message)) = &ring {
-            p.set_ring(*kind, message.clone());
+            if failed {
+                p.set_failed(message.clone());
+            } else {
+                p.set_ring(*kind, message.clone());
+            }
             changed = true;
         }
         if changed {
@@ -1658,7 +1664,7 @@ impl Server {
         p.working = false;
         p.state = AgentState::Exited;
         if code != Some(0) {
-            p.set_ring(RingKind::Attention, "agent exited".into());
+            p.set_failed("agent exited".into());
             p.state = AgentState::Exited;
         }
         self.publish_state();

@@ -271,12 +271,19 @@ impl Push {
         let title = clip(title, MAX_TITLE);
         let body = clip(message, MAX_BODY);
         (
-            self.web_push(&title, &body, pane, kind),
+            self.web_push(&title, &body, pane, kind, !cfg.sound),
             self.ntfy(cfg, &title, &body, kind),
         )
     }
 
-    fn web_push(&self, title: &str, body: &str, pane: Option<PaneId>, kind: &str) -> usize {
+    fn web_push(
+        &self,
+        title: &str,
+        body: &str,
+        pane: Option<PaneId>,
+        kind: &str,
+        silent: bool,
+    ) -> usize {
         let subs = lock(&self.subs).clone();
         if subs.is_empty() {
             return 0;
@@ -288,7 +295,7 @@ impl Push {
                 return 0;
             }
         };
-        let payload = push_payload(title, body, pane, kind);
+        let payload = push_payload(title, body, pane, kind, silent);
         let mut sent = 0;
         for sub in subs {
             let key = Arc::clone(&key);
@@ -324,7 +331,8 @@ impl Push {
         let Some(url) = cfg.ntfy_url.as_deref() else {
             return false;
         };
-        let out = match ntfy_request(url, cfg.ntfy_token.as_deref(), title, body, kind) {
+        let token = cfg.ntfy_token.as_deref();
+        let out = match ntfy_request(url, token, title, body, kind, !cfg.sound) {
             Ok(out) => out,
             Err(error) => {
                 eprintln!("perch: ntfy: {error:#}");
@@ -357,10 +365,12 @@ const MAX_PAYLOAD: usize = 3000;
 
 /// The push JSON, with the body cut (on a char boundary) until it fits:
 /// emoji and escaped control characters take more bytes than chars.
-fn push_payload(title: &str, body: &str, pane: Option<PaneId>, kind: &str) -> String {
+fn push_payload(title: &str, body: &str, pane: Option<PaneId>, kind: &str, silent: bool) -> String {
     let mut body = body.to_owned();
     loop {
-        let payload = json!({"title": title, "body": body, "pane": pane, "kind": kind}).to_string();
+        let payload =
+            json!({"title": title, "body": body, "pane": pane, "kind": kind, "silent": silent})
+                .to_string();
         if payload.len() <= MAX_PAYLOAD || body.is_empty() {
             return payload;
         }
@@ -510,11 +520,13 @@ fn ntfy_request(
     title: &str,
     body: &str,
     kind: &str,
+    silent: bool,
 ) -> Result<Outgoing> {
     let target = ntfy_target(url)?;
     let tags = match kind {
         "attention" => "warning",
         "done" => "white_check_mark",
+        "failed" => "x",
         _ => "bell",
     };
     let mut headers = vec![
@@ -528,6 +540,10 @@ fn ntfy_request(
     if let Some(token) = token.filter(|t| !t.is_empty()) {
         ntfy_token(token)?;
         headers.push(("Authorization".to_owned(), format!("Bearer {token}")));
+    }
+    // ntfy plays no sound and does not vibrate at priority 2 (#85).
+    if silent {
+        headers.push(("Priority".to_owned(), "2".to_owned()));
     }
     Ok(Outgoing {
         host: target.host,
@@ -726,8 +742,17 @@ impl Server {
                         "url": self.cfg.notify.ntfy_url,
                         "token": self.cfg.notify.ntfy_token.is_some(),
                     },
+                    "kinds": self.notify_kinds(),
                 })
             }),
+            Request::NotifyKinds {
+                finished,
+                needs_you,
+                failed,
+                sound,
+            } => self
+                .notify_kinds_set([finished, needs_you, failed, sound])
+                .map(|()| json!({"ok": true, "kinds": self.notify_kinds()})),
             Request::PushSubscribe {
                 endpoint,
                 p256dh,
@@ -761,6 +786,42 @@ impl Server {
             _ => Err(anyhow!("not a notification request")),
         };
         result.unwrap_or_else(|error| json!({"ok": false, "error": format!("{error:#}")}))
+    }
+
+    fn notify_kinds(&self) -> Value {
+        let n = &self.cfg.notify;
+        json!({
+            "finished": n.finished,
+            "needs_you": n.needs_you,
+            "failed": n.failed,
+            "sound": n.sound,
+        })
+    }
+
+    /// Write `[notify] finished/needs_you/failed/sound` to config.toml
+    /// (#85); `None` keeps a value as it is.
+    fn notify_kinds_set(&mut self, change: [Option<bool>; 4]) -> Result<()> {
+        let _config = crate::config::config_write_lock();
+        let mut cfg = self.read_config_file()?;
+        let [finished, needs_you, failed, sound] = change;
+        let n = &mut cfg.notify;
+        for (value, slot) in [
+            (finished, &mut n.finished),
+            (needs_you, &mut n.needs_you),
+            (failed, &mut n.failed),
+            (sound, &mut n.sound),
+        ] {
+            if let Some(value) = value {
+                *slot = value;
+            }
+        }
+        self.write_config_file(&cfg)?;
+        let live = &mut self.cfg.notify;
+        live.finished = cfg.notify.finished;
+        live.needs_you = cfg.notify.needs_you;
+        live.failed = cfg.notify.failed;
+        live.sound = cfg.notify.sound;
+        Ok(())
     }
 
     /// Write `[notify] ntfy_url` and `ntfy_token` to config.toml (as it is
@@ -806,6 +867,7 @@ mod tests {
 
     use super::*;
     use crate::config::Config;
+    use crate::proto::RingKind;
     use crate::server::agent_panes::tests::Harness;
 
     fn b64(text: &str) -> Vec<u8> {
@@ -1067,6 +1129,94 @@ mod tests {
     }
 
     #[test]
+    fn notify_kinds_are_saved_and_silence_their_rings() {
+        let mut h = Harness::new("push-kinds");
+        let (post, sent) = recorder(200);
+        h.server.push = Push::open(&h.dir, "test").with_poster(post);
+        let path = h.server.config_file.clone();
+        h.server.cfg.clone().save_to(&path).unwrap();
+        let reply = h.server.request(Request::NtfySet {
+            url: Some("https://ntfy.sh/perch-kinds".into()),
+            token: None,
+        });
+        assert_eq!(reply, json!({"ok": true}));
+        assert!(
+            Request::NotifyKinds {
+                finished: None,
+                needs_you: None,
+                failed: None,
+                sound: None,
+            }
+            .refused_in_pane()
+        );
+        let status = h.server.request(Request::NotifyStatus);
+        assert_eq!(
+            status["kinds"],
+            json!({"finished": true, "needs_you": true, "failed": true, "sound": true})
+        );
+
+        let preset = h.server.cfg.presets[0].name.clone();
+        let pane = h
+            .server
+            .spawn(&preset, Some(h.dir.clone()), 24, 80)
+            .unwrap();
+        h.server
+            .add_workspace(pane, None, ratatui::layout::Rect::new(0, 0, 80, 24));
+        let ring = |h: &mut Harness, failed: bool, kind: RingKind| {
+            let p = h.server.panes.get_mut(&pane).unwrap();
+            if failed {
+                p.set_failed("exited with 2".into());
+            } else {
+                p.set_ring(kind, "x".into());
+            }
+            h.server.fire(pane);
+        };
+        ring(&mut h, true, RingKind::Attention);
+        wait_for("a failed ring went to ntfy", || lock(&sent).len() == 1);
+        {
+            let sent = lock(&sent);
+            let header = |name: &str| {
+                sent[0]
+                    .headers
+                    .iter()
+                    .find(|(k, _)| k == name)
+                    .map(|(_, v)| v.clone())
+            };
+            assert_eq!(header("Tags").as_deref(), Some("x"));
+            assert_eq!(header("Priority"), None, "sound is on");
+        }
+
+        let reply = h.server.request(Request::NotifyKinds {
+            finished: None,
+            needs_you: None,
+            failed: Some(false),
+            sound: Some(false),
+        });
+        assert_eq!(reply["kinds"]["failed"], false, "{reply}");
+        assert_eq!(reply["kinds"]["finished"], true, "{reply}");
+        let (saved, _) = Config::load_from(&path).unwrap();
+        assert!(!saved.notify.failed && !saved.notify.sound && saved.notify.finished);
+        assert_eq!(
+            saved.notify.ntfy_url.as_deref(),
+            Some("https://ntfy.sh/perch-kinds")
+        );
+
+        // A failed ring is off now; it still stays on the pane.
+        ring(&mut h, true, RingKind::Attention);
+        assert!(h.server.panes[&pane].ring.as_ref().unwrap().failed);
+        // A finished one still goes out, without a sound.
+        ring(&mut h, false, RingKind::Done);
+        wait_for("a done ring went to ntfy", || lock(&sent).len() == 2);
+        thread::sleep(Duration::from_millis(100));
+        let sent = lock(&sent);
+        assert_eq!(sent.len(), 2, "the failed ring was sent");
+        let priority = sent[1].headers.iter().find(|(k, _)| k == "Priority");
+        assert_eq!(priority.map(|(_, v)| v.as_str()), Some("2"));
+        let payload = push_payload("t", "b", None, "done", true);
+        assert!(payload.contains("\"silent\":true"), "{payload}");
+    }
+
+    #[test]
     fn a_gone_subscription_is_dropped() {
         let mut h = Harness::new("push-gone");
         let (post, sent) = recorder(410);
@@ -1201,7 +1351,7 @@ mod tests {
             "\u{1}".repeat(1000),
             "x".repeat(1000),
         ] {
-            let payload = push_payload(&"t".repeat(120), &body, Some(7), "done");
+            let payload = push_payload(&"t".repeat(120), &body, Some(7), "done", false);
             assert!(payload.len() <= MAX_PAYLOAD, "{}", payload.len());
             let value: Value = serde_json::from_str(&payload).unwrap();
             assert_eq!(value["pane"], 7);

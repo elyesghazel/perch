@@ -367,6 +367,26 @@ pub struct NotifyConfig {
     /// A bearer token for `ntfy_url`. Never sent to clients.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub ntfy_token: Option<String>,
+    /// Notify when an agent finishes its turn (#85).
+    pub finished: bool,
+    /// Notify when an agent needs you: a question, a permission, a bell.
+    pub needs_you: bool,
+    /// Notify when an agent or a pane fails (exit code, failed turn).
+    pub failed: bool,
+    /// Notifications make a sound (phones, desktop and browser).
+    pub sound: bool,
+}
+
+impl NotifyConfig {
+    /// Whether rings of this notice kind ("done", "attention", "failed")
+    /// go out at all (#85).
+    pub fn wants(&self, notice: &str) -> bool {
+        match notice {
+            "done" => self.finished,
+            "failed" => self.failed,
+            _ => self.needs_you,
+        }
+    }
 }
 
 /// Agents driving perch themselves (the `perch mcp` tools and `perch spawn`).
@@ -713,6 +733,10 @@ impl Default for NotifyConfig {
             command: String::new(),
             ntfy_url: None,
             ntfy_token: None,
+            finished: true,
+            needs_you: true,
+            failed: true,
+            sound: true,
         }
     }
 }

@@ -1411,7 +1411,7 @@ impl Server {
         if code == 0 && self.cfg.close_on_clean_exit {
             self.close_pane(id);
         } else {
-            p.set_ring(RingKind::Attention, format!("exited with {code}"));
+            p.set_failed(format!("exited with {code}"));
             p.state = AgentState::Exited;
             self.publish_state();
             self.fire(id);
@@ -1501,6 +1501,13 @@ impl Server {
             RingKind::Attention => "attention",
             RingKind::Done => "done",
         };
+        let ring_kind = ring.kind;
+        // Each kind can be turned off (#85): the ring stays on the pane, in
+        // the sidebar and the inbox, but nothing is sent anywhere.
+        let notice = if ring.failed { "failed" } else { kind };
+        if !self.cfg.notify.wants(notice) {
+            return;
+        }
         let cmd = self.cfg.notify.command.trim();
         if !cmd.is_empty() {
             let mut command = ProcessCommand::new("sh");
@@ -1510,6 +1517,7 @@ impl Server {
                 .env("PERCH_TITLE", &title)
                 .env("PERCH_MESSAGE", &message)
                 .env("PERCH_RING_KIND", kind)
+                .env("PERCH_NOTICE", notice)
                 .env("PERCH_PANE", id.to_string())
                 .env("PERCH_WORKSPACE", workspace)
                 .stdin(Stdio::null())
@@ -1520,12 +1528,14 @@ impl Server {
         }
         // Phones get it too, through Web Push and ntfy (#35).
         self.push
-            .ring(&self.cfg.notify, &title, &message, Some(id), kind);
+            .ring(&self.cfg.notify, &title, &message, Some(id), notice);
         self.send(ServerMsg::Ring {
             pane: id,
-            kind: ring.kind,
+            kind: ring_kind,
             title,
             message,
+            notice: notice.to_owned(),
+            sound: self.cfg.notify.sound,
         });
     }
 

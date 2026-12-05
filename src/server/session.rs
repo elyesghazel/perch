@@ -558,9 +558,18 @@ impl Session {
             kind,
             message,
             at: SystemTime::now(),
+            failed: false,
         });
         self.working = false;
         self.idle_armed = false;
+    }
+
+    /// An attention ring because something failed (#85).
+    pub fn set_failed(&mut self, message: String) {
+        self.set_ring(RingKind::Attention, message);
+        if let Some(ring) = self.ring.as_mut() {
+            ring.failed = true;
+        }
     }
 
     /// The pid of the process the pane started (a session leader).

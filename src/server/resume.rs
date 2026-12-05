@@ -14,7 +14,6 @@ use super::agent::AutoResumed;
 use super::cron;
 use super::state::Server;
 use crate::layout::PaneId;
-use crate::proto::RingKind;
 
 /// What a resumed session is told.
 pub const RESUME_PROMPT: &str = "The usage limit has reset. Continue where you left off.";
@@ -176,7 +175,7 @@ impl Server {
                 }
                 self.save_limit(pane);
                 if let Some(p) = self.panes.get_mut(&pane) {
-                    p.set_ring(RingKind::Attention, format!("could not resume: {error}"));
+                    p.set_failed(format!("could not resume: {error}"));
                 }
                 self.publish_state();
                 self.fire(pane);

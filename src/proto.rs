@@ -446,6 +446,12 @@ pub enum ServerMsg {
         kind: RingKind,
         title: String,
         message: String,
+        /// "done", "attention" or "failed" (#85).
+        #[serde(default)]
+        notice: String,
+        /// Whether the notification should make a sound (#85).
+        #[serde(default)]
+        sound: bool,
     },
     Reply {
         id: u64,
@@ -980,6 +986,10 @@ pub struct Ring {
     pub kind: RingKind,
     pub message: String,
     pub at: SystemTime,
+    /// An attention ring because something failed (#85): notified as
+    /// "failed", which can be turned off on its own.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub failed: bool,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -1469,6 +1479,18 @@ pub enum Request {
     },
     /// Send a test notification to every phone and ntfy (#35).
     NotifyTest,
+    /// Turn notification kinds and their sound on or off (#85); a missing
+    /// field stays as it is.
+    NotifyKinds {
+        #[serde(default)]
+        finished: Option<bool>,
+        #[serde(default)]
+        needs_you: Option<bool>,
+        #[serde(default)]
+        failed: Option<bool>,
+        #[serde(default)]
+        sound: Option<bool>,
+    },
     /// Full-text search over the stored agent history (#29), newest first.
     /// Full scope like every request; history holds tool output.
     Search(SearchReq),
@@ -1626,6 +1648,7 @@ impl Request {
                 | Request::PushUnsubscribe { .. }
                 | Request::NtfySet { .. }
                 | Request::NotifyTest
+                | Request::NotifyKinds { .. }
                 | Request::ProfileMention { .. }
                 | Request::RoomSay { .. }
                 | Request::Profiles
