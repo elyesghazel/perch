@@ -779,7 +779,7 @@ enum Step {
         result: Result<Created, String>,
     },
     DelegateWorktree {
-        req: crate::proto::SpawnReq,
+        req: Box<crate::proto::SpawnReq>,
         source: PathBuf,
         result: Result<Created, String>,
     },
@@ -1128,7 +1128,7 @@ impl Server {
                 add(plan)
             })();
             Step::DelegateWorktree {
-                req,
+                req: Box::new(req),
                 source,
                 result,
             }
@@ -1277,7 +1277,7 @@ impl Server {
             } => {
                 self.delegate_worktree_running = false;
                 match result {
-                    Ok(created) => self.finish_delegate_worktree(req, source, created, reply),
+                    Ok(created) => self.finish_delegate_worktree(*req, source, created, reply),
                     Err(error) => self.deliver(reply, Err(Refused::other(error))),
                 }
             }
