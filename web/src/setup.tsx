@@ -533,7 +533,7 @@ function Notifications({
       .then((sub) => setSubscribed(!!sub && Notification.permission === "granted"))
       .catch(() => undefined);
   }, []);
-  const run = async (work: () => Promise<string | null>, ok: string) => {
+  const run = async (work: () => Promise<string | null>, ok?: string) => {
     setBusy(true);
     setNote(null);
     let failed: string | null;
@@ -544,7 +544,7 @@ function Notifications({
     }
     setBusy(false);
     setError(failed);
-    if (!failed) setNote(ok);
+    if (!failed && ok) setNote(ok);
     await refresh();
   };
   const enablePush = () =>
@@ -567,15 +567,14 @@ function Notifications({
     run(async () => {
       const reply = unwrap<{ push: number; ntfy: boolean }>(await request({ op: "notify_test" }));
       if ("error" in reply) return reply.error;
-      setNote(`Sent a test to ${reply.value.push} push device(s)${reply.value.ntfy ? " and ntfy" : ""}.`);
+      setNote(`Queued a test for ${reply.value.push} push device(s)${reply.value.ntfy ? " and ntfy" : ""}.`);
       return null;
-    }, "");
+    });
   return (
     <div className="wzd-m">
       <h2>Notifications</h2>
       <p className="muted">
-        perch rings when an agent needs you or finishes. Web Push reaches this browser, an installed app on the phone,
-        or the desktop app, even when perch is closed.
+        Web Push can deliver finished, needs-you and failed notifications to a subscribed device while perch is closed.
       </p>
       <div className="set-g">
         <div className="wzd-row">

@@ -378,7 +378,7 @@ export function Settings({
           </button>
         </div>
         <div className="setting">
-          <span>Notifications</span>
+          <span>Browser notifications</span>
           {notifications === "default" ? (
             <button type="button" className="button" onClick={onNotifications}>
               Enable

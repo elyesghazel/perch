@@ -19,7 +19,7 @@ test("a browser has no desktop notifications", () => {
   inWindow({ __PERCH_DESKTOP__: { tray: true }, __TAURI_INTERNALS__: {} }, () => assert.equal(desktopNotify(), null));
 });
 
-test("the desktop app is handed the pane and the two lines", () => {
+test("the desktop app receives the pane, text and silence preference", () => {
   const calls: unknown[] = [];
   const shell = {
     invoke: (command: string, args: unknown) => {
@@ -28,8 +28,8 @@ test("the desktop app is handed the pane and the two lines", () => {
     },
   };
   inWindow({ __PERCH_DESKTOP__: { tray: false, notify: true }, __TAURI_INTERNALS__: shell }, () => {
-    void desktopNotify()!({ pane: 4, title: "claude", body: "wants Bash" });
+    void desktopNotify()!({ pane: 4, title: "claude", body: "wants Bash", silent: true });
     assert.equal(desktopTray(), null);
   });
-  assert.deepEqual(calls, [["desktop_notify", { notice: { pane: 4, title: "claude", body: "wants Bash" } }]]);
+  assert.deepEqual(calls, [["desktop_notify", { notice: { pane: 4, title: "claude", body: "wants Bash", silent: true } }]]);
 });
