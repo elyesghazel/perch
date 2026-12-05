@@ -253,6 +253,8 @@ export interface WorktreeSpec {
   path?: string;
 }
 
+import type { Appearance, AppearanceEdit } from "./appearance";
+
 export type ServerMsg =
   | {
       t: "welcome";
@@ -264,7 +266,7 @@ export type ServerMsg =
       /** Where No folder chats live (#111); older daemons leave it out. */
       chats_dir?: string;
     }
-  | { t: "state"; rev: number; workspaces: WorkspaceMeta[]; panes: PaneMeta[]; usage?: ProviderUsage[]; clients?: number }
+  | { t: "state"; rev: number; workspaces: WorkspaceMeta[]; panes: PaneMeta[]; usage?: ProviderUsage[]; clients?: number; appearance?: Appearance }
   | { t: "snapshot_begin"; pane: PaneId; epoch: number; offset: number; rows: number; cols: number }
   | { t: "size"; pane: PaneId; rows: number; cols: number; epoch: number; owner: number | null }
   | { t: "error"; message: string }
@@ -376,6 +378,7 @@ export type Request =
   | { op: "read"; pane: PaneId; lines?: number }
   | { op: "send"; pane: PaneId; text: string; enter: boolean }
   | { op: "presets" }
+  | { op: "appearance_set"; edit: AppearanceEdit }
   | { op: "schedule_save"; schedule: ScheduleSpec }
   | { op: "schedule_delete"; id: number; rev?: number }
   | { op: "schedule_run"; id: number; rev?: number }

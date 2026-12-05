@@ -7,6 +7,7 @@
 import { Terminal, type ITheme } from "@xterm/xterm";
 import { FitAddon } from "@xterm/addon-fit";
 import { WebglAddon } from "@xterm/addon-webgl";
+import type { ColorTheme } from "./appearance";
 import type { Frame, PaneId } from "./protocol";
 
 interface Position {
@@ -82,10 +83,17 @@ const light: ITheme = {
   brightWhite: "#3a3a3c",
 };
 
-const lightQuery = window.matchMedia("(prefers-color-scheme: light)");
-
-export function termTheme(): ITheme {
-  return lightQuery.matches ? light : dark;
+export function termTheme(isLight: boolean, theme: ColorTheme): ITheme {
+  const palette = isLight ? light : dark;
+  if (theme === "perch") return palette;
+  const foreground = isLight ? "#000000" : "#ffffff";
+  return {
+    ...palette,
+    foreground,
+    cursor: foreground,
+    brightBlack: isLight ? "#4a4a4a" : "#bcbcbc",
+    selectionBackground: isLight ? "#0000003d" : "#ffffff42",
+  };
 }
 
 export class PaneTerminal {
@@ -98,13 +106,13 @@ export class PaneTerminal {
   /** Called when the PTY's size or its owner changes. */
   onInfo: (info: SizeInfo) => void = () => {};
   me: number | null = null;
-  private onScheme = () => (this.term.options.theme = termTheme());
 
   constructor(
     readonly host: HTMLElement,
     readonly pane: PaneId,
     private events: TermEvents,
     fontSize: number,
+    theme: ITheme,
     webgl = !window.matchMedia("(pointer: coarse)").matches,
   ) {
     this.term = new Terminal({
@@ -113,7 +121,7 @@ export class PaneTerminal {
       scrollback: 5000,
       cursorBlink: true,
       allowProposedApi: false,
-      theme: termTheme(),
+      theme,
     });
     this.term.loadAddon(this.fit);
     this.term.open(host);
@@ -125,7 +133,6 @@ export class PaneTerminal {
       const bytes = Uint8Array.from(data, (c) => c.charCodeAt(0) & 0xff);
       this.events.input(this.pane, bytes);
     });
-    lightQuery.addEventListener("change", this.onScheme);
   }
 
   private loadWebgl() {
@@ -220,7 +227,6 @@ export class PaneTerminal {
   }
 
   dispose() {
-    lightQuery.removeEventListener("change", this.onScheme);
     this.term.dispose();
   }
 

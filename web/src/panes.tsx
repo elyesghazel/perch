@@ -25,6 +25,7 @@ export interface PaneHost {
   events: TermEvents;
   live: boolean;
   fontSize: number;
+  terminalTheme: ReturnType<typeof import("./terminal").termTheme>;
   subscribe(pane: PaneId): void;
   unsubscribe(pane: PaneId): void;
   agents: AgentHost;
@@ -253,8 +254,8 @@ function TermView({
   onFocusRef.current = onFocus;
 
   useEffect(() => {
-    const { terms, events, fontSize } = hostRef.current;
-    const t = new PaneTerminal(box.current!, pane, events, fontSize);
+    const { terms, events, fontSize, terminalTheme } = hostRef.current;
+    const t = new PaneTerminal(box.current!, pane, events, fontSize, terminalTheme);
     term.current = t;
     t.onInfo = setInfo;
     terms.add(t);
@@ -285,6 +286,10 @@ function TermView({
     term.current?.setFontSize(host.fontSize);
     host.terms.onLayout();
   }, [host.fontSize, host.terms]);
+
+  useEffect(() => {
+    if (term.current) term.current.term.options.theme = host.terminalTheme;
+  }, [host.terminalTheme]);
 
   useEffect(() => {
     if (focused && document.activeElement?.closest(".term") !== box.current) {

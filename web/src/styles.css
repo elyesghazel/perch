@@ -13,36 +13,36 @@
   --f-mono: "JetBrains Mono", ui-monospace, "SF Mono", Menlo, Consolas, "DejaVu Sans Mono", monospace;
   --ease: cubic-bezier(0.22, 1, 0.36, 1);
 
-  --canvas: #0f0f10; /* main area, panes */
-  --chrome: #141415; /* top bar, sidebar, status bar */
-  --raised: #19191b; /* cards, bubbles, fields */
-  --raised-2: #232325; /* selected, pressed, avatars */
-  --float: #1c1c1e; /* menus, dialogs */
-  --inset: #0b0b0c; /* terminal, code */
-  --hover: rgba(255, 255, 255, 0.045);
-  --sel: rgba(255, 255, 255, 0.075);
-  --line: rgba(255, 255, 255, 0.08);
-  --line-2: rgba(255, 255, 255, 0.12);
-  --text: #ededed;
-  --text-2: #a1a1a6;
-  --text-3: #7d7d84;
-  --focus: rgba(255, 255, 255, 0.55);
-  --btn: #ededed; /* primary: off-white, not coloured */
-  --btn-ink: #111112;
-  --btn-2: #252527;
-  --btn-2-line: transparent;
-  --need: #e0b056;
-  --need-soft: rgba(224, 176, 86, 0.14);
-  --need-ink: #1b1300; /* text on a solid --need badge */
-  --work: #7fa6e0;
-  --work-soft: rgba(127, 166, 224, 0.2);
-  --ok: #6fbf8e;
-  --ok-soft: rgba(111, 191, 142, 0.12);
-  --bad: #ef6b63;
-  --bad-soft: rgba(239, 107, 99, 0.12);
+  --canvas: light-dark(#ffffff, #0f0f10); /* main area, panes */
+  --chrome: light-dark(#fafafa, #141415); /* top bar, sidebar, status bar */
+  --raised: light-dark(#f5f5f6, #19191b); /* cards, bubbles, fields */
+  --raised-2: light-dark(#ebebed, #232325); /* selected, pressed, avatars */
+  --float: light-dark(#ffffff, #1c1c1e); /* menus, dialogs */
+  --inset: light-dark(#f7f7f8, #0b0b0c); /* terminal, code */
+  --hover: light-dark(rgba(0, 0, 0, 0.04), rgba(255, 255, 255, 0.045));
+  --sel: light-dark(rgba(0, 0, 0, 0.06), rgba(255, 255, 255, 0.075));
+  --line: light-dark(rgba(0, 0, 0, 0.08), rgba(255, 255, 255, 0.08));
+  --line-2: light-dark(rgba(0, 0, 0, 0.13), rgba(255, 255, 255, 0.12));
+  --text: light-dark(#171717, #ededed);
+  --text-2: light-dark(#525252, #a1a1a6);
+  --text-3: light-dark(#737373, #7d7d84);
+  --focus: light-dark(rgba(0, 0, 0, 0.5), rgba(255, 255, 255, 0.55));
+  --btn: light-dark(#171717, #ededed); /* primary: off-white, not coloured */
+  --btn-ink: light-dark(#ffffff, #111112);
+  --btn-2: light-dark(#ffffff, #252527);
+  --btn-2-line: light-dark(rgba(0, 0, 0, 0.12), transparent);
+  --need: light-dark(#a46a00, #e0b056);
+  --need-soft: light-dark(rgba(196, 130, 0, 0.12), rgba(224, 176, 86, 0.14));
+  --need-ink: light-dark(#ffffff, #1b1300); /* text on a solid --need badge */
+  --work: light-dark(#2f62b8, #7fa6e0);
+  --work-soft: light-dark(rgba(47, 98, 184, 0.18), rgba(127, 166, 224, 0.2));
+  --ok: light-dark(#1e7a44, #6fbf8e);
+  --ok-soft: light-dark(rgba(30, 122, 68, 0.09), rgba(111, 191, 142, 0.12));
+  --bad: light-dark(#c4281f, #ef6b63);
+  --bad-soft: light-dark(rgba(196, 40, 31, 0.08), rgba(239, 107, 99, 0.12));
   --paper: #ffffff; /* QR codes stay black on white in both themes */
-  --shadow: 0 12px 32px rgba(0, 0, 0, 0.5), 0 0 0 1px rgba(255, 255, 255, 0.07);
-  --scrim: rgba(0, 0, 0, 0.42);
+  --shadow: 0 12px 32px light-dark(rgba(0, 0, 0, 0.12), rgba(0, 0, 0, 0.5)), 0 0 0 1px light-dark(rgba(0, 0, 0, 0.08), rgba(255, 255, 255, 0.07));
+  --scrim: light-dark(rgba(0, 0, 0, 0.18), rgba(0, 0, 0, 0.42));
   /* The logo is monochrome: colour is for state only. */
   --logo-dot: var(--text);
 
@@ -54,6 +54,7 @@
   --row: 1.75rem;
   --fs: 0.8125rem;
   --fs-s: 0.75rem;
+  --chat-font-size: var(--fs);
   /* Body text: a touch tighter than the font's default. Headings are one
      weight step up and tighter again. */
   --track: -0.003em;
@@ -66,7 +67,7 @@
   /* One percent of the visible height: the visual viewport when the app
      tracks it (keyboard open on a phone), never the layout's 100vh. */
   --vh1: calc(var(--vvh, 100dvh) / 100);
-  color-scheme: dark;
+  color-scheme: light dark;
 }
 
 /* Compact rows (settings). */
@@ -79,39 +80,19 @@
   --card-min: 14rem;
 }
 
-@media (prefers-color-scheme: light) {
-  :root {
-    --canvas: #ffffff;
-    --chrome: #fafafa;
-    --raised: #f5f5f6;
-    --raised-2: #ebebed;
-    --float: #ffffff;
-    --inset: #f7f7f8;
-    --hover: rgba(0, 0, 0, 0.04);
-    --sel: rgba(0, 0, 0, 0.06);
-    --line: rgba(0, 0, 0, 0.08);
-    --line-2: rgba(0, 0, 0, 0.13);
-    --text: #171717;
-    --text-2: #525252;
-    --text-3: #737373;
-    --focus: rgba(0, 0, 0, 0.5);
-    --btn: #171717;
-    --btn-ink: #ffffff;
-    --btn-2: #ffffff;
-    --btn-2-line: rgba(0, 0, 0, 0.12);
-    --need: #a46a00;
-    --need-soft: rgba(196, 130, 0, 0.12);
-    --need-ink: #ffffff;
-    --work: #2f62b8;
-    --work-soft: rgba(47, 98, 184, 0.18);
-    --ok: #1e7a44;
-    --ok-soft: rgba(30, 122, 68, 0.09);
-    --bad: #c4281f;
-    --bad-soft: rgba(196, 40, 31, 0.08);
-    --shadow: 0 12px 32px rgba(0, 0, 0, 0.12), 0 0 0 1px rgba(0, 0, 0, 0.08);
-    --scrim: rgba(0, 0, 0, 0.18);
-    color-scheme: light;
-  }
+/* System follows the OS. An explicit setting also themes native controls. */
+:root[data-color-mode="light"] {
+  color-scheme: light;
+}
+:root[data-color-mode="dark"] {
+  color-scheme: dark;
+}
+:root[data-theme="high_contrast"] {
+  --text: light-dark(#000000, #ffffff);
+  --text-2: light-dark(#303030, #dadada);
+  --text-3: light-dark(#4a4a4a, #bcbcbc);
+  --line: light-dark(#7a7a7a, #787878);
+  --line-2: var(--line);
 }
 
 /* The phone layout (PHONE_QUERY in viewport.ts) reads at 15px. */
@@ -2373,6 +2354,7 @@ kbd {
 .msg {
   white-space: pre-wrap;
   overflow-wrap: anywhere;
+  font-size: var(--chat-font-size);
 }
 .msg.user {
   align-self: flex-end;
@@ -2389,7 +2371,7 @@ kbd {
   align-self: stretch;
   padding-left: 0.75rem;
   border-left: 2px solid var(--raised);
-  font-size: 0.9em;
+  font-size: calc(var(--chat-font-size) * 0.9);
   line-height: 1.5;
 }
 .tool,/* A file the agent created. */
@@ -5979,7 +5961,11 @@ button.mode-chip[aria-expanded="true"] {
   align-self: center;
   margin: 0;
   padding: 0.3125rem 0.25rem;
-  line-height: 1.375rem;
+  font-size: var(--chat-font-size);
+  line-height: max(1.375rem, 1.4em);
+}
+@media (max-width: 720px), (pointer: coarse) {
+  .composer textarea { font-size: max(16px, var(--chat-font-size)) !important; }
 }
 .composer.is-tall textarea {
   flex: 0 0 100%;

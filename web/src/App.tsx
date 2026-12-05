@@ -50,6 +50,8 @@ import {
   type ProviderUsage,
 } from "./protocol";
 import { usePrefs } from "./prefs";
+import { DEFAULT_APPEARANCE, readAppearance } from "./appearance";
+import { termTheme } from "./terminal";
 import { Home, type HomeStart } from "./home";
 import { Icon, type IconName, Logo } from "./icons";
 import { SearchView } from "./search";
@@ -252,6 +254,29 @@ interface SessionProps {
 function Session({ name, openHome, onRetry, onPaired }: SessionProps) {
   const phone = usePhone();
   const prefs = usePrefs();
+  const [appearance, setAppearance] = useState(DEFAULT_APPEARANCE);
+  const [systemLight, setSystemLight] = useState(() => matchMedia("(prefers-color-scheme: light)").matches);
+  useEffect(() => {
+    const query = matchMedia("(prefers-color-scheme: light)");
+    const change = () => setSystemLight(query.matches);
+    change();
+    query.addEventListener("change", change);
+    return () => query.removeEventListener("change", change);
+  }, []);
+  const light = appearance.mode === "system" ? systemLight : appearance.mode === "light";
+  const terminalTheme = useMemo(() => termTheme(light, appearance.theme), [light, appearance.theme]);
+  useEffect(() => {
+    const root = document.documentElement;
+    root.dataset.colorMode = appearance.mode;
+    root.dataset.theme = appearance.theme;
+    if (appearance.chat_size === null) root.style.removeProperty("--chat-font-size");
+    else root.style.setProperty("--chat-font-size", `calc(${appearance.chat_size}px * var(--zoom))`);
+    return () => {
+      delete root.dataset.colorMode;
+      delete root.dataset.theme;
+      root.style.removeProperty("--chat-font-size");
+    };
+  }, [appearance]);
   const bindings = useMemo(() => keymapFor(prefs.shortcuts), [prefs.shortcuts]);
   const [phoneView, setPhoneView] = useState<PhoneView>(openHome ? "home" : "inbox");
   const [deskView, setDeskView] = useState<DeskView>(openHome ? "home" : "panes");
@@ -457,7 +482,13 @@ function Session({ name, openHome, onRetry, onPaired }: SessionProps) {
       timer = window.setTimeout(sendResize, 80);
     };
     const connection = new Connection(name, {
-      status: setStatus,
+      status(status) {
+        setStatus(status);
+        if (status.kind !== "live") {
+          for (const resolve of pending.current.values()) resolve({ Err: "disconnected" });
+          pending.current.clear();
+        }
+      },
       message(message) {
         switch (message.t) {
           case "welcome":
@@ -483,6 +514,14 @@ function Session({ name, openHome, onRetry, onPaired }: SessionProps) {
             setPanes(panesWithHelperUsage(message.panes));
             setUsage(message.usage ?? []);
             setClients(message.clients ?? null);
+            {
+              const next = readAppearance(message.appearance) ?? DEFAULT_APPEARANCE;
+              setAppearance((current) =>
+                current.mode === next.mode && current.theme === next.theme &&
+                current.chat_size === next.chat_size && current.terminal_size === next.terminal_size
+                  ? current : next,
+              );
+            }
             break;
           case "snapshot_begin":
             terms
@@ -892,7 +931,8 @@ function Session({ name, openHome, onRetry, onPaired }: SessionProps) {
       terms,
       events,
       live,
-      fontSize: Math.round((phone ? 12 : 13) * prefs.zoom),
+      fontSize: Math.round((appearance.terminal_size ?? (phone ? 12 : 13)) * prefs.zoom),
+      terminalTheme,
       subscribe: (id) => conn.current?.send({ t: "subscribe", panes: [{ id }] }),
       unsubscribe: (id) => conn.current?.send({ t: "unsubscribe", panes: [id] }),
       agents,
@@ -906,7 +946,7 @@ function Session({ name, openHome, onRetry, onPaired }: SessionProps) {
         },
       },
     }),
-    [terms, events, live, phone, prefs.zoom, agents, inboxActions],
+    [terms, events, live, phone, prefs.zoom, agents, inboxActions, appearance.terminal_size, terminalTheme],
   );
 
   function focusPane(pane: PaneId) {
@@ -1659,6 +1699,8 @@ function Session({ name, openHome, onRetry, onPaired }: SessionProps) {
       {dialog === "settings" && (
         <Settings
           prefs={prefs}
+          appearance={appearance}
+          appearanceSupported={features.includes("appearance")}
           keyHost={keyHost}
           keyMac={keyMac}
           bindings={bindings}

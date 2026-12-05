@@ -1,6 +1,8 @@
 // Ctrl+K: one list of everything you can do or jump to, filtered as you type.
 // Also the settings dialog it opens.
 
+import type { Appearance } from "./appearance";
+import { AppearanceSettings } from "./appearance-settings";
 import { DictationSettings } from "./dictate-settings";
 import { MemorySettings } from "./memory";
 import { Fragment, type KeyboardEvent, type ReactNode, useEffect, useMemo, useRef, useState } from "react";
@@ -233,6 +235,8 @@ export function Palette({ items, onClose }: { items: PaletteItem[]; onClose(): v
 
 interface SettingsProps {
   prefs: PrefsApi;
+  appearance: Appearance;
+  appearanceSupported: boolean;
   keyHost: Host;
   keyMac: boolean;
   bindings: readonly Binding[];
@@ -266,7 +270,7 @@ const sections = [
 ] as const;
 
 export function Settings({
-  prefs, keyHost, keyMac, bindings, request, live, env, notifications, onNotifications,
+  prefs, appearance, appearanceSupported, keyHost, keyMac, bindings, request, live, env, notifications, onNotifications,
   section, openMemorySource, memorySourceTitle, onSetup, onSignIn, onClose,
 }: SettingsProps) {
   const first = useRef<HTMLButtonElement>(null);
@@ -308,6 +312,7 @@ export function Settings({
               </button>
             </div>
             <h3 id="set-appearance">Appearance</h3>
+            <AppearanceSettings appearance={appearance} supported={appearanceSupported} live={live} request={request} />
         <div className="setting">
           <span>Density</span>
           <div className="segmented" role="group" aria-label="Density">
