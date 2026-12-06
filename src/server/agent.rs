@@ -1248,7 +1248,10 @@ impl AgentPane {
                             {
                                 plan::replace(&mut self.plan, plan);
                             }
-                            self.subagents.claude_tool_use(block);
+                            // A sub-agent's own sub-agents are its business.
+                            if message["parent_tool_use_id"].is_null() {
+                                self.subagents.claude_tool_use(block);
+                            }
                             out.push(json!({
                             "kind": "tool_use",
                             "tool_use_id": str_at(block, "id").map(|s| clip(s, 200)),

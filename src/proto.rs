@@ -655,6 +655,9 @@ pub enum SubAgentState {
     Working,
     Done,
     Failed,
+    /// A state a newer daemon reports.
+    #[serde(other)]
+    Unknown,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]

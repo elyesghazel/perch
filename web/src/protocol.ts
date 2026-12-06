@@ -124,7 +124,7 @@ export interface AgentMeta {
 export interface SubAgent {
   id: string;
   title: string;
-  state: "working" | "done" | "failed";
+  state: "working" | "done" | "failed" | "unknown";
 }
 
 /** A prompt waiting in an agent's queue (#80). */

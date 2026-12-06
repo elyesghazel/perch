@@ -1491,13 +1491,15 @@ impl Server {
         let session =
             (!new_fork && before.2 != after.2).then(|| (agent.id.clone(), after.2.clone()));
         // A new todo list (#46) goes out and to the store like the meters.
-        let metered =
-            agent.meters != meters || agent.plan != plan || agent.subagents.list() != subagents;
+        let metered = agent.meters != meters || agent.plan != plan;
+        // Sub-agents (#121) go out with the next refresh: an agent starting
+        // them line after line costs no state broadcast for each.
+        let listed = agent.subagents.list() != subagents;
         if events.is_empty() && before == after {
             // Only the numbers moved: nothing to record or draw. They go out
             // with the next refresh, so a flood of usage lines costs no
             // state broadcast or store write per line.
-            self.meters_dirty |= metered;
+            self.meters_dirty |= metered || listed;
             self.usage_take(pane);
             return;
         }
@@ -1506,6 +1508,7 @@ impl Server {
         }
         self.agent_emit(pane, events.clone());
         self.memory_finished(pane, &events);
+        self.meters_dirty |= listed;
         self.agent_state(pane, &events, before != after || metered);
         if let Some(text) = replacement
             && let Err(error) = self.user_agent_prompt(pane, &text)

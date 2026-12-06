@@ -8,11 +8,11 @@ use serde_json::Value;
 use super::{clip, str_at};
 use crate::proto::{SubAgent, SubAgentState};
 
-/// Entries kept per thread; the oldest finished one makes room.
+/// Entries kept per thread; the oldest finished one, else the oldest, makes room.
 pub const MAX_SUBAGENTS: usize = 16;
 /// Bytes kept of a sub-agent's title.
 const MAX_TITLE: usize = 120;
-/// Bytes kept of a provider's id.
+/// Longest provider id accepted.
 const MAX_ID: usize = 200;
 
 #[derive(Debug, Clone)]
@@ -50,27 +50,26 @@ impl SubAgents {
     }
 
     fn find(&mut self, id: &str) -> Option<&mut Entry> {
-        let id = clip(id, MAX_ID);
         self.0.iter_mut().find(|entry| entry.meta.id == id)
     }
 
     fn add(&mut self, id: &str, text: Option<&str>, background: bool) {
-        if id.is_empty() || self.find(id).is_some() {
+        // An id too long to keep whole could not be told from another.
+        if id.is_empty() || id.len() > MAX_ID || self.find(id).is_some() {
             return;
         }
         if self.0.len() >= MAX_SUBAGENTS {
-            let Some(done) = self
+            // Some never report back: the oldest makes room then.
+            let oldest = self
                 .0
                 .iter()
                 .position(|entry| entry.meta.state != SubAgentState::Working)
-            else {
-                return;
-            };
-            self.0.remove(done);
+                .unwrap_or(0);
+            self.0.remove(oldest);
         }
         self.0.push(Entry {
             meta: SubAgent {
-                id: clip(id, MAX_ID),
+                id: id.into(),
                 title: title(text),
                 state: SubAgentState::Working,
             },
@@ -273,5 +272,11 @@ mod tests {
         subs.claude_tool_use(&task("new", "fits now", false));
         assert!(subs.list().iter().any(|sub| sub.title == "fits now"));
         assert!(subs.list().iter().all(|sub| sub.id != "id0"));
+        // Full of running ones: the oldest goes, a new one is never hidden.
+        subs.claude_tool_use(&task("newer", "also fits", false));
+        assert_eq!(subs.list().len(), MAX_SUBAGENTS);
+        assert!(subs.list().iter().any(|sub| sub.title == "also fits"));
+        subs.claude_tool_use(&task(&"i".repeat(MAX_ID + 1), "unkeepable", false));
+        assert!(subs.list().iter().all(|sub| sub.title != "unkeepable"));
     }
 }
