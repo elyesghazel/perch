@@ -335,6 +335,7 @@ export type Command =
     }
   | { op: "close_workspace"; ws: number; remove_worktree?: boolean; force?: boolean }
   | { op: "set_ratio"; ws: number; path: string; ratio: number }
+  | { op: "move_pane"; pane: PaneId; target: PaneId; side: "Left" | "Right" | "Up" | "Down" }
   | { op: "split"; pane: PaneId; preset: string; split: "Horizontal" | "Vertical"; rows: number; cols: number }
   | { op: "close"; pane: PaneId }
   | { op: "rename"; ws: number; name: string | null }

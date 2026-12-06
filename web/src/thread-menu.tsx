@@ -2,7 +2,8 @@
 
 import { useEffect, useRef, useState } from "react";
 import { Icon } from "./icons";
-import type { PaneMeta, ThreadAction } from "./protocol";
+import type { PaneMeta, Split, ThreadAction } from "./protocol";
+import { splitChoices } from "./split-button";
 import { threadChoices } from "./threads";
 import { Pressable } from "./ui";
 
@@ -13,12 +14,15 @@ export function ThreadMenu({
   live,
   onAction,
   onChatMove,
+  onSplit,
 }: {
   meta: PaneMeta;
   live: boolean;
   onAction(meta: PaneMeta, action: ThreadAction): void;
   /** Shown for a No folder chat (#111). */
   onChatMove?: (meta: PaneMeta) => void;
+  /** Splits the thread's pane (#123); absent where only one pane shows. */
+  onSplit?: (split: Split) => void;
 }) {
   const [open, setOpen] = useState(false);
   const box = useRef<HTMLSpanElement>(null);
@@ -73,6 +77,29 @@ export function ThreadMenu({
               </span>
             </Pressable>
           ))}
+          {onSplit && (
+            <>
+              <div className="pop-sep" role="separator" />
+              {splitChoices.map((c) => (
+                <button
+                  key={c.split}
+                  type="button"
+                  role="menuitem"
+                  className="pop-o tall"
+                  onClick={() => {
+                    setOpen(false);
+                    onSplit(c.split);
+                  }}
+                >
+                  <Icon name={c.icon} />
+                  <span className="pop-t">
+                    <span>{c.label}</span>
+                    <span className="faint">{c.note}</span>
+                  </span>
+                </button>
+              ))}
+            </>
+          )}
           {onChatMove && (
             <Pressable
               role="menuitem"

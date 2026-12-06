@@ -31,6 +31,12 @@ const paths = {
       <rect width="7" height="7" x="3" y="14" rx="1" />
     </>
   ),
+  splitDown: (
+    <>
+      <rect width="18" height="18" x="3" y="3" rx="2" />
+      <path d="M3 12h18" />
+    </>
+  ),
   split: (
     <>
       <rect width="18" height="18" x="3" y="3" rx="2" />

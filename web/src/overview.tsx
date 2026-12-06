@@ -9,6 +9,7 @@ import { BypassBadge } from "./modes";
 import { inputSummary, quickAllow, visible } from "./agent";
 import { type InboxActions } from "./inbox";
 import { Meters } from "./meters";
+import { type MapBox, layoutMap } from "./splits";
 import {
   type Activity,
   type ProjectView,
@@ -27,6 +28,8 @@ interface Card {
   activity: Activity;
   where: string;
   parent: string | null;
+  /** Set when the pane shares its workspace's screen (#123). */
+  split: { map: MapBox[]; others: string[] } | null;
 }
 
 const order: Activity[] = ["needs", "working", "done", "idle", "exited"];
@@ -34,13 +37,17 @@ const order: Activity[] = ["needs", "working", "done", "idle", "exited"];
 export function overviewCards(projects: ProjectView[]): Card[] {
   return projects
     .flatMap((project) =>
-      project.workspaces.flatMap((w) =>
-        w.agents.map(({ pane }) => {
+      project.workspaces.flatMap((w) => {
+        const map = layoutMap(w.ws.root);
+        const titles = new Map(w.agents.map((a) => [a.pane.id, a.pane.title]));
+        return w.agents.map(({ pane }) => {
           const parent = w.agents.find((a) => a.pane.id === pane.parent)?.pane.title ?? null;
           const where = project.key ? `${project.label} / ${w.label}` : w.label;
-          return { pane, activity: activity(pane), where, parent };
-        }),
-      ),
+          const others = w.agents.filter((a) => a.pane.id !== pane.id).map((a) => titles.get(a.pane.id) ?? "");
+          const split = others.length && map.length > 1 ? { map, others } : null;
+          return { pane, activity: activity(pane), where, parent, split };
+        });
+      }),
     )
     .sort((a, b) => byUrgency(a.activity, b.activity) || ringTime(b.pane) - ringTime(a.pane));
 }
@@ -117,6 +124,20 @@ function AgentCard({ card, live, actions }: { card: Card; live: boolean; actions
         <Icon name="branch" />
         <span>{card.where}</span>
       </p>
+      {card.split && (
+        <button type="button" className="split-note muted" title="Open the split" onClick={() => actions.open(pane.id)}>
+          <span className="split-map" aria-hidden="true">
+            {card.split.map.map((b) => (
+              <span
+                key={b.pane}
+                className={b.pane === pane.id ? "here" : undefined}
+                style={{ left: `${b.x * 100}%`, top: `${b.y * 100}%`, width: `${b.w * 100}%`, height: `${b.h * 100}%` }}
+              />
+            ))}
+          </span>
+          <span className="split-with">Split with {card.split.others.map((t) => visible(t)).join(", ")}</span>
+        </button>
+      )}
       {message ? <p className="message">{visible(message)}</p> : <p className="message muted">No message yet.</p>}
       {details.length > 0 && <p className="details muted">{details.join(" · ")}</p>}
       {pane.agent && <Meters agent={pane.agent} className="m-card" />}

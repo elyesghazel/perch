@@ -27,6 +27,7 @@ import { SetupWizard, type SetupStep, setupDone } from "./setup";
 import { shouldSubmitPairLink } from "./pair-code";
 import { PairForm, Refused, defaultLabel, takePairCode } from "./pair";
 import { Layout, type PaneHost } from "./panes";
+import type { Side } from "./splits";
 import { parsePorts } from "./ports";
 import { commandsOf, filesOf } from "./completions";
 import { type Key, Phone, type PhoneView, ctrlChar, keyBytes } from "./phone";
@@ -37,6 +38,7 @@ import {
   type PaneId,
   type PaneMeta,
   type ThreadAction,
+  type Split,
   type Presets,
   type ReplyResult,
   type Request,
@@ -1145,17 +1147,18 @@ function Session({ name, openHome, systemLight, onRetry, onPaired }: SessionProp
     if (last !== undefined) openPane(last);
   }
 
-  async function splitHere() {
-    if (focused === null || !live) return;
+  async function splitHere(pane = focused, split: Split = "Horizontal") {
+    if (pane === null || !live) return;
     const area = newArea();
+    const below = split === "Vertical";
     expectSpawn.current = true;
     const result = await command({
       op: "split",
-      pane: focused,
+      pane,
       preset: defaultPreset,
-      split: "Horizontal",
-      rows: area.height,
-      cols: Math.max(20, Math.floor(area.width / 2)),
+      split,
+      rows: below ? Math.max(10, Math.floor(area.height / 2)) : area.height,
+      cols: below ? area.width : Math.max(20, Math.floor(area.width / 2)),
     });
     if ("Err" in result) {
       expectSpawn.current = false;
@@ -1191,6 +1194,14 @@ function Session({ name, openHome, systemLight, onRetry, onPaired }: SessionProp
     } else setNotice(`Moved the chat to ${reply.path}`);
     return null;
   }
+
+  /** Puts an open pane on one side of another, from the sidebar (#123). */
+  async function movePane(pane: PaneId, target: PaneId, side: Side) {
+    const result = await command({ op: "move_pane", pane, target, side });
+    if ("Err" in result) setNotice(result.Err);
+    else focusPane(pane);
+  }
+  const canMove = features.includes("move_pane");
 
   function runKey(hit: Hit, fromPalette = false) {
     const blocked = movingChat !== null || (!fromPalette && (dialog !== null || typeof usageOpen === "object"));
@@ -1418,6 +1429,7 @@ function Session({ name, openHome, systemLight, onRetry, onPaired }: SessionProp
     { id: "key-model", icon: "sliders", group: "Workspace", label: "Model and effort", keys: kb("model-picker"), opens: true, run: () => runKey(hitFor("model-picker"), true) },
     { id: "key-find", icon: "eye", group: "View", label: "Find in the thread", keys: kb("find"), opens: true, run: () => runKey(hitFor("find"), true) },
     { id: "key-split", icon: "split", group: "Workspace", label: "Split: new pane next to this one", hint: defaultPreset, keys: kb("split"), opens: true, run: () => runKey(hitFor("split"), true) },
+    { id: "key-split-down", icon: "splitDown", group: "Workspace", label: "Split down: new pane below this one", hint: defaultPreset, opens: true, run: () => { show("panes"); void splitHere(focused, "Vertical"); } },
     { id: "key-close", icon: "x", group: "View", label: "Close the view", hint: "the agent keeps running", keys: kb("close"), opens: true, run: () => runKey(hitFor("close"), true) },
     { id: "key-reopen", icon: "refresh", group: "View", label: "Reopen the last closed view", keys: kb("reopen"), opens: true, run: () => runKey(hitFor("reopen"), true) },
     { id: "key-shortcuts", icon: "keyboard", group: "Settings", label: "Keyboard shortcuts", keys: kb("shortcuts"), opens: true, run: () => runKey(hitFor("shortcuts"), true) },
@@ -1847,6 +1859,7 @@ function Session({ name, openHome, systemLight, onRetry, onPaired }: SessionProp
     </Pressable>
   );
   const sidebar: SidebarProps = {
+    dragThreads: !phone && canMove && status.kind === "live",
     env: machine,
     machines: envs.list.length ? <Machines envs={envs} live={status.kind === "live"} /> : undefined,
     live: status.kind === "live",
@@ -1899,6 +1912,13 @@ function Session({ name, openHome, systemLight, onRetry, onPaired }: SessionProp
   };
 
   const openDictation = () => setDialog("dictation");
+
+  const paneHost: PaneHost = {
+    ...host,
+    split: (pane, split) => void splitHere(pane, split),
+    splitKeys: kb("split"),
+    move: canMove ? (pane, target, side) => void movePane(pane, target, side) : undefined,
+  };
 
   if (phone) {
     return (
@@ -2103,7 +2123,7 @@ function Session({ name, openHome, systemLight, onRetry, onPaired }: SessionProp
                     path=""
                     panes={panes}
                     focused={focused}
-                    host={host}
+                    host={paneHost}
                     onFocus={focusPane}
                     onRatio={setRatio}
                   />

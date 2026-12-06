@@ -6951,4 +6951,60 @@ input[type="radio"] {
 /* A change that waits for Apply spans both columns of the form (#109). */
 .mcp-held {
   grid-column: 1 / -1;
+
+/* Splitting panes (#123): where a dragged thread would land, and the layout
+ * map on overview cards. */
+.pane-box {
+  position: relative;
+}
+.drop-zone {
+  position: absolute;
+  z-index: 20;
+  inset: 0;
+  pointer-events: none;
+  border: 1px solid var(--text-3);
+  background: color-mix(in srgb, var(--text) 10%, transparent);
+}
+.drop-left {
+  right: 50%;
+}
+.drop-right {
+  left: 50%;
+}
+.drop-up {
+  bottom: 50%;
+}
+.drop-down {
+  top: 50%;
+}
+.split-note {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  min-width: 0;
+  padding: 0;
+  font-size: 0.75rem;
+  text-align: left;
+}
+.split-note:hover {
+  color: var(--text);
+}
+.split-map {
+  position: relative;
+  flex: none;
+  width: 1.75rem;
+  height: 1.125rem;
+}
+.split-map > span {
+  position: absolute;
+  border: 1px solid var(--canvas);
+  background: var(--raised-2);
+}
+.split-map > span.here {
+  background: var(--text-2);
+}
+.split-with {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }

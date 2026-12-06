@@ -3,6 +3,7 @@ import type { ITheme } from "@xterm/xterm";
 // draggable divider per split that sends the new ratio to the daemon.
 
 import {
+  type DragEvent as ReactDragEvent,
   type KeyboardEvent as ReactKeyboardEvent,
   type PointerEvent as ReactPointerEvent,
   useEffect,
@@ -18,7 +19,9 @@ import { ThreadMenu } from "./thread-menu";
 import { isChatFolder } from "./chats";
 import { PortPreview, PortTab, usePanePorts } from "./port-preview";
 import { Avatar } from "./sidebar";
-import type { Node, PaneId, PaneMeta } from "./protocol";
+import type { Node, PaneId, PaneMeta, Split } from "./protocol";
+import { SplitButton } from "./split-button";
+import { PANE_DRAG, type Side, draggedPane, dragged, sideAt } from "./splits";
 import { PaneTerminal, type SizeInfo, type TermEvents, type Terminals } from "./terminal";
 
 export interface PaneHost {
@@ -31,6 +34,11 @@ export interface PaneHost {
   unsubscribe(pane: PaneId): void;
   agents: AgentHost;
   permissions?: PermissionActions;
+  /** A new pane beside or below `pane` (#123). */
+  split?: (pane: PaneId, split: Split) => void;
+  splitKeys?: string;
+  /** Moves an open pane to one side of `target`; absent on older daemons. */
+  move?: (pane: PaneId, target: PaneId, side: Side) => void;
 }
 
 interface LayoutProps {
@@ -168,8 +176,44 @@ export function PaneBox({ pane, meta, focused, host, onFocus, bare }: PaneBoxPro
     trigger.current?.focus({ preventScroll: true });
     trigger.current = null;
   }
+  // Where a dragged thread would land (#123).
+  const [drop, setDrop] = useState<Side | null>(null);
+  const takes = (event: ReactDragEvent) =>
+    !bare && !!host.move && host.agents.live && dragged.pane !== pane && event.dataTransfer.types.includes(PANE_DRAG);
+  function sideOf(event: ReactDragEvent): Side {
+    const rect = box.current!.getBoundingClientRect();
+    return sideAt(event.clientX - rect.left, event.clientY - rect.top, rect.width, rect.height);
+  }
+  function dragOver(event: ReactDragEvent) {
+    if (!takes(event)) return;
+    event.preventDefault();
+    event.stopPropagation();
+    event.dataTransfer.dropEffect = "move";
+    setDrop(sideOf(event));
+  }
+  function dragLeave(event: ReactDragEvent) {
+    if (!box.current?.contains(event.relatedTarget as globalThis.Node | null)) setDrop(null);
+  }
+  function dropped(event: ReactDragEvent) {
+    setDrop(null);
+    if (!takes(event)) return;
+    event.preventDefault();
+    event.stopPropagation();
+    const from = draggedPane(event.dataTransfer.getData(PANE_DRAG));
+    if (from !== null && from !== pane) host.move!(from, pane, sideOf(event));
+  }
+  const split = host.split && ((dir: Split) => host.split!(pane, dir));
   return (
-    <div className={`pane-box${focused ? " focused" : ""}`} data-pane={pane} ref={box}>
+    <div
+      className={`pane-box${focused ? " focused" : ""}`}
+      data-pane={pane}
+      ref={box}
+      onDragEnterCapture={dragOver}
+      onDragOverCapture={dragOver}
+      onDragLeave={dragLeave}
+      onDropCapture={dropped}
+    >
+      {drop && <div className={`drop-zone drop-${drop.toLowerCase()}`} aria-hidden="true" />}
       {!bare && (
         <div className={`pane-head ${state}`} onMouseDown={() => onFocus(pane)}>
           <span className="pane-tab">
@@ -197,7 +241,8 @@ export function PaneBox({ pane, meta, focused, host, onFocus, bare }: PaneBoxPro
             <span className="sd" aria-hidden="true" />
             {activityLabel[state]}
           </span>
-          {meta && host.agents.thread && <ThreadMenu meta={meta} live={host.agents.live} onAction={host.agents.thread} onChatMove={host.agents.chatMove && isChatFolder(meta.cwd, host.agents.chatsDir) ? host.agents.chatMove : undefined} />}
+          {split && <SplitButton live={host.agents.live} keys={host.splitKeys} onSplit={split} />}
+          {meta && host.agents.thread && <ThreadMenu meta={meta} live={host.agents.live} onAction={host.agents.thread} onSplit={split} onChatMove={host.agents.chatMove && isChatFolder(meta.cwd, host.agents.chatsDir) ? host.agents.chatMove : undefined} />}
         </div>
       )}
       {bare && (meta?.agent || portTab) && (

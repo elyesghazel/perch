@@ -2,6 +2,8 @@
 // what needs you, the project > workspace > agent tree with one state ring per
 // agent, rooms, and the watchers at the bottom above the footer.
 
+import type { DragEvent } from "react";
+import { PANE_DRAG, dragged } from "./splits";
 import { type ReactNode, useEffect, useRef, useState } from "react";
 import { visible } from "./agent";
 import { Icon, ProviderMark } from "./icons";
@@ -73,6 +75,8 @@ export interface SidebarProps {
   view: DeskView;
   selectedWs: number | null;
   focused: PaneId | null;
+  /** Thread rows can be dragged onto a pane edge (#123). */
+  dragThreads?: boolean;
   onWorkspace(ws: number): void;
   onPane(ws: number, pane: PaneId): void;
   archived: PaneMeta[];
@@ -417,6 +421,21 @@ interface TreeProps {
   /** The new task view is open. */
   newTaskOpen: boolean;
   onNewChat?(): void;
+  dragThreads?: boolean;
+}
+
+function dragRow(pane: PaneId) {
+  return {
+    draggable: true,
+    onDragStart(event: DragEvent<HTMLButtonElement>) {
+      dragged.pane = pane;
+      event.dataTransfer.setData(PANE_DRAG, String(pane));
+      event.dataTransfer.effectAllowed = "move";
+    },
+    onDragEnd() {
+      dragged.pane = null;
+    },
+  };
 }
 
 /** A workspace's agents split into the ones to list and the settled ones
@@ -469,7 +488,7 @@ function Archived({ threads, onRestore }: { threads: PaneMeta[]; onRestore(pane:
 /** Workspaces, Other and Chats. One tree: a helper shows under its parent
  * even when the two are in different groups. */
 function AgentTree(props: TreeProps) {
-  const { projects, selectedWs, focused, onWorkspace, onPane, onHistory, prs, groups } = props;
+  const { projects, selectedWs, focused, onWorkspace, onPane, onHistory, prs, groups, dragThreads } = props;
   const [openSettled, setOpenSettled] = useState<Set<string>>(() => new Set());
   const workspaceByPane = new Map<PaneId, number>();
   const shownByWorkspace = new Map<number, AgentNode[]>();
@@ -573,6 +592,7 @@ function AgentTree(props: TreeProps) {
                               style={depth > 1 ? { paddingLeft: `${2.125 + depth * 1.125}rem` } : undefined}
                               onClick={() => onPane(workspaceByPane.get(pane.id) ?? w.ws.id, pane.id)}
                               title={note || visible(pane.title)}
+                              {...(dragThreads ? dragRow(pane.id) : undefined)}
                             >
                               <Avatar pane={pane} state={state} />
                               <span className="ag-name">{visible(pane.title)}</span>
