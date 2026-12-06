@@ -334,7 +334,7 @@ fn skill_names(cfg: &Config) -> Vec<String> {
     names
 }
 
-fn skill_ok(name: &str) -> bool {
+pub(super) fn skill_ok(name: &str) -> bool {
     (1..=64).contains(&name.len())
         && name.starts_with(|c: char| c.is_ascii_alphanumeric())
         && name

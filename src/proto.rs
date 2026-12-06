@@ -1527,6 +1527,14 @@ pub enum Request {
     AgentCommands {
         pane: PaneId,
     },
+    /// The slash commands a new agent of `provider` in `cwd` (none: a No
+    /// folder chat) would offer, for the start screen (#122). Attached
+    /// clients only; refused inside a pane.
+    FolderCommands {
+        provider: String,
+        #[serde(default)]
+        cwd: Option<PathBuf>,
+    },
     /// Files and folders in agent pane `pane`'s folder that fit `query`
     /// (#82), for `@path` in the composer. Names only, never contents.
     AgentFiles {
@@ -1659,6 +1667,7 @@ impl Request {
                 | Request::PanePorts { .. }
                 | Request::AgentCommands { .. }
                 | Request::AgentFiles { .. }
+                | Request::FolderCommands { .. }
                 | Request::ScheduleSave { .. }
                 | Request::ScheduleDelete { .. }
                 | Request::ScheduleRun { .. }

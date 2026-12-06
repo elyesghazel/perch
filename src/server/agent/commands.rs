@@ -15,8 +15,8 @@ use super::visible;
 /// Most commands kept per agent.
 pub const MAX_COMMANDS: usize = 300;
 const MAX_NAME: usize = 64;
-const MAX_DESCRIPTION: usize = 200;
-const MAX_HINT: usize = 80;
+pub(crate) const MAX_DESCRIPTION: usize = 200;
+pub(crate) const MAX_HINT: usize = 80;
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub struct SlashCommand {
@@ -31,7 +31,7 @@ pub struct SlashCommand {
 
 /// A command name that can be typed after `/`: letters, digits and `:_.-`
 /// (plugin commands are `plugin:name`), not starting with a separator.
-fn name_of(value: &Value) -> Option<String> {
+pub(crate) fn name_of(value: &Value) -> Option<String> {
     let name = value.as_str()?.trim();
     let name = name.strip_prefix('/').unwrap_or(name);
     let ok = !name.is_empty()
@@ -43,13 +43,13 @@ fn name_of(value: &Value) -> Option<String> {
     ok.then(|| name.to_owned())
 }
 
-fn text(value: &Value, max: usize) -> String {
+pub(crate) fn text(value: &Value, max: usize) -> String {
     // Clipped before marking, so a marker is never cut in half.
     let raw: String = value.as_str().unwrap_or("").chars().take(max).collect();
     visible(raw.replace(['\n', '\r', '\t'], " ").trim())
 }
 
-fn push(list: &mut Vec<SlashCommand>, command: SlashCommand) {
+pub(crate) fn push(list: &mut Vec<SlashCommand>, command: SlashCommand) {
     if let Some(known) = list.iter_mut().find(|c| c.name == command.name) {
         // The described entry wins over a bare name.
         if known.description.is_empty() {

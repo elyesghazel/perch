@@ -15,6 +15,7 @@ mod cron;
 mod delegation;
 mod dictation;
 mod files;
+mod folder_commands;
 mod fork_history;
 mod handoff;
 mod history;

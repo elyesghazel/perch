@@ -95,6 +95,7 @@ impl Server {
             | Request::PanePorts { .. }
             | Request::AgentCommands { .. }
             | Request::AgentFiles { .. }
+            | Request::FolderCommands { .. }
             | Request::ChatToWorkspace { .. } => (None, None),
         };
         if let Err(e) = self.verify_caller(from, token) {
@@ -175,7 +176,8 @@ impl Server {
             | Request::WorkspacePush { .. }
             | Request::WorkspacePr { .. }
             | Request::WorkspacePrCreate { .. }
-            | Request::AgentFiles { .. } => err("worktree requests go through Server::answer"),
+            | Request::AgentFiles { .. }
+            | Request::FolderCommands { .. } => err("worktree requests go through Server::answer"),
             Request::AgentCommands { pane } => self.agent_commands(pane),
             Request::DiffComment {
                 ws,

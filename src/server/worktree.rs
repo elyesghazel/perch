@@ -29,6 +29,7 @@ use std::time::{Duration, Instant};
 use ratatui::layout::Rect;
 use serde_json::{Value, json};
 
+use super::folder_commands::Found;
 use super::state::{IN_PANE, IN_PANE_WORKTREE, Server};
 use super::trust::TrustedFolders;
 use super::{ClientId, ServerEvent};
@@ -817,6 +818,7 @@ pub(super) fn is_async(req: &Request) -> bool {
                 | Request::WorkspacePr { .. }
                 | Request::WorkspacePrCreate { .. }
                 | Request::AgentFiles { .. }
+                | Request::FolderCommands { .. }
                 | Request::ListDelegateProviders { .. }
                 | Request::SmallModelGenerate { .. }
         )
@@ -829,7 +831,9 @@ pub(super) fn in_pane_error(req: &Request) -> &'static str {
         Request::WorkspaceDiff { .. } | Request::DiffHunk { .. } | Request::DiffComment { .. } => {
             "the diff panel is for clients outside perch's panes"
         }
-        Request::AgentFiles { .. } | Request::SmallModelGenerate { .. } => IN_PANE,
+        Request::AgentFiles { .. }
+        | Request::FolderCommands { .. }
+        | Request::SmallModelGenerate { .. } => IN_PANE,
         Request::WorkspaceGit { .. }
         | Request::WorkspaceCommit { .. }
         | Request::WorkspacePush { .. }
@@ -1047,6 +1051,24 @@ impl Server {
                 },
                 Err(e) => self.deliver(reply, Err(Refused::other(&e))),
             },
+            // So does the scan for the start screen's slash commands.
+            Request::FolderCommands { provider, cwd } => {
+                match self.folder_commands(&provider, cwd) {
+                    Ok(Found::Known(commands)) => {
+                        self.deliver(reply, Ok(json!({ "ok": true, "commands": commands })))
+                    }
+                    Ok(Found::Scan(scan)) => match super::composer::Walk::take() {
+                        Some(slot) => self.worktree_job(reply, move || {
+                            let commands = scan.run();
+                            drop(slot);
+                            Step::Diff(Ok(json!({ "ok": true, "commands": commands })))
+                        }),
+                        None => self
+                            .deliver(reply, Err(Refused::other("too many file searches running"))),
+                    },
+                    Err(e) => self.deliver(reply, Err(Refused::other(e))),
+                }
+            }
             req => {
                 let v = self.request(req);
                 self.deliver(reply, Ok(v));

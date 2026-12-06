@@ -791,6 +791,7 @@ impl Server {
                     "threads".into(),
                     "thread_forks".into(),
                     "composer".into(),
+                    "folder_commands".into(),
                     "chats".into(),
                     "appearance".into(),
                 ],

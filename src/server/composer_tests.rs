@@ -150,6 +150,10 @@ fn panes_and_view_devices_cannot_ask() {
             pane: 1,
             query: String::new(),
         },
+        Request::FolderCommands {
+            provider: "claude".into(),
+            cwd: None,
+        },
     ] {
         assert!(req.refused_in_pane(), "{req:?}");
         assert!(worktree::in_pane_error(&req).contains("pane"));
