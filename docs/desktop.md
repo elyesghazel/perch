@@ -12,7 +12,8 @@ Then open **perch** from your app launcher. Releases carry the Linux desktop
 app (x86_64 and aarch64) next to the `perch` command; `get.sh` puts both into
 `~/.local/bin` and adds a launcher entry and icon under `~/.local/share`. The
 app uses the system's WebKitGTK 4.1; without it, and with `--no-desktop` (a
-server), only `perch` is installed. `get.sh --uninstall` removes everything it
+server), only `perch` is installed. A desktop build with `--source` also needs
+Node.js and npm for the embedded web client. `get.sh --uninstall` removes everything it
 and the app installed; your config stays.
 
 **First launch** (no `environments.toml` yet): the app starts the daemon on
@@ -22,16 +23,15 @@ manager it writes and enables `~/.config/systemd/user/perch.service` (an
 existing `perch.service` is only started, never changed); otherwise it runs
 `perch serve --keep`, which the next launch starts again after a reboot.
 
-Later launches do the same for a default environment whose address is this
-computer's daemon (`this-computer`, or the address `[server] listen` names):
-the daemon is started if nothing answers, and the app pairs again if it has no
-login (its cookie lasts 30 days; the new device replaces the old one). Revoke
-the `perch desktop` device and the app stays out. Before loading that page the
-app asks the daemon over its Unix socket whether it holds the address, so
-another program on the port is never sent the login. No other environment is
-ever started or paired this way, and nothing is set up when the app is opened
-from inside a perch pane. A daemon that a terminal `perch`
-started has no listener; the app says to run `perch kill-server` first.
+Later launches use the saved desktop device when the default environment points
+at this computer's daemon. The app asks the daemon over its Unix socket to
+verify the listener and create a fresh session. The session cookie stays in the
+local window's private webview store and works only on direct loopback
+connections from the daemon's Linux user. The daemon discards it when the
+listener stops. Revoke the `perch desktop` device to require a manual pairing.
+Other environments keep their regular pairing flow. Automatic setup is
+disabled inside perch panes. If a terminal started a socket-only daemon, the
+app asks you to save your work and stop that daemon before starting the listener.
 
 Phones, browsers and remote environments come after: see
 [the server page](server.md).

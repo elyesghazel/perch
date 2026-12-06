@@ -15,10 +15,11 @@ set -eu
 
 REPO="elyesghazel/perch"
 ROOT="${PERCH_ROOT:-$HOME/.local}"
+APP_DATA="${XDG_DATA_HOME:-$HOME/.local/share}"
 if [ -n "${PERCH_ROOT:-}" ]; then
     DATA="$ROOT/share"
 else
-    DATA="${XDG_DATA_HOME:-$HOME/.local/share}"
+    DATA="$APP_DATA"
 fi
 CONFIG="${XDG_CONFIG_HOME:-$HOME/.config}"
 APP_ID="io.github.elyesghazel.perch"
@@ -49,7 +50,7 @@ unit="$CONFIG/systemd/user/perch.service"
 if [ "$action" = uninstall ]; then
     rm -f "$bin" "$app" "$entry" "$icon_svg" "$icon_png"
     # The app's own data: its logins and web cache.
-    rm -rf "${DATA:?}/$APP_ID"
+    rm -rf "${APP_DATA:?}/$APP_ID"
     # Only the service the desktop app installed; one you set up yourself stays.
     if [ -f "$unit" ] && head -n 1 "$unit" | grep -q '^# Installed by perch desktop'; then
         running=no
@@ -154,19 +155,26 @@ if [ "$got" = no ]; then
     has git || die "building perch needs git"
     say "building perch with cargo (takes a minute)"
     git clone -q --depth 1 "https://github.com/$REPO" "$tmp/src"
+    if [ "$desktop" = yes ]; then
+        if ! has pkg-config || ! pkg-config --exists webkit2gtk-4.1; then
+            say "skipped the desktop app: building it needs the WebKitGTK 4.1 development files"
+            desktop=no
+        elif ! has npm; then
+            say "skipped the desktop app: building its embedded web client needs Node.js and npm"
+            desktop=no
+        else
+            say "building the desktop app's embedded web client"
+            (cd "$tmp/src/web" && npm ci --ignore-scripts && npm run build)
+        fi
+    fi
     (cd "$tmp/src" && cargo build --release --locked)
     put "$tmp/src/target/release/perch" "$bin" 755
     if [ "$desktop" = yes ]; then
-        if has pkg-config && pkg-config --exists webkit2gtk-4.1; then
-            say "building the desktop app (takes a few minutes)"
-            if (cd "$tmp/src/desktop" && cargo build --release --locked); then
-                cp "$tmp/src/assets/perch.svg" "$tmp/src/assets/icon-192.png" "$tmp/src/desktop/target/release/"
-                install_app "$tmp/src/desktop/target/release" "$tmp/src/desktop/target/release"
-            else
-                say "the desktop app did not build; perch itself is installed"
-            fi
+        say "building the desktop app (takes a few minutes)"
+        if (cd "$tmp/src/desktop" && cargo build --release --locked); then
+            install_app "$tmp/src/desktop/target/release" "$tmp/src/assets"
         else
-            say "skipped the desktop app: building it needs the WebKitGTK 4.1 development files"
+            say "the desktop app did not build; perch itself is installed"
         fi
     fi
 fi

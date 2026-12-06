@@ -78,6 +78,7 @@ impl Machine {
             .env("HOME", self.path("home"))
             .env("PERCH_ROOT", self.path("root"))
             .env("XDG_CONFIG_HOME", self.path("config"))
+            .env("XDG_DATA_HOME", self.path("desktop-data"))
             .env("PERCH_URL", &self.cli)
             .env("PERCH_DESKTOP_URL", &self.desktop)
             .output()
@@ -118,7 +119,7 @@ fn it_installs_the_command_the_app_and_its_launcher_and_removes_them() {
         entry.contains("\nIcon=io.github.elyesghazel.perch\n"),
         "{entry}"
     );
-    let logins = machine.path("root/share/io.github.elyesghazel.perch/origins");
+    let logins = machine.path("desktop-data/io.github.elyesghazel.perch/origins");
     std::fs::create_dir_all(&logins).unwrap();
 
     // The unit the app installed goes; the config stays.
