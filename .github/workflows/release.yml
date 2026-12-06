@@ -1,6 +1,6 @@
 # Push a tag like v0.2.0: builds static perch binaries (musl) for x86_64 and
-# aarch64, with the web client embedded, and attaches them to a release, which
-# get.sh downloads.
+# aarch64, with the web client embedded, and the Linux desktop app for both, and
+# attaches them to a release, which get.sh downloads.
 name: release
 on:
   push:
@@ -51,8 +51,37 @@ jobs:
         with:
           name: perch-${{ matrix.arch }}
           path: perch-${{ matrix.arch }}-linux.tar.gz*
+  # The desktop app links the system's WebKitGTK, so it is built on the oldest
+  # Ubuntu that has WebKitGTK 4.1: the binary then runs on newer systems too.
+  desktop:
+    strategy:
+      matrix:
+        include:
+          - { arch: x86_64, runner: ubuntu-22.04 }
+          - { arch: aarch64, runner: ubuntu-22.04-arm }
+    runs-on: ${{ matrix.runner }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+      - run: sudo apt-get update -q && sudo apt-get install -y -q libwebkit2gtk-4.1-dev libgtk-3-dev libsoup-3.0-dev
+      - run: cargo test --locked --release
+        working-directory: desktop
+      - run: cargo build --locked --release
+        working-directory: desktop
+      - name: Pack
+        run: |
+          d=perch-desktop-${{ matrix.arch }}-linux
+          mkdir $d
+          cp desktop/target/release/perch-desktop assets/perch.svg assets/icon-192.png LICENSE $d/
+          tar czf $d.tar.gz $d
+          sha256sum $d.tar.gz > $d.tar.gz.sha256
+      - uses: actions/upload-artifact@v4
+        with:
+          name: perch-desktop-${{ matrix.arch }}
+          path: perch-desktop-${{ matrix.arch }}-linux.tar.gz*
   release:
-    needs: build
+    needs: [build, desktop]
     runs-on: ubuntu-24.04
     permissions:
       contents: write
