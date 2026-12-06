@@ -2412,6 +2412,7 @@ dependencies = [
  "dirs 6.0.0",
  "gio",
  "glib",
+ "libc",
  "open",
  "serde",
  "serde_json",

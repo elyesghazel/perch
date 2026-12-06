@@ -14,6 +14,7 @@ use anyhow::{Context, Result, bail, ensure};
 use serde::Deserialize;
 use tauri::Url;
 
+use crate::setup;
 use crate::target::{self, Target};
 
 /// The name the local daemon gets in environments.toml.
@@ -24,7 +25,7 @@ pub const PAIR_ENV: &str = "PERCH_DESKTOP_PAIR";
 /// The listener `perch serve` opens when config.toml names none.
 const DEFAULT_LISTEN: &str = "127.0.0.1:7878";
 /// The label the daemon gives the device.
-const LABEL: &str = "perch desktop";
+pub const LABEL: &str = "perch desktop";
 
 #[derive(Debug, Default, Deserialize)]
 struct Config {
@@ -52,6 +53,14 @@ pub fn local_url(config_dir: &Path) -> Option<Url> {
     }
     let url = target::parse_url(&format!("http://{listen}")).ok()?;
     (url.path() == "/" && url.port().is_some()).then_some(url)
+}
+
+/// Whether config.toml itself names the listen address.
+pub fn configured(config_dir: &Path) -> bool {
+    std::fs::read_to_string(config_dir.join("config.toml"))
+        .ok()
+        .and_then(|text| toml::from_str::<Config>(&text).ok())
+        .is_some_and(|config| config.server.listen.is_some())
 }
 
 /// Whether the page should look for the local daemon at all: only when there
@@ -96,11 +105,10 @@ pub fn perch_binary() -> PathBuf {
 /// `perch pair` (the daemon checks it is the same user), and the loopback
 /// listener of that same daemon.
 pub fn issue_code(perch: &Path) -> Result<Code> {
-    let out = Command::new(perch)
-        .args(["pair", "--label", LABEL, "--scope", "full", "--json"])
-        .stdin(Stdio::null())
-        .output()
-        .with_context(|| format!("running {}", perch.display()))?;
+    let out = setup::output(
+        setup::command(perch).args(["pair", "--label", LABEL, "--scope", "full", "--json"]),
+    )
+    .with_context(|| format!("running {}", perch.display()))?;
     if !out.status.success() {
         let why = String::from_utf8_lossy(&out.stderr);
         bail!("perch pair failed: {}", why.trim());

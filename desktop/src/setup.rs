@@ -10,20 +10,28 @@
 use std::fs::OpenOptions;
 use std::io::Write;
 use std::path::{Path, PathBuf};
-use std::process::{Command, Stdio};
+use std::process::{Command, Output, Stdio};
 use std::thread;
 use std::time::{Duration, Instant};
 
 use anyhow::{Context, Result, bail, ensure};
+use serde::Deserialize;
+use tauri::Url;
 
 use crate::local::{self, Code};
-use crate::target::Catalog;
+use crate::target::{self, Catalog};
 
 const UNIT: &str = "perch.service";
 /// The first line of a unit this app wrote; `get.sh --uninstall` removes only
 /// a unit that carries it.
 pub const UNIT_MARKER: &str = "# Installed by perch desktop";
 const START_TIMEOUT: Duration = Duration::from_secs(10);
+/// No `perch` or `systemctl` call may hang the app.
+const CALL_TIMEOUT: Duration = Duration::from_secs(20);
+/// Directories others can write to: nothing there goes into a unit.
+const SHARED: [&str; 3] = ["/tmp", "/var/tmp", "/dev/shm"];
+/// Marks that the app has been paired with this computer's daemon before.
+const PAIRED: &str = "desktop-paired";
 /// What a pane's processes carry; a daemon must not inherit them.
 const PANE_VARS: [&str; 8] = [
     "PERCH_SOCKET",
@@ -45,8 +53,48 @@ pub fn possible() -> Option<PathBuf> {
     find(&local::perch_binary(), std::env::var_os("PATH").as_deref())
 }
 
+fn shared(path: &str) -> bool {
+    SHARED.iter().any(|dir| Path::new(path).starts_with(dir))
+}
+
+/// `program` without what a pane gave this process: it must never be steered
+/// to a pane's daemon.
+pub fn command(program: &Path) -> Command {
+    let mut command = Command::new(program);
+    for name in PANE_VARS {
+        command.env_remove(name);
+    }
+    command
+}
+
+/// Run a short-lived command to its end, killing it after [`CALL_TIMEOUT`].
+/// Its replies are far smaller than a pipe holds.
+pub fn output(command: &mut Command) -> Result<Output> {
+    output_within(command, CALL_TIMEOUT)
+}
+
+fn output_within(command: &mut Command, limit: Duration) -> Result<Output> {
+    let mut child = command
+        .stdin(Stdio::null())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .spawn()?;
+    let deadline = Instant::now() + limit;
+    while child.try_wait()?.is_none() {
+        if Instant::now() >= deadline {
+            let _ = child.kill();
+            let _ = child.wait();
+            bail!("no answer after {limit:?}");
+        }
+        thread::sleep(Duration::from_millis(10));
+    }
+    Ok(child.wait_with_output()?)
+}
+
 fn inside_pane(set: impl Fn(&str) -> bool) -> bool {
-    set("PERCH_PANE") || set("AMUX_PANE")
+    ["PERCH_PANE", "AMUX_PANE", "PERCH_SOCKET", "AMUX_SOCKET"]
+        .into_iter()
+        .any(set)
 }
 
 /// `perch` as an absolute path to an existing file: itself, else from `path`.
@@ -70,8 +118,10 @@ pub enum Auto {
     Local { perch: PathBuf },
 }
 
-/// Neither for any other default, however local it looks: only the address
-/// the daemon here is configured to listen on is ever started or paired.
+/// Neither for any other default, however local it looks: it has to be the
+/// address the daemon here listens on, and either the environment the app made
+/// itself or an address config.toml names. A tunnel that happens to sit on the
+/// usual port is neither.
 pub fn plan(catalog: &Catalog, config_dir: &Path, perch: PathBuf) -> Option<Auto> {
     let file = config_dir.join("environments.toml");
     if matches!(file.symlink_metadata(), Err(e) if e.kind() == std::io::ErrorKind::NotFound) {
@@ -79,7 +129,8 @@ pub fn plan(catalog: &Catalog, config_dir: &Path, perch: PathBuf) -> Option<Auto
     }
     let target = &catalog.targets[*catalog.start.as_ref().ok()?];
     let url = target.url.as_ref().ok()?;
-    (local::local_url(config_dir).as_ref() == Some(url)).then_some(Auto::Local { perch })
+    let ours = target.name == local::LOCAL_ENV || local::configured(config_dir);
+    (ours && local::local_url(config_dir).as_ref() == Some(url)).then_some(Auto::Local { perch })
 }
 
 /// How a missing daemon gets started.
@@ -110,7 +161,7 @@ impl Starter {
             return Ok(detached);
         };
         let systemctl = PathBuf::from("systemctl");
-        if !run(Command::new(&systemctl).args(["--user", "show-environment"])).is_ok() {
+        if run(command(&systemctl).args(["--user", "show-environment"])).is_err() {
             return Ok(detached);
         }
         Ok(Self::Systemd {
@@ -123,7 +174,7 @@ impl Starter {
         match self {
             Self::Systemd { systemctl, units } => {
                 let ctl = |args: &[&str]| {
-                    run(Command::new(systemctl).arg("--user").args(args))
+                    run(command(systemctl).arg("--user").args(args))
                         .with_context(|| format!("systemctl --user {}", args.join(" ")))
                 };
                 // A unit that is already there (the user's own, or one from an
@@ -143,7 +194,7 @@ impl Starter {
 }
 
 fn run(command: &mut Command) -> Result<()> {
-    let out = command.stdin(Stdio::null()).output()?;
+    let out = output(command)?;
     ensure!(
         out.status.success(),
         "{}",
@@ -165,7 +216,7 @@ fn plain(value: &str) -> bool {
 fn unit(perch: &Path, path: &str, home: Option<&Path>) -> Result<String> {
     let perch = perch
         .to_str()
-        .filter(|p| plain(p) && Path::new(p).is_absolute())
+        .filter(|p| plain(p) && Path::new(p).is_absolute() && (cfg!(test) || !shared(p)))
         .with_context(|| format!("can't write {} into a unit file", perch.display()))?;
     let mut dirs: Vec<String> = Vec::new();
     let own = home.map(|home| home.join(".local/bin"));
@@ -178,7 +229,7 @@ fn unit(perch: &Path, path: &str, home: Option<&Path>) -> Result<String> {
         // An AppImage's own directories vanish with the app.
         if Path::new(dir).is_absolute()
             && plain(dir)
-            && !dir.starts_with("/tmp/")
+            && !shared(dir)
             && !dirs.iter().any(|d| d == dir)
         {
             dirs.push(dir.to_owned());
@@ -215,12 +266,45 @@ fn write_unit(file: &Path, text: &str) -> Result<()> {
     Ok(())
 }
 
+/// What to change in the environment of a daemon that outlives an AppImage:
+/// nothing may point into the mount that goes away with the app, where someone
+/// else could put files later. `None` removes the variable.
+fn unmounted(
+    vars: impl Iterator<Item = (String, String)>,
+    appdir: Option<&str>,
+) -> Vec<(String, Option<String>)> {
+    let Some(appdir) = appdir.filter(|dir| dir.len() > 1) else {
+        return Vec::new();
+    };
+    vars.filter_map(|(name, value)| {
+        if matches!(name.as_str(), "APPDIR" | "APPIMAGE" | "ARGV0" | "OWD") {
+            return Some((name, None));
+        }
+        if !value.contains(appdir) {
+            return None;
+        }
+        let left: Vec<&str> = value
+            .split(':')
+            .filter(|part| !part.contains(appdir))
+            .collect();
+        let left = left.join(":");
+        Some((name, (!left.is_empty()).then_some(left)))
+    })
+    .collect()
+}
+
 fn spawn(perch: &Path, logs: &Path) -> Result<()> {
-    let mut command = Command::new(perch);
+    let mut daemon = command(perch);
     // The environment `perch pair` asks too: PERCH_ENV, else `default`.
-    command.args(["serve", "--keep"]);
-    for name in PANE_VARS {
-        command.env_remove(name);
+    daemon.args(["serve", "--keep"]);
+    let vars = std::env::vars_os()
+        .filter_map(|(name, value)| Some((name.into_string().ok()?, value.into_string().ok()?)));
+    let appdir = std::env::var("APPDIR").ok();
+    for (name, value) in unmounted(vars, appdir.as_deref()) {
+        match value {
+            Some(value) => daemon.env(name, value),
+            None => daemon.env_remove(name),
+        };
     }
     let mut options = OpenOptions::new();
     options.append(true).create(true);
@@ -231,9 +315,18 @@ fn spawn(perch: &Path, logs: &Path) -> Result<()> {
         use std::os::unix::fs::{DirBuilderExt, OpenOptionsExt};
         use std::os::unix::process::CommandExt;
         dir.mode(0o700);
-        options.mode(0o600);
-        // Closing the app, or Ctrl+C in its terminal, leaves the daemon alone.
-        command.process_group(0);
+        options.mode(0o600).custom_flags(libc::O_NOFOLLOW);
+        // A session of its own: closing the app, or Ctrl+C in its terminal,
+        // leaves the daemon alone.
+        // SAFETY: setsid is async-signal-safe.
+        unsafe {
+            daemon.pre_exec(|| {
+                if libc::setsid() == -1 {
+                    return Err(std::io::Error::last_os_error());
+                }
+                Ok(())
+            });
+        }
     }
     dir.create(logs)
         .with_context(|| format!("creating {}", logs.display()))?;
@@ -241,7 +334,13 @@ fn spawn(perch: &Path, logs: &Path) -> Result<()> {
     let log = options
         .open(&log)
         .with_context(|| format!("opening {}", log.display()))?;
-    let mut child = command
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        std::fs::set_permissions(logs, std::fs::Permissions::from_mode(0o700))?;
+        log.set_permissions(std::fs::Permissions::from_mode(0o600))?;
+    }
+    let mut child = daemon
         .stdin(Stdio::null())
         .stdout(log.try_clone()?)
         .stderr(log)
@@ -282,44 +381,138 @@ fn missing(error: &str) -> Missing {
 /// the port) nothing is started. A daemon without a listener gets a loopback
 /// one (`perch remote on --method local`).
 pub fn pair(perch: &Path, start: Option<&Starter>) -> Result<Code> {
-    let mut error = match local::issue_code(perch) {
-        Ok(code) => return Ok(code),
-        Err(error) => error,
-    };
-    if missing(&error.to_string()) == Missing::Daemon
+    let mut reply = local::issue_code(perch);
+    if let Err(e) = &reply
+        && missing(&e.to_string()) == Missing::Daemon
         && let Some(starter) = start
     {
         starter.start(perch)?;
-        let deadline = Instant::now() + START_TIMEOUT;
-        loop {
-            error = match local::issue_code(perch) {
-                Ok(code) => return Ok(code),
-                Err(error) => error,
-            };
-            if missing(&error.to_string()) != Missing::Daemon {
-                break;
-            }
+        reply = wait_for(|| local::issue_code(perch))?;
+    }
+    match reply {
+        Err(e) if missing(&e.to_string()) == Missing::Listener => {
+            run(command(perch).args(["remote", "on", "--method", "local"]))
+                .context("perch remote on")?;
+            local::issue_code(perch)
+        }
+        reply => reply.map_err(explain),
+    }
+}
+
+/// Where the daemon on this computer listens, as it says itself over its own
+/// socket; `None` when it has no listener.
+fn listening(perch: &Path) -> Result<Option<String>> {
+    let out = output(command(perch).args(["remote", "status"]))?;
+    if !out.status.success() {
+        bail!("{}", String::from_utf8_lossy(&out.stderr).trim());
+    }
+    Ok(String::from_utf8_lossy(&out.stdout)
+        .lines()
+        .find_map(|line| line.trim().strip_prefix("listen "))
+        .map(|addr| addr.trim().to_owned()))
+}
+
+/// Make sure it is this computer's own daemon that holds `url`, before a page
+/// there is loaded and sent the app's login: anyone may bind a free loopback
+/// port. A daemon that isn't running is started with `start`, but only while
+/// `silent` says nothing answers at `url`. A listener that was turned off stays
+/// off.
+pub fn own(perch: &Path, url: &Url, start: Option<&Starter>, silent: bool) -> Result<()> {
+    let mut reply = listening(perch);
+    if let Err(e) = &reply
+        && missing(&e.to_string()) == Missing::Daemon
+        && let Some(starter) = start.filter(|_| silent)
+    {
+        starter.start(perch)?;
+        reply = wait_for(|| listening(perch))?;
+    }
+    match reply {
+        Ok(Some(addr)) => {
+            let there = target::parse_url(&format!("http://{addr}"))?;
             ensure!(
+                target::same_origin(&there, url),
+                "the daemon on this computer listens on {addr}, not at this address"
+            );
+            Ok(())
+        }
+        Ok(None) => bail!(
+            "the daemon on this computer has no listener there. Turn it on with \
+             `perch remote on --method local`"
+        ),
+        Err(e) => Err(explain(e)),
+    }
+}
+
+/// Ask again until a daemon that was just started answers.
+fn wait_for<T>(mut ask: impl FnMut() -> Result<T>) -> Result<Result<T>> {
+    let deadline = Instant::now() + START_TIMEOUT;
+    loop {
+        let reply = ask();
+        match &reply {
+            Err(e) if missing(&e.to_string()) == Missing::Daemon => ensure!(
                 Instant::now() < deadline,
                 "the perch daemon did not start (see `journalctl --user -u {UNIT}` or \
                  ~/.local/state/perch/default.log)"
-            );
-            thread::sleep(Duration::from_millis(100));
+            ),
+            _ => return Ok(reply),
         }
+        thread::sleep(Duration::from_millis(100));
     }
-    match missing(&error.to_string()) {
-        Missing::Listener => {
-            let mut on = Command::new(perch);
-            on.args(["remote", "on", "--method", "local"]);
-            run(&mut on).context("perch remote on")?;
-            local::issue_code(perch)
-        }
-        Missing::AutoStarted => bail!(
+}
+
+fn explain(error: anyhow::Error) -> anyhow::Error {
+    if missing(&error.to_string()) == Missing::AutoStarted {
+        return anyhow::anyhow!(
             "perch is already running from a terminal, without a listener. Run \
              `perch kill-server` (it closes its panes), then open perch again"
-        ),
-        Missing::Daemon | Missing::Other => Err(error),
+        );
     }
+    error
+}
+
+/// Remember that the app has been paired with the daemon here.
+pub fn mark_paired(config_dir: &Path) {
+    if let Err(e) = std::fs::write(config_dir.join(PAIRED), "") {
+        eprintln!("perch-desktop: can't note the pairing: {e}");
+    }
+}
+
+#[derive(Debug, Deserialize)]
+struct Device {
+    id: String,
+    label: String,
+}
+
+fn own_devices(perch: &Path) -> Result<Vec<String>> {
+    let out = output(command(perch).args(["devices", "ls", "--json"]))?;
+    ensure!(out.status.success(), "perch devices ls failed");
+    let devices: Vec<Device> =
+        serde_json::from_slice(&out.stdout).context("reading the device list (update perch)")?;
+    Ok(devices
+        .into_iter()
+        .filter(|device| device.label == local::LABEL)
+        .map(|device| device.id)
+        .collect())
+}
+
+/// A code for an app that has no login. `None` when the app was paired before
+/// and no device of its own is left: it was revoked, and stays out. A login
+/// that only expired leaves its device behind, which the new one replaces.
+pub fn repair(perch: &Path, config_dir: &Path) -> Result<Option<Code>> {
+    let old = if config_dir.join(PAIRED).exists() {
+        let old = own_devices(perch)?;
+        if old.is_empty() {
+            return Ok(None);
+        }
+        old
+    } else {
+        Vec::new()
+    };
+    let code = pair(perch, None)?;
+    for id in old {
+        run(command(perch).args(["devices", "revoke", &id])).context("perch devices revoke")?;
+    }
+    Ok(Some(code))
 }
 
 #[cfg(all(test, unix))]
@@ -516,6 +709,12 @@ mod tests {
             std::fs::write(dir.path().join("environments.toml"), text).unwrap();
         };
         envs("http://127.0.0.1:7878");
+        assert_eq!(planned(), None, "a tunnel may sit on the usual port");
+        std::fs::write(
+            dir.path().join("environments.toml"),
+            "default = \"this-computer\"\n[this-computer]\nurl = \"http://127.0.0.1:7878\"\n",
+        )
+        .unwrap();
         assert_eq!(
             planned(),
             Some(Auto::Local {
@@ -544,9 +743,105 @@ mod tests {
     }
 
     #[test]
+    fn only_our_own_daemon_at_that_address_is_trusted() {
+        let dir = tempfile::tempdir().unwrap();
+        let d = dir.path();
+        let perch = script(
+            d,
+            "perch",
+            &format!(
+                "d='{}'\n[ \"$1\" = serve ] && {{ touch $d/up; exit 0; }}\n\
+                 [ -e $d/up ] || {{ echo 'perch: connecting /x.sock: No such file or directory' >&2; exit 1; }}\n\
+                 echo 'remote access: off'\n[ -e $d/off ] || echo '  listen  127.0.0.1:41234'",
+                d.display()
+            ),
+        );
+        let url = |port: u16| target::parse_url(&format!("http://127.0.0.1:{port}")).unwrap();
+        let starter = Starter::Detached {
+            logs: d.join("logs"),
+        };
+        // Something answers there and our daemon is down: nothing is started.
+        assert!(own(&perch, &url(41234), Some(&starter), false).is_err());
+        assert!(!d.join("up").exists());
+        own(&perch, &url(41234), Some(&starter), true).unwrap();
+        assert!(own(&perch, &url(9), Some(&starter), false).is_err());
+        std::fs::write(d.join("off"), "").unwrap();
+        let e = own(&perch, &url(41234), Some(&starter), true).unwrap_err();
+        assert!(e.to_string().contains("no listener"), "{e}");
+    }
+
+    #[test]
+    fn a_revoked_app_stays_out_and_an_expired_one_is_replaced() {
+        let dir = tempfile::tempdir().unwrap();
+        let d = dir.path();
+        let perch = script(
+            d,
+            "perch",
+            &format!(
+                "d='{}'\necho \"$@\" >> $d/calls\n\
+                 case \"$1 $2\" in\n\
+                 'devices ls') cat $d/devices;;\n\
+                 'devices revoke') ;;\n\
+                 *) {CODE};;\n\
+                 esac",
+                d.display()
+            ),
+        );
+        let devices = |json: &str| std::fs::write(d.join("devices"), json).unwrap();
+        // Never paired.
+        assert!(repair(&perch, d).unwrap().is_some());
+        mark_paired(d);
+        devices(r#"[{"id":"p1","label":"phone"}]"#);
+        std::fs::remove_file(d.join("calls")).unwrap();
+        assert!(repair(&perch, d).unwrap().is_none());
+        assert_eq!(calls(d), ["devices ls --json"]);
+        devices(r#"[{"id":"p1","label":"phone"},{"id":"d1","label":"perch desktop"}]"#);
+        std::fs::remove_file(d.join("calls")).unwrap();
+        assert!(repair(&perch, d).unwrap().is_some());
+        assert_eq!(
+            calls(d),
+            [
+                "devices ls --json",
+                "pair --label perch desktop --scope full --json",
+                "devices revoke d1"
+            ]
+        );
+    }
+
+    #[test]
+    fn nothing_keeps_pointing_into_an_appimage() {
+        let vars = [
+            ("PATH", "/tmp/.mount_x/usr/bin:/usr/bin"),
+            ("GTK_PATH", "/tmp/.mount_x/usr/lib"),
+            ("APPDIR", "/tmp/.mount_x"),
+            ("HOME", "/home/a"),
+        ]
+        .map(|(n, v)| (n.to_owned(), v.to_owned()));
+        assert_eq!(
+            unmounted(vars.clone().into_iter(), Some("/tmp/.mount_x")),
+            [
+                ("PATH".to_owned(), Some("/usr/bin".to_owned())),
+                ("GTK_PATH".to_owned(), None),
+                ("APPDIR".to_owned(), None),
+            ]
+        );
+        assert!(unmounted(vars.into_iter(), None).is_empty());
+    }
+
+    #[test]
+    fn a_call_that_hangs_is_ended() {
+        let mut sleep = Command::new("sleep");
+        sleep.arg("30");
+        let started = Instant::now();
+        assert!(output_within(&mut sleep, Duration::from_millis(100)).is_err());
+        assert!(started.elapsed() < Duration::from_secs(5));
+    }
+
+    #[test]
     fn a_pane_never_sets_anything_up() {
         assert!(inside_pane(|name| name == "PERCH_PANE"));
         assert!(inside_pane(|name| name == "AMUX_PANE"));
+        assert!(inside_pane(|name| name == "PERCH_SOCKET"));
         assert!(!inside_pane(|name| name == "PERCH_ENV"));
     }
 }

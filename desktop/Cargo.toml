@@ -41,6 +41,9 @@ webkit2gtk = { version = "3", features = ["v2_38"] }
 gio = "0.22"
 glib = "0.22"
 
+[target.'cfg(unix)'.dependencies]
+libc = "0.2"
+
 [target.'cfg(windows)'.dependencies]
 tauri-winrt-notification = "0.8"
 
