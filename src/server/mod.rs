@@ -488,7 +488,7 @@ fn run(
                     let device = server.client_device(id);
                     let result = if server.client_in_pane(id) {
                         json!({"ok": false, "error": state::IN_PANE})
-                    } else if device.is_some_and(|id| {
+                    } else if device.as_deref().is_some_and(|id| {
                         !remote.is_some_and(|remote| remote.persistent_device(id))
                     }) {
                         json!({"ok": false, "error": "Web Push requires a persistent device pairing"})

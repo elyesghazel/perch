@@ -733,6 +733,7 @@ fn qr_modules(text: &str) -> Value {
     }
 }
 
+#[derive(Debug)]
 enum Redeem {
     RateLimited,
     BadCode,
