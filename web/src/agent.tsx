@@ -879,7 +879,8 @@ export function ChatView({
     ? [...items].reverse().find((i): i is Extract<Item, { type: "tool" }> => i.type === "tool" && !i.result)
     : undefined;
 
-  const open = new Set(agent.pending.map((p) => p.event));
+  // Event ids count per thread: an old thread's log must not look open.
+  const open = new Set(log?.agent === agent.id ? agent.pending.map((p) => p.event) : []);
   // Widgets (#37) answer only from the latest reply, while the agent waits.
   const latestReply = useMemo(() => {
     for (let i = items.length - 1; i >= 0; i--) {

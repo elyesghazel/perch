@@ -180,11 +180,13 @@ function AgentActions({ pane, live, actions }: { pane: PaneMeta; live: boolean; 
   const first = pane.agent?.pending[0];
   const answer = actions.answer(pane.id);
   const allow = first !== undefined && quickAllow(first);
+  const question = first?.questions?.[0];
   const parked = !first && pane.agent?.limit ? parkedNote(pane) : "";
   return (
     <>
       {parked && <p className="asked muted">{parked}</p>}
-      {first && (
+      {question && <p className="asked">{visible(question.question)}</p>}
+      {first && !question && (
         <p className="asked">
           <span className="tool-name">{visible(first.tool_name)}</span> <code>{inputSummary(first.input, first.tool_name)}</code>
         </p>
@@ -200,7 +202,7 @@ function AgentActions({ pane, live, actions }: { pane: PaneMeta; live: boolean; 
             Allow
           </Button>
         )}
-        {first && (
+        {first && !question && (
           <Button variant="deny" disabled={!live} onClick={() => void answer(first, "deny")}>
             Deny
           </Button>
@@ -214,7 +216,7 @@ function AgentActions({ pane, live, actions }: { pane: PaneMeta; live: boolean; 
           variant={first && !allow ? "primary" : "quiet"}
           onClick={() => actions.open(pane.id)}
         >
-          {first && !allow ? "Open to review" : "Open"}
+          {question ? "Open to answer" : first && !allow ? "Open to review" : "Open"}
         </Button>
       </div>
     </>
