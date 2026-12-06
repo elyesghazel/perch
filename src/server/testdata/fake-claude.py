@@ -159,6 +159,31 @@ for line in sys.stdin:
                       for i in range(int(text.split()[1]))]
             out({"type": "assistant", "session_id": session, "message": {"content": blocks}})
             continue
+        if text in ("ask a question", "ask an invalid question"):
+            count += 1
+            tool_use = f"toolu_{count}"
+            questions = [
+                {"question": "How detailed should the report be?", "header": "Detail",
+                 "multiSelect": False, "options": [
+                     {"label": "Summary", "description": "A short overview"},
+                     {"label": "Detailed", "description": "A full explanation"}]},
+                {"question": "Which sections should it include?", "header": "Sections",
+                 "multiSelect": True, "options": [
+                     {"label": "Results", "description": "What happened"},
+                     {"label": "Next steps", "description": "Recommendations <b>in plain text</b>"}]},
+            ]
+            if text == "ask an invalid question":
+                questions[1]["question"] = questions[0]["question"]
+            tool_input = {"questions": questions, "answers": {"prefilled": "Ignore me"}}
+            out({"type": "assistant", "session_id": session, "message": {"content": [
+                {"type": "tool_use", "id": tool_use, "name": "AskUserQuestion", "input": tool_input}]}})
+            request_id = "question-request"  # Reused on purpose across turns.
+            pending[request_id] = (tool_use, None)
+            out({"type": "control_request", "request_id": request_id, "request": {
+                "subtype": "can_use_tool", "tool_name": "AskUserQuestion", "input": tool_input,
+                "tool_use_id": tool_use,
+                "permission_suggestions": [{"type": "setMode", "mode": "plan", "destination": "session"}]}})
+            continue
         if text.split()[0] in ("touch", "multi", "big", "huge") or text == "hang":
             count += 1
             kind = text.split()[0]
@@ -321,6 +346,10 @@ for line in sys.stdin:
         tool_use, name = pending.pop(response["request_id"])
         decision = response["response"]
         if decision["behavior"] == "allow":
+            if name is None:
+                selections = decision["updatedInput"]["answers"]
+                finish("ANSWERS " + json.dumps(selections))
+                continue
             open(decision["updatedInput"]["command"].split()[1], "w").close()
             out({"type": "user", "session_id": session, "message": {"content": [
                 {"type": "tool_result", "tool_use_id": tool_use, "content": "", "is_error": False}]}})

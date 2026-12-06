@@ -510,6 +510,7 @@ impl Server {
                 | Command::AgentSetMode { .. }
                 | Command::AgentSetModel { .. }
                 | Command::AgentAnswer { .. }
+                | Command::AgentQuestionAnswer { .. }
                 | Command::TrustFolder { .. }
                 | Command::AgentHandoff { .. }
                 | Command::AgentResume { .. }
@@ -819,6 +820,13 @@ impl Server {
                 message.as_deref(),
                 full_view,
             )?,
+            Command::AgentQuestionAnswer {
+                pane,
+                agent,
+                request_id,
+                event,
+                selections,
+            } => self.answer_question(pane, &agent, &request_id, event, selections.as_deref())?,
             Command::SetRatio { ws, path, ratio } => {
                 let workspace = self
                     .workspaces

@@ -36,6 +36,7 @@ mod codex;
 pub mod commands;
 mod meters;
 pub mod plan;
+mod questions;
 pub mod subagents;
 pub mod usage;
 
@@ -1102,6 +1103,9 @@ impl AgentPane {
         if tool_use_id.is_some_and(|t| pending.meta.tool_use_id.as_deref() != Some(t)) {
             return Err("tool_use_id does not match the request".into());
         }
+        if decision != AgentDecision::Deny && !pending.meta.questions.is_empty() {
+            return Err("select answers on the agent's question card".into());
+        }
         if decision != AgentDecision::Deny && pending.meta.needs_review && !full_view {
             return Err(
                 "this request's input is long, spans several lines or was shortened for display: \
@@ -1402,6 +1406,19 @@ impl AgentPane {
                 "text": format!("Denied {tool_name}: its input ({} bytes) is over {MAX_PERMISSION_INPUT} bytes, too long to review.", compact.len()),
             })];
         }
+        let questions = if self.spec.provider == "claude" && tool_name == "AskUserQuestion" {
+            match questions::parse(&input) {
+                Ok(questions) => questions,
+                Err(message) => {
+                    let _ =
+                        self.respond(&request_id, json!({"behavior": "deny", "message": message}));
+                    return vec![json!({"kind": "notice", "level": "warn", "text": message})];
+                }
+            }
+        } else {
+            Vec::new()
+        };
+
         // Only suggestions shown whole, and none that switch to a mode that
         // asks less: those would outlast this one approval.
         let suggestions: Vec<Value> = request
@@ -1409,7 +1426,7 @@ impl AgentPane {
             .and_then(Value::as_array)
             .into_iter()
             .flatten()
-            .filter(|s| allowed_suggestion(s))
+            .filter(|s| questions.is_empty() && allowed_suggestion(s))
             .take(8)
             .cloned()
             .collect();
@@ -1433,10 +1450,11 @@ impl AgentPane {
             number,
             truncated,
             needs_review,
+            questions,
         };
         // The event carries the whole input: the chat view shows exactly
         // what Allow sends back.
-        let event = json!({
+        let mut event = json!({
             "kind": "permission",
             "request_id": meta.request_id,
             "tool_use_id": meta.tool_use_id,
@@ -1448,6 +1466,9 @@ impl AgentPane {
             "number": number,
             "needs_review": meta.needs_review,
         });
+        if !meta.questions.is_empty() {
+            event["questions"] = json!(meta.questions);
+        }
         self.pending.push(Pending {
             meta,
             input,

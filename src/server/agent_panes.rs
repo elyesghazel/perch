@@ -1186,6 +1186,29 @@ impl Server {
             message,
             full_view,
         )?;
+        self.finish_answer(pane, event);
+        Ok(())
+    }
+
+    pub(super) fn answer_question(
+        &mut self,
+        pane: PaneId,
+        agent_id: &str,
+        request_id: &str,
+        event: u64,
+        selections: Option<&[Vec<usize>]>,
+    ) -> Result<(), String> {
+        let agent = self.agent_mut(pane)?;
+        if agent.id != agent_id {
+            return Err("the thread changed before the question was answered".into());
+        }
+        let decision = agent.answer_question(request_id, event, selections)?;
+        self.finish_answer(pane, decision);
+        Ok(())
+    }
+
+    fn finish_answer(&mut self, pane: PaneId, event: Value) {
+        let agent = self.panes[&pane].agent.as_ref().unwrap();
         let next = agent.pending.first().map(|p| {
             format!(
                 "{}: {}",
@@ -1204,7 +1227,6 @@ impl Server {
             }
         }
         self.publish_state();
-        Ok(())
     }
 
     /// `/allow [n]`, `/deny [n] [reason]` and `/always [n] N` typed in the
@@ -2968,6 +2990,118 @@ pub(super) mod tests {
             .filter(|v| v.get("answer").is_some())
             .map(|v| v["answer"].clone())
             .collect()
+    }
+
+    #[test]
+    fn claude_questions_require_current_explicit_answers_in_auto_mode() {
+        let mut h = Harness::new("agent-questions");
+        let pane = h.new_agent();
+        h.server
+            .command(
+                0,
+                Command::AgentSetMode {
+                    pane,
+                    mode: "auto".into(),
+                    confirm_bypass: false,
+                },
+            )
+            .unwrap();
+        let (request, _) = ask(&mut h, pane, "ask a question");
+        assert!(
+            argv_lines(&h)
+                .iter()
+                .any(|args| args.contains(r#""--permission-mode", "auto""#))
+        );
+        let agent = h.server.panes[&pane].agent.as_ref().unwrap();
+        let question = &agent.pending[0].meta;
+        let agent_id = agent.id.clone();
+        let event = question.event;
+        assert!(event > 0);
+        assert!(question.suggestions.is_empty());
+        assert_eq!(question.questions[0].options[1].label, "Detailed");
+        assert!(question.questions[1].multi_select);
+        let command = |event, selections| Command::AgentQuestionAnswer {
+            pane,
+            agent: agent_id.clone(),
+            request_id: request.clone(),
+            event,
+            selections,
+        };
+
+        assert!(
+            h.server
+                .agent_answer(pane, &request, None, AgentDecision::Allow, None, None)
+                .is_err()
+        );
+        assert!(
+            h.server
+                .agent_answer(pane, &request, None, AgentDecision::Always, Some(0), None)
+                .is_err()
+        );
+        h.attach_as(7, true);
+        let denied = h
+            .server
+            .command(7, command(event, Some(vec![vec![0], vec![0]])))
+            .unwrap_err();
+        assert!(denied.contains("inside a perch pane"), "{denied}");
+        for invalid in [
+            vec![vec![0]],
+            vec![vec![0, 1], vec![0]],
+            vec![vec![0], vec![1, 1]],
+            vec![vec![0], vec![2]],
+        ] {
+            assert!(h.server.command(0, command(event, Some(invalid))).is_err());
+        }
+        let selected = vec![vec![1], vec![0, 1]];
+        h.server
+            .command(0, command(event, Some(selected.clone())))
+            .unwrap();
+        h.pump("answers", |s| s.panes[&pane].state == AgentState::Done);
+        let sent = answers(&h);
+        assert_eq!(sent.len(), 1);
+        assert_eq!(
+            sent[0]["response"]["updatedInput"]["answers"],
+            json!({
+                "How detailed should the report be?": "Detailed",
+                "Which sections should it include?": ["Results", "Next steps"],
+            })
+        );
+        assert_eq!(
+            sent[0]["response"]["updatedInput"]["questions"][0]["header"],
+            "Detail"
+        );
+        assert!(sent[0]["response"].get("updatedPermissions").is_none());
+
+        let (second, _) = ask(&mut h, pane, "ask a question");
+        assert_eq!(request, second);
+        assert!(h.server.command(0, command(event, Some(selected))).is_err());
+        let next_event = h.server.panes[&pane].agent.as_ref().unwrap().pending[0]
+            .meta
+            .event;
+        h.server.command(0, command(next_event, None)).unwrap();
+        h.pump("skipped", |s| s.panes[&pane].state == AgentState::Done);
+        assert_eq!(answers(&h)[1]["response"]["behavior"], "deny");
+    }
+
+    #[test]
+    fn malformed_claude_questions_fail_closed_without_an_open_request() {
+        let mut h = Harness::new("agent-invalid-question");
+        let pane = h.new_agent();
+        h.server
+            .agent_prompt(pane, "ask an invalid question")
+            .unwrap();
+        h.pump("invalid questions denied", |s| {
+            s.panes[&pane].state == AgentState::Done
+        });
+        assert!(
+            h.server.panes[&pane]
+                .agent
+                .as_ref()
+                .unwrap()
+                .pending
+                .is_empty()
+        );
+        assert_eq!(answers(&h)[0]["response"]["behavior"], "deny");
     }
 
     #[test]

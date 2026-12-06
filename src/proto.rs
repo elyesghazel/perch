@@ -291,6 +291,15 @@ pub enum Command {
         #[serde(default, skip_serializing_if = "std::ops::Not::not")]
         full_view: bool,
     },
+    /// Submit the displayed options of an open Claude question, or skip it.
+    /// Full scope, outside panes.
+    AgentQuestionAnswer {
+        pane: PaneId,
+        agent: String,
+        request_id: String,
+        event: u64,
+        selections: Option<Vec<Vec<usize>>>,
+    },
     /// Continue agent pane `pane`'s thread on `provider` (#55): after a usage
     /// limit, or to switch back to a provider it ran on before (resuming that
     /// provider's own session). Full scope, and never from inside a pane.
@@ -931,6 +940,23 @@ pub struct AgentLimit {
     pub resume_at: Option<u64>,
 }
 
+/// A Claude question shown as plain text with numbered options.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct AgentQuestion {
+    pub question: String,
+    #[serde(default)]
+    pub multi_select: bool,
+    pub options: Vec<AgentQuestionOption>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct AgentQuestionOption {
+    pub label: String,
+    #[serde(default)]
+    pub description: String,
+}
+
 /// A tool call the agent waits on you for (`can_use_tool`). Strings are the
 /// agent's, untrusted, and clipped.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -959,6 +985,8 @@ pub struct PendingPermission {
     /// showed the whole input (`agent_answer` with `full_view`).
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub needs_review: bool,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub questions: Vec<AgentQuestion>,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
