@@ -49,6 +49,9 @@ The daemon keeps a `vt100::Parser` per pane: `agents.rs` Read (`screen_text`), S
   4. It polls the socket for up to 2s, then attaches.
 
   The start preset becomes a `new_workspace` command, sent only if the daemon has no workspaces.
+  An `environments.toml` default with a plain root URL for the exact loopback IP and port in
+  `[server] listen` also attaches through the Unix socket (#115). Select a named SSH tunnel explicitly
+  with `perch -e ENV` if it uses that same address. An explicit `--url` remains a TCP target.
 - **Lifetime:** quit becomes **detach** (also `ctrl+b d`). Panes die only through `perch kill-server`, or when every pane closes and `server.exit_when_empty = true` (the default for auto-started local daemons). On the VPS: a systemd user unit plus `loginctl enable-linger`, or logind kills a daemon that was auto-started from ssh.
 - `cli.rs`/`ipc::request` fall back to the default environment socket when `PERCH_SOCKET` is unset, so `perch ls` works from any shell.
 - **Windows daemon: not in v2.0.** All of the following goes behind `#[cfg(unix)]` for now:
@@ -1415,7 +1418,10 @@ The daemon is a remote shell. One auth or Origin bug means remote code execution
     `remote` and `public_url`, while the record is per environment (`remote-<env>.json`): turning it on in
     one makes another fail to bind that port at its next start (the error names the shared config), and
     the other never removes values it did not write.
-  - The auto-started local daemon never opens TCP: there `remote_set` says to run `perch serve`.
+  - The auto-started local daemon never opens TCP. If `perch pair` finds no daemon, it prints the
+    foreground startup command for the selected environment. If the socket-only daemon already owns
+    the environment, pairing explains how to stop it after saving work and start `perch serve`.
+    A repeat `serve` refuses to replace the live daemon or close its panes.
   - Pairing from Settings issues the same 5-minute, single-use code as `perch pair` (the design's "10
     minutes" is not used), with the QR matrix built by the daemon and drawn as SVG by the client.
   - The wizard and Settings offer a phone code only with remote access on and a non-loopback URL; a
@@ -1424,6 +1430,8 @@ The daemon is a remote shell. One auth or Origin bug means remote code execution
     `perch pair --redeem` on this machine.
 - **Pairing:**
   - `perch pair` prints a one-time code and a QR code for `https://host/#pair=CODE` (5 minutes, single use, invalidated after 5 wrong guesses; misses are also rate-limited overall).
+  - CLI pairing also prints the bound loopback URL when it differs from the public URL (#115).
+    Both links redeem the same code. The loopback URL is for the local browser and has no QR.
   - The client exchanges it for a 256-bit device token, stored hashed in `~/.local/state/perch/devices.toml`, managed with `perch devices ls|revoke`.
   - The token goes in `hello`, or in an HttpOnly, SameSite=Strict cookie for the served web app. Never in a URL query.
   - `POST /pair` sets the cookie only when the request's Origin is one of the daemon's own origins (the served web app), and then leaves the token out of the JSON body. Native clients (no Origin) and other allowed app origins such as Tauri get the token in the body and no cookie. Over https the cookie is `__Host-perch_token` (`Secure; HttpOnly; SameSite=Strict; Path=/; Max-Age=2592000`), over plain http `perch_token` with the same attributes minus `Secure`. The upgrade accepts either name.
