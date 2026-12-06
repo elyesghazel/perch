@@ -826,7 +826,15 @@ impl Server {
                 request_id,
                 event,
                 selections,
-            } => self.answer_question(pane, &agent, &request_id, event, selections.as_deref())?,
+                other,
+            } => self.answer_question(
+                pane,
+                &agent,
+                &request_id,
+                event,
+                selections.as_deref(),
+                &other,
+            )?,
             Command::SetRatio { ws, path, ratio } => {
                 let workspace = self
                     .workspaces

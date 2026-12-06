@@ -299,6 +299,9 @@ pub enum Command {
         request_id: String,
         event: u64,
         selections: Option<Vec<Vec<usize>>>,
+        /// A typed "Other" answer per question, or nothing at all.
+        #[serde(default, skip_serializing_if = "Vec::is_empty")]
+        other: Vec<Option<String>>,
     },
     /// Continue agent pane `pane`'s thread on `provider` (#55): after a usage
     /// limit, or to switch back to a provider it ran on before (resuming that

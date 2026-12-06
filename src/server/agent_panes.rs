@@ -1215,12 +1215,13 @@ impl Server {
         request_id: &str,
         event: u64,
         selections: Option<&[Vec<usize>]>,
+        other: &[Option<String>],
     ) -> Result<(), String> {
         let agent = self.agent_mut(pane)?;
         if agent.id != agent_id {
             return Err("the thread changed before the question was answered".into());
         }
-        let decision = agent.answer_question(request_id, event, selections)?;
+        let decision = agent.answer_question(request_id, event, selections, other)?;
         self.finish_answer(pane, decision);
         Ok(())
     }
@@ -3039,6 +3040,10 @@ pub(super) mod tests {
         // Never a one-click Allow from a list view.
         assert!(question.needs_review);
         assert_eq!(question.questions[0].options[1].label, "Detailed");
+        assert_eq!(
+            agent::summary(&question.tool_name, &question.input),
+            "How detailed should the report be? (+1 more question)"
+        );
         assert!(question.questions[1].multi_select);
         let command = |event, selections| Command::AgentQuestionAnswer {
             pane,
@@ -3046,6 +3051,7 @@ pub(super) mod tests {
             request_id: request.clone(),
             event,
             selections,
+            other: Vec::new(),
         };
 
         assert!(
@@ -3072,6 +3078,29 @@ pub(super) mod tests {
         ] {
             assert!(h.server.command(0, command(event, Some(invalid))).is_err());
         }
+        let typed = |selections, other: &[Option<&str>]| Command::AgentQuestionAnswer {
+            pane,
+            agent: agent_id.clone(),
+            request_id: request.clone(),
+            event,
+            selections: Some(selections),
+            other: other.iter().map(|text| text.map(str::to_string)).collect(),
+        };
+        let long = "x".repeat(1025);
+        for (selections, other) in [
+            // Not beside an option on a single choice, not blank, not two lines,
+            // not too long, one entry per question.
+            (vec![vec![0], vec![0]], vec![Some("mine"), None]),
+            (vec![vec![], vec![0]], vec![Some("  "), None]),
+            (vec![vec![], vec![0]], vec![Some("a\nb"), None]),
+            (vec![vec![], vec![0]], vec![Some(long.as_str()), None]),
+            (vec![vec![0], vec![0]], vec![None]),
+        ] {
+            assert!(h.server.command(0, typed(selections, &other)).is_err());
+        }
+        h.attach_as(8, true);
+        let mine = typed(vec![vec![], vec![0]], &[Some("mine"), None]);
+        assert!(h.server.command(8, mine).is_err());
         let selected = vec![vec![1], vec![0, 1]];
         h.server
             .command(0, command(event, Some(selected.clone())))
@@ -3101,6 +3130,32 @@ pub(super) mod tests {
         h.server.command(0, command(next_event, None)).unwrap();
         h.pump("skipped", |s| s.panes[&pane].state == AgentState::Done);
         assert_eq!(answers(&h)[1]["response"]["behavior"], "deny");
+
+        let (third, _) = ask(&mut h, pane, "ask a question");
+        let event = h.server.panes[&pane].agent.as_ref().unwrap().pending[0]
+            .meta
+            .event;
+        h.server
+            .command(
+                0,
+                Command::AgentQuestionAnswer {
+                    pane,
+                    agent: agent_id.clone(),
+                    request_id: third,
+                    event,
+                    selections: Some(vec![vec![], vec![1]]),
+                    other: vec![Some(" One page ".into()), Some("Costs, too".into())],
+                },
+            )
+            .unwrap();
+        h.pump("typed", |s| s.panes[&pane].state == AgentState::Done);
+        assert_eq!(
+            answers(&h)[2]["response"]["updatedInput"]["answers"],
+            json!({
+                "How detailed should the report be?": "One page",
+                "Which sections should it include?": ["Next steps", "Costs, too"],
+            })
+        );
     }
 
     #[test]

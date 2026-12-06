@@ -411,7 +411,28 @@ impl App {
             ui.typing = true;
             return;
         }
-        if !ready || key.kind == KeyEventKind::Repeat || !key.modifiers.is_empty() {
+        if !ready {
+            return;
+        }
+        if let Some(form) = ui.question.as_mut()
+            && form.event == request.event
+            && form.writing
+        {
+            match key.code {
+                KeyCode::Enter if key.kind != KeyEventKind::Repeat => form.stop_writing(true),
+                KeyCode::Esc => form.stop_writing(false),
+                KeyCode::Backspace => {
+                    form.other[form.index].pop();
+                }
+                _ => {
+                    if let Some(c) = plain_char(key) {
+                        form.write(c.encode_utf8(&mut [0; 4]));
+                    }
+                }
+            }
+            return;
+        }
+        if key.kind == KeyEventKind::Repeat || !key.modifiers.is_empty() {
             return;
         }
         if ui
@@ -424,10 +445,12 @@ impl App {
         let form = ui.question.as_mut().unwrap();
         let question = &request.questions[form.index];
         let selections = match key.code {
-            KeyCode::Char(digit @ '1'..='4') => {
+            KeyCode::Char(digit @ '1'..='5') => {
                 let option = digit as usize - '1' as usize;
                 if option < question.options.len() {
                     form.select(option, question.multi_select);
+                } else if option == question.options.len() {
+                    form.pick_other(question.multi_select);
                 }
                 return;
             }
@@ -436,19 +459,23 @@ impl App {
                 ui.scroll = 0;
                 return;
             }
-            KeyCode::Enter if !form.selections[form.index].is_empty() => {
+            KeyCode::Enter if form.answered() => {
                 if form.index + 1 < request.questions.len() {
                     form.index += 1;
                     ui.scroll = 0;
                     return;
                 }
-                Some(form.selections.clone())
+                Some((form.selections.clone(), form.typed()))
             }
             KeyCode::Char('n') => None,
             _ => {
                 self.chat_nav(pane, key);
                 return;
             }
+        };
+        let (selections, other) = match selections {
+            Some((selections, other)) => (Some(selections), other),
+            None => (None, Vec::new()),
         };
         ui.answered = Some((request.event, now));
         self.agent_cmd(Command::AgentQuestionAnswer {
@@ -457,6 +484,7 @@ impl App {
             request_id: request.request_id.clone(),
             event: request.event,
             selections,
+            other,
         });
     }
 
@@ -502,7 +530,20 @@ impl App {
     }
 
     pub(super) fn chat_paste(&mut self, pane: PaneId, text: &str) {
+        let open = self
+            .agent_meta(pane)
+            .and_then(chat::open_request)
+            .map(|request| request.event);
         let ui = self.chats.entry(pane).or_default();
+        // A pasted "Other" answer goes where the typed one does.
+        if !ui.typing
+            && let Some(form) = ui.question.as_mut()
+            && form.writing
+            && Some(form.event) == open
+        {
+            form.write(text.trim_end_matches(['\r', '\n']));
+            return;
+        }
         let before = ui.draft.clone();
         ui.draft.push_str(&text.replace("\r\n", "\n"));
         self.composer_changed(pane, &before);

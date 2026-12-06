@@ -355,20 +355,27 @@ fn claude_questions_show_options_and_send_one_answer_per_question() {
         "{second}"
     );
     assert!(commands(&sent).is_empty());
-    for code in [
-        KeyCode::Char('1'),
-        KeyCode::Char('2'),
-        KeyCode::Enter,
-        KeyCode::Enter,
-    ] {
-        key(&mut a, &sent, code, KeyModifiers::NONE);
+    // 3 is "Other": its keys are text, so 'n' does not skip and 1 selects nothing.
+    for c in ['1', '2', '3', 'n', 'o', '1', 'x'] {
+        key(&mut a, &sent, KeyCode::Char(c), KeyModifiers::NONE);
     }
+    key(&mut a, &sent, KeyCode::Backspace, KeyModifiers::NONE);
+    key(&mut a, &sent, KeyCode::Char('!'), KeyModifiers::SHIFT);
+    let writing = text(&render(&mut a, 80, 24));
+    assert!(
+        writing.contains("3. Other: no1!") && writing.contains("esc cancel"),
+        "{writing}"
+    );
+    key(&mut a, &sent, KeyCode::Enter, KeyModifiers::NONE);
+    assert!(commands(&sent).is_empty());
+    key(&mut a, &sent, KeyCode::Enter, KeyModifiers::NONE);
     let sent = commands(&sent);
     assert!(
         matches!(
             sent.as_slice(),
-            [Command::AgentQuestionAnswer { pane: 1, agent, request_id, event: 10, selections: Some(options) }]
+            [Command::AgentQuestionAnswer { pane: 1, agent, request_id, event: 10, selections: Some(options), other }]
                 if agent == "ag-1" && request_id == "r1" && options == &vec![vec![1], vec![0, 1]]
+                    && other == &vec![None, Some("no1!".to_string())]
         ),
         "{sent:?}"
     );

@@ -106,6 +106,11 @@ pub struct QuestionForm {
     pub event: u64,
     pub index: usize,
     pub selections: Vec<Vec<usize>>,
+    /// The typed "Other" answer of each question, and whether it is chosen.
+    pub other: Vec<String>,
+    pub chosen: Vec<bool>,
+    /// Keys go into the "Other" answer.
+    pub writing: bool,
 }
 
 impl QuestionForm {
@@ -114,12 +119,62 @@ impl QuestionForm {
             event: request.event,
             index: 0,
             selections: vec![Vec::new(); request.questions.len()],
+            other: vec![String::new(); request.questions.len()],
+            chosen: vec![false; request.questions.len()],
+            writing: false,
         }
+    }
+
+    /// The "Other" row: picked, it takes the keys until Enter or Esc.
+    pub fn pick_other(&mut self, multi: bool) {
+        if multi && self.chosen[self.index] {
+            self.chosen[self.index] = false;
+            return;
+        }
+        if !multi {
+            self.selections[self.index].clear();
+        }
+        self.chosen[self.index] = true;
+        self.writing = true;
+    }
+
+    /// Done writing; a blank answer is not chosen.
+    pub fn stop_writing(&mut self, keep: bool) {
+        self.writing = false;
+        self.chosen[self.index] = keep && !self.other[self.index].trim().is_empty();
+    }
+
+    pub fn write(&mut self, text: &str) {
+        let other = &mut self.other[self.index];
+        for c in text.chars() {
+            let c = if c.is_control() { ' ' } else { c };
+            if other.len() + c.len_utf8() > MAX_OTHER {
+                break;
+            }
+            other.push(c);
+        }
+    }
+
+    pub fn answered(&self) -> bool {
+        self.chosen[self.index] || !self.selections[self.index].is_empty()
+    }
+
+    /// The typed answers to send; empty when none was chosen.
+    pub fn typed(&self) -> Vec<Option<String>> {
+        if !self.chosen.contains(&true) {
+            return Vec::new();
+        }
+        self.other
+            .iter()
+            .zip(&self.chosen)
+            .map(|(text, chosen)| chosen.then(|| text.trim().to_string()))
+            .collect()
     }
 
     pub fn select(&mut self, option: usize, multi: bool) {
         let options = &mut self.selections[self.index];
         if !multi {
+            self.chosen[self.index] = false;
             *options = vec![option];
         } else if let Some(index) = options.iter().position(|&selected| selected == option) {
             options.remove(index);
@@ -128,6 +183,9 @@ impl QuestionForm {
         }
     }
 }
+
+/// Bytes of a typed "Other" answer, as the daemon takes it.
+const MAX_OTHER: usize = 1024;
 
 /// How long a card is up before its answer keys work.
 pub const ARM_MS: u64 = 400;
@@ -1149,9 +1207,28 @@ fn question_card(
             )));
         }
     }
+    let writing = form.is_some_and(|form| form.writing);
+    let chosen = form.is_some_and(|form| form.chosen[index]);
+    let typed = form.map_or("", |form| form.other[index].as_str());
+    let mark = if chosen { "✓" } else { " " };
+    let mut other = vec![
+        Span::styled(format!("{mark} {}. ", question.options.len() + 1), border),
+        Span::styled("Other", text),
+    ];
+    if writing || !typed.is_empty() {
+        // The end of a long answer stays in view.
+        let room = cx.width.saturating_sub(18).max(8);
+        let skip = typed.chars().count().saturating_sub(room);
+        let tail: String = typed.chars().skip(skip).collect();
+        let cursor = if writing { "▏" } else { "" };
+        other.push(Span::styled(format!(": {}{cursor}", clean(&tail)), text));
+    }
+    body.push(Line::from(other));
     if answering && cx.focused {
         let help = if ui.typing {
             "tab back to the question".to_string()
+        } else if writing {
+            "type your answer · enter keep · esc cancel".to_string()
         } else {
             let enter = if index + 1 == request.questions.len() {
                 "send"
@@ -1161,7 +1238,7 @@ fn question_card(
             let back = if index > 0 { " · backspace back" } else { "" };
             format!(
                 "1–{} select · enter {enter}{back} · n skip",
-                question.options.len()
+                question.options.len() + 1
             )
         };
         body.push(Line::default());

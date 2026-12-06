@@ -1,12 +1,16 @@
 //! Claude's AskUserQuestion is a permission callback that needs an answer.
 //! Keep the original questions for the provider and accept only option indices
-//! from the client. A normal permission approval cannot answer this tool.
+//! or a short typed answer from the client. A normal permission approval cannot
+//! answer this tool.
 
 use serde_json::{Map, Value, json};
 
 use crate::proto::AgentQuestion;
 
 use super::{AgentPane, Pending};
+
+/// Bytes of a typed answer.
+pub const MAX_OTHER: usize = 1024;
 
 pub(super) fn parse(input: &Value) -> Result<Vec<AgentQuestion>, &'static str> {
     let invalid = "perch: AskUserQuestion sent invalid or oversized questions";
@@ -45,17 +49,27 @@ fn looks_same(a: &str, b: &str) -> bool {
     a.split_whitespace().eq(b.split_whitespace())
 }
 
-fn answers(questions: &[AgentQuestion], selections: &[Vec<usize>]) -> Result<Value, String> {
-    if selections.len() != questions.len() {
+/// Claude takes a typed answer as the answer itself, in place of a label.
+fn answers(
+    questions: &[AgentQuestion],
+    selections: &[Vec<usize>],
+    other: &[Option<String>],
+) -> Result<Value, String> {
+    if selections.len() != questions.len() || !(other.is_empty() || other.len() == questions.len())
+    {
         return Err("select an answer for each question".into());
     }
     let mut answers = Map::new();
-    for (q, selected) in questions.iter().zip(selections) {
+    for (i, (q, selected)) in questions.iter().zip(selections).enumerate() {
         let invalid = "select valid options for each question";
-        if selected.is_empty()
-            || selected.len() > q.options.len()
-            || (!q.multi_select && selected.len() != 1)
-        {
+        let typed = other.get(i).and_then(Option::as_deref).map(str::trim);
+        if typed.is_some_and(|text| {
+            text.is_empty() || text.len() > MAX_OTHER || text.chars().any(char::is_control)
+        }) {
+            return Err("a typed answer must be one line of at most 1024 bytes".into());
+        }
+        let count = selected.len() + usize::from(typed.is_some());
+        if count == 0 || selected.len() > q.options.len() || (!q.multi_select && count != 1) {
             return Err(invalid.into());
         }
         let mut labels = Vec::new();
@@ -65,6 +79,11 @@ fn answers(questions: &[AgentQuestion], selections: &[Vec<usize>]) -> Result<Val
                 return Err(invalid.into());
             }
             labels.push(option.label.as_str());
+        }
+        if let Some(text) = typed
+            && !labels.iter().any(|label| looks_same(label, text))
+        {
+            labels.push(text);
         }
         let value = if q.multi_select {
             json!(labels)
@@ -102,6 +121,7 @@ impl AgentPane {
         request_id: &str,
         event: u64,
         selections: Option<&[Vec<usize>]>,
+        other: &[Option<String>],
     ) -> Result<Value, String> {
         let index = self
             .pending
@@ -118,7 +138,7 @@ impl AgentPane {
                 "behavior": "allow",
                 "updatedInput": {
                     "questions": pending.input["questions"],
-                    "answers": answers(&pending.meta.questions, selected)?,
+                    "answers": answers(&pending.meta.questions, selected, other)?,
                 },
             }),
             None => {
