@@ -29,7 +29,7 @@ use std::time::{Duration, Instant};
 use ratatui::layout::Rect;
 use serde_json::{Value, json};
 
-use super::folder_commands::Found;
+use super::folder_commands::{self, Found};
 use super::state::{IN_PANE, IN_PANE_WORKTREE, Server};
 use super::trust::TrustedFolders;
 use super::{ClientId, ServerEvent};
@@ -1057,11 +1057,14 @@ impl Server {
                     Ok(Found::Known(commands)) => {
                         self.deliver(reply, Ok(json!({ "ok": true, "commands": commands })))
                     }
-                    Ok(Found::Scan(scan)) => match super::folder_commands::Slot::take() {
-                        Some(slot) => self.worktree_job(reply, move || {
-                            let commands = scan.run();
-                            drop(slot);
-                            Step::Diff(Ok(json!({ "ok": true, "commands": commands })))
+                    Ok(Found::Scan(scan)) => match folder_commands::Slot::take() {
+                        Some(slot) => self.request_worker(reply, move || {
+                            folder_commands::with_deadline(
+                                slot,
+                                folder_commands::REPLY_TIMEOUT,
+                                move || scan.run(),
+                            )
+                            .map(|commands| json!({ "ok": true, "commands": commands }))
                         }),
                         None => self.deliver(
                             reply,

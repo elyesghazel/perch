@@ -1,10 +1,14 @@
 //! Watcher editing for full-scope clients, through the same requests as the web form.
 
+use std::path::PathBuf;
+
 use crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
 use serde_json::Value;
 
 use super::{App, Overlay, Watch};
-use crate::proto::{ClientMsg, Request, WatcherAction, WatcherGate, WatcherSource, WatcherSpec};
+use crate::proto::{
+    ClientMsg, Request, ResultKind, WatcherAction, WatcherGate, WatcherSource, WatcherSpec,
+};
 
 pub enum WatchEdit {
     Loading { request: u64, id: u64 },
@@ -64,6 +68,7 @@ fn source_index(source: &Source) -> usize {
 
 pub struct WatchForm {
     spec: WatcherSpec,
+    original_target: Option<(ResultKind, WatcherSource, PathBuf)>,
     authors: String,
     labels: String,
     pub selected: usize,
@@ -74,6 +79,9 @@ pub struct WatchForm {
 impl WatchForm {
     fn new(spec: WatcherSpec) -> Self {
         Self {
+            original_target: spec
+                .publication_target()
+                .map(|(kind, source, cwd)| (kind, source.clone(), cwd.to_path_buf())),
             authors: spec.filter.authors.join(", "),
             labels: spec.filter.labels.join(", "),
             spec,
@@ -248,8 +256,44 @@ impl WatchForm {
         self.text(field, |value| value.push_str(&text));
     }
 
+    fn must_review_publication(&self) -> bool {
+        !self.spec.result.review
+            && self.spec.publication_target().is_some_and(|target| {
+                self.original_target
+                    .as_ref()
+                    .map(|(kind, source, cwd)| (*kind, source, cwd.as_path()))
+                    != Some(target)
+            })
+    }
+
+    pub fn publication(&self) -> (String, &'static str) {
+        let kind = match self.spec.result.kind {
+            ResultKind::None => return ("Output: none".into(), ""),
+            ResultKind::Notify => return ("Output: notification".into(), ""),
+            ResultKind::Comment => "GitHub comment",
+            ResultKind::Pr => "GitHub pull request",
+        };
+        let repo = match &self.spec.source {
+            WatcherSource::GithubIssues { repo }
+            | WatcherSource::GithubReviewComments { repo }
+            | WatcherSource::GithubCi { repo } => repo.as_str(),
+            _ => "no GitHub repository",
+        };
+        let review = if self.must_review_publication() {
+            "Publish: review required for the new target"
+        } else if self.spec.result.review {
+            "Publish: review required"
+        } else {
+            "Publish: automatic after the run"
+        };
+        (format!("Output: {kind} to {repo}"), review)
+    }
+
     fn spec(&self) -> WatcherSpec {
         let mut spec = self.spec.clone();
+        if self.must_review_publication() {
+            spec.result.review = true;
+        }
         let parse = |value: &str| {
             value
                 .split(',')

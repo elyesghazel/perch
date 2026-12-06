@@ -1,6 +1,5 @@
 
 
-
  ╭ New watcher ───────────────────────────────────────────────────────────────╮
  │ Name          Review issues                                                │
  │ Source        GitHub issues                                                │
@@ -15,6 +14,7 @@
  │ Use worktree  No                                                           │
  │ Enabled       Yes                                                          │
  │                                                                            │
+ │Output: none                                                                │
  │type or paste · Ctrl+U clear                                                │
  │↑/↓ or Tab next field · Ctrl+S save · Esc cancel                            │
  │                                                                            │

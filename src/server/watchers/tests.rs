@@ -285,7 +285,7 @@ fn editing_rules_cancels_a_finishing_result() {
     };
     spec.result = WatcherResult {
         kind: ResultKind::Comment,
-        review: false,
+        review: true,
     };
     save(&mut h, spec);
     h.server.watcher_done(Job::Inspected {
@@ -883,4 +883,30 @@ fn remote_tasks_wait_for_approval_and_stay_with_their_client() {
     let rev = h.server.watcher(id).unwrap().spec.rev;
     h.server.watcher_enable(id, false, rev).unwrap();
     assert!(mcp_call(&mut h, "c1", "hand_task", json!({"task": "y"})).is_err());
+}
+
+#[test]
+fn automatic_publication_needs_a_reviewed_save_when_retargeted() {
+    let mut h = harness("retarget-publication", false);
+    let mut original = spec(&h.dir, issues(), "review");
+    original.result = WatcherResult {
+        kind: ResultKind::Comment,
+        review: false,
+    };
+    let id = save(&mut h, original);
+    let mut edit = h.server.watcher(id).unwrap().spec.clone();
+    edit.source = WatcherSource::GithubIssues {
+        repo: "other/public".into(),
+    };
+    let error = h.server.watcher_save(edit.clone(), false).unwrap_err();
+    assert!(error.contains("publication review enabled first"));
+    assert_eq!(h.server.watcher(id).unwrap().spec.source, issues());
+    assert_eq!(h.server.watcher(id).unwrap().spec.rev, 1);
+
+    edit.result.review = true;
+    save(&mut h, edit);
+    let mut confirmed = h.server.watcher(id).unwrap().spec.clone();
+    confirmed.result.review = false;
+    save(&mut h, confirmed);
+    assert!(!h.server.watcher(id).unwrap().spec.result.review);
 }

@@ -526,11 +526,13 @@ pub(super) fn draw_watch_edit(f: &mut Frame, app: &App, edit: &crate::app::Watch
         }
         WatchEdit::Form(form) => {
             let rows = form.rows();
-            let r = popup(f.area(), 82, rows.len() as u16 + 6);
+            let (output, review) = form.publication();
+            let footer = 7 + usize::from(!review.is_empty());
+            let r = popup(f.area(), 82, (rows.len() + footer) as u16);
             f.render_widget(Clear, r);
             let label_width = 15;
             let value_width = (r.width as usize).saturating_sub(label_width + 3);
-            let space = (r.height as usize).saturating_sub(6);
+            let space = (r.height as usize).saturating_sub(footer);
             let from = (form.selected + 1).saturating_sub(space);
             let mut lines = Vec::new();
             for (index, (label, value)) in rows.into_iter().enumerate().skip(from).take(space) {
@@ -552,6 +554,10 @@ pub(super) fn draw_watch_edit(f: &mut Frame, app: &App, edit: &crate::app::Watch
                 });
             }
             lines.push(Line::default());
+            lines.push(Line::from(Span::styled(chat_clean(&output), muted)));
+            if !review.is_empty() {
+                lines.push(Line::from(Span::styled(review, muted)));
+            }
             if let Some(error) = &form.error {
                 lines.push(Line::from(Span::styled(
                     trunc(error, r.width.saturating_sub(2) as usize),

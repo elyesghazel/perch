@@ -828,13 +828,105 @@ fn read_watch_spec(file: &str) -> Result<crate::proto::WatcherSpec> {
         .read_to_end(&mut bytes)
         .context("read watcher JSON")?;
     anyhow::ensure!(bytes.len() as u64 <= LIMIT, "watcher JSON exceeds 128 KiB");
-    serde_json::from_slice(&bytes).map_err(|error| {
+    watch_spec_json(&bytes)
+}
+
+fn watch_spec_json(bytes: &[u8]) -> Result<crate::proto::WatcherSpec> {
+    use crate::proto::{WatcherSource, WatcherSpec};
+
+    let spec: WatcherSpec = serde_json::from_slice(bytes).map_err(|error| {
         anyhow::anyhow!(
             "invalid watcher JSON at line {}, column {}",
             error.line(),
             error.column()
         )
-    })
+    })?;
+    // The wire and persisted types allow unknown keys for compatibility.
+    // User-authored CLI specs are strict so a typo cannot broaden a trigger.
+    let json: Value = serde_json::from_slice(bytes)?;
+    let fields = |name: &str, value: &Value, known: &[&str]| {
+        if let Some(key) = value
+            .as_object()
+            .into_iter()
+            .flat_map(|obj| obj.keys())
+            .find(|key| !known.contains(&key.as_str()))
+        {
+            let key: String = key.chars().take(80).collect();
+            bail!(
+                "unknown watcher field {name}{}",
+                crate::markdown::clean(&key)
+            );
+        }
+        Ok(())
+    };
+    fields(
+        "",
+        &json,
+        &[
+            "id",
+            "rev",
+            "name",
+            "source",
+            "filter",
+            "action",
+            "gate",
+            "limits",
+            "result",
+            "interval_secs",
+            "enabled",
+        ],
+    )?;
+    let source_fields: &[_] = match spec.source {
+        WatcherSource::GithubIssues { .. }
+        | WatcherSource::GithubReviewComments { .. }
+        | WatcherSource::GithubCi { .. } => &["type", "repo"],
+        WatcherSource::Mail { .. } => &["type", "dir"],
+        WatcherSource::Files { .. } => &["type", "dir", "pattern"],
+        WatcherSource::Schedule { .. } => &["type", "cron"],
+        WatcherSource::Webhook | WatcherSource::Mcp => &["type"],
+    };
+    fields("source.", &json["source"], source_fields)?;
+    fields(
+        "filter.",
+        &json["filter"],
+        &["authors", "labels", "contains"],
+    )?;
+    fields(
+        "action.",
+        &json["action"],
+        &["preset", "prompt", "cwd", "worktree"],
+    )?;
+    fields(
+        "limits.",
+        &json["limits"],
+        &[
+            "max_concurrent",
+            "max_cost_cents",
+            "max_minutes",
+            "max_subagents",
+        ],
+    )?;
+    fields("result.", &json["result"], &["kind", "review"])?;
+    Ok(spec)
+}
+
+#[cfg(test)]
+#[test]
+fn watcher_cli_rejects_misspelled_triggers() {
+    let mut spec = json!({
+        "name":"File changes",
+        "source":{"type":"files","dir":"/srv/app","patern":"*.rs"},
+        "action":{"preset":"claude-agent","cwd":"/srv/app","prompt":"Review {{title}}"}
+    });
+    let text = |json: &Value| serde_json::to_vec(json).unwrap();
+    let error = watch_spec_json(&text(&spec)).unwrap_err();
+    assert!(error.to_string().contains("source.patern"));
+    spec["source"] = json!({"type":"files","dir":"/srv/app","pattern":"*.rs"});
+    spec["filter"] = json!({"contain":"release"});
+    let error = watch_spec_json(&text(&spec)).unwrap_err();
+    assert!(error.to_string().contains("filter.contain"));
+    spec["filter"] = json!({"contains":null});
+    assert!(watch_spec_json(&text(&spec)).is_ok());
 }
 
 const SCHEDULE_USAGE: &str = "usage: perch schedule ls [--json]

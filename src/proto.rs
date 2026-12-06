@@ -1863,6 +1863,19 @@ pub struct WatcherSpec {
     pub rev: u64,
 }
 
+impl WatcherSpec {
+    /// Source, output kind and agent folder bound to a GitHub publishing decision.
+    pub(crate) fn publication_target(
+        &self,
+    ) -> Option<(ResultKind, &WatcherSource, &std::path::Path)> {
+        matches!(self.result.kind, ResultKind::Comment | ResultKind::Pr).then_some((
+            self.result.kind,
+            &self.source,
+            self.action.cwd.as_path(),
+        ))
+    }
+}
+
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(tag = "type", rename_all = "snake_case")]
 pub enum WatcherSource {

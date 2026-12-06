@@ -660,6 +660,13 @@ impl Server {
         let id = match spec.id {
             Some(id) => {
                 self.watcher_rev(id, Some(spec.rev))?;
+                if !spec.result.review
+                    && let Some(target) = spec.publication_target()
+                    && self.watcher(id).and_then(|w| w.spec.publication_target()) != Some(target)
+                {
+                    return Err("Save the changed GitHub destination or agent folder with publication review enabled first".into());
+                }
+
                 // What waits was made under the old rules.
                 self.drop_waiting(id, "the watcher changed");
                 let w = self.watcher_mut(id).ok_or("no such watcher")?;

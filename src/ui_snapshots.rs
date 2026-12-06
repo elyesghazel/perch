@@ -1157,13 +1157,16 @@ fn watcher_editor_loads_full_spec_and_keeps_stale_save_visible() {
         "filter":{"authors":["maintainer"], "labels":["review"]},
         "action":{"preset":"claude-agent","cwd":"/srv/app","prompt":prompt,"worktree":true},
         "limits":{"max_concurrent":2},
-        "result":{"kind":"pr","review":true},
+        "result":{"kind":"pr","review":false},
         "interval_secs":180, "enabled":false
     })).unwrap();
     app.handle(AppEvent::Server(ServerMsg::Reply {
         id: load,
         result: Ok(json!({"ok":true,"watcher":spec})),
     }));
+    let screen = text(&render(&mut app, 80, 24));
+    assert!(screen.contains("GitHub pull request to owner/repo"));
+    assert!(screen.contains("Publish: automatic after the run"));
     key(&mut app, &sent, KeyCode::Char('!'), KeyModifiers::SHIFT);
     key(&mut app, &sent, KeyCode::Char('s'), KeyModifiers::CONTROL);
     let mut expected = spec;
@@ -1193,4 +1196,17 @@ fn watcher_editor_loads_full_spec_and_keeps_stale_save_visible() {
     let screen = text(&render(&mut app, 80, 24));
     assert!(screen.contains("watcher changed since it was loaded"));
     assert!(screen.contains("Review issues!"));
+
+    key(&mut app, &sent, KeyCode::Tab, KeyModifiers::NONE);
+    key(&mut app, &sent, KeyCode::Tab, KeyModifiers::NONE);
+    key(&mut app, &sent, KeyCode::Char('u'), KeyModifiers::CONTROL);
+    app.handle(AppEvent::Input(Event::Paste("other/public".into())));
+    let screen = text(&render(&mut app, 80, 24));
+    assert!(screen.contains("GitHub pull request to other/public"));
+    assert!(screen.contains("Publish: review required for the new target"));
+    key(&mut app, &sent, KeyCode::Char('s'), KeyModifiers::CONTROL);
+    assert!(sent.borrow().iter().any(|message| matches!(
+        message, ClientMsg::Request { req: Request::WatcherSave { watcher, .. }, .. }
+        if watcher.result.review && watcher.source == crate::proto::WatcherSource::GithubIssues { repo: "other/public".into() }
+    )));
 }

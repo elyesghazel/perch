@@ -951,7 +951,7 @@ its own list. Otherwise a worker thread, with its own two slots, reads `commands
 `.claude/`; three built-ins are added. The picked folder is untrusted input and may be a stalled
 mount: nothing in it is touched on the daemon's loop, inside it no symlink is followed and only
 regular files with one name are read (first 8 KiB), and names and texts pass the same filters as an
-agent's own report.
+agent's own report. The scan has a one-second reply deadline. A stalled worker keeps its slot until it exits.
 
 ### Port previews (#47)
 
@@ -1143,10 +1143,13 @@ a cron expression and changed files. What a watcher reads is written by other pe
 
 The TUI opens a new watcher from the command palette and edits an existing one with `e` in its
 detail. The editor loads the full spec with `watcher_get`, keeps advanced settings when editing,
-and saves with the loaded revision. On the local CLI, `perch watch ls` uses the full-scope,
+and saves with the loaded revision. The editor shows the GitHub output and publication policy.
+On an existing watcher, changing its GitHub destination, output kind or agent folder requires saving
+with publication review enabled before automatic publication can be enabled again.
+On the local CLI, `perch watch ls` uses the full-scope,
 outside-pane `watcher_list` request for the same summaries as the subscription. `watch show ID`
 prints the full JSON spec for `watch edit ID FILE|-`. `watch add FILE|-` takes a new spec without an
-ID or revision. New webhook secrets appear only in the save reply.
+ID or revision. Both commands reject unknown JSON fields. New webhook secrets appear only in the save reply.
 
 ### Remote MCP connector (#39)
 

@@ -230,14 +230,13 @@ impl App {
 
     pub(super) fn refresh_home_commands(&mut self) {
         let context = self.home_command_context();
-        if self.home_commands.context != context {
-            self.home_commands.context = context.clone();
-            self.home_commands.commands.clear();
-            self.home_commands.dismissed = false;
-            self.home_commands.sel = 0;
-        } else {
+        if self.home_commands.context == context {
             return;
         }
+        self.home_commands.context = context.clone();
+        self.home_commands.commands.clear();
+        self.home_commands.dismissed = false;
+        self.home_commands.sel = 0;
         if let Some(cwd) = context
             && self.home_commands.pending.is_none()
         {
@@ -258,11 +257,11 @@ impl App {
     }
 
     pub(super) fn home_commands_reply(&mut self, id: u64, result: &Result<Value, String>) -> bool {
-        if !self
+        if self
             .home_commands
             .pending
             .as_ref()
-            .is_some_and(|(asked, _)| *asked == id)
+            .is_none_or(|(asked, _)| *asked != id)
         {
             return false;
         }

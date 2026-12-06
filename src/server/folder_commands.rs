@@ -18,6 +18,7 @@ use std::io::Read;
 use std::os::fd::{AsFd, OwnedFd};
 use std::path::{Component, Path, PathBuf};
 use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::mpsc;
 use std::time::{Duration, Instant};
 
 use rustix::fs::{AtFlags, CWD, Dir, FileType, Mode, OFlags, fstat, openat, statat};
@@ -66,6 +67,26 @@ impl Drop for Slot {
         SCANS.fetch_sub(1, Ordering::AcqRel);
     }
 }
+
+/// Keep the worker's slot until it exits, even after the client gets a timeout.
+pub(super) fn with_deadline<T: Send + 'static>(
+    slot: Slot,
+    timeout: Duration,
+    scan: impl FnOnce() -> T + Send + 'static,
+) -> Result<T, String> {
+    let (tx, rx) = mpsc::sync_channel(1);
+    std::thread::spawn(move || {
+        let result = scan();
+        drop(slot);
+        let _ = tx.send(result);
+    });
+    rx.recv_timeout(timeout).map_err(|error| match error {
+        mpsc::RecvTimeoutError::Timeout => "folder command lookup timed out".into(),
+        mpsc::RecvTimeoutError::Disconnected => "folder command worker stopped".into(),
+    })
+}
+
+pub(super) const REPLY_TIMEOUT: Duration = Duration::from_secs(1);
 
 pub(super) enum Found {
     /// Answered from what the daemon already knows.
@@ -440,4 +461,23 @@ mod tests {
         assert_eq!(untrusted.run().len(), BUILT_IN.len());
         assert!(named(&scan(None, Some(&plain)), "mine").is_some());
     }
+}
+
+#[cfg(test)]
+#[test]
+fn stalled_folder_lookup_releases_the_reply_before_the_worker() {
+    let (release, blocked) = mpsc::channel();
+    let (finished, exited) = mpsc::channel();
+    let result = with_deadline(
+        Slot::take().unwrap(),
+        Duration::from_millis(10),
+        move || {
+            blocked.recv().unwrap();
+            finished.send(()).unwrap();
+        },
+    );
+    assert_eq!(result.unwrap_err(), "folder command lookup timed out");
+    assert!(matches!(exited.try_recv(), Err(mpsc::TryRecvError::Empty)));
+    release.send(()).unwrap();
+    exited.recv_timeout(Duration::from_secs(2)).unwrap();
 }
