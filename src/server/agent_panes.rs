@@ -862,6 +862,13 @@ impl Server {
             Some(binding) => {
                 let mut profile = Profile::load(&self.profile_dir, &binding.handle)?;
                 let limit = self.panes[&pane].agent.as_deref().unwrap();
+                if limit.session_id.is_some() && !limit.links.tool_limit_known {
+                    return Err(format!(
+                        "the tools this @{} session started with are not recorded; \
+                         mention the profile in a new thread",
+                        binding.handle
+                    ));
+                }
                 if let Some(limit) = &limit.links.tool_limit {
                     held_back = profile.keep_within(limit);
                 }

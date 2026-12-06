@@ -474,16 +474,19 @@ only that agent.
     reject on restore. Perch chooses a new Claude session UUID or resumes the bound ID. It refuses
     preset session-selection flags and stops the process if Claude reports the wrong ID.
     Profile panes accept prompts from full-scope clients outside panes on every input path.
-  - Editing (#120): `request{ProfileGet{handle}}`, `ProfileSave{handle, profile, create}` and
+  - Editing (#120): `request{ProfileGet{handle}}`, `ProfileSave{handle, profile, create, rev}` and
     `ProfileDelete{handle}` are full scope and refused from inside a pane (Linux peer check, other
     environments' panes included), as writing a profile writes instructions and a tool list perch trusts.
-    `welcome.features` has `profile_edit`. A save is checked like a load (plus the model name), written
+    On Linux `welcome.features` has `profile_edit`. An edit
+    sends back the `rev` that `ProfileGet` answered and is refused if the profile changed since. A save is checked like a load (plus the model name), written
     `0600` beside the target and renamed over it, so a link there is replaced and never written through;
     it drops a hand-written file's comments. `create` never replaces a file, and perch creates at most 64.
     Open sessions take an edit at their next start; after a delete they do not start again. A session
     keeps the tool list it started with (`agents.links.tool_limit`) as a ceiling: a later start, also of a
     closed session or after a profile is deleted and made anew, runs with the intersection and says so, so
-    old history never resumes with tools it did not have. Off Linux, where perch cannot tell a pane from a
+    old history never resumes with tools it did not have. A session from before the limit was recorded
+    (`links.tool_limit_known`) that has a history does not start again. Room handoffs name the sender
+    by handle only, as a profile's name is free text. Off Linux, where perch cannot tell a pane from a
     client, the three requests are refused.
     The web edits them in Settings, Profiles. Rooms + with no profile opens the new-profile form, and the
     composer's `@` menu lists profiles, other running agents (inserting only `perch pane <n>`, never

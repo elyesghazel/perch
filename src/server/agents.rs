@@ -246,14 +246,18 @@ impl Server {
             },
             Request::Profiles => json!({ "ok": true, "profiles": self.profile_list() }),
             Request::ProfileGet { handle } => match self.profile_get(&handle) {
-                Ok(profile) => json!({ "ok": true, "profile": profile }),
+                Ok(profile) => {
+                    let rev = super::profiles::profile_rev(&profile);
+                    json!({ "ok": true, "profile": profile, "rev": rev })
+                }
                 Err(error) => err(error),
             },
             Request::ProfileSave {
                 handle,
                 profile,
                 create,
-            } => match self.profile_save(&handle, profile, create) {
+                rev,
+            } => match self.profile_save(&handle, profile, create, rev.as_deref()) {
                 Ok(()) => json!({ "ok": true }),
                 Err(error) => err(error),
             },

@@ -345,7 +345,8 @@ impl Server {
         }
         let from = meta.map_or_else(
             || "The thread's main agent".to_string(),
-            |m| format!("{} (@{})", m.name, m.handle),
+            // The handle only: a name is free text and could pose as someone.
+            |m| format!("@{}", m.handle),
         );
         let mut notes = Vec::new();
         for handle in handoffs(&reply) {

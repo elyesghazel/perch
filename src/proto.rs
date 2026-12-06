@@ -1580,6 +1580,9 @@ pub enum Request {
         profile: ProfileFields,
         #[serde(default)]
         create: bool,
+        /// The `rev` of the `ProfileGet` an edit started from.
+        #[serde(default)]
+        rev: Option<String>,
     },
     /// Delete profile `handle`'s file (#120).
     ProfileDelete {

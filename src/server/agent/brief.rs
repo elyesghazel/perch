@@ -76,6 +76,9 @@ pub struct Links {
     /// resumes with more, however the profile is edited or recreated.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub tool_limit: Option<Vec<String>>,
+    /// Set once `tool_limit` was recorded, where `None` means no limit.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub tool_limit_known: bool,
 }
 
 impl AgentPane {

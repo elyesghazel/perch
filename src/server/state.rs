@@ -129,6 +129,33 @@ pub(super) struct Server {
     pub(super) push: super::push::Push,
 }
 
+/// What this daemon can do, for clients to offer.
+fn features() -> Vec<String> {
+    let mut features: Vec<String> = [
+        "agents",
+        "schedules",
+        "watchers",
+        "files",
+        "worktrees",
+        "diff",
+        "usage",
+        "rooms",
+        "threads",
+        "thread_forks",
+        "composer",
+        "folder_commands",
+        "chats",
+        "appearance",
+    ]
+    .map(String::from)
+    .into();
+    // Profile editing checks the peer process, which needs Linux (#120).
+    if cfg!(target_os = "linux") {
+        features.push("profile_edit".into());
+    }
+    features
+}
+
 impl Server {
     pub fn new(
         cfg: Config,
@@ -794,24 +821,7 @@ impl Server {
                 env: self.env.clone(),
                 client_id: id,
                 instance: self.instance.clone(),
-                features: vec![
-                    "agents".into(),
-                    "schedules".into(),
-                    "watchers".into(),
-                    "files".into(),
-                    "worktrees".into(),
-                    "diff".into(),
-                    "usage".into(),
-                    "rooms".into(),
-                    "profile_edit".into(),
-                    "threads".into(),
-                    "thread_forks".into(),
-                    "composer".into(),
-                    "folder_commands".into(),
-                    "chats".into(),
-                    "move_pane".into(),
-                    "appearance".into(),
-                ],
+                features: features(),
                 chats_dir: self.chats_dir().ok().map(|d| d.display().to_string()),
             },
         );

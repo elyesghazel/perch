@@ -18,7 +18,7 @@ function failure(result: ReplyResult): string | null {
 }
 
 /** The form open in the section: a new profile, or the one being edited. */
-type Open = { create: boolean; form: ProfileForm } | null;
+type Open = { create: boolean; form: ProfileForm; rev?: string } | null;
 
 export function ProfilesSettings({
   request,
@@ -56,7 +56,8 @@ export function ProfilesSettings({
     const failed = failure(result);
     const fields = failed ? null : fieldsFrom((result as { Ok: unknown }).Ok);
     if (!fields) return setError(failed ?? "perch did not answer");
-    setOpen({ create: false, form: formOf(handle, fields) });
+    const { rev } = (result as { Ok: { rev?: string } }).Ok;
+    setOpen({ create: false, form: formOf(handle, fields), rev });
   }
 
   async function remove(handle: string) {
@@ -118,7 +119,7 @@ export function ProfilesSettings({
           onSave={async (form) => {
             const handle = form.handle;
             const failed = failure(
-              await asked.current({ op: "profile_save", handle, profile: fieldsOf(form), create: open.create }),
+              await asked.current({ op: "profile_save", handle, profile: fieldsOf(form), create: open.create, rev: open.rev }),
             );
             if (!failed) {
               setOpen(null);

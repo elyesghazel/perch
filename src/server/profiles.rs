@@ -1,5 +1,6 @@
 //! Reusable Claude personas configured by the account that runs the daemon.
 
+use sha2::{Digest, Sha256};
 use std::fs::{DirBuilder, OpenOptions};
 use std::io::{Read, Write};
 use std::os::unix::fs::{DirBuilderExt, MetadataExt, OpenOptionsExt, PermissionsExt};
@@ -304,6 +305,15 @@ fn valid_handle(handle: &str) -> Result<(), String> {
     Ok(())
 }
 
+/// What an edit is based on: it changes whenever the profile's fields do.
+pub(super) fn profile_rev(fields: &ProfileFields) -> String {
+    let text = toml::to_string(fields).unwrap_or_default();
+    Sha256::digest(text.as_bytes())
+        .iter()
+        .map(|byte| format!("{byte:02x}"))
+        .collect()
+}
+
 /// The file text of an edited profile, checked as `Profile::load` checks it.
 fn profile_file(handle: &str, fields: ProfileFields) -> Result<String, String> {
     let ProfileFields {
@@ -355,6 +365,7 @@ impl Server {
         handle: &str,
         fields: ProfileFields,
         create: bool,
+        rev: Option<&str>,
     ) -> Result<(), String> {
         editable()?;
         valid_handle(handle)?;
@@ -367,6 +378,13 @@ impl Server {
         }
         if !create && !exists {
             return Err(format!("there is no profile @{handle}"));
+        }
+        // An edit of an older read would undo what changed since, such as a
+        // tool taken away on another device.
+        if !create && rev != Some(&profile_rev(&Profile::load(dir, handle)?.fields())) {
+            return Err(format!(
+                "profile @{handle} changed since you opened it; open it again"
+            ));
         }
         if create && profile_files(dir) >= MAX_PROFILES {
             return Err(format!("perch keeps at most {MAX_PROFILES} profiles"));
@@ -477,6 +495,7 @@ impl Server {
         agent.profile = Some(binding);
         agent.profile_meta = Some(meta.clone());
         agent.links.tool_limit = profile.tools.clone();
+        agent.links.tool_limit_known = true;
         let pane = self.spawn_structured_agent(
             &preset,
             agent,
@@ -710,6 +729,23 @@ memory = "Tabs, not spaces."
                 .iter()
                 .any(|(_, e)| e.contains("keeps the tool limit"))
         );
+    }
+
+    #[test]
+    fn a_session_without_a_recorded_tool_limit_never_resumes() {
+        let mut h = harness("profile-unrecorded");
+        let thread = h.new_agent();
+        let pane = mention(&mut h, thread, "first").unwrap();
+        session(&h, pane);
+        let links = &mut h.server.agent_mut(pane).unwrap().links;
+        links.tool_limit = None;
+        links.tool_limit_known = false;
+        h.server.save_links(pane);
+        h.server.command(0, Command::Close { pane }).unwrap();
+        let before = launches(&h).len();
+        let refused = mention(&mut h, thread, "second").unwrap_err();
+        assert!(refused.contains("new thread"), "{refused}");
+        assert_eq!(launches(&h).len(), before);
     }
 
     #[test]
@@ -1087,7 +1123,7 @@ memory = "Tabs, not spaces."
         let mut h = Harness::new("profile-save");
         h.server.profile_dir = h.dir.join("profiles");
         h.server
-            .profile_save("reviewer", fields("Reviewer"), true)
+            .profile_save("reviewer", fields("Reviewer"), true, None)
             .unwrap();
         let path = h.server.profile_dir.join("reviewer.toml");
         let mode = |path: &Path| std::fs::metadata(path).unwrap().permissions().mode() & 0o777;
@@ -1099,10 +1135,20 @@ memory = "Tabs, not spaces."
         );
         assert_eq!(h.server.profile_list()[0].handle, "reviewer");
 
-        let taken = h.server.profile_save("reviewer", fields("Other"), true);
+        let taken = h
+            .server
+            .profile_save("reviewer", fields("Other"), true, None);
         assert!(taken.unwrap_err().contains("already exists"));
+        let stale = profile_rev(&fields("Stale"));
+        for rev in [None, Some(stale.as_str())] {
+            let refused = h
+                .server
+                .profile_save("reviewer", fields("Other"), false, rev);
+            assert!(refused.unwrap_err().contains("changed since"));
+        }
+        let rev = profile_rev(&h.server.profile_get("reviewer").unwrap());
         h.server
-            .profile_save("reviewer", fields("Other"), false)
+            .profile_save("reviewer", fields("Other"), false, Some(&rev))
             .unwrap();
         assert_eq!(h.server.profile_get("reviewer").unwrap().name, "Other");
         assert_eq!(mode(&path), 0o600);
@@ -1111,7 +1157,9 @@ memory = "Tabs, not spaces."
         h.server.profile_delete("reviewer").unwrap();
         assert!(h.server.profile_list().is_empty());
         assert!(h.server.profile_delete("reviewer").is_err());
-        let gone = h.server.profile_save("reviewer", fields("Back"), false);
+        let gone = h
+            .server
+            .profile_save("reviewer", fields("Back"), false, Some(&rev));
         assert!(gone.unwrap_err().contains("no profile"));
     }
 
@@ -1120,7 +1168,11 @@ memory = "Tabs, not spaces."
         let mut h = Harness::new("profile-bad");
         h.server.profile_dir = h.dir.join("profiles");
         for handle in ["", "../up", "a/b", "Upper", "1st", "dot.toml"] {
-            assert!(h.server.profile_save(handle, fields("x"), true).is_err());
+            assert!(
+                h.server
+                    .profile_save(handle, fields("x"), true, None)
+                    .is_err()
+            );
             assert!(h.server.profile_delete(handle).is_err());
             assert!(h.server.profile_get(handle).is_err());
         }
@@ -1135,13 +1187,13 @@ memory = "Tabs, not spaces."
         for change in broken {
             let mut bad = fields("x");
             change(&mut bad);
-            assert!(h.server.profile_save("reviewer", bad, true).is_err());
+            assert!(h.server.profile_save("reviewer", bad, true, None).is_err());
         }
         assert!(!h.server.profile_dir.exists());
     }
 
     #[test]
-    fn saving_replaces_a_link_without_writing_through_it() {
+    fn saving_never_writes_through_a_link() {
         let mut h = Harness::new("profile-link");
         h.server.profile_dir = h.dir.join("profiles");
         std::fs::create_dir_all(&h.server.profile_dir).unwrap();
@@ -1151,14 +1203,16 @@ memory = "Tabs, not spaces."
         std::os::unix::fs::symlink(&outside, &path).unwrap();
         assert!(
             h.server
-                .profile_save("reviewer", fields("x"), true)
+                .profile_save("reviewer", fields("x"), true, None)
                 .is_err()
         );
-        h.server
-            .profile_save("reviewer", fields("x"), false)
-            .unwrap();
+        let rev = profile_rev(&fields("x"));
+        assert!(
+            h.server
+                .profile_save("reviewer", fields("x"), false, Some(&rev))
+                .is_err()
+        );
         assert_eq!(std::fs::read_to_string(&outside).unwrap(), "keep");
-        assert!(path.symlink_metadata().unwrap().is_file());
     }
 
     #[test]
@@ -1167,11 +1221,18 @@ memory = "Tabs, not spaces."
         h.server.profile_dir = h.dir.join("profiles");
         for n in 0..MAX_PROFILES {
             h.server
-                .profile_save(&format!("p{n}"), fields("x"), true)
+                .profile_save(&format!("p{n}"), fields("x"), true, None)
                 .unwrap();
         }
-        assert!(h.server.profile_save("more", fields("x"), true).is_err());
-        h.server.profile_save("p0", fields("y"), false).unwrap();
+        assert!(
+            h.server
+                .profile_save("more", fields("x"), true, None)
+                .is_err()
+        );
+        let rev = profile_rev(&fields("x"));
+        h.server
+            .profile_save("p0", fields("y"), false, Some(&rev))
+            .unwrap();
     }
 
     #[test]
@@ -1198,6 +1259,7 @@ memory = "Tabs, not spaces."
                 handle: "a".into(),
                 profile: fields("x"),
                 create: true,
+                rev: None,
             },
             Request::ProfileDelete { handle: "a".into() },
         ] {

@@ -467,7 +467,7 @@ export type Request =
   | ({ op: "memory" } & MemoryAction)
   | { op: "profiles" }
   | { op: "profile_get"; handle: string }
-  | { op: "profile_save"; handle: string; profile: ProfileFields; create: boolean }
+  | { op: "profile_save"; handle: string; profile: ProfileFields; create: boolean; rev?: string }
   | { op: "profile_delete"; handle: string }
   | { op: "room_say"; thread: PaneId; handles: string[]; text: string };
 
