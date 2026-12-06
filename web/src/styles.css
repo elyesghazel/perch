@@ -7175,7 +7175,32 @@ input[type="radio"] {
   font-size: var(--fs-s);
 }
 .ag.native .ag-msg {
+  flex: none;
   margin-left: auto;
+}
+.phone-agents .ag .ag-name {
+  grid-column: 2;
+  grid-row: 1;
+  justify-self: start;
+}
+.phone-agents .ag .ag-msg {
+  grid-column: 2;
+  grid-row: 2;
+}
+.phone-agents .ag .ag-ctx {
+  grid-column: 2;
+  grid-row: 1;
+  justify-self: end;
+}
+.phone-agents .ag.native {
+  display: flex;
+  min-height: 2.75rem;
+}
+.phone-agents .ag.native .ag-name {
+  flex: 0 1 auto;
+  max-width: none;
+  font-size: 0.8125rem;
+  font-weight: 400;
 }
 .phone-agents .group-toggle {
   min-width: 6rem;
