@@ -2795,6 +2795,9 @@ code {
 .trust-banner .button {
   flex: none;
 }
+.trust-banner > span {
+  flex: 1;
+}
 .chat-error {
   margin: 0;
   padding: 0 1rem 0.5rem;
@@ -6221,6 +6224,12 @@ input[type="radio"] {
 }
 .profile-form {
   scroll-margin: 0.5rem;
+}
+.profile-form .prov-form {
+  align-items: start;
+}
+.profile-form label:has(textarea) {
+  grid-column: 1 / -1;
 }
 
 /* Suggested providers and their install plan (#79). */
