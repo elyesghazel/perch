@@ -5,6 +5,7 @@ import "./ui/tokens.css";
 import "./ui/ui.css";
 import "./styles.css";
 import { App } from "./App";
+import { ContextMenus } from "./context-menu";
 import { guardDrops } from "./files";
 
 guardDrops();
@@ -13,5 +14,5 @@ const root = createRoot(document.getElementById("root")!);
 if (import.meta.env.DEV && location.pathname === "/kit") {
   void import("./ui/kit-page").then(({ KitPage }) => root.render(<KitPage />));
 } else {
-  root.render(<App />);
+  root.render(<><ContextMenus /><App /></>);
 }

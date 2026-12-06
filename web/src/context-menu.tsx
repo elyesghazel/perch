@@ -1,0 +1,288 @@
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { createPortal } from "react-dom";
+import { Icon, type IconName } from "./icons";
+import { safeHref } from "./markdown";
+import { Menu, MenuItem } from "./ui";
+import { PHONE_QUERY } from "./viewport";
+
+export interface ContextAction {
+  label: string;
+  icon: IconName;
+  run(): void | Promise<void>;
+  disabled?: boolean;
+  danger?: boolean;
+}
+
+type Actions = (anchor: HTMLElement) => ContextAction[];
+const targets = new WeakMap<HTMLElement, Actions>();
+
+/** Register actual UI elements, so agent-provided text can't name an action or a target. */
+export function contextTarget(actions: Actions) {
+  return (element: HTMLElement | null) => {
+    if (!element) return;
+    targets.set(element, actions);
+    return () => { targets.delete(element); };
+  };
+}
+
+const NATIVE_MENU = "perch.development.native-context-menu";
+
+export function nativeContextMenu(): boolean {
+  if (!import.meta.env.DEV) return false;
+  try {
+    return sessionStorage.getItem(NATIVE_MENU) === "true";
+  } catch {
+    return false;
+  }
+}
+
+export function setNativeContextMenu(enabled: boolean) {
+  if (import.meta.env.DEV) sessionStorage.setItem(NATIVE_MENU, String(enabled));
+}
+
+export async function copyContextText(text: string) {
+  if (!navigator.clipboard) throw new Error("Clipboard is unavailable in this window.");
+  await navigator.clipboard.writeText(text);
+}
+
+function fieldActions(field: HTMLInputElement | HTMLTextAreaElement): ContextAction[] {
+  // Passwords and non-text controls keep keyboard editing. Never read or copy a password here.
+  if (field.selectionStart === null || field.type === "password" || field.disabled) return [];
+  const selected = () => field.value.slice(field.selectionStart!, field.selectionEnd!);
+  const items: ContextAction[] = [
+    { label: "Copy", icon: "copy", disabled: !selected(), run: () => copyContextText(selected()) },
+    { label: "Select all", icon: "listCheck", disabled: !field.value, run: () => { field.focus(); field.select(); } },
+  ];
+  if (!field.readOnly) {
+    items.splice(0, 0, {
+      label: "Cut", icon: "x", disabled: !selected(),
+      run: async () => {
+        const start = field.selectionStart;
+        const end = field.selectionEnd;
+        const value = field.value;
+        await copyContextText(selected());
+        if (!field.isConnected || field.disabled || field.readOnly || field.value !== value ||
+            field.selectionStart !== start || field.selectionEnd !== end) return;
+        field.focus();
+        document.execCommand("delete");
+      },
+    });
+    items.splice(2, 0, {
+      label: "Paste", icon: "clipboard",
+      run: async () => {
+        const value = field.value;
+        const start = field.selectionStart;
+        const end = field.selectionEnd;
+        const active = document.activeElement;
+        if (!navigator.clipboard) throw new Error("Clipboard is unavailable in this window.");
+        const text = await navigator.clipboard.readText();
+        if (!field.isConnected || field.disabled || field.readOnly || field.value !== value ||
+            field.selectionStart !== start || field.selectionEnd !== end ||
+            document.activeElement !== active) return;
+        field.focus();
+        document.execCommand("insertText", false, text);
+      },
+    });
+  }
+  return items;
+}
+
+function linkActions(anchor: HTMLAnchorElement): ContextAction[] {
+  const href = safeHref(anchor.href);
+  if (!href) return [];
+  return [
+    { label: anchor.hasAttribute("download") ? "Download" : "Open", icon: "file", run: () => anchor.click() },
+    ...(!anchor.hasAttribute("download") ? [
+      { label: "Open in browser", icon: "eye", run: () => { window.open(href, "_blank", "noopener,noreferrer"); } },
+    ] as ContextAction[] : []),
+    { label: "Copy link", icon: "copy", run: () => copyContextText(href) },
+  ];
+}
+
+function hit(target: Element): { anchor: HTMLElement; actions: ContextAction[] } | null {
+  const selection = document.getSelection();
+  if (selection && !selection.isCollapsed && selection.containsNode(target, true)) {
+    const text = selection.toString();
+    if (text.trim() && target instanceof HTMLElement) {
+      return { anchor: target, actions: [{ label: "Copy selection", icon: "copy", run: () => copyContextText(text) }] };
+    }
+  }
+  for (let element: Element | null = target; element; element = element.parentElement) {
+    if (!(element instanceof HTMLElement)) continue;
+    const custom = targets.get(element);
+    if (custom) return { anchor: element, actions: custom(element) };
+    // xterm owns its hidden input and selection. Its registered host supplies the actions.
+    if (!element.closest(".xterm")) {
+      if (element instanceof HTMLInputElement || element instanceof HTMLTextAreaElement) {
+        return { anchor: element, actions: fieldActions(element) };
+      }
+      if (element instanceof HTMLAnchorElement && element.hasAttribute("href")) {
+        return { anchor: element, actions: linkActions(element) };
+      }
+    }
+  }
+  return null;
+}
+
+interface OpenMenu {
+  target: Element;
+  anchor: HTMLElement;
+  before: HTMLElement | null;
+  labels: string[];
+  x: number;
+  y: number;
+  sheet: boolean;
+}
+
+export function ContextMenus() {
+  const [menu, setMenu] = useState<OpenMenu | null>(null);
+  const [error, setError] = useState("");
+  const surface = useRef<HTMLDivElement>(null);
+  const shown = useRef<OpenMenu | null>(null);
+
+  function close(restore = false) {
+    const before = shown.current?.before;
+    shown.current = null;
+    setMenu(null);
+    if (restore && before?.isConnected) before.focus({ preventScroll: true });
+  }
+
+  useEffect(() => {
+    let press: { id: number; x: number; y: number; timer: number } | null = null;
+    let swallowed: { id: number; target: Element; until: number } | null = null;
+    function cancelPress() {
+      if (press) window.clearTimeout(press.timer);
+      press = null;
+    }
+    function open(target: Element, x: number, y: number) {
+      const match = hit(target);
+      if (!match?.actions.length || !target.isConnected) {
+        close();
+        return false;
+      }
+      const next = {
+        x, y, target, anchor: match.anchor,
+        before: document.activeElement instanceof HTMLElement ? document.activeElement : null,
+        labels: match.actions.map((action) => action.label),
+        sheet: matchMedia(PHONE_QUERY).matches,
+      };
+      shown.current = next;
+      setError("");
+      setMenu(next);
+      return true;
+    }
+    function context(event: MouseEvent) {
+      if (nativeContextMenu()) return;
+      event.preventDefault();
+      if (!(event.target instanceof Element) || surface.current?.contains(event.target)) return;
+      cancelPress();
+      if (swallowed?.target === event.target && performance.now() < swallowed.until) return;
+      const rect = event.target.getBoundingClientRect();
+      open(event.target, event.clientX || rect.left, event.clientY || rect.bottom);
+    }
+    function key(event: KeyboardEvent) {
+      if (shown.current && (event.key === "Escape" || event.key === "Tab")) {
+        event.preventDefault();
+        event.stopImmediatePropagation();
+        close(true);
+      } else if (event.key === "ContextMenu" || (event.shiftKey && event.key === "F10")) {
+        if (nativeContextMenu() || !(event.target instanceof Element)) return;
+        event.preventDefault();
+        event.stopImmediatePropagation();
+        const rect = event.target.getBoundingClientRect();
+        open(event.target, rect.left, rect.bottom);
+      }
+    }
+    function down(event: PointerEvent) {
+      if (event.target instanceof Node && surface.current?.contains(event.target)) return;
+      close();
+      cancelPress();
+      swallowed = null;
+      if (nativeContextMenu() || event.pointerType !== "touch" || !event.isPrimary ||
+          !(event.target instanceof Element) || !hit(event.target)?.actions.length) return;
+      const { pointerId, clientX, clientY, target } = event;
+      press = {
+        id: pointerId, x: clientX, y: clientY,
+        timer: window.setTimeout(() => {
+          press = null;
+          if (open(target, clientX, clientY)) swallowed = { id: pointerId, target, until: Infinity };
+        }, 550),
+      };
+    }
+    function move(event: PointerEvent) {
+      if (press?.id === event.pointerId &&
+          Math.hypot(event.clientX - press.x, event.clientY - press.y) > 10) cancelPress();
+    }
+    function up(event: PointerEvent) {
+      if (press?.id === event.pointerId) cancelPress();
+      if (swallowed?.id === event.pointerId) swallowed.until = performance.now() + 500;
+    }
+    function click(event: MouseEvent) {
+      if (!swallowed || performance.now() >= swallowed.until || event.detail === 0 ||
+          !(event.target instanceof Element) || !swallowed.target.contains(event.target)) return;
+      swallowed = null;
+      event.preventDefault();
+      event.stopImmediatePropagation();
+    }
+    function resize() {
+      cancelPress();
+      close();
+    }
+    document.addEventListener("contextmenu", context, true);
+    window.addEventListener("keydown", key, true);
+    document.addEventListener("pointerdown", down, true);
+    document.addEventListener("pointermove", move, true);
+    document.addEventListener("pointerup", up, true);
+    document.addEventListener("pointercancel", up, true);
+    document.addEventListener("click", click, true);
+    window.addEventListener("resize", resize);
+    return () => {
+      cancelPress();
+      document.removeEventListener("contextmenu", context, true);
+      window.removeEventListener("keydown", key, true);
+      document.removeEventListener("pointerdown", down, true);
+      document.removeEventListener("pointermove", move, true);
+      document.removeEventListener("pointerup", up, true);
+      document.removeEventListener("pointercancel", up, true);
+      document.removeEventListener("click", click, true);
+      window.removeEventListener("resize", resize);
+    };
+  }, []);
+
+  useLayoutEffect(() => {
+    const element = surface.current;
+    if (!element || !menu) return;
+    if (!menu.sheet) {
+      element.style.left = `${Math.max(8, Math.min(menu.x, innerWidth - element.offsetWidth - 8))}px`;
+      element.style.top = `${Math.max(8, Math.min(menu.y, innerHeight - element.offsetHeight - 8))}px`;
+    }
+    if (!menu.sheet) (element.querySelector<HTMLElement>('[role="menuitem"]:not(:disabled)') ?? element).focus({ preventScroll: true });
+  }, [menu]);
+
+  const match = menu && hit(menu.target);
+  return createPortal(<>
+    {menu && match && (
+      <>
+        {menu.sheet && <div className="context-scrim" />}
+        <Menu ref={surface} label="Context actions" tabIndex={-1}
+          className={menu.sheet ? "context-menu context-sheet" : "context-menu"}>
+          {match.actions.map((item, index) => (
+            <MenuItem key={item.label} danger={item.danger} disabled={item.disabled} onClick={() => {
+              // Resolve again: a row could have changed since the menu opened.
+              const current = menu.target.isConnected && hit(menu.target);
+              const action = current && current.anchor === menu.anchor ? current.actions[index] : undefined;
+              close(!menu.sheet);
+              if (!action || action.disabled || action.label !== menu.labels[index]) return;
+              void Promise.resolve().then(() => action.run()).catch((err: unknown) =>
+                setError(err instanceof Error ? err.message : "The action failed."));
+            }}>
+              <Icon name={item.icon} />
+              {item.label}
+            </MenuItem>
+          ))}
+        </Menu>
+      </>
+    )}
+    {error && <div className="context-error" role="alert">{error}</div>}
+  </>, document.body);
+}
