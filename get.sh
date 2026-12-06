@@ -54,10 +54,18 @@ unit="$CONFIG/systemd/user/perch.service"
 
 if [ "$action" = uninstall ]; then
     rm -f "$bin" "$app" "$entry" "$icon_svg" "$icon_png"
-    # The app's own data: its logins and web cache.
-    rm -rf "${APP_DATA:?}/$APP_ID"
+    # The app's own data: its web cache and the logins of remote environments.
+    # Another install under ~/.local shares it. The local device stays paired
+    # until `perch devices revoke`.
+    if [ ! -e "$HOME/.local/bin/perch-desktop" ]; then
+        rm -rf "${APP_DATA:?}/$APP_ID"
+    fi
     # Only the service the desktop app installed; one you set up yourself stays.
-    if [ -f "$unit" ] && head -n 1 "$unit" | grep -q '^# Installed by perch desktop'; then
+    # And only while it runs nothing: another install's service keeps its perch.
+    served=
+    if [ -f "$unit" ]; then served=$(sed -n 's/^ExecStart="\([^"]*\)".*/\1/p' "$unit"); fi
+    if [ -f "$unit" ] && head -n 1 "$unit" | grep -q '^# Installed by perch desktop' &&
+        { [ -z "$served" ] || [ ! -e "$served" ]; }; then
         running=no
         if has systemctl; then
             if systemctl --user is-active --quiet perch.service 2>/dev/null; then running=yes; fi

@@ -149,7 +149,11 @@ fn it_installs_the_command_the_app_and_its_launcher_and_removes_them() {
     // The unit the app installed goes; the config stays.
     let unit = machine.path("config/systemd/user/perch.service");
     std::fs::create_dir_all(unit.parent().unwrap()).unwrap();
-    std::fs::write(&unit, "# Installed by perch desktop. x\n[Unit]\n").unwrap();
+    let ours = format!(
+        "# Installed by perch desktop. x\n[Service]\nExecStart=\"{}\" serve\n",
+        machine.path(INSTALLED[0]).display()
+    );
+    std::fs::write(&unit, ours).unwrap();
     std::fs::create_dir_all(machine.path("config/perch")).unwrap();
     std::fs::write(machine.path("config/perch/config.toml"), "").unwrap();
     machine.get(&["--uninstall"]);
@@ -172,6 +176,27 @@ fn a_service_of_your_own_survives_an_uninstall() {
     std::fs::write(&unit, "[Unit]\nDescription=mine\n").unwrap();
     machine.get(&["--uninstall"]);
     assert!(unit.exists());
+    assert!(!machine.path("ctl").exists(), "systemctl was not called");
+}
+
+#[test]
+fn removing_a_second_install_leaves_the_first_ones_service_and_data() {
+    let machine = Machine::new(true);
+    let other = machine.path("home/.local/bin");
+    script(&other.join("perch"), "exit 0");
+    script(&other.join("perch-desktop"), "exit 0");
+    let unit = machine.path("config/systemd/user/perch.service");
+    std::fs::create_dir_all(unit.parent().unwrap()).unwrap();
+    let theirs = format!(
+        "# Installed by perch desktop. x\n[Service]\nExecStart=\"{}\" serve\n",
+        other.join("perch").display()
+    );
+    std::fs::write(&unit, theirs).unwrap();
+    let logins = machine.path("desktop-data/io.github.elyesghazel.perch/origins");
+    std::fs::create_dir_all(&logins).unwrap();
+    machine.get(&["--uninstall"]);
+    assert!(unit.exists());
+    assert!(logins.exists());
     assert!(!machine.path("ctl").exists(), "systemctl was not called");
 }
 
