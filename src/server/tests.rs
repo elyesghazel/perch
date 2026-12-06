@@ -2962,20 +2962,67 @@ with open(sys.argv[2], "w") as out:
         assert!(body["token"].is_string());
         assert_eq!(set_cookie(&head), None);
 
-        // The web app on plain http (local): the cookie only, no token in the body.
-        let origin = format!("Origin: http://{authority}\r\n");
-        let (status, head, body) = redeem_raw(&authority, &authority, &issue(), &origin);
-        assert_eq!(status, 200, "{body}");
-        assert!(body.get("token").is_none(), "{body}");
-        assert_eq!(body["device"]["scope"], "full");
-        let (pair, attributes) = set_cookie(&head).unwrap();
-        assert!(pair.starts_with("perch_token="));
-        assert_eq!(
-            attributes,
-            "HttpOnly; SameSite=Strict; Path=/; Max-Age=2592000"
-        );
-        let cookie = format!("Cookie: {pair}\r\n{origin}");
-        assert_eq!(upgrade(&authority, "/", &authority, &cookie), 101);
+        // A loopback browser uses a session cookie even with a public URL.
+        #[cfg(target_os = "linux")]
+        {
+            let origin = format!("Origin: http://{authority}\r\n");
+            let code = issue();
+            let proxied_origin = format!("{origin}X-Forwarded-Proto: https\r\n");
+            assert_eq!(
+                redeem_raw(&authority, &authority, &code, &proxied_origin).0,
+                403
+            );
+            let (status, head, body) = redeem_raw(&authority, &authority, &code, &origin);
+            assert_eq!(status, 200, "{body}");
+            assert!(body.get("token").is_none(), "{body}");
+            assert_eq!(body["device"]["scope"], "full");
+            assert_eq!(redeem_raw(&authority, &authority, &code, "").0, 401);
+            let (pair, attributes) = set_cookie(&head).unwrap();
+            let token = pair.strip_prefix("perch_token=").unwrap();
+            assert_eq!(attributes, "HttpOnly; SameSite=Strict; Path=/");
+            let cookie = format!("Cookie: {pair}\r\n{origin}");
+            assert_eq!(upgrade(&authority, "/", &authority, &cookie), 101);
+            // Downloads can omit Origin on a same-origin GET.
+            let download_cookie = format!("Cookie: {pair}\r\n");
+            let missing_file = "/files/0?path=missing.txt";
+            assert_eq!(
+                get(
+                    &authority,
+                    "GET",
+                    missing_file,
+                    &authority,
+                    &download_cookie
+                )
+                .0,
+                404
+            );
+            assert_eq!(
+                get(&authority, "GET", missing_file, PUBLIC, &download_cookie).0,
+                401
+            );
+            assert_eq!(
+                upgrade(
+                    &authority,
+                    "/",
+                    &authority,
+                    &format!("{cookie}Via: proxy\r\n")
+                ),
+                401
+            );
+            assert_eq!(upgrade(&authority, "/", &authority, &bearer(token)), 401);
+            assert_eq!(
+                upgrade(
+                    &authority,
+                    "/",
+                    PUBLIC,
+                    &format!("Cookie: {pair}\r\nOrigin: https://{PUBLIC}\r\n")
+                ),
+                401
+            );
+            let revoke = json!({"op":"revoke", "device": body["device"]["id"]});
+            assert_eq!(daemon.legacy(&revoke.to_string())["ok"], true);
+            assert_eq!(upgrade(&authority, "/", &authority, &cookie), 401);
+        }
 
         // The web app over https (tailscale serve): a Secure __Host- cookie.
         let origin = format!("Origin: https://{PUBLIC}\r\n");

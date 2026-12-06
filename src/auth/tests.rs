@@ -174,6 +174,30 @@ fn disk_contains_hash_and_metadata_and_persists_last_used() {
 }
 
 #[test]
+fn local_browser_devices_are_ephemeral_and_never_accepted_as_persistent_tokens() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("devices.toml");
+    let mut store = PairingStore::open(&path).unwrap();
+    let code = store.issue(Scope::View).unwrap();
+    let (token, device) = store.redeem_local(&code, "browser").unwrap();
+    assert!(store.redeem(&code, "replay").is_err());
+    assert!(store.verify(&token).is_none());
+    assert_eq!(store.verify_local(&token).unwrap().scope, Scope::View);
+    assert_eq!(store.list().next().unwrap().id, device.id);
+    // Persisting other devices must not pick up a local session.
+    store.mint("laptop", Scope::Full).unwrap();
+    assert!(
+        PairingStore::open(&path)
+            .unwrap()
+            .verify_local(&token)
+            .is_none()
+    );
+    store.clear_local();
+    assert!(store.verify_local(&token).is_none());
+    assert_eq!(store.list().next().unwrap().label, "laptop");
+}
+
+#[test]
 fn revoke_by_label_and_id_persists_across_reopen() {
     let (dir, _clock, mut store) = store();
     let phone_code = store.issue(Scope::View).unwrap();

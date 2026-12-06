@@ -122,8 +122,61 @@ pub fn daemon_missing(error: &io::Error) -> bool {
     )
 }
 
+#[cfg(any(target_os = "linux", target_os = "android"))]
+pub(crate) fn peer_cred(stream: &UnixStream) -> Option<libc::ucred> {
+    let mut creds: libc::ucred = unsafe { std::mem::zeroed() };
+    let mut len = std::mem::size_of::<libc::ucred>() as libc::socklen_t;
+    // The kernel fills a ucred for the connected Unix peer.
+    let rc = unsafe {
+        libc::getsockopt(
+            stream.as_raw_fd(),
+            libc::SOL_SOCKET,
+            libc::SO_PEERCRED,
+            (&raw mut creds).cast(),
+            &mut len,
+        )
+    };
+    (rc == 0 && len as usize == std::mem::size_of::<libc::ucred>()).then_some(creds)
+}
+
+#[cfg(any(target_os = "linux", target_os = "android"))]
+pub(crate) fn same_user(stream: &UnixStream) -> bool {
+    peer_cred(stream).is_some_and(|creds| creds.uid == uid())
+}
+
+#[cfg(not(any(target_os = "linux", target_os = "android")))]
+pub(crate) fn same_user(stream: &UnixStream) -> bool {
+    let mut uid = 0;
+    let mut gid = 0;
+    // BSD and Darwin expose peer credentials as a uid and gid.
+    let rc = unsafe { libc::getpeereid(stream.as_raw_fd(), &mut uid, &mut gid) };
+    rc == 0 && uid == uid()
+}
+
+/// Connect only inside a private directory and to a daemon owned by this user.
+pub(crate) fn connect_verified(path: &Path) -> io::Result<UnixStream> {
+    let dir = path
+        .parent()
+        .ok_or_else(|| io::Error::new(io::ErrorKind::InvalidInput, "missing socket directory"))?;
+    let meta = fs::symlink_metadata(dir)?;
+    if !meta.is_dir() || meta.uid() != uid() || meta.mode() & 0o077 != 0 {
+        return Err(io::Error::new(
+            io::ErrorKind::PermissionDenied,
+            "perch socket directory must be private and owned by this user",
+        ));
+    }
+    let stream = UnixStream::connect(path)?;
+    if !same_user(&stream) {
+        return Err(io::Error::new(
+            io::ErrorKind::PermissionDenied,
+            "perch daemon socket peer is not this user",
+        ));
+    }
+    Ok(stream)
+}
+
 fn connect(path: &Path) -> Result<Option<UnixStream>> {
-    match UnixStream::connect(path) {
+    match connect_verified(path) {
         Ok(stream) => Ok(Some(stream)),
         Err(error) if daemon_missing(&error) => Ok(None),
         Err(error) => Err(error).with_context(|| format!("connecting {}", path.display())),
@@ -249,8 +302,7 @@ pub fn reply(req: &Request) -> Result<Value> {
 }
 
 fn reply_at(path: &Path, req: &Request) -> Result<Value> {
-    let mut s =
-        UnixStream::connect(path).with_context(|| format!("connecting {}", path.display()))?;
+    let mut s = connect_verified(path).with_context(|| format!("connecting {}", path.display()))?;
     let mut line = serde_json::to_string(req)?;
     line.push('\n');
     s.write_all(line.as_bytes())?;
@@ -384,6 +436,30 @@ mod tests {
 
     fn mode(path: &Path) -> u32 {
         fs::metadata(path).unwrap().permissions().mode() & 0o7777
+    }
+
+    #[test]
+    fn rejects_a_live_socket_in_an_untrusted_directory() {
+        let root = tempfile::tempdir().unwrap();
+        let private = root.path().join("private");
+        ensure_private_dir(&private).unwrap();
+        let socket = private.join("daemon.sock");
+        let _listener = std::os::unix::net::UnixListener::bind(&socket).unwrap();
+        assert!(connect_verified(&socket).is_ok());
+
+        let alias = root.path().join("alias");
+        std::os::unix::fs::symlink(&private, &alias).unwrap();
+        assert_eq!(
+            connect_verified(&alias.join("daemon.sock"))
+                .unwrap_err()
+                .kind(),
+            io::ErrorKind::PermissionDenied
+        );
+        fs::set_permissions(&private, Permissions::from_mode(0o777)).unwrap();
+        assert_eq!(
+            connect_verified(&socket).unwrap_err().kind(),
+            io::ErrorKind::PermissionDenied
+        );
     }
 
     #[test]

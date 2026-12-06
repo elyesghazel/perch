@@ -198,7 +198,7 @@ pub fn listen(path: &Path, shared: Shared) -> Result<Listener> {
         move || {
             listener
                 .accept()
-                .map(|(stream, _)| same_user(&stream).then_some(stream))
+                .map(|(stream, _)| ipc::same_user(&stream).then_some(stream))
         },
         move |stream| {
             let id = shared.next_id();
@@ -563,8 +563,9 @@ fn serve_files(
     shared: &Shared,
     remote: &Remote,
 ) -> Result<()> {
+    let request = shared.files.parse(head, Peer::Remote(remote, &stream));
     let conn = Stream::Tcp(stream);
-    let request = match shared.files.parse(head, Peer::Remote(remote)) {
+    let request = match request {
         Ok(request) => request,
         Err(refusal) => return Ok(files::refuse(conn, rest.len(), refusal)?),
     };
@@ -618,8 +619,9 @@ fn serve_dictation(
     shared: &Shared,
     remote: &Remote,
 ) -> Result<()> {
+    let request = dictation::parse(&shared.files, head, Peer::Remote(remote, &stream));
     let conn = Stream::Tcp(stream);
-    let request = match dictation::parse(&shared.files, head, Peer::Remote(remote)) {
+    let request = match request {
         Ok(request) => request,
         Err(refusal) => return Ok(files::refuse(conn, rest.len(), refusal)?),
     };
@@ -730,7 +732,10 @@ fn serve_tcp(
                     .is_some_and(|host| remote.is_loopback_host(Some(host)))
             })
             .unwrap_or(true);
-        direct = !request.headers().keys().any(|name| proxied(name.as_str()))
+        direct = !request
+            .headers()
+            .keys()
+            .any(|name| remote::proxied(name.as_str()))
             && origin_local
             && remote.is_loopback_host(
                 request
@@ -743,7 +748,7 @@ fn serve_tcp(
             .headers()
             .iter()
             .filter_map(|(name, value)| Some((name.as_str(), value.to_str().ok()?)));
-        match Head::from_pairs(pairs).and_then(|head| remote.check_upgrade(&head)) {
+        match Head::from_pairs(pairs).and_then(|head| remote.check_upgrade(&head, ends)) {
             Ok(Auth::Device(device)) => match ticket
                 .take()
                 .ok_or("too many connections")
@@ -843,37 +848,6 @@ fn first_byte(stream: &UnixStream) -> io::Result<Option<u8>> {
     }
 }
 
-#[cfg(any(target_os = "linux", target_os = "android"))]
-fn peer_cred(stream: &UnixStream) -> Option<libc::ucred> {
-    let mut creds: libc::ucred = unsafe { std::mem::zeroed() };
-    let mut len = std::mem::size_of::<libc::ucred>() as libc::socklen_t;
-    // The kernel fills a ucred for the connected Unix peer.
-    let rc = unsafe {
-        libc::getsockopt(
-            stream.as_raw_fd(),
-            libc::SOL_SOCKET,
-            libc::SO_PEERCRED,
-            (&raw mut creds).cast(),
-            &mut len,
-        )
-    };
-    (rc == 0 && len as usize == std::mem::size_of::<libc::ucred>()).then_some(creds)
-}
-
-#[cfg(any(target_os = "linux", target_os = "android"))]
-fn same_user(stream: &UnixStream) -> bool {
-    peer_cred(stream).is_some_and(|creds| creds.uid == ipc::uid())
-}
-
-#[cfg(not(any(target_os = "linux", target_os = "android")))]
-fn same_user(stream: &UnixStream) -> bool {
-    let mut uid = 0;
-    let mut gid = 0;
-    // BSD and Darwin expose peer credentials as a uid and gid.
-    let rc = unsafe { libc::getpeereid(stream.as_raw_fd(), &mut uid, &mut gid) };
-    rc == 0 && uid == ipc::uid()
-}
-
 /// Deepest process tree walked when looking for a pane ancestor.
 #[cfg(target_os = "linux")]
 const MAX_ANCESTORS: usize = 128;
@@ -884,7 +858,7 @@ const MAX_ANCESTORS: usize = 128;
 /// closed.
 #[cfg(target_os = "linux")]
 fn peer_in_pane(stream: &UnixStream, shared: &Shared) -> bool {
-    let Some(pid) = peer_cred(stream).and_then(|creds| u32::try_from(creds.pid).ok()) else {
+    let Some(pid) = ipc::peer_cred(stream).and_then(|creds| u32::try_from(creds.pid).ok()) else {
         return true;
     };
     if has_daemon_ancestor(pid) {
@@ -979,19 +953,6 @@ fn has_daemon_ancestor(mut pid: u32) -> bool {
         pid = parent;
     }
     true
-}
-
-/// Headers a proxy in front of the listener adds: `tailscale serve`, a
-/// reverse proxy. A request with any of them did not come straight from a
-/// program on this machine.
-fn proxied(name: &str) -> bool {
-    let name = name.to_ascii_lowercase();
-    name.starts_with("x-forwarded-")
-        || name.starts_with("tailscale-")
-        || matches!(
-            name.as_str(),
-            "forwarded" | "x-real-ip" | "via" | "cf-connecting-ip" | "true-client-ip"
-        )
 }
 
 /// Check the actual loopback socket even when the request claims to be

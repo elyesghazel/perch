@@ -91,6 +91,19 @@ pub enum Auth {
     Hello,
 }
 
+/// Headers a proxy in front of the listener adds: `tailscale serve`, a
+/// reverse proxy. A request with any of them did not come straight from a
+/// program on this machine.
+pub(super) fn proxied(name: &str) -> bool {
+    let name = name.to_ascii_lowercase();
+    name.starts_with("x-forwarded-")
+        || name.starts_with("tailscale-")
+        || matches!(
+            name.as_str(),
+            "forwarded" | "x-real-ip" | "via" | "cf-connecting-ip" | "true-client-ip"
+        )
+}
+
 /// The credentials and checked headers of one HTTP request. A repeated header
 /// is ambiguous and rejected.
 #[derive(Default)]
@@ -99,12 +112,14 @@ pub struct Head<'a> {
     pub origin: Option<&'a str>,
     pub authorization: Option<&'a str>,
     pub cookie: Option<&'a str>,
+    proxied: bool,
 }
 
 impl<'a> Head<'a> {
     pub fn from_pairs(pairs: impl IntoIterator<Item = (&'a str, &'a str)>) -> Result<Self, Reject> {
         let mut head = Head::default();
         for (name, value) in pairs {
+            head.proxied |= proxied(name);
             let (slot, reject) = match name.to_ascii_lowercase().as_str() {
                 "host" => (&mut head.host, Reject::BadHost),
                 "origin" => (&mut head.origin, Reject::BadOrigin),
@@ -189,7 +204,9 @@ impl Remote {
             Some((addr, url)) => Some(Origins::new(addr, url, &self.allowed_hosts)?),
             None => None,
         };
-        *self.origins.write().unwrap_or_else(|p| p.into_inner()) = origins;
+        let mut current = self.origins.write().unwrap_or_else(|p| p.into_inner());
+        self.devices().store.clear_local();
+        *current = origins;
         Ok(())
     }
 
@@ -213,35 +230,13 @@ impl Remote {
         let (Some(origins), Some(host)) = (origins.as_ref(), host) else {
             return false;
         };
-        let port = origins.addr.port();
-        let host = host.trim().to_ascii_lowercase();
-        host == origins.addr.to_string()
-            || host == format!("localhost:{port}")
-            || host == format!("127.0.0.1:{port}")
-            || host == format!("[::1]:{port}")
+        is_loopback_host(origins, host)
     }
 
     fn devices(&self) -> MutexGuard<'_, Devices> {
         self.devices
             .lock()
             .unwrap_or_else(|poison| poison.into_inner())
-    }
-
-    /// The cookie for a pairing request from one of the daemon's own origins
-    /// (the served web app), or `None` for native clients and other app origins.
-    fn pairing_cookie(&self, origin: Option<&str>, token: &str) -> Option<String> {
-        let origin = origin?;
-        let own = self.origins().as_ref()?.own_origins.clone();
-        auth::check_origin(Some(origin), &own, &[]).ok()?;
-        let (name, secure) = if origin.to_ascii_lowercase().starts_with("https://") {
-            (HOST_COOKIE, "Secure; ")
-        } else {
-            (COOKIE, "")
-        };
-        Some(format!(
-            "Set-Cookie: {name}={token}; {secure}HttpOnly; SameSite=Strict; Path=/; \
-             Max-Age={COOKIE_MAX_AGE}"
-        ))
     }
 
     fn check_host_origin(&self, head: &Head) -> Result<(), Reject> {
@@ -272,7 +267,11 @@ impl Remote {
     /// (401). The query string is never read. Native clients (no Origin) must
     /// send `Authorization: Bearer`; a checked browser origin may instead send the
     /// token in its first `hello`.
-    pub fn check_upgrade(&self, head: &Head) -> Result<Auth, Reject> {
+    pub fn check_upgrade(
+        &self,
+        head: &Head,
+        ends: (SocketAddr, SocketAddr),
+    ) -> Result<Auth, Reject> {
         self.check_host_origin(head)?;
         let presented = head.authorization.is_some()
             || head.cookie.is_some_and(|cookie| {
@@ -285,7 +284,7 @@ impl Remote {
             .or_else(|| auth::request_token(head.authorization, head.cookie, COOKIE));
         match token {
             Some(token) => self
-                .verify(token)
+                .verify_request(head, token, Some(ends))
                 .map(Auth::Device)
                 .ok_or(Reject::MissingOrInvalidToken),
             None if !presented && head.origin.is_some() => Ok(Auth::Hello),
@@ -305,6 +304,7 @@ impl Remote {
         head: &Head,
         writes: bool,
         site: Option<&str>,
+        stream: &TcpStream,
     ) -> Result<Device, Reject> {
         self.check_host_origin(head)?;
         let token = auth::request_token(head.authorization, head.cookie, HOST_COOKIE)
@@ -319,11 +319,31 @@ impl Remote {
                 auth::check_origin(head.origin, &own.unwrap_or_default(), &[])?;
             }
         }
-        let device = self.verify(token).ok_or(Reject::MissingOrInvalidToken)?;
+        let ends = stream.local_addr().ok().zip(stream.peer_addr().ok());
+        let device = self
+            .verify_request(head, token, ends)
+            .ok_or(Reject::MissingOrInvalidToken)?;
         if device.scope != Scope::Full {
             return Err(Reject::InsufficientScope);
         }
         Ok(device)
+    }
+
+    fn verify_request(
+        &self,
+        head: &Head,
+        token: &str,
+        ends: Option<(SocketAddr, SocketAddr)>,
+    ) -> Option<Device> {
+        if let Some(device) = self.verify(token) {
+            return Some(device);
+        }
+        if head.authorization.is_some() {
+            return None;
+        }
+        let origins = self.origins();
+        let device = self.devices().store.verify_local(token)?;
+        local_browser_request(head, origins.as_ref()?, ends).then_some(device)
     }
 
     pub fn verify(&self, token: &str) -> Option<Device> {
@@ -353,6 +373,7 @@ impl Remote {
             // The listener this daemon really bound (7878 may have been
             // taken): the desktop app pairs itself here, never at a guess.
             "listen": format!("http://{addr}"),
+            "local_browser": cfg!(target_os = "linux"),
             "qr": qr_modules(&pair_url),
             "pair_url": pair_url,
             "scope": scope,
@@ -393,18 +414,27 @@ impl Remote {
         Ok(Some(id))
     }
 
-    fn redeem(&self, code: &str, label: Option<&str>) -> Result<(String, Device), Redeem> {
+    fn redeem(
+        &self,
+        code: &str,
+        label: Option<&str>,
+        local: bool,
+    ) -> Result<(String, Device), Redeem> {
         let mut devices = self.devices();
         let label = devices
             .label
             .clone()
             .or_else(|| label.map(str::to_owned))
             .unwrap_or_else(|| "device".into());
-        match devices.store.redeem(code.trim(), &label) {
-            Ok(token) => {
+        let redeemed = if local {
+            devices.store.redeem_local(code.trim(), &label)
+        } else {
+            devices.store.redeem_device(code.trim(), &label)
+        };
+        match redeemed {
+            Ok(result) => {
                 devices.label = None;
-                let device = devices.store.list().last().cloned().ok_or(Redeem::Failed)?;
-                Ok((token, device))
+                Ok(result)
             }
             Err(error) => Err(match error.to_string().as_str() {
                 auth::ERR_RATE_LIMIT => Redeem::RateLimited,
@@ -545,11 +575,40 @@ impl Remote {
         {
             return respond(stream, 400, &json!({"error": "bad label"}));
         }
-        match self.redeem(&request.code, request.label.as_deref()) {
+        // A loopback browser on a daemon also served over HTTPS must never
+        // get a persistent credential that would work at the public URL.
+        let origins = self.origins();
+        let Some(current) = origins.as_ref() else {
+            return reject_http(stream, Reject::BadHost);
+        };
+        if let Err(reject) = auth::check_host(head.host, &current.hosts) {
+            return reject_http(stream, reject);
+        }
+        let browser_origin = head
+            .origin
+            .filter(|origin| auth::check_origin(Some(origin), &current.own_origins, &[]).is_ok());
+        if browser_origin.is_none()
+            && let Some(origin) = head.origin
+            && auth::check_origin(Some(origin), &[], &self.app_origins).is_err()
+        {
+            return reject_http(stream, Reject::BadOrigin);
+        }
+        let local = current.url.starts_with("https://")
+            && browser_origin.and_then(plain_browser_host).is_some();
+        let ends = stream.local_addr().ok().zip(stream.peer_addr().ok());
+        if local && !local_browser_request(&head, current, ends) {
+            return reject_http(stream, Reject::BadOrigin);
+        }
+        let redeemed = self.redeem(&request.code, request.label.as_deref(), local);
+        drop(origins);
+        match redeemed {
             // The served web app gets only the cookie: no script ever sees the
             // token. Everyone else gets the token in the body and no cookie.
-            Ok((token, device)) => match self.pairing_cookie(head.origin, &token) {
-                Some(cookie) => respond_with(stream, 200, &[cookie], &json!({"device": device})),
+            Ok((token, device)) => match browser_origin {
+                Some(origin) => {
+                    let cookie = pairing_cookie(origin, &token, local);
+                    respond_with(stream, 200, &[cookie], &json!({"device": device}))
+                }
                 None => respond(stream, 200, &json!({"token": token, "device": device})),
             },
             Err(Redeem::RateLimited) => respond(
@@ -571,6 +630,54 @@ impl Remote {
             Err(Redeem::Failed) => respond(stream, 500, &json!({"error": "pairing failed"})),
         }
     }
+}
+
+fn pairing_cookie(origin: &str, token: &str, local_session: bool) -> String {
+    let (name, secure) = if plain_browser_host(origin).is_some() {
+        (COOKIE, "")
+    } else {
+        (HOST_COOKIE, "Secure; ")
+    };
+    let max_age = if local_session {
+        String::new()
+    } else {
+        format!("; Max-Age={COOKIE_MAX_AGE}")
+    };
+    format!("Set-Cookie: {name}={token}; {secure}HttpOnly; SameSite=Strict; Path=/{max_age}")
+}
+
+fn plain_browser_host(origin: &str) -> Option<&str> {
+    let (scheme, host) = origin.split_once("://")?;
+    scheme.eq_ignore_ascii_case("http").then_some(host)
+}
+
+fn is_loopback_host(origins: &Origins, host: &str) -> bool {
+    let port = origins.addr.port();
+    let host = host.trim().to_ascii_lowercase();
+    host == origins.addr.to_string()
+        || host == format!("localhost:{port}")
+        || host == format!("127.0.0.1:{port}")
+        || host == format!("[::1]:{port}")
+}
+
+fn local_browser_request(
+    head: &Head,
+    origins: &Origins,
+    ends: Option<(SocketAddr, SocketAddr)>,
+) -> bool {
+    !head.proxied
+        && head
+            .host
+            .is_some_and(|host| is_loopback_host(origins, host))
+        && head.origin.is_none_or(|origin| {
+            plain_browser_host(origin).is_some_and(|host| is_loopback_host(origins, host))
+        })
+        && ends.is_some_and(|(local, peer)| {
+            local == origins.addr
+                && cfg!(target_os = "linux")
+                && super::peer::tcp_socket(peer, local)
+                    .is_some_and(|(uid, inode)| uid == crate::ipc::uid() && inode != 0)
+        })
 }
 
 pub const NO_LISTENER: &str = "this daemon has no TCP listener: turn on remote access in \

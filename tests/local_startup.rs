@@ -108,6 +108,10 @@ fn legacy_local_default_starts_the_daemon_and_pairing_explains_the_next_step() {
     assert!(String::from_utf8_lossy(&explicit.stderr).contains("is not paired"));
     assert!(!setup.socket_ready());
 
+    let custom = setup.command().args(["--", "true"]).output().unwrap();
+    assert!(String::from_utf8_lossy(&custom.stderr).contains("is not paired"));
+    assert!(!setup.socket_ready());
+
     // An invocation without a TTY exits after attaching, before starting panes.
     let startup = setup.command().output().unwrap();
     assert!(setup.socket_ready(), "{startup:?}");

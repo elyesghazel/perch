@@ -117,6 +117,7 @@ struct Pairing {
 pub struct PairingStore<C = SystemClock> {
     path: PathBuf,
     file: DeviceFile,
+    local: Vec<StoredDevice>,
     clock: C,
     pending: Option<Pairing>,
     failures: VecDeque<Instant>,
@@ -147,6 +148,7 @@ impl<C: Clock> PairingStore<C> {
         Ok(Self {
             path,
             file,
+            local: Vec::new(),
             clock,
             pending: None,
             failures: VecDeque::new(),
@@ -219,10 +221,7 @@ impl<C: Clock> PairingStore<C> {
 
     /// Redeem the outstanding code for a new device and its token.
     pub fn redeem(&mut self, code: &str, label: &str) -> Result<String> {
-        let scope = self.check_code(code, true)?;
-        let (token, _) = self.mint(label, scope)?;
-        self.pending = None;
-        Ok(token)
+        self.redeem_device(code, label).map(|(token, _)| token)
     }
 
     /// Use the outstanding code up without creating a device yet: the OAuth
@@ -239,22 +238,67 @@ impl<C: Clock> PairingStore<C> {
 
     /// Store a new device and return its token, which is not kept.
     pub fn mint(&mut self, label: &str, scope: Scope) -> Result<(String, Device)> {
-        let token = URL_SAFE_NO_PAD.encode(random_bytes::<TOKEN_BYTES>()?);
-        let id = URL_SAFE_NO_PAD.encode(random_bytes::<16>()?);
-        let device = Device {
-            id,
-            label: label.to_owned(),
-            scope,
-            created: self.clock.unix_seconds(),
-            last_used: None,
-        };
+        let (token, stored) = self.new_device(label, scope)?;
+        let device = stored.device.clone();
         let mut file = self.file.clone();
-        file.devices.push(StoredDevice {
-            device: device.clone(),
-            token_hash: hash_token(&token),
-        });
+        file.devices.push(stored);
         self.replace_file(file)?;
         Ok((token, device))
+    }
+
+    /// The local browser uses the same outstanding code but gets a session
+    /// that lives only in this listener's memory.
+    pub fn redeem_local(&mut self, code: &str, label: &str) -> Result<(String, Device)> {
+        let scope = self.check_code(code, true)?;
+        let (token, stored) = self.new_device(label, scope)?;
+        let device = stored.device.clone();
+        self.local.push(stored);
+        self.pending = None;
+        Ok((token, device))
+    }
+
+    fn new_device(&self, label: &str, scope: Scope) -> Result<(String, StoredDevice)> {
+        let token = URL_SAFE_NO_PAD.encode(random_bytes::<TOKEN_BYTES>()?);
+        let id = URL_SAFE_NO_PAD.encode(random_bytes::<16>()?);
+        let stored = StoredDevice {
+            device: Device {
+                id,
+                label: label.to_owned(),
+                scope,
+                created: self.clock.unix_seconds(),
+                last_used: None,
+            },
+            token_hash: hash_token(&token),
+        };
+        Ok((token, stored))
+    }
+
+    /// This lookup is separate from bearer and public browser authentication.
+    pub fn verify_local(&mut self, token: &str) -> Option<Device> {
+        if !valid_token(token) {
+            return None;
+        }
+        let hash = hash_token(token);
+        let mut matched = None;
+        for stored in &mut self.local {
+            if bool::from(hash.as_bytes().ct_eq(stored.token_hash.as_bytes())) {
+                matched = Some(&mut stored.device);
+            }
+        }
+        let device = matched?;
+        device.last_used = Some(self.clock.unix_seconds().max(device.created));
+        Some(device.clone())
+    }
+
+    pub fn clear_local(&mut self) {
+        self.local.clear();
+    }
+
+    pub fn redeem_device(&mut self, code: &str, label: &str) -> Result<(String, Device)> {
+        let scope = self.check_code(code, true)?;
+        let result = self.mint(label, scope)?;
+        self.pending = None;
+        Ok(result)
     }
 
     /// Validate the token and persist `last_used`. A failed write rejects authentication.
@@ -284,7 +328,11 @@ impl<C: Clock> PairingStore<C> {
     }
 
     pub fn list(&self) -> impl Iterator<Item = &Device> {
-        self.file.devices.iter().map(|stored| &stored.device)
+        self.file
+            .devices
+            .iter()
+            .chain(&self.local)
+            .map(|stored| &stored.device)
     }
 
     /// An exact ID takes precedence. A shared label requires an ID to disambiguate.
@@ -307,6 +355,10 @@ impl<C: Clock> PairingStore<C> {
             index
         };
 
+        if index >= self.file.devices.len() {
+            self.local.remove(index - self.file.devices.len());
+            return Ok(true);
+        }
         let mut file = self.file.clone();
         file.devices.remove(index);
         self.replace_file(file)?;

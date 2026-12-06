@@ -76,7 +76,6 @@ pub fn pair(args: &[String]) -> Result<()> {
         Some(other) => bail!("unknown scope '{other}' (full or view)\n{USAGE}"),
     };
     let label = label.context(USAGE)?;
-    let env = ipc::selected_env()?;
     let path = ipc::request_path()?;
     let reply = ipc::request_at(
         &path,
@@ -86,6 +85,9 @@ pub fn pair(args: &[String]) -> Result<()> {
         },
     )
     .map_err(|error| {
+        let Ok(env) = ipc::selected_env() else {
+            return error;
+        };
         if path != ipc::socket_path(&env) {
             return error;
         }
@@ -135,7 +137,8 @@ pub fn pair(args: &[String]) -> Result<()> {
     println!("pairing code for '{label}' ({scope}): {code}");
     println!("single use, expires in 5 minutes");
     println!("  open {pair_url}");
-    if let Some(listen) = reply["listen"].as_str()
+    if reply["local_browser"] == true
+        && let Some(listen) = reply["listen"].as_str()
         && listen != url
     {
         println!("  on this machine: {listen}/#pair={code}");
@@ -545,6 +548,10 @@ fn legacy_hint(path: &Path, legacy: &Path) {
 
 /// The saved token for a daemon (`RemoteUrl::token_key`), for `perch --url`
 /// and `perch -e`.
+pub fn has_saved_token(key: &str) -> Result<bool> {
+    Ok(find_token(&tokens_path()?, &legacy_tokens_path(), key)?.is_some())
+}
+
 pub fn load_token(key: &str) -> Result<String> {
     let path = tokens_path()?;
     let legacy = legacy_tokens_path();

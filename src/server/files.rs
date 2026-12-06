@@ -14,7 +14,7 @@ use std::collections::HashMap;
 use std::ffi::{CStr, CString, OsStr};
 use std::fs::{self, File};
 use std::io::{self, Read, Write};
-use std::net::Shutdown;
+use std::net::{Shutdown, TcpStream};
 use std::os::fd::{AsRawFd, FromRawFd};
 use std::os::unix::ffi::OsStrExt;
 use std::os::unix::fs::MetadataExt;
@@ -876,10 +876,10 @@ pub(super) fn authorize(head: &RequestHead, writes: bool, peer: Peer) -> Checked
     match peer {
         Peer::Local { in_pane: true } => Err(Refusal::new(403, IN_PANE)),
         Peer::Local { in_pane: false } => Ok(None),
-        Peer::Remote(remote) => {
+        Peer::Remote(remote, stream) => {
             let site = head.only("sec-fetch-site")?;
             let checked = Head::from_pairs(head.headers.iter().copied())
-                .and_then(|parsed| remote.check_files(&parsed, writes, site));
+                .and_then(|parsed| remote.check_files(&parsed, writes, site, stream));
             Ok(Some(checked.map_err(refused)?.id))
         }
     }
@@ -894,7 +894,7 @@ pub enum Peer<'a> {
     /// The same user on the Unix socket.
     Local { in_pane: bool },
     /// A TCP peer, which needs a device token.
-    Remote(&'a Remote),
+    Remote(&'a Remote, &'a TcpStream),
 }
 
 fn refused(reject: Reject) -> Refusal {

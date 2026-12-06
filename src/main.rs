@@ -388,8 +388,18 @@ fn real_main() -> Result<()> {
             url,
         },
         (None, true) => environments::Target::Local,
-        (None, false) => environments::Environments::load()?
-            .resolve_for_attach(named.as_deref(), cfg.server.listen.as_deref())?,
+        (None, false) => {
+            let listen = if args.is_empty() {
+                cfg.server.listen.as_deref()
+            } else {
+                None
+            };
+            environments::Environments::load()?.resolve_for_attach(
+                named.as_deref(),
+                listen,
+                pairing::has_saved_token,
+            )?
+        }
     };
     let (send, messages) = match target {
         environments::Target::Remote { name, url } => {

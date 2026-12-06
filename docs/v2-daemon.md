@@ -49,9 +49,11 @@ The daemon keeps a `vt100::Parser` per pane: `agents.rs` Read (`screen_text`), S
   4. It polls the socket for up to 2s, then attaches.
 
   The start preset becomes a `new_workspace` command, sent only if the daemon has no workspaces.
-  An `environments.toml` default with a plain root URL for the exact loopback IP and port in
-  `[server] listen` also attaches through the Unix socket (#115). Select a named SSH tunnel explicitly
-  with `perch -e ENV` if it uses that same address. An explicit `--url` remains a TCP target.
+  On a plain `perch` launch, an unpaired `environments.toml` default with a plain root URL for the
+  exact loopback IP and port in `[server] listen` also attaches through the Unix socket (#115).
+  Saved pairings, explicit environment or URL selections, and invocations with a startup preset or
+  command keep their configured target. The CLI verifies the Unix socket directory and the daemon's
+  kernel-reported UID before attaching, reconnecting or sending a local request.
 - **Lifetime:** quit becomes **detach** (also `ctrl+b d`). Panes die only through `perch kill-server`, or when every pane closes and `server.exit_when_empty = true` (the default for auto-started local daemons). On the VPS: a systemd user unit plus `loginctl enable-linger`, or logind kills a daemon that was auto-started from ssh.
 - `cli.rs`/`ipc::request` fall back to the default environment socket when `PERCH_SOCKET` is unset, so `perch ls` works from any shell.
 - **Windows daemon: not in v2.0.** All of the following goes behind `#[cfg(unix)]` for now:
@@ -1430,12 +1432,16 @@ The daemon is a remote shell. One auth or Origin bug means remote code execution
     `perch pair --redeem` on this machine.
 - **Pairing:**
   - `perch pair` prints a one-time code and a QR code for `https://host/#pair=CODE` (5 minutes, single use, invalidated after 5 wrong guesses; misses are also rate-limited overall).
-  - CLI pairing also prints the bound loopback URL when it differs from the public URL (#115).
-    Both links redeem the same code. The loopback URL is for the local browser and has no QR.
+  - On Linux, CLI pairing also prints the bound loopback URL when it differs from the public URL
+    (#115). Both links redeem the same code. The loopback URL has no QR. A browser pairing over that
+    HTTP URL gets an in-memory session cookie restricted to direct same-UID requests on the loopback
+    listener. Bearer authentication, the public host and forwarded requests refuse this credential.
+    Replacing or stopping the listener discards these sessions. Public HTTPS and native pairings
+    keep their regular device credentials.
   - The client exchanges it for a 256-bit device token, stored hashed in `~/.local/state/perch/devices.toml`, managed with `perch devices ls|revoke`.
   - The token goes in `hello`, or in an HttpOnly, SameSite=Strict cookie for the served web app. Never in a URL query.
   - `POST /pair` sets the cookie only when the request's Origin is one of the daemon's own origins (the served web app), and then leaves the token out of the JSON body. Native clients (no Origin) and other allowed app origins such as Tauri get the token in the body and no cookie. Over https the cookie is `__Host-perch_token` (`Secure; HttpOnly; SameSite=Strict; Path=/; Max-Age=2592000`), over plain http `perch_token` with the same attributes minus `Secure`. The upgrade accepts either name.
-  - The cookie lasts 30 days from pairing (it isn't renewed on use), so a browser or the desktop app stays paired across restarts, then pairs again. Expiry only makes the client drop the cookie; the device and its token stay valid until `perch devices revoke`, which refuses the cookie at once because every upgrade is checked against the device list.
+  - A persistent browser cookie lasts 30 days from pairing (it isn't renewed on use), so a browser or the desktop app stays paired across restarts, then pairs again. Expiry only makes the client drop the cookie; the device and its token stay valid until `perch devices revoke`, which refuses the cookie at once because every upgrade is checked against the device list.
   - Cookie isolation is per host, not per port: every other service on the same host name (another localhost port, another `tailscale serve` port on the same name) receives the cookie too. `__Host-` and `Secure` keep other hosts from setting or reading it, not other ports. Don't serve untrusted apps on the daemon's host name.
   - Scopes: `full` and `view`.
   - Not from inside a pane: on Linux the daemon reads the requester's pid (`SO_PEERCRED`) and refuses `pair` and `devices revoke` when that process or an ancestor (walking `/proc/<pid>/stat` up to pid 1, at most 128 hops) is a process a pane started, when it is in the session such a process leads, or when the daemon started it (pane check above: a process that detaches with `setsid` is adopted by the daemon and still caught). Unreadable `/proc` entries fail closed. The error says to run `perch pair` from a shell outside perch; `perch devices ls` stays allowed. This stops an agent minting a network credential by running `perch pair`, not one that gets a program outside perch to run it (`systemd-run --user`); like the pane token, it is a guardrail, not a sandbox. Other platforms skip the check.

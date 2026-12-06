@@ -508,7 +508,7 @@ impl Endpoint {
 
     pub fn connect(&self) -> io::Result<Stream> {
         match self {
-            Self::Local { path, .. } => UnixStream::connect(path).map(Stream::Unix),
+            Self::Local { path, .. } => crate::ipc::connect_verified(path).map(Stream::Unix),
             Self::Remote { url, .. } => url.connect(),
         }
     }

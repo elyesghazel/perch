@@ -14,7 +14,8 @@
 //! plain `http://` / `ws://` is accepted for loopback hosts only. The local daemon (the Unix socket) is the implicit environment `local`. A
 //! selected environment that is unknown or unreachable is an error; the client
 //! never falls back after a connection failure. The TUI resolves a default
-//! matching the locally configured listener to the Unix socket before connecting.
+//! matching the locally configured listener to the Unix socket on a plain,
+//! unpaired launch.
 
 use std::collections::BTreeMap;
 use std::fs::{self, OpenOptions};
@@ -44,7 +45,7 @@ pub struct Environments {
 }
 
 /// Where an invocation attaches.
-#[derive(Debug, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Target {
     Local,
     Remote { name: String, url: String },
@@ -75,16 +76,18 @@ impl Environments {
         Self::load_from(&path())
     }
 
-    /// For TUI attach only, a default that names our configured plain
-    /// listener is a local session. Explicit selections still allow tunnels.
+    /// Recognize the old unpaired local default on a plain TUI launch. A
+    /// saved pairing is evidence that the default was used as a TCP target.
     pub fn resolve_for_attach(
         &self,
         explicit: Option<&str>,
         listen: Option<&str>,
+        paired: impl FnOnce(&str) -> Result<bool>,
     ) -> Result<Target> {
         let target = self.resolve(explicit)?;
         if let (None, Some(listen), Target::Remote { url, .. }) = (explicit, listen, &target)
-            && matches_local_listener(url, listen)
+            && let Some(key) = local_listener_key(url, listen)
+            && !paired(&key)?
         {
             return Ok(Target::Local);
         }
@@ -122,29 +125,22 @@ impl Environments {
     }
 }
 
-fn matches_local_listener(url: &str, listen: &str) -> bool {
-    let Ok(addr) = listen.trim().parse::<std::net::SocketAddr>() else {
-        return false;
-    };
+fn local_listener_key(url: &str, listen: &str) -> Option<String> {
+    let addr: std::net::SocketAddr = listen.trim().parse().ok()?;
     if !addr.ip().is_loopback() || addr.port() == 0 {
-        return false;
+        return None;
     }
     // RemoteUrl intentionally ignores paths. Opt into the local socket only
     // for a root URL naming the very same IP and port.
-    let url = url.trim().trim_end_matches('/');
-    if !url
-        .split_once("://")
-        .is_some_and(|(_, authority)| !authority.contains('/'))
-    {
-        return false;
+    let url = url.trim();
+    let url = url.strip_suffix('/').unwrap_or(url);
+    let (_, authority) = url.split_once("://")?;
+    if authority.contains('/') {
+        return None;
     }
-    match (
-        RemoteUrl::parse(url),
-        RemoteUrl::parse(&format!("http://{addr}")),
-    ) {
-        (Ok(url), Ok(local)) => url == local,
-        _ => false,
-    }
+    let url = RemoteUrl::parse(url).ok()?;
+    let local = RemoteUrl::parse(&format!("http://{addr}")).ok()?;
+    (url == local).then(|| url.token_key())
 }
 
 fn check_name(name: &str) -> Result<()> {
@@ -296,12 +292,20 @@ url = "http://127.0.0.1:7979/"
                 url: url.into(),
             };
             assert_eq!(
-                envs.resolve_for_attach(Some("saved"), listen).unwrap(),
+                envs.resolve_for_attach(Some("saved"), listen, |_| panic!(
+                    "explicit selection checks no token"
+                ))
+                .unwrap(),
                 remote
             );
             assert_eq!(
-                envs.resolve_for_attach(None, listen).unwrap(),
-                if local { Target::Local } else { remote }
+                envs.resolve_for_attach(None, listen, |_| Ok(false))
+                    .unwrap(),
+                if local { Target::Local } else { remote.clone() }
+            );
+            assert_eq!(
+                envs.resolve_for_attach(None, listen, |_| Ok(true)).unwrap(),
+                remote
             );
         }
     }
