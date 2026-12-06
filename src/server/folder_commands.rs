@@ -5,23 +5,28 @@
 //! starts its agent without them).
 //!
 //! The folder is writable by agents: inside it no symlink is followed, only
-//! regular files are read, a bounded head of each, and every name and text
-//! goes through the same filters as an agent's own report.
+//! regular files with one name are read, a bounded head of each, and every
+//! name and text goes through the same filters as an agent's own report.
+//!
+//! The folder is also the client's choice and may sit on a mount that never
+//! answers, so nothing in it is touched on the daemon's loop, the trust
+//! check included. Scans have their own slots: a stuck one never takes the
+//! `@path` search with it.
 
 use std::fs::File;
 use std::io::Read;
 use std::os::fd::{AsFd, OwnedFd};
-#[cfg(test)]
-use std::path::Path;
-use std::path::PathBuf;
+use std::path::{Component, Path, PathBuf};
+use std::sync::atomic::{AtomicUsize, Ordering};
 use std::time::{Duration, Instant};
 
-use rustix::fs::{CWD, Dir, FileType, Mode, OFlags, fstat, openat};
+use rustix::fs::{AtFlags, CWD, Dir, FileType, Mode, OFlags, fstat, openat, statat};
 use serde_json::{Value, json};
 
 use super::agent::commands::{self, MAX_COMMANDS, SlashCommand};
 use super::mcp_servers::skill_ok;
 use super::state::Server;
+use super::trust::TrustedFolders;
 
 /// Most folder entries one listing looks at.
 const MAX_ENTRIES: usize = 2_000;
@@ -38,6 +43,30 @@ const BUILT_IN: &[(&str, &str)] = &[
     ),
 ];
 
+/// Scans running at once, over all clients.
+const MAX_SCANS: usize = 2;
+static SCANS: AtomicUsize = AtomicUsize::new(0);
+
+/// A scan slot, given back when dropped.
+pub(super) struct Slot(());
+
+impl Slot {
+    pub(super) fn take() -> Option<Self> {
+        SCANS
+            .try_update(Ordering::AcqRel, Ordering::Acquire, |n| {
+                (n < MAX_SCANS).then_some(n + 1)
+            })
+            .ok()
+            .map(|_| Slot(()))
+    }
+}
+
+impl Drop for Slot {
+    fn drop(&mut self) {
+        SCANS.fetch_sub(1, Ordering::AcqRel);
+    }
+}
+
 pub(super) enum Found {
     /// Answered from what the daemon already knows.
     Known(Vec<SlashCommand>),
@@ -48,8 +77,9 @@ pub(super) enum Found {
 pub(super) struct Scan {
     /// The preset's Claude config folder.
     user: Option<PathBuf>,
-    /// The picked folder, when it is trusted.
+    /// The picked folder; read only when the scan finds it trusted.
     project: Option<PathBuf>,
+    trust: TrustedFolders,
     hidden: Vec<String>,
 }
 
@@ -100,14 +130,10 @@ impl Server {
             .or_else(|| std::env::var_os("HOME").map(|h| PathBuf::from(h).join(".claude")))
             .filter(|dir| dir.is_absolute());
         self.trust.reload();
-        let project = cwd.and_then(|dir| {
-            // The resolved folder is the one the trust list names.
-            let dir = std::fs::canonicalize(dir).ok()?;
-            self.trust.contains(&dir).then_some(dir)
-        });
         Ok(Found::Scan(Scan {
             user,
-            project,
+            project: cwd,
+            trust: self.trust.clone(),
             hidden: self.cfg.skills.hidden.clone(),
         }))
     }
@@ -123,8 +149,10 @@ impl Scan {
         {
             read_into(&mut list, &root, true, deadline);
         }
-        if let Some(project) = &self.project
-            && let Some(root) = open_dir(CWD, project.as_path(), false)
+        if let Some(root) = self
+            .project
+            .as_deref()
+            .and_then(|p| trusted_root(&self.trust, p))
             && let Some(root) = open_dir(&root, ".claude", false)
         {
             read_into(&mut list, &root, false, deadline);
@@ -145,10 +173,30 @@ impl Scan {
     }
 }
 
+/// `dir` opened, if it is on the trust list. The resolved folder is the one
+/// the list names; it is opened from `/` one part at a time without
+/// following a link, so a parent swapped after the check leads nowhere.
+fn trusted_root(trust: &TrustedFolders, dir: &Path) -> Option<OwnedFd> {
+    let dir = std::fs::canonicalize(dir).ok()?;
+    if !trust.contains(&dir) {
+        return None;
+    }
+    let mut fd = open_dir(CWD, "/", false)?;
+    for part in dir.components() {
+        if let Component::Normal(name) = part {
+            fd = open_dir(&fd, name, false)?;
+        }
+    }
+    Some(fd)
+}
+
 /// Add `commands/<name>.md` and `skills/<name>/SKILL.md` under `root`.
 fn read_into(list: &mut Vec<SlashCommand>, root: &OwnedFd, follow: bool, deadline: Instant) {
     if let Some(dir) = open_dir(root, "commands", follow) {
         for file in names(&dir, deadline) {
+            if full(list, deadline) {
+                break;
+            }
             if let Some(name) = file.strip_suffix(".md") {
                 add(list, name, &dir, &file, follow);
             }
@@ -156,6 +204,9 @@ fn read_into(list: &mut Vec<SlashCommand>, root: &OwnedFd, follow: bool, deadlin
     }
     if let Some(dir) = open_dir(root, "skills", follow) {
         for name in names(&dir, deadline) {
+            if full(list, deadline) {
+                break;
+            }
             if skill_ok(&name)
                 && let Some(skill) = open_dir(&dir, name.as_str(), follow)
             {
@@ -163,6 +214,11 @@ fn read_into(list: &mut Vec<SlashCommand>, root: &OwnedFd, follow: bool, deadlin
             }
         }
     }
+}
+
+/// Whether the listing is done: nothing more fits, or the time is up.
+fn full(list: &[SlashCommand], deadline: Instant) -> bool {
+    list.len() >= MAX_COMMANDS || Instant::now() >= deadline
 }
 
 fn flags(follow: bool) -> OFlags {
@@ -197,17 +253,26 @@ fn names(dir: &OwnedFd, deadline: Instant) -> Vec<String> {
 /// Add command `name`, described by the frontmatter of `file` in `dir`. A
 /// missing or irregular file adds nothing.
 fn add(list: &mut Vec<SlashCommand>, name: &str, dir: &OwnedFd, file: &str, follow: bool) {
-    if list.len() >= MAX_COMMANDS {
-        return;
-    }
     let Some(name) = commands::name_of(&json!(name)) else {
         return;
     };
-    // Non-blocking, so a pipe put in the file's place can't stall the open.
+    let regular = |mode| FileType::from_raw_mode(mode) == FileType::RegularFile;
+    // Looked at before the open: opening a device can already act on it.
+    let at = if follow {
+        AtFlags::empty()
+    } else {
+        AtFlags::SYMLINK_NOFOLLOW
+    };
+    if !statat(dir, file, at).is_ok_and(|st| regular(st.st_mode)) {
+        return;
+    }
+    // Non-blocking, so a pipe swapped in meanwhile can't stall the open.
     let Ok(fd) = openat(dir, file, flags(follow), Mode::empty()) else {
         return;
     };
-    if !fstat(&fd).is_ok_and(|st| FileType::from_raw_mode(st.st_mode) == FileType::RegularFile) {
+    // In the folder, a file with a second name may be a hard link to
+    // anything of the user's.
+    if !fstat(&fd).is_ok_and(|st| regular(st.st_mode) && (follow || st.st_nlink == 1)) {
         return;
     }
     let mut head = Vec::new();
@@ -248,22 +313,27 @@ fn frontmatter(head: &str, key: &str) -> Option<String> {
         .filter(|value| !value.is_empty() && !matches!(value.as_str(), "|" | ">" | ">-" | "|-"))
 }
 
-/// For tests: what a scan of these folders lists.
-#[cfg(test)]
-fn scan(user: Option<&Path>, project: Option<&Path>) -> Vec<SlashCommand> {
-    Scan {
-        user: user.map(Path::to_path_buf),
-        project: project.map(Path::to_path_buf),
-        hidden: Vec::new(),
-    }
-    .run()
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
     use std::fs;
     use std::os::unix::fs::symlink;
+
+    /// What a scan of these folders lists, the project one trusted.
+    fn scan(user: Option<&Path>, project: Option<&Path>) -> Vec<SlashCommand> {
+        let state = tempfile::tempdir().unwrap();
+        let mut trust = TrustedFolders::open(TrustedFolders::path(state.path()));
+        if let Some(project) = project {
+            trust.trust(project).unwrap();
+        }
+        Scan {
+            user: user.map(Path::to_path_buf),
+            project: project.map(Path::to_path_buf),
+            trust,
+            hidden: Vec::new(),
+        }
+        .run()
+    }
 
     fn write(path: PathBuf, text: &str) {
         fs::create_dir_all(path.parent().unwrap()).unwrap();
@@ -338,6 +408,11 @@ mod tests {
         )
         .unwrap();
         symlink(&outside, claude.join("skills/away")).unwrap();
+        fs::hard_link(
+            outside.join("commands/secret.md"),
+            claude.join("commands/twin.md"),
+        )
+        .unwrap();
         rustix::fs::mkfifoat(
             CWD,
             claude.join("commands/pipe.md").as_path(),
@@ -352,5 +427,17 @@ mod tests {
         fs::create_dir_all(&other).unwrap();
         symlink(&outside, other.join(".claude")).unwrap();
         assert_eq!(scan(None, Some(&other)).len(), BUILT_IN.len());
+
+        // A folder that isn't trusted is not read at all.
+        let plain = dir.path().join("plain");
+        write(plain.join(".claude/commands/mine.md"), "x");
+        let untrusted = Scan {
+            user: None,
+            project: Some(plain.clone()),
+            trust: TrustedFolders::default(),
+            hidden: Vec::new(),
+        };
+        assert_eq!(untrusted.run().len(), BUILT_IN.len());
+        assert!(named(&scan(None, Some(&plain)), "mine").is_some());
     }
 }

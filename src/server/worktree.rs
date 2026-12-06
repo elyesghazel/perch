@@ -1057,14 +1057,16 @@ impl Server {
                     Ok(Found::Known(commands)) => {
                         self.deliver(reply, Ok(json!({ "ok": true, "commands": commands })))
                     }
-                    Ok(Found::Scan(scan)) => match super::composer::Walk::take() {
+                    Ok(Found::Scan(scan)) => match super::folder_commands::Slot::take() {
                         Some(slot) => self.worktree_job(reply, move || {
                             let commands = scan.run();
                             drop(slot);
                             Step::Diff(Ok(json!({ "ok": true, "commands": commands })))
                         }),
-                        None => self
-                            .deliver(reply, Err(Refused::other("too many file searches running"))),
+                        None => self.deliver(
+                            reply,
+                            Err(Refused::other("too many command listings running")),
+                        ),
                     },
                     Err(e) => self.deliver(reply, Err(Refused::other(e))),
                 }
