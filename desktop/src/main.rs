@@ -17,6 +17,7 @@ mod local;
 mod notify;
 #[path = "../../src/protocol_version.rs"]
 mod protocol_version;
+mod setup;
 mod shell;
 mod target;
 mod tray;
@@ -43,13 +44,19 @@ fn main() {
             std::process::exit(2);
         }
     };
-    if let Some(code) = pair_code
+    if let Some(code) = &pair_code
         && args.is_empty()
-        && !catalog.pair_start_with(local::LOCAL_ENV, &code)
+        && !catalog.pair_start_with(local::LOCAL_ENV, code)
     {
         eprintln!("perch-desktop: ignored a pairing code for a non-local environment");
     }
-    if let Err(why) = &catalog.start {
+    let auto = args
+        .is_empty()
+        .then(setup::possible)
+        .flatten()
+        .filter(|_| pair_code.is_none())
+        .and_then(|perch| setup::plan(&catalog, &target::config_dir(), perch));
+    if let (Err(why), None) = (&catalog.start, &auto) {
         eprintln!("perch-desktop: {why}");
     }
 
@@ -92,6 +99,7 @@ fn main() {
                 catalog.start.clone(),
                 offer,
                 catalog.pair_on_launch,
+                auto.clone(),
             )?;
             update::check(app.handle(), false);
             Ok(())

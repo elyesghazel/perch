@@ -10,7 +10,7 @@
 //! round trip, never a URL) and to switch to a name on it.
 
 use std::collections::BTreeMap;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::sync::{Mutex, MutexGuard};
 use std::thread;
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
@@ -24,7 +24,7 @@ use tauri::{AppHandle, Manager, Url, WebviewUrl, WebviewWindow, WebviewWindowBui
 
 use crate::protocol_version::PROTOCOL_VERSION;
 use crate::target::{self, BrowserLimit, Catalog, Target};
-use crate::{health, local, notify, tray, update};
+use crate::{health, local, notify, setup, tray, update};
 
 /// The scheme of the app's own pages.
 pub const SCHEME: &str = "perch-shell";
@@ -84,6 +84,8 @@ enum Page {
     Unreachable(usize, String),
     Incompatible(usize, u32),
     Choose(String),
+    /// A first start: the daemon on this computer is being set up (#119).
+    Setup,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -121,6 +123,11 @@ struct State {
     local: Option<Url>,
     /// Pairing with it or adding an environment is on its way.
     adding: bool,
+    /// The default environment is this computer's daemon: pair with it, once,
+    /// if its page loads without a login (#119). The `perch` to ask.
+    unpaired: Option<(usize, PathBuf)>,
+    /// A code for the next window of that environment.
+    pair_next: Option<(usize, String)>,
 }
 
 /// Who asked for a switch.
@@ -196,7 +203,7 @@ impl Shell {
             Content::Page(
                 Page::Connecting(at) | Page::Unreachable(at, _) | Page::Incompatible(at, _),
             ) => Some(*at),
-            Content::Page(Page::Choose(_)) => None,
+            Content::Page(Page::Choose(_) | Page::Setup) => None,
         }
     }
 
@@ -294,15 +301,26 @@ pub fn start(
     catalog_start: Result<usize, String>,
     offer: Offer,
     pair_on_launch: bool,
+    auto: Option<setup::Auto>,
 ) -> Result<()> {
     let shell = app.state::<Shell>();
     *shell.offer.lock().unwrap_or_else(|e| e.into_inner()) = offer;
-    match catalog_start {
-        Ok(at) => {
+    match (catalog_start, auto) {
+        (Ok(at), Some(setup::Auto::Local { perch, .. })) => {
+            shell.state().unpaired = Some((at, perch.clone()));
+            open(app, Content::Page(Page::Connecting(at)), By::User, false)?;
+            wake_local(app, at, perch)?;
+        }
+        (Ok(at), _) => {
             open(app, Content::Page(Page::Connecting(at)), By::User, false)?;
             connect(app, at, By::User, pair_on_launch)?;
         }
-        Err(why) => {
+        (Err(_), Some(setup::Auto::FirstRun { perch })) => {
+            shell.state().adding = true;
+            open(app, Content::Page(Page::Setup), By::User, false)?;
+            set_up_local(app, perch);
+        }
+        (Err(why), _) => {
             open(app, Content::Page(Page::Choose(why)), By::User, false)?;
             look_for_local(app);
         }
@@ -310,9 +328,98 @@ pub fn start(
     Ok(())
 }
 
-/// With no environments at all, ask whether a daemon answers on this
-/// computer; the page then offers it. Only a perch daemon (it names its
-/// protocol) counts.
+/// Start the daemon of this computer's environment if nothing answers there,
+/// then connect to it like to any other.
+fn wake_local(app: &AppHandle, at: usize, perch: PathBuf) -> Result<()> {
+    let shell = app.state::<Shell>();
+    let url = shell.targets[at].url.clone().map_err(|e| anyhow!(e))?;
+    let wanted = shell.state().wanted;
+    let app = app.clone();
+    thread::spawn(move || {
+        if health::probe(&url).is_err()
+            // The code is not used here: the page may well be paired already.
+            && let Err(e) = setup::Starter::pick()
+                .and_then(|starter| setup::pair(&perch, Some(&starter)))
+        {
+            eprintln!("perch-desktop: can't start the daemon on this computer: {e:#}");
+        }
+        let handle = app.clone();
+        let done = app.run_on_main_thread(move || {
+            // Unless another environment was picked meanwhile.
+            if handle.state::<Shell>().state().wanted == wanted
+                && let Err(e) = connect(&handle, at, By::User, false)
+            {
+                eprintln!("perch-desktop: {e:#}");
+            }
+        });
+        if let Err(e) = done {
+            eprintln!("perch-desktop: can't reach the window thread: {e}");
+        }
+    });
+    Ok(())
+}
+
+/// The page of this computer's daemon loaded. Without a login in its cookie
+/// store, fetch a code from that daemon and open the page again with it. A
+/// device that was revoked still has its cookie, so it stays out.
+fn pair_if_unpaired(window: WebviewWindow, at: usize, url: Url) {
+    let app = window.app_handle().clone();
+    let Some(shell) = app.try_state::<Shell>() else {
+        return;
+    };
+    let Some((_, perch)) = shell.state().unpaired.take_if(|(n, _)| *n == at) else {
+        return;
+    };
+    // Off the main thread: reading cookies waits for it.
+    thread::spawn(move || {
+        let code = match window.cookies_for_url(url.clone()) {
+            Ok(cookies) if logged_in(cookies.iter().map(|c| c.name())) => return,
+            Ok(_) => setup::pair(&perch, None),
+            Err(e) => Err(e.into()),
+        };
+        let code = match code {
+            Ok(code) if target::same_origin(&code.url, &url) => code.code,
+            Ok(code) => {
+                eprintln!(
+                    "perch-desktop: the daemon on this computer listens on {}, not {url}",
+                    code.url
+                );
+                return;
+            }
+            Err(e) => {
+                eprintln!("perch-desktop: can't pair with this computer: {e:#}");
+                return;
+            }
+        };
+        let label = window.label().to_owned();
+        let handle = app.clone();
+        let done = app.run_on_main_thread(move || {
+            {
+                let shell = handle.state::<Shell>();
+                let mut state = shell.state();
+                let shown = matches!(&state.window, Some((l, _)) if *l == label);
+                if !shown {
+                    return;
+                }
+                state.pair_next = Some((at, code));
+            }
+            if let Err(e) = open(&handle, Content::Daemon(at), By::Page, false) {
+                eprintln!("perch-desktop: can't open a window: {e:#}");
+            }
+        });
+        if let Err(e) = done {
+            eprintln!("perch-desktop: can't reach the window thread: {e}");
+        }
+    });
+}
+
+/// Whether a daemon's cookie store holds a login.
+fn logged_in<'a>(mut names: impl Iterator<Item = &'a str>) -> bool {
+    names.any(|name| matches!(name, "perch_token" | "__Host-perch_token"))
+}
+
+/// With no environments at all, offer the daemon on this computer: at once if
+/// the app can start it, else only when one answers (it names its protocol).
 fn look_for_local(app: &AppHandle) {
     let shell = app.state::<Shell>();
     if !local::offers_local(&shell.targets) {
@@ -321,6 +428,11 @@ fn look_for_local(app: &AppHandle) {
     let Some(url) = local::local_url(&shell.config_dir) else {
         return;
     };
+    if setup::possible().is_some() {
+        shell.state().local = Some(url);
+        reload_choice(app);
+        return;
+    }
     let app = app.clone();
     thread::spawn(move || {
         let Ok(health::Probe {
@@ -331,19 +443,25 @@ fn look_for_local(app: &AppHandle) {
         };
         let handle = app.clone();
         let _ = app.run_on_main_thread(move || {
-            let shell = handle.state::<Shell>();
-            shell.state().local = Some(url);
-            if let Some(window) = window(&handle)
-                && matches!(
-                    &shell.state().window,
-                    Some((_, Content::Page(Page::Choose(_))))
-                )
-                && let Err(e) = window.reload()
-            {
-                eprintln!("perch-desktop: can't show the local daemon: {e}");
-            }
+            handle.state::<Shell>().state().local = Some(url);
+            reload_choice(&handle);
         });
     });
+}
+
+/// Draw the page asking for a choice again, if it is on screen.
+fn reload_choice(app: &AppHandle) {
+    let shell = app.state::<Shell>();
+    let choosing = matches!(
+        &shell.state().window,
+        Some((_, Content::Page(Page::Choose(_))))
+    );
+    if choosing
+        && let Some(window) = window(app)
+        && let Err(e) = window.reload()
+    {
+        eprintln!("perch-desktop: can't show the local daemon: {e}");
+    }
 }
 
 /// Whether the app's own page asking for a choice is on screen and nothing is
@@ -376,10 +494,10 @@ fn failed(app: &AppHandle, why: &anyhow::Error) {
     if let Err(e) = open(app, Content::Page(page), By::User, false) {
         eprintln!("perch-desktop: {e:#}");
     }
+    look_for_local(app);
 }
 
-/// "Use perch on this computer": a fresh code from the local daemon, the
-/// environment in the file as `default`, and the app again, pairing itself.
+/// "Use perch on this computer".
 fn use_local(app: &AppHandle, label: &str) {
     let shell = app.state::<Shell>();
     if shell.state().local.is_none() {
@@ -388,12 +506,19 @@ fn use_local(app: &AppHandle, label: &str) {
     if !local::offers_local(&shell.targets) || !begin_adding(app, label) {
         return;
     }
-    let config_dir = shell.config_dir.clone();
+    set_up_local(app, setup::possible().unwrap_or_else(local::perch_binary));
+}
+
+/// A code from the daemon on this computer (started first if the app can and
+/// nothing answers), the environment in the file as `default`, and the app
+/// again, pairing itself.
+fn set_up_local(app: &AppHandle, perch: PathBuf) {
+    let config_dir = app.state::<Shell>().config_dir.clone();
     let app = app.clone();
     thread::spawn(move || {
-        // The probe only decided to offer it: the code goes to the listener
-        // of the daemon that issued it, which may not be the probed port.
-        let result = local::issue_code(&local::perch_binary()).and_then(|code| {
+        let result = local_code(&config_dir, &perch).and_then(|code| {
+            // The probe only decided what to start: the code goes to the
+            // listener of the daemon that issued it, which may be elsewhere.
             local::add_environment(&config_dir, local::LOCAL_ENV, code.url.as_str())?;
             Ok(code.code)
         });
@@ -404,6 +529,14 @@ fn use_local(app: &AppHandle, label: &str) {
             }
         });
     });
+}
+
+fn local_code(config_dir: &Path, perch: &Path) -> Result<local::Code> {
+    let silent = local::local_url(config_dir).is_some_and(|url| health::probe(&url).is_err());
+    let starter = (silent && setup::possible().is_some())
+        .then(setup::Starter::pick)
+        .transpose()?;
+    setup::pair(perch, starter.as_ref())
 }
 
 /// The form on the page: add a remote environment by name and URL.
@@ -622,7 +755,13 @@ fn build(
             if shell.used.lock().unwrap_or_else(|e| e.into_inner())[*at] {
                 url.set_fragment(None);
             }
+            let own = shell.state().pair_next.take_if(|(n, _)| n == at);
+            let pair_on_launch = pair_on_launch || own.is_some();
+            if let Some((_, code)) = own {
+                url.set_fragment(Some(&format!("pair={code}")));
+            }
             let loaded = *at;
+            let page = daemon.clone();
             let popup_daemon = daemon.clone();
             let daemon_url = daemon.clone();
             let limit = BrowserLimit::new(Duration::from_secs(1));
@@ -639,6 +778,7 @@ fn build(
                         && let Some(shell) = window.try_state::<Shell>()
                     {
                         shell.used.lock().unwrap_or_else(|e| e.into_inner())[loaded] = true;
+                        pair_if_unpaired(window, loaded, page.clone());
                     }
                 })
                 .on_navigation(move |url| target::may_navigate(&daemon, url))
@@ -1028,10 +1168,15 @@ fn render(targets: &[Target], page: &Page, updates: bool, local: Option<&Url>) -
             Some(*at),
         ),
         Page::Choose(why) => ("Choose an environment".to_string(), vec![escape(why)], None),
+        Page::Setup => (
+            "Setting up perch on this computer…".to_string(),
+            vec!["Starting the daemon and pairing this app with it.".to_string()],
+            None,
+        ),
     };
     let skip = match page {
         Page::Connecting(at) | Page::Unreachable(at, _) | Page::Incompatible(at, _) => Some(*at),
-        Page::Choose(_) => None,
+        Page::Choose(_) | Page::Setup => None,
     };
     let mut items = String::new();
     let choosing = matches!(page, Page::Choose(_));
