@@ -2,6 +2,7 @@
 // frames tagged with `t`, PTY bytes in binary frames
 // `[u8 kind][u32 pane][u64 offset][bytes]`, big endian.
 
+import type { ProfileFields } from "./profiles";
 import type { Appearance, AppearanceEdit } from "./appearance";
 
 export const PROTOCOL_VERSION = 2;
@@ -465,6 +466,9 @@ export type Request =
   | ({ op: "search" } & SearchQuery)
   | ({ op: "memory" } & MemoryAction)
   | { op: "profiles" }
+  | { op: "profile_get"; handle: string }
+  | { op: "profile_save"; handle: string; profile: ProfileFields; create: boolean }
+  | { op: "profile_delete"; handle: string }
   | { op: "room_say"; thread: PaneId; handles: string[]; text: string };
 
 export type WatcherSource =

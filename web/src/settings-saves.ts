@@ -4,7 +4,7 @@ import type { ReplyResult, Request } from "./protocol";
 
 const SAVES = new Set([
   "appearance_set", "provider_set", "provider_account_add", "mcp_set", "mcp_remove", "skill_set", "notify_kinds",
-  "remote_set", "revoke", "dictation_remove",
+  "remote_set", "revoke", "dictation_remove", "profile_save", "profile_delete",
 ]);
 
 /** Whether a request changes a setting. */

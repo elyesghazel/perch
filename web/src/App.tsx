@@ -1,4 +1,5 @@
-import { profilesOf } from "./mentions";
+import { profilesOf, runningAgents } from "./mentions";
+import { Dismiss } from "./dismiss";
 import { DictationEnv, DictationOffer, DictationShown } from "./dictate";
 import { DictationInstall } from "./dictate-install";
 import { archivedThreads, threadChoices } from "./threads";
@@ -919,6 +920,13 @@ function Session({ name, openHome, systemLight, onRetry, onPaired }: SessionProp
               return reply?.ok ? null : (reply?.error ?? "not sent");
             },
             members: (thread) => [...panesRef.current.values()].filter((p) => p.parent === thread && p.agent?.profile),
+            agents: (thread) => runningAgents(panesRef.current.values(), thread),
+            create: features.includes("profile_edit")
+              ? () => {
+                  setSettingsAt("profiles:new");
+                  setDialog("settings");
+                }
+              : undefined,
           }
         : undefined,
       ports: async (pane) => {
@@ -1096,19 +1104,28 @@ function Session({ name, openHome, systemLight, onRetry, onPaired }: SessionProp
     else setNewSchedule(true);
   }
 
+  const canEditProfiles = features.includes("profile_edit");
+
+  function newProfile() {
+    setSettingsAt("profiles:new");
+    setDialog("settings");
+  }
+
   /** A room starts with a mention in a thread: the focused one, if it is one. */
   async function newRoom() {
+    // With no profile yet, the way into a room is to make one (#120).
+    const result = await request({ op: "profiles" });
+    if ("Err" in result) return setNotice(result.Err);
+    if (!profilesOf(result.Ok).length) {
+      if (canEditProfiles) newProfile();
+      else setNotice("No agent profiles yet: add one to bring it into a room");
+      return;
+    }
     const meta = focused === null ? undefined : panesRef.current.get(focused);
     const thread = meta?.agent && !meta.agent.profile && !meta.agent.settled ? meta : undefined;
     if (!thread) {
       show("home");
       setNotice("A room starts in a thread: open or start one, then press + on Rooms or type @name on a new line");
-      return;
-    }
-    const result = await request({ op: "profiles" });
-    if ("Err" in result) return setNotice(result.Err);
-    if (!profilesOf(result.Ok).length) {
-      setNotice("No agent profiles yet: add one to bring it into a room");
       return;
     }
     openPane(thread.id);
@@ -1756,6 +1773,7 @@ function Session({ name, openHome, systemLight, onRetry, onPaired }: SessionProp
           notifications={permission}
           onNotifications={enableNotifications}
           section={settingsAt}
+          profilesSupported={features.includes("profile_edit")}
           onSignIn={async (target) => {
             expectSpawn.current = true;
             const result = await command({ op: "setup_sign_in", target, area: newArea() });
@@ -1847,8 +1865,9 @@ function Session({ name, openHome, systemLight, onRetry, onPaired }: SessionProp
         </div>
       )}
       {notice && (
-        <div className="banner error" onClick={() => setNotice(null)}>
-          {notice}
+        <div className="banner error dismissable" role="alert">
+          <span>{notice}</span>
+          <Dismiss onClick={() => setNotice(null)} />
         </div>
       )}
     </>
@@ -2094,9 +2113,12 @@ function Session({ name, openHome, systemLight, onRetry, onPaired }: SessionProp
             )}
             {banners}
             {deskView === "panes" && current?.ring && (
-              <div className={`banner ring ${current.ring.kind}`}>
-                {current.ring.kind === "attention" ? "Needs you" : "Done"}
-                {current.ring.message ? `: ${current.ring.message}` : ""}
+              <div className={`banner ring dismissable ${current.ring.kind}`}>
+                <span>
+                  {current.ring.kind === "attention" ? "Needs you" : "Done"}
+                  {current.ring.message ? `: ${current.ring.message}` : ""}
+                </span>
+                <Dismiss onClick={() => conn.current?.send({ t: "ack_ring", pane: current.id, dismiss: true })} />
               </div>
             )}
             {deskView === "inbox" && (

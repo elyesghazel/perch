@@ -2,7 +2,7 @@
 // are untrusted: text only.
 
 import { Markdown } from "./md";
-import type { Profile } from "./mentions";
+import type { Profile, Running } from "./mentions";
 import { activity, activityLabel } from "./model";
 import type { PaneId, PaneMeta } from "./protocol";
 import { visible } from "./visible";
@@ -14,6 +14,10 @@ export interface RoomHost {
   say(pane: PaneId, handles: string[], text: string): Promise<string | null>;
   /** The open profile sessions of the thread in `pane`. */
   members(pane: PaneId): PaneMeta[];
+  /** The other agents open on this daemon, for `@` (#120). */
+  agents(pane: PaneId): Running[];
+  /** Open the form for a new profile; undefined with a daemon that can't. */
+  create?: () => void;
 }
 
 export function Avatar({ profile }: { profile: Profile }) {

@@ -909,7 +909,23 @@ code {
 .banner.error {
   background: var(--bad-soft);
   color: var(--bad);
-  cursor: pointer;
+}
+.dismissable {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.75rem;
+}
+.banner.dismissable {
+  align-items: center;
+  padding-block: 0.25rem;
+}
+.dismissable > span:first-child {
+  flex: 1;
+  min-width: 0;
+}
+.dismiss {
+  flex: none;
+  color: inherit;
 }
 .banner.ring.attention {
   background: var(--need-soft);
@@ -3525,6 +3541,10 @@ button.search-hit:hover {
 }
 .history-banner .button {
   margin-left: auto;
+}
+.history-banner .error {
+  min-width: 0;
+  overflow-wrap: anywhere;
 }
 .chat-log .flash {
   animation: flash 1.6s var(--ease);
@@ -6198,6 +6218,9 @@ input[type="radio"] {
 }
 .prov-form textarea {
   resize: vertical;
+}
+.profile-form {
+  scroll-margin: 0.5rem;
 }
 
 /* Suggested providers and their install plan (#79). */

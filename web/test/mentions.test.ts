@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { complete, mentionAt, mentionedHandles, profilesOf, suggestions } from "../src/mentions.ts";
+import { agentSuggestions, complete, mentionAt, mentionedHandles, pointAt, profilesOf, runningAgents, suggestions, without } from "../src/mentions.ts";
 
 const profiles = [
   { handle: "ada", name: "Ada" },
@@ -39,4 +39,37 @@ test("a reply that is not a profile list gives nothing", () => {
     { handle: "a", name: "A", avatar: null },
   ]);
   assert.deepEqual(profilesOf(null), []);
+});
+
+test("other running agents are offered, never profile sessions or put-aside threads", () => {
+  const pane = (id: number, agent: object | null, more = {}) => ({
+    id,
+    title: `t${id}`,
+    name: null,
+    exited: null,
+    agent: agent && { running: true, ...agent },
+    ...more,
+  });
+  const found = runningAgents(
+    [
+      pane(1, {}),
+      pane(2, {}, { name: "Docs" }),
+      pane(3, { profile: { handle: "ada" } }),
+      pane(4, { settled: true }),
+      pane(5, { archived: true }),
+      pane(6, { running: false }),
+      pane(7, null),
+      pane(8, {}, { exited: 0 }),
+    ],
+    1,
+  );
+  assert.deepEqual(found, [{ pane: 2, title: "Docs" }]);
+  assert.equal(agentSuggestions(found, "do").length, 1);
+  assert.equal(agentSuggestions(found, "2").length, 1);
+  assert.equal(agentSuggestions(found, "x").length, 0);
+});
+
+test("pointing at an agent puts only its pane number into the text", () => {
+  assert.deepEqual(pointAt("ask @do about it", 4, 7, 2), { text: "ask perch pane 2 about it", caret: 17 });
+  assert.deepEqual(without("hi @ne", 3, 6), { text: "hi ", caret: 3 });
 });

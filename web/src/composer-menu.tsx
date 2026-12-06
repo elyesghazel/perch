@@ -12,7 +12,8 @@ import {
   type SlashCommand,
   slashAt,
 } from "./completions";
-import { complete, type Profile, suggestions } from "./mentions";
+import { agentSuggestions, complete, pointAt, type Profile, type Running, suggestions, without } from "./mentions";
+import { Icon } from "./icons";
 import { Avatar, type RoomHost } from "./rooms";
 import { visible } from "./visible";
 import { Pressable } from "./ui";
@@ -20,6 +21,8 @@ import { Pressable } from "./ui";
 export interface ComposerSources {
   /** Profiles to mention (#36); undefined where none can be. */
   room?: RoomHost;
+  /** The pane the composer writes to. */
+  pane?: number;
   /** The agent's slash commands, or null when the daemon didn't list them. */
   commands?: () => Promise<SlashCommand[] | null>;
   /** What the commands belong to where it can change under the box (the
@@ -31,6 +34,8 @@ export interface ComposerSources {
 
 type Item =
   | { kind: "profile"; key: string; profile: Profile }
+  | { kind: "agent"; key: string; agent: Running }
+  | { kind: "new-profile"; key: string }
   | { kind: "command"; key: string; command: SlashCommand }
   | { kind: "file"; key: string; path: string };
 
@@ -113,20 +118,38 @@ export function useComposerMenu(
     const q = at.query.toLowerCase();
     const paths = files.paths.filter((p) => files.query === at.query || p.toLowerCase().includes(q));
     const found: Item[] = paths.map((path) => ({ kind: "file", key: `#${path}`, path }));
-    items = [...people, ...found].slice(0, MENU_SIZE);
+    const running = sources.room && sources.pane !== undefined ? sources.room.agents(sources.pane) : [];
+    const agents: Item[] = agentSuggestions(running, q).map((agent) => ({
+      kind: "agent",
+      key: `pane ${agent.pane}`,
+      agent,
+    }));
+    // Room for "New profile" below: after a bare `@`, or under other matches,
+    // never alone under a word, so Enter on an unknown name still sends.
+    const create = sources.room?.create ? 1 : 0;
+    items = [...people, ...agents, ...found].slice(0, MENU_SIZE - create);
     const exact =
       items.length === 1 &&
       ((items[0]!.kind === "profile" && items[0]!.profile.handle === at.query) ||
         (items[0]!.kind === "file" && items[0]!.path === at.query));
     if (exact) items = [];
+    else if (create && (items.length > 0 || at.query === "")) items.push({ kind: "new-profile", key: "new-profile" });
   }
   const index = Math.min(picked, Math.max(0, items.length - 1));
 
   function accept(item: Item) {
     if (!word) return;
+    if (item.kind === "new-profile") {
+      const done = without(text, word.start, caret);
+      apply(done.text, done.caret);
+      sources.room?.create?.();
+      return;
+    }
     const done =
       item.kind === "profile"
         ? complete(text, word.start, caret, item.profile.handle)
+        : item.kind === "agent"
+          ? pointAt(text, word.start, caret, item.agent.pane)
         : item.kind === "command"
           ? replaceWord(text, word.start, caret, `/${item.command.name}`)
           : replaceWord(text, word.start, caret, `@${item.path}`);
@@ -168,6 +191,19 @@ export function ComposerMenu({ menu }: { menu: ReturnType<typeof useComposerMenu
                 <Avatar profile={item.profile} />
                 <span className="strong">@{item.profile.handle}</span>
                 <span className="faint">{visible(item.profile.name)}</span>
+              </>
+            )}
+            {item.kind === "agent" && (
+              <>
+                <Icon name="term" />
+                <span className="strong menu-name">pane {item.agent.pane}</span>
+                <span className="faint">{visible(item.agent.title)}</span>
+              </>
+            )}
+            {item.kind === "new-profile" && (
+              <>
+                <Icon name="plus" />
+                <span className="strong">New profile</span>
               </>
             )}
             {item.kind === "command" && (

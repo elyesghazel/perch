@@ -24,6 +24,7 @@ import { Markdown } from "./md";
 import { type WidgetAnswer, WidgetContext } from "./widget-view";
 import { MemoryCard } from "./memory";
 import { mentionAsks, takeMention, withMention } from "./mention-ask";
+import { Dismiss } from "./dismiss";
 import { mentionedHandles, type Profile, profileOf } from "./mentions";
 import { ComposerMenu, useComposerMenu } from "./composer-menu";
 import type { SlashCommand } from "./completions";
@@ -568,6 +569,8 @@ export function ChatView({
   const stick = useRef(true);
   const [text, setText] = useState("");
   const [error, setError] = useState<string | null>(null);
+  // Put away for as long as this pane stays on screen (#120).
+  const [trustHidden, setTrustHidden] = useState(false);
   const [sending, setSending] = useState(false);
   const [editing, setEditing] = useState<{ event: number; text: string } | null>(null);
   const [forking, setForking] = useState(false);
@@ -657,6 +660,7 @@ export function ChatView({
   const sources = useMemo(
     () => ({
       room,
+      pane,
       commands: host.commands && (() => host.commands!(pane)),
       files: host.findFiles && ((query: string) => host.findFiles!(pane, query)),
     }),
@@ -917,7 +921,7 @@ export function ChatView({
       }}
       onDrop={drop}
     >
-      {agent.untrusted === true && (
+      {agent.untrusted === true && !trustHidden && (
         <div className="trust-banner" role="status">
           <span>
             {agent.provider === "codex"
@@ -929,14 +933,14 @@ export function ChatView({
           <Button disabled={!host.live} onClick={() => void trust()}>
             Trust folder
           </Button>
+          <Dismiss label="Hide this notice" onClick={() => setTrustHidden(true)} />
         </div>
       )}
       {refusal !== undefined && (
         <div className="history-banner" role="alert">
           <span className="error">{refusal}</span>
-          <Button variant="quiet" onClick={() => host.logs.dismiss(pane)}>
-            Dismiss
-          </Button>
+          <span className="spacer" />
+          <Dismiss onClick={() => host.logs.dismiss(pane)} />
         </div>
       )}
       {log?.anchor !== undefined && (
@@ -1121,10 +1125,18 @@ export function ChatView({
         )}
       </form>
       {(error ?? dictation.error) && (
-        <p className="error chat-error" role="status">
-          {error ?? visible(dictation.error!)}
-          {!error && <InstallOffer dictation={dictation} />}
-        </p>
+        <div className="error chat-error dismissable" role="status">
+          <span>
+            {error ?? visible(dictation.error!)}
+            {!error && <InstallOffer dictation={dictation} />}
+          </span>
+          <Dismiss
+            onClick={() => {
+              setError(null);
+              dictation.clearError();
+            }}
+          />
+        </div>
       )}
       {dropping && (
         <div className="drop-hint" aria-hidden="true">

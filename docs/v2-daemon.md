@@ -481,6 +481,9 @@ only that agent.
     `0600` beside the target and renamed over it, so a link there is replaced and never written through;
     it drops a hand-written file's comments. `create` never replaces a file, and perch creates at most 64.
     Open sessions take an edit at their next start; after a delete they do not start again.
+    The web edits them in Settings, Profiles. Rooms + with no profile opens the new-profile form, and the
+    composer's `@` menu lists profiles, other running agents (inserting only `perch pane <n>`, never
+    their titles, which are agents' own words) and "New profile".
   - "Continue in new thread" from a profile session starts a plain agent, as the person picks it.
     User-level Claude settings (hooks, plugins) still load.
 - Rooms (#36): a thread and the profile sessions mentioned in it. `request{RoomSay{thread, handles, text}}`

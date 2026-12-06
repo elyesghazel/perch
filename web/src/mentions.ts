@@ -23,6 +23,51 @@ export function mentionedHandles(text: string, profiles: Profile[]): string[] {
   return [...found];
 }
 
+/** Another agent at work or open, which a message can point the thread's agent
+ * at. Only its pane number goes into the text: titles are agents' own words. */
+export interface Running {
+  pane: number;
+  title: string;
+}
+
+/** The open agent threads other than `pane`: no profile sessions (those have
+ * their handle), nothing settled or archived. */
+export function runningAgents(
+  panes: Iterable<{
+    id: number;
+    title: string;
+    name: string | null;
+    exited: number | null;
+    agent?: { profile?: unknown; settled?: boolean; archived?: boolean; running: boolean; generated_title?: string } | null;
+  }>,
+  pane: number,
+): Running[] {
+  return [...panes]
+    .filter((p) => p.id !== pane && p.exited === null && p.agent?.running)
+    .filter((p) => !p.agent!.profile && !p.agent!.settled && !p.agent!.archived)
+    .map((p) => ({ pane: p.id, title: p.name || p.agent!.generated_title || p.title }));
+}
+
+/** The running agents that fit what was typed: by title or pane number. */
+export function agentSuggestions(agents: Running[], query: string): Running[] {
+  return agents
+    .filter((a) => String(a.pane) === query || a.title.toLowerCase().includes(query))
+    .slice(0, 4);
+}
+
+/** `text` with the word at `start`..`caret` replaced by a pointer to a pane. */
+export function pointAt(text: string, start: number, caret: number, pane: number): { text: string; caret: number } {
+  const rest = text.slice(caret).replace(/^[a-z0-9-]*/, "");
+  const head = `${text.slice(0, start)}perch pane ${pane} `;
+  return { text: head + rest.replace(/^ /, ""), caret: head.length };
+}
+
+/** `text` without the word at `start`..`caret`. */
+export function without(text: string, start: number, caret: number): { text: string; caret: number } {
+  const rest = text.slice(caret).replace(/^[a-z0-9-]*/, "");
+  return { text: text.slice(0, start) + rest, caret: start };
+}
+
 /** The `@name` being typed right before the caret, or null. */
 export function mentionAt(text: string, caret: number): { start: number; query: string } | null {
   const match = /(?:^|[\s(])@([a-z0-9-]*)$/.exec(text.slice(0, caret));

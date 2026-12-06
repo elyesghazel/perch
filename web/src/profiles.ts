@@ -1,0 +1,92 @@
+// Editing agent profiles (#120): the form's fields and the file's.
+
+export interface ProfileFields {
+  name: string;
+  avatar?: string;
+  model?: string;
+  instructions: string;
+  /** Claude built-in tools the profile is limited to; absent: no limit. */
+  tools?: string[];
+  memory?: string;
+}
+
+export interface ProfileForm {
+  handle: string;
+  name: string;
+  avatar: string;
+  model: string;
+  instructions: string;
+  /** Limited to `tools`; an empty list then means no tools at all. */
+  limit: boolean;
+  tools: string;
+  memory: string;
+}
+
+export const emptyForm: ProfileForm = {
+  handle: "",
+  name: "",
+  avatar: "",
+  model: "",
+  instructions: "",
+  limit: false,
+  tools: "",
+  memory: "",
+};
+
+/** What the daemon accepts as a handle. */
+export const HANDLE = /^[a-z][a-z0-9-]{0,47}$/;
+
+/** A handle suggested for `name`. */
+export function handleFrom(name: string): string {
+  return name
+    .toLowerCase()
+    .normalize("NFKD")
+    .replace(/\p{M}/gu, "")
+    .replace(/[^a-z0-9]+/g, "-")
+    .replace(/^[^a-z]+/, "")
+    .slice(0, 48)
+    .replace(/-+$/, "");
+}
+
+export function toolList(text: string): string[] {
+  return text.split(/[\s,]+/).filter(Boolean);
+}
+
+export function fieldsOf(form: ProfileForm): ProfileFields {
+  return {
+    name: form.name.trim(),
+    avatar: form.avatar.trim() || undefined,
+    model: form.model.trim() || undefined,
+    instructions: form.instructions,
+    tools: form.limit ? toolList(form.tools) : undefined,
+    memory: form.memory.trim() ? form.memory : undefined,
+  };
+}
+
+export function formOf(handle: string, fields: ProfileFields): ProfileForm {
+  return {
+    handle,
+    name: fields.name,
+    avatar: fields.avatar ?? "",
+    model: fields.model ?? "",
+    instructions: fields.instructions,
+    limit: !!fields.tools,
+    tools: fields.tools?.join(", ") ?? "",
+    memory: fields.memory ?? "",
+  };
+}
+
+/** The `profile_get` reply, or null when it isn't one. */
+export function fieldsFrom(value: unknown): ProfileFields | null {
+  const p = (value as { profile?: Record<string, unknown> } | null)?.profile;
+  if (typeof p?.name !== "string" || typeof p.instructions !== "string") return null;
+  const text = (v: unknown) => (typeof v === "string" ? v : undefined);
+  return {
+    name: p.name,
+    avatar: text(p.avatar),
+    model: text(p.model),
+    instructions: p.instructions,
+    tools: Array.isArray(p.tools) ? p.tools.filter((t) => typeof t === "string") : undefined,
+    memory: text(p.memory),
+  };
+}

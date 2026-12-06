@@ -86,6 +86,8 @@ export interface Dictation {
   /** The recording or transcription takes the text box. */
   active: boolean;
   error: string | null;
+  /** Put the error away. */
+  clearError(): void;
   start(): void;
   stop(): void;
   cancel(): void;
@@ -170,6 +172,7 @@ export function useDictation(live: boolean, onText: (text: string) => void): Dic
     phase,
     active: phase.kind !== "idle",
     error,
+    clearError: () => setError(null),
     start,
     stop: () => {
       if (phase.kind === "starting") cancel();

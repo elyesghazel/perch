@@ -14,6 +14,7 @@ import { McpSettings } from "./mcp-settings";
 import { MemorySettings } from "./memory";
 import { NotifyKindsSettings } from "./notify-settings";
 import { type PrefsApi, ZOOM_MAX, ZOOM_MIN } from "./prefs";
+import { ProfilesSettings } from "./profile-settings";
 import type { ReplyResult, Request } from "./protocol";
 import { ProvidersSettings } from "./providers";
 import { RemoteSettings } from "./remote";
@@ -40,8 +41,9 @@ interface SettingsProps {
   env: string;
   notifications: NotificationPermission | "unsupported";
   onNotifications(): void;
-  /** Opened at this section. */
+  /** Opened at this section. "profiles:new" also opens the creation form. */
   section?: string | null;
+  profilesSupported: boolean;
   openMemorySource(agent: string, event: number): void;
   memorySourceTitle(agent: string): string | undefined;
   /** Open the setup wizard (#35), at a step. */
@@ -54,6 +56,7 @@ interface SettingsProps {
 const sections = [
   { id: "appearance", name: "Appearance", icon: "sliders" },
   { id: "providers", name: "Providers", icon: "users" },
+  { id: "profiles", name: "Profiles", icon: "users" },
   { id: "mcp", name: "MCP and skills", icon: "link" },
   { id: "dictation", name: "Dictation", icon: "mic" },
   { id: "memory", name: "Memory", icon: "book" },
@@ -117,9 +120,10 @@ function applyView(root: HTMLElement, open: SectionId, query: string): number {
 
 export function Settings({
   prefs, appearance, appearanceSupported, keyHost, keyMac, bindings, request, live, env, notifications, onNotifications,
-  section, openMemorySource, memorySourceTitle, onSetup, onSignIn, onClose,
+  section, profilesSupported, openMemorySource, memorySourceTitle, onSetup, onSignIn, onClose,
 }: SettingsProps) {
-  const known = sections.find((s) => s.id === section)?.id ?? null;
+  const createProfile = section === "profiles:new";
+  const known = createProfile ? "profiles" : sections.find((s) => s.id === section)?.id ?? null;
   // null: no section picked, which on a phone is the list of sections.
   const [picked, setPicked] = useState<SectionId | null>(known);
   const [query, setQuery] = useState("");
@@ -322,6 +326,12 @@ export function Settings({
                 {head("providers")}
                 <ProvidersSettings request={ask} live={live} onSignIn={onSignIn} />
                 <SmallModelSettings request={ask} live={live} />
+              </section>
+              <section data-sec="profiles" data-title="Profiles">
+                {head("profiles")}
+                <div data-row="">
+                  <ProfilesSettings request={ask} live={live} supported={profilesSupported} createNow={createProfile} />
+                </div>
               </section>
               <section data-sec="mcp" data-title="MCP servers and skills">
                 {head("mcp")}
