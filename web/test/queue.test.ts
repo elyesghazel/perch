@@ -32,10 +32,13 @@ test("send now steers only a running turn of a provider that can", () => {
   assert.equal(steers("other"), false);
 });
 
-test("the steer key sends the first queued prompt, or says why not (#122)", () => {
-  assert.deepEqual(steerQueued({ busy: true, queue: q }), { item: 4 });
-  assert.deepEqual(steerQueued({ busy: false, queue: q }), { item: 4 });
-  assert.ok("notice" in steerQueued({ busy: true, queue: [] }));
+test("the steer key only adds to a running turn, never starts one (#122)", () => {
+  const on = { busy: true, provider: "claude", queue: q };
+  assert.deepEqual(steerQueued(on), { item: 4 });
+  assert.deepEqual(steerQueued({ ...on, provider: "codex" }), { item: 4 });
+  assert.ok("notice" in steerQueued({ ...on, busy: false }));
+  assert.ok("notice" in steerQueued({ ...on, provider: "acp" }));
+  assert.ok("notice" in steerQueued({ ...on, queue: [] }));
   assert.ok("notice" in steerQueued(undefined));
-  assert.ok("notice" in steerQueued({ busy: true, queue: q, brief: { state: "writing" } as never }));
+  assert.ok("notice" in steerQueued({ ...on, brief: { state: "writing" } as never }));
 });

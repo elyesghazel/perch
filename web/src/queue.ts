@@ -24,14 +24,17 @@ export function sendNowLabel(agent: Pick<AgentMeta, "busy" | "provider">): { lab
     : { label: "Steer", title: "This provider takes no message during a turn" };
 }
 
-/** What the steer key (#122) does for the focused agent: send the first
- * queued prompt, or say why there is nothing to send. */
+/** What the steer key (#122) does for the focused agent: put the first
+ * queued prompt into the running turn, or say why not. It never starts a
+ * turn: a queue held after Stop or an error is released only from its card. */
 export function steerQueued(
-  agent: Pick<AgentMeta, "queue" | "busy" | "brief"> | null | undefined,
+  agent: Pick<AgentMeta, "queue" | "busy" | "brief" | "provider"> | null | undefined,
 ): { item: number } | { notice: string } {
   const first = agent?.queue?.[0];
-  if (!first) return { notice: "Nothing is queued in this thread" };
-  if (agent.busy && agent.brief?.state === "writing") return { notice: "Wait for the handoff brief, or stop it first" };
+  if (!agent || !first) return { notice: "Nothing is queued in this thread" };
+  if (!agent.busy) return { notice: "No turn is running: use Send now on the queued message" };
+  if (!steers(agent.provider)) return { notice: "This provider takes no message during a turn" };
+  if (agent.brief?.state === "writing") return { notice: "Wait for the handoff brief, or stop it first" };
   return { item: first.id };
 }
 
