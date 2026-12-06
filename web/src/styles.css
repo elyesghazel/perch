@@ -6947,3 +6947,8 @@ input[type="radio"] {
 .app-settings .k-group > .k-status {
   margin-top: var(--s-2);
 }
+
+/* A change that waits for Apply spans both columns of the form (#109). */
+.mcp-held {
+  grid-column: 1 / -1;
+}
