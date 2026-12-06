@@ -167,10 +167,18 @@ export function carriesFiles(data: DataTransfer | null): boolean {
   return !!data && Array.from(data.types).includes("Files");
 }
 
-/** A file dropped beside a drop target must not replace the app with it. */
+function opensOnDrop(event: DragEvent): boolean {
+  if (carriesFiles(event.dataTransfer)) return true;
+  // A dropped link would navigate too, except into a text field.
+  const target = event.target;
+  const typing = target instanceof Element && !!target.closest("input, textarea, [contenteditable]");
+  return !typing && !!event.dataTransfer && Array.from(event.dataTransfer.types).includes("text/uri-list");
+}
+
+/** A file or link dropped beside a drop target must not replace the app. */
 export function guardDrops() {
   const guard = (event: DragEvent) => {
-    if (event.defaultPrevented || !carriesFiles(event.dataTransfer)) return;
+    if (event.defaultPrevented || !opensOnDrop(event)) return;
     event.preventDefault();
     if (event.type === "dragover") event.dataTransfer!.dropEffect = "none";
   };

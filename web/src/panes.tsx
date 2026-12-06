@@ -179,7 +179,7 @@ export function PaneBox({ pane, meta, focused, host, onFocus, bare }: PaneBoxPro
   // Where a dragged thread would land (#123).
   const [drop, setDrop] = useState<Side | null>(null);
   const takes = (event: ReactDragEvent) =>
-    !bare && !!host.move && host.agents.live && dragged.pane !== pane && event.dataTransfer.types.includes(PANE_DRAG);
+    !bare && !!host.move && host.agents.live && dragged.pane !== null && dragged.pane !== pane && event.dataTransfer.types.includes(PANE_DRAG);
   function sideOf(event: ReactDragEvent): Side {
     const rect = box.current!.getBoundingClientRect();
     return sideAt(event.clientX - rect.left, event.clientY - rect.top, rect.width, rect.height);
@@ -200,7 +200,7 @@ export function PaneBox({ pane, meta, focused, host, onFocus, bare }: PaneBoxPro
     event.preventDefault();
     event.stopPropagation();
     const from = draggedPane(event.dataTransfer.getData(PANE_DRAG));
-    if (from !== null && from !== pane) host.move!(from, pane, sideOf(event));
+    if (from === dragged.pane) host.move!(from!, pane, sideOf(event));
   }
   const split = host.split && ((dir: Split) => host.split!(pane, dir));
   return (

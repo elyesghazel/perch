@@ -8,8 +8,9 @@ export const PANE_DRAG = "application/x-perch-pane";
 
 export type Side = "Left" | "Right" | "Up" | "Down";
 
-/** The pane being dragged in this window: a drag's data can't be read until
- * the drop, and a pane must not offer itself as a place. */
+/** The pane being dragged in this window. Only such a drag is taken: another
+ * window's ids belong to another daemon, and a page in a preview frame must
+ * not move panes. A pane also never offers itself as a place. */
 export const dragged = { pane: null as PaneId | null };
 
 /** The edge of a `width` x `height` box closest to the point (x, y) in it,
