@@ -10,7 +10,7 @@ use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 use ratatui::layout::Rect;
 
 use crate::config::{Config, Preset};
-use crate::layout::{Node, PaneId, inner, workspace_name};
+use crate::layout::{Dir, Node, PaneId, inner, workspace_name};
 use crate::proto::{
     AgentState, Command, NotifyMsg, PROTOCOL_VERSION, ResizeReport, RingKind, ServerMsg,
     Subscription, WorkspaceId, WorkspaceMeta, WorktreeMeta,
@@ -216,8 +216,19 @@ impl Server {
     }
 
     pub fn add_workspace(&mut self, id: PaneId, name: Option<String>, nominal: Rect) -> usize {
+        // A workspace is named after its first pane, which may since have
+        // moved elsewhere (#123) and left that workspace behind.
+        let taken = self.archived_workspaces.contains_key(&id)
+            || self.workspaces.iter().any(|w| w.id == id);
+        let ws = if taken {
+            let fresh = self.next_pane;
+            self.next_pane += 1;
+            fresh
+        } else {
+            id
+        };
         self.workspaces.push(Workspace {
-            id,
+            id: ws,
             name,
             root: Node::Leaf(id),
             focus: id,
@@ -479,6 +490,7 @@ impl Server {
                 | Command::SetupSignIn { .. }
                 | Command::AgentThread { .. }
                 | Command::AgentQueue { .. }
+                | Command::MovePane { .. }
         ) && self.client_in_pane(client)
         {
             return Err(IN_PANE.into());
@@ -561,6 +573,9 @@ impl Server {
                 self.spawned(id, wi, true, false);
             }
             Command::Close { pane } => self.close_pane(pane),
+            Command::MovePane { pane, target, side } => {
+                self.move_pane(client, pane, target, side)?
+            }
             Command::CloseWorkspace { .. } => {
                 return Err("closing a workspace goes through client_cmd".into());
             }
@@ -793,6 +808,7 @@ impl Server {
                     "composer".into(),
                     "folder_commands".into(),
                     "chats".into(),
+                    "move_pane".into(),
                     "appearance".into(),
                 ],
                 chats_dir: self.chats_dir().ok().map(|d| d.display().to_string()),
@@ -1259,6 +1275,56 @@ impl Server {
             self.focused = self.workspaces.get(next).map(|w| w.focus);
         }
         removed
+    }
+
+    /// `Command::MovePane` (#123). The pane stays subscribed and running.
+    fn move_pane(
+        &mut self,
+        client: ClientId,
+        pane: PaneId,
+        target: PaneId,
+        side: Dir,
+    ) -> Result<(), String> {
+        if pane == target {
+            return Err("a pane can't move next to itself".into());
+        }
+        let from = self.ws_of(pane).ok_or_else(|| format!("no pane {pane}"))?;
+        let to = self
+            .ws_of(target)
+            .ok_or_else(|| format!("no pane {target}"))?;
+        // Removing a worktree closes its workspace's panes first, so a pane
+        // that left would be running in a folder that is about to go.
+        if from != to && self.workspaces[from].worktree.is_some() {
+            return Err("a pane stays in its worktree workspace".into());
+        }
+        let to = self.workspaces[to].id;
+        let source = &mut self.workspaces[from];
+        match source.root.clone().remove(pane) {
+            Some(root) => {
+                if source.focus == pane {
+                    let mut ids = vec![];
+                    root.panes(&mut ids);
+                    source.focus = ids[0];
+                }
+                source.root = root;
+            }
+            // It was alone, so the target is elsewhere.
+            None => {
+                self.workspaces.remove(from);
+            }
+        }
+        let wi = self
+            .workspaces
+            .iter()
+            .position(|w| w.id == to)
+            .expect("the target's workspace keeps the target");
+        let workspace = &mut self.workspaces[wi];
+        workspace.root.insert(target, pane, side);
+        workspace.focus = pane;
+        self.focused = Some(pane);
+        self.own(client, pane);
+        self.publish_state();
+        Ok(())
     }
 
     pub(super) fn ws_of(&self, id: PaneId) -> Option<usize> {
@@ -1893,6 +1959,118 @@ mod tests {
         // The web client sends it as `{"op":"presets"}`.
         let parsed: crate::proto::Request = serde_json::from_str(r#"{"op":"presets"}"#).unwrap();
         assert!(matches!(parsed, crate::proto::Request::Presets));
+    }
+
+    fn extra_pane(server: &mut Server) -> PaneId {
+        let preset = Preset {
+            name: "sleep".into(),
+            command: vec!["sleep".into(), "30".into()],
+            claude_hooks: false,
+            env: Default::default(),
+            ..Preset::default()
+        };
+        server
+            .spawn_preset(preset, None, 10, 40, None, None, None)
+            .unwrap()
+    }
+
+    fn panes_of(server: &Server) -> Vec<(WorkspaceId, Vec<PaneId>)> {
+        (0..server.workspaces.len())
+            .map(|i| (server.workspaces[i].id, server.ws_panes(i)))
+            .collect()
+    }
+
+    #[test]
+    fn move_pane_joins_workspaces_and_rearranges_one() {
+        let mut f = fixture();
+        let first = f.pane;
+        let second = extra_pane(&mut f.server);
+        f.server
+            .add_workspace(second, None, Rect::new(0, 0, 42, 12));
+        let to = |pane, target, side| Command::MovePane { pane, target, side };
+        let rev = f.server.rev;
+
+        f.server.command(A, to(second, first, Dir::Left)).unwrap();
+        assert_eq!(panes_of(&f.server), vec![(first, vec![second, first])]);
+        assert_eq!(f.server.workspaces[0].focus, second);
+        assert_eq!(f.server.focused, Some(second));
+        assert!(f.server.rev > rev);
+
+        f.server.command(A, to(second, first, Dir::Down)).unwrap();
+        assert!(matches!(
+            f.server.workspaces[0].root,
+            Node::Split { split: crate::layout::Split::Vertical, ref a, .. } if **a == Node::Leaf(first)
+        ));
+
+        assert!(f.server.command(A, to(first, first, Dir::Left)).is_err());
+        assert!(f.server.command(A, to(999, first, Dir::Left)).is_err());
+        assert!(f.server.command(A, to(first, 999, Dir::Left)).is_err());
+        assert_eq!(panes_of(&f.server), vec![(first, vec![first, second])]);
+    }
+
+    #[test]
+    fn a_workspace_whose_first_pane_left_keeps_its_id_to_itself() {
+        let mut f = fixture();
+        let first = f.pane;
+        let second = extra_pane(&mut f.server);
+        f.server.workspaces[0]
+            .root
+            .split(first, second, crate::layout::Split::Horizontal);
+        let third = extra_pane(&mut f.server);
+        f.server.add_workspace(third, None, Rect::new(0, 0, 42, 12));
+        let moved = Command::MovePane {
+            pane: first,
+            target: third,
+            side: Dir::Right,
+        };
+        f.server.command(A, moved).unwrap();
+        // As a restored thread would, start a new workspace for the same pane
+        // after it left both.
+        let wi = f.server.ws_of(first).unwrap();
+        f.server.detach_pane(first, wi);
+        f.server.add_workspace(first, None, Rect::new(0, 0, 42, 12));
+        let ids: Vec<WorkspaceId> = f.server.workspaces.iter().map(|w| w.id).collect();
+        let unique: std::collections::HashSet<_> = ids.iter().collect();
+        assert_eq!(unique.len(), ids.len(), "{ids:?}");
+        // A later pane never gets the id the workspace took.
+        let later = extra_pane(&mut f.server);
+        assert!(!ids.contains(&later), "{later} {ids:?}");
+    }
+
+    #[test]
+    fn move_pane_never_leaves_a_worktree_workspace_or_comes_from_a_pane() {
+        let mut f = fixture();
+        let first = f.pane;
+        let second = extra_pane(&mut f.server);
+        f.server
+            .add_workspace(second, None, Rect::new(0, 0, 42, 12));
+        f.server.workspaces[1].worktree = Some(crate::proto::WorktreeMeta {
+            path: "/nowhere/wt".into(),
+            branch: "task/a".into(),
+            repo: "/nowhere/repo".into(),
+            base: "0000".into(),
+        });
+        let out = Command::MovePane {
+            pane: second,
+            target: first,
+            side: Dir::Left,
+        };
+        let refused = f.server.command(A, out).unwrap_err();
+        assert!(refused.contains("worktree"), "{refused}");
+        let into = || Command::MovePane {
+            pane: first,
+            target: second,
+            side: Dir::Left,
+        };
+        let (socket, _peer) = UnixStream::pair().unwrap();
+        let (writer, _packets) = mpsc::sync_channel(1);
+        let inside =
+            Client::new(socket, writer, Arc::new(AtomicBool::new(true))).with_in_pane(true);
+        f.server.attach(99, inside);
+        assert_eq!(f.server.command(99, into()).unwrap_err(), IN_PANE);
+        assert_eq!(f.server.workspaces.len(), 2);
+        f.server.command(A, into()).unwrap();
+        assert_eq!(f.server.workspaces.len(), 1);
     }
 
     #[test]

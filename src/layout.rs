@@ -115,6 +115,31 @@ impl Node {
         }
     }
 
+    /// Replace leaf `target` with a split that has `new` on `side` of it.
+    pub fn insert(&mut self, target: PaneId, new: PaneId, side: Dir) -> bool {
+        match self {
+            Node::Leaf(p) if *p == target => {
+                let split = match side {
+                    Dir::Left | Dir::Right => Split::Horizontal,
+                    Dir::Up | Dir::Down => Split::Vertical,
+                };
+                let (a, b) = match side {
+                    Dir::Left | Dir::Up => (new, target),
+                    Dir::Right | Dir::Down => (target, new),
+                };
+                *self = Node::Split {
+                    split,
+                    ratio: 0.5,
+                    a: Box::new(Node::Leaf(a)),
+                    b: Box::new(Node::Leaf(b)),
+                };
+                true
+            }
+            Node::Leaf(_) => false,
+            Node::Split { a, b, .. } => a.insert(target, new, side) || b.insert(target, new, side),
+        }
+    }
+
     /// Remove a leaf. Returns None if the tree is now empty.
     pub fn remove(self, target: PaneId) -> Option<Node> {
         match self {
@@ -252,6 +277,24 @@ pub fn neighbor(rects: &[(PaneId, Rect)], from: PaneId, dir: Dir) -> Option<Pane
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn insert_puts_the_new_pane_on_the_asked_side() {
+        for (side, split, first) in [
+            (Dir::Left, Split::Horizontal, 2),
+            (Dir::Right, Split::Horizontal, 1),
+            (Dir::Up, Split::Vertical, 2),
+            (Dir::Down, Split::Vertical, 1),
+        ] {
+            let mut node = Node::Leaf(1);
+            assert!(node.insert(1, 2, side));
+            let Node::Split { split: got, a, .. } = node else {
+                panic!("no split");
+            };
+            assert_eq!((got, *a), (split, Node::Leaf(first)));
+        }
+        assert!(!Node::Leaf(1).insert(9, 2, Dir::Left));
+    }
 
     #[test]
     fn split_remove_neighbor() {

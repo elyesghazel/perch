@@ -113,6 +113,14 @@ pub enum Command {
     Close {
         pane: PaneId,
     },
+    /// Move an open pane next to `target`, on `side` of it (#123), also from
+    /// another workspace; a workspace left empty goes. A pane never leaves a
+    /// worktree workspace. Full scope, and refused from inside a pane.
+    MovePane {
+        pane: PaneId,
+        target: PaneId,
+        side: Dir,
+    },
     Rename {
         ws: WorkspaceId,
         name: Option<String>,
