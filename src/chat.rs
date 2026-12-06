@@ -147,7 +147,11 @@ impl QuestionForm {
     pub fn write(&mut self, text: &str) {
         let other = &mut self.other[self.index];
         for c in text.chars() {
-            let c = if c.is_control() { ' ' } else { c };
+            let c = if crate::server::breaks_line(c) {
+                ' '
+            } else {
+                c
+            };
             if other.len() + c.len_utf8() > MAX_OTHER {
                 break;
             }

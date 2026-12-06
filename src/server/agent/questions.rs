@@ -49,6 +49,11 @@ fn looks_same(a: &str, b: &str) -> bool {
     a.split_whitespace().eq(b.split_whitespace())
 }
 
+/// Controls, line separators and direction overrides.
+pub fn breaks_line(c: char) -> bool {
+    c.is_control() || matches!(c, '\u{2028}'..='\u{202e}' | '\u{2066}'..='\u{2069}')
+}
+
 /// Claude takes a typed answer as the answer itself, in place of a label.
 fn answers(
     questions: &[AgentQuestion],
@@ -64,7 +69,7 @@ fn answers(
         let invalid = "select valid options for each question";
         let typed = other.get(i).and_then(Option::as_deref).map(str::trim);
         if typed.is_some_and(|text| {
-            text.is_empty() || text.len() > MAX_OTHER || text.chars().any(char::is_control)
+            text.is_empty() || text.len() > MAX_OTHER || text.chars().any(breaks_line)
         }) {
             return Err("a typed answer must be one line of at most 1024 bytes".into());
         }

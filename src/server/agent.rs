@@ -37,6 +37,7 @@ pub mod commands;
 mod meters;
 pub mod plan;
 mod questions;
+pub use questions::breaks_line;
 pub mod subagents;
 pub mod usage;
 
@@ -1836,7 +1837,8 @@ fn codex_changes<'a>(tool: &str, input: &'a Value) -> Option<&'a Vec<Value>> {
 /// the summarized key only a `description` may be left out, and a Codex
 /// command's `cwd` (a different folder than the agent's needs review anyway).
 pub fn summary_whole(tool: &str, input: &Value) -> bool {
-    if codex_changes(tool, input).is_some() {
+    // Its summary is the first question only, and another agent may use the name.
+    if tool == "AskUserQuestion" || codex_changes(tool, input).is_some() {
         return false;
     }
     let Some(map) = input.as_object() else {

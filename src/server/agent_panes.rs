@@ -3044,6 +3044,10 @@ pub(super) mod tests {
             agent::summary(&question.tool_name, &question.input),
             "How detailed should the report be? (+1 more question)"
         );
+        assert!(!agent::summary_whole(
+            "AskUserQuestion",
+            &json!({"questions": [{"question": "ok?"}], "x": "hidden"})
+        ));
         assert!(question.questions[1].multi_select);
         let command = |event, selections| Command::AgentQuestionAnswer {
             pane,
@@ -3094,6 +3098,7 @@ pub(super) mod tests {
             (vec![vec![], vec![0]], vec![Some("  "), None]),
             (vec![vec![], vec![0]], vec![Some("a\nb"), None]),
             (vec![vec![], vec![0]], vec![Some(long.as_str()), None]),
+            (vec![vec![], vec![0]], vec![Some("a\u{202e}b"), None]),
             (vec![vec![0], vec![0]], vec![None]),
         ] {
             assert!(h.server.command(0, typed(selections, &other)).is_err());

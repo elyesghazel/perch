@@ -331,7 +331,8 @@ function mainText(input: unknown): string | null {
  * `summary_whole`): besides the summarized field only a `description`, and a
  * Codex command's `cwd`, may be left out. */
 function summaryShowsAll(tool: string, input: unknown): boolean {
-  if (codexChanges(tool, input) !== null) return false;
+  // Its summary is the first question only, and another agent may use the name.
+  if (tool === "AskUserQuestion" || codexChanges(tool, input) !== null) return false;
   const key = mainKey(input);
   if (key === null) return (JSON.stringify(input) ?? "").length <= 200;
   const o = input as Record<string, unknown>;
@@ -355,7 +356,8 @@ export function inputSummary(input: unknown, tool = ""): string {
   // Claude's questions: the first one, not their JSON.
   const asked = tool === "AskUserQuestion" ? (input as { questions?: unknown } | null)?.questions : null;
   if (Array.isArray(asked) && typeof asked[0]?.question === "string") {
-    const first = (asked[0].question as string).slice(0, 200);
+    const chars = Array.from(asked[0].question as string);
+    const first = chars.length > 200 ? chars.slice(0, 200).join("") + "..." : chars.join("");
     const more = asked.length - 1;
     return visible(more > 0 ? `${first} (+${more} more question${more === 1 ? "" : "s"})` : first);
   }
@@ -1730,7 +1732,7 @@ export function QuestionAnswer({ pending, live, answer }: {
               aria-label={`Other answer: ${visible(question.question)}`}
               autoFocus
               onChange={(event) => {
-                const text = event.target.value.replace(/\p{Cc}/gu, " ");
+                const text = event.target.value.replace(/[\p{Cc}\u2028-\u202e\u2066-\u2069]/gu, " ");
                 setTyped((previous) => previous.map((value, at) => (at === index ? text : value)));
               }}
             />

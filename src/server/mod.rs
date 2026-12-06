@@ -66,7 +66,7 @@ use crate::ipc;
 use crate::layout::PaneId;
 use crate::proto::{ClientMsg, Request, ServerMsg};
 
-pub use agent::visible;
+pub use agent::{breaks_line, visible};
 pub use claude::claude_hooks_json;
 use client::Client;
 pub use files::percent_encode;
