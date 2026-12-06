@@ -641,6 +641,15 @@ only that agent.
   - `cmd{op:"agent_prompt", pane, text}` (at most 64 KiB), `cmd{op:"agent_interrupt", pane}`. A prompt to an
     agent whose process ended starts it again with `--resume=<session_id>`. `request{op:"send"}` with
     `enter:true` to an agent pane is a prompt too.
+  - Claude's `AskUserQuestion` (#118) uses the same stdio permission callback and inbox. An open
+    request carries bounded question text, option labels and descriptions for the TUI and the shared
+    web/desktop client. Both render this as plain text. `cmd{op:"agent_question_answer", pane, agent,
+    request_id, event, selections}` requires full scope outside panes and matches the current thread,
+    request and event. Each question takes selected option indices (zero-based); `null` skips the
+    request. The daemon maps only valid selections to Claude's original question text and option
+    labels and sends them in `updatedInput.answers` beside the original `questions`. A question
+    cannot be approved as a normal tool or remembered as an allow rule. Claude cancellation or a
+    finished turn closes an unanswered request. [Claude Agent SDK response format](https://code.claude.com/docs/en/agent-sdk/user-input#response-format)
   - `cmd{op:"agent_answer", pane, request_id, tool_use_id?, decision:"allow"|"deny"|"always", suggestion?,
     message?, full_view?}` answers an open permission request. It is a command, so view devices are refused (`view-only
     device`). The daemon only answers a `request_id` that is open on that pane (and `tool_use_id`, when given,
