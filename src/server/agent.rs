@@ -1438,7 +1438,8 @@ impl AgentPane {
             .cloned()
             .collect();
         let truncated = compact.len() > MAX_INPUT_JSON;
-        let needs_review = truncated
+        let needs_review = !questions.is_empty()
+            || truncated
             || compact.len() > REVIEW_INPUT
             || has_multiline(&input)
             || !summary_whole(&tool_name, &input)
@@ -1921,7 +1922,9 @@ pub fn render(event: &Value) -> String {
             }
         }
         "permission" if event["questions"].is_array() => {
-            format!("\x1b[1;35m? Claude is waiting for your answers.{RESET}")
+            format!(
+                "\x1b[1;35m? Claude has a question: answer it in the chat view, or /deny to skip.{RESET}"
+            )
         }
         "permission" => {
             let input = event.get("input").unwrap_or(&Value::Null);

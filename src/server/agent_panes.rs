@@ -1747,6 +1747,7 @@ impl Server {
                 ring = Some((RingKind::Attention, pending_attention(first)));
             } else if events.iter().any(lost_claude_question) {
                 p.set_ring(RingKind::Attention, pending_attention(first));
+                changed = true;
             }
         } else if let Some(brief) = events.iter().find(|e| e["kind"] == "brief") {
             ring = Some(match brief["state"].as_str() {
@@ -3034,6 +3035,8 @@ pub(super) mod tests {
         let event = question.event;
         assert!(event > 0);
         assert!(question.suggestions.is_empty());
+        // Never a one-click Allow from a list view.
+        assert!(question.needs_review);
         assert_eq!(question.questions[0].options[1].label, "Detailed");
         assert!(question.questions[1].multi_select);
         let command = |event, selections| Command::AgentQuestionAnswer {

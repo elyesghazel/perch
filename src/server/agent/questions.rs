@@ -30,7 +30,7 @@ pub(super) fn parse(input: &Value) -> Result<Vec<AgentQuestion>, &'static str> {
                 || option.label.len() > 256
                 || q.options[..index]
                     .iter()
-                    .any(|other| other.label == option.label)
+                    .any(|other| looks_same(&other.label, &option.label))
                 || option.description.len() > 1024
             {
                 return Err(invalid);
@@ -38,6 +38,11 @@ pub(super) fn parse(input: &Value) -> Result<Vec<AgentQuestion>, &'static str> {
         }
     }
     Ok(questions)
+}
+
+/// Labels that differ only in spacing read as one choice on a card.
+fn looks_same(a: &str, b: &str) -> bool {
+    a.split_whitespace().eq(b.split_whitespace())
 }
 
 fn answers(questions: &[AgentQuestion], selections: &[Vec<usize>]) -> Result<Value, String> {
