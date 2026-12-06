@@ -16,6 +16,17 @@ server), only `perch` is installed. A desktop build with `--source` also needs
 Node.js and npm for the embedded web client. `get.sh --uninstall` removes everything it
 and the app installed; your config stays.
 
+`get.sh` downloads the latest release, which never is a pre-release. To install
+one release by its tag, set `PERCH_VERSION`:
+
+```sh
+curl -fsSL https://raw.githubusercontent.com/elyesghazel/perch/main/get.sh | PERCH_VERSION=v0.3.0-rc.1 sh
+```
+
+After an update, a daemon that is already running is still the old one. Save
+your work and restart it (`systemctl --user restart perch`, or
+`perch kill-server`) before opening the app.
+
 **First launch** (no `environments.toml` yet): the app starts the daemon on
 this computer, gives it a loopback listener, pairs itself and saves it as the
 environment `this-computer`. No terminal and no code. With a systemd user
