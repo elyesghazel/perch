@@ -290,6 +290,13 @@ impl<C: Clock> PairingStore<C> {
         Some(device.clone())
     }
 
+    pub fn persistent_device(&self, id: &str) -> bool {
+        self.file
+            .devices
+            .iter()
+            .any(|stored| stored.device.id == id)
+    }
+
     pub fn clear_local(&mut self) {
         self.local.clear();
     }

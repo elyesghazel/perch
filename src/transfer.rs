@@ -4,7 +4,6 @@
 
 use std::fs::{self, File};
 use std::io::{self, Read, Write};
-use std::os::unix::net::UnixStream;
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
@@ -50,7 +49,7 @@ impl Daemon {
             }
             None => {
                 let socket = ipc::socket_path(&ipc::selected_env()?);
-                let stream = UnixStream::connect(&socket)
+                let stream = ipc::connect_verified(&socket)
                     .with_context(|| format!("no perch daemon at {}", socket.display()))?;
                 Self {
                     stream: stream.into(),

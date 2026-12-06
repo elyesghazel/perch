@@ -1436,8 +1436,8 @@ The daemon is a remote shell. One auth or Origin bug means remote code execution
     (#115). Both links redeem the same code. The loopback URL has no QR. A browser pairing over that
     HTTP URL gets an in-memory session cookie restricted to direct same-UID requests on the loopback
     listener. Bearer authentication, the public host and forwarded requests refuse this credential.
-    Replacing or stopping the listener discards these sessions. Public HTTPS and native pairings
-    keep their regular device credentials.
+    Replacing or stopping the listener discards these sessions. Web Push requires a persistent
+    pairing. Public HTTPS and native pairings keep their regular device credentials.
   - The client exchanges it for a 256-bit device token, stored hashed in `~/.local/state/perch/devices.toml`, managed with `perch devices ls|revoke`.
   - The token goes in `hello`, or in an HttpOnly, SameSite=Strict cookie for the served web app. Never in a URL query.
   - `POST /pair` sets the cookie only when the request's Origin is one of the daemon's own origins (the served web app), and then leaves the token out of the JSON body. Native clients (no Origin) and other allowed app origins such as Tauri get the token in the body and no cookie. Over https the cookie is `__Host-perch_token` (`Secure; HttpOnly; SameSite=Strict; Path=/; Max-Age=2592000`), over plain http `perch_token` with the same attributes minus `Secure`. The upgrade accepts either name.

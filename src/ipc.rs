@@ -146,11 +146,11 @@ pub(crate) fn same_user(stream: &UnixStream) -> bool {
 
 #[cfg(not(any(target_os = "linux", target_os = "android")))]
 pub(crate) fn same_user(stream: &UnixStream) -> bool {
-    let mut uid = 0;
+    let mut peer_uid = 0;
     let mut gid = 0;
     // BSD and Darwin expose peer credentials as a uid and gid.
-    let rc = unsafe { libc::getpeereid(stream.as_raw_fd(), &mut uid, &mut gid) };
-    rc == 0 && uid == uid()
+    let rc = unsafe { libc::getpeereid(stream.as_raw_fd(), &mut peer_uid, &mut gid) };
+    rc == 0 && peer_uid == uid()
 }
 
 /// Connect only inside a private directory and to a daemon owned by this user.
@@ -320,7 +320,7 @@ fn reply_at(path: &Path, req: &Request) -> Result<Value> {
 pub fn send(msg: &NotifyMsg) -> Result<()> {
     let path = request_path()?;
     let mut s =
-        UnixStream::connect(&path).with_context(|| format!("connecting {}", path.display()))?;
+        connect_verified(&path).with_context(|| format!("connecting {}", path.display()))?;
     s.write_all(format!("{}\n", serde_json::to_string(msg)?).as_bytes())?;
     let mut reply = String::new();
     BufReader::new(s).read_line(&mut reply)?;

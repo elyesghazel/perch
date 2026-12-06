@@ -2338,10 +2338,19 @@ with open(sys.argv[2], "w") as out:
     }
     /// A browser-style upgrade (allowed Origin, no credentials) before `hello`.
     fn browser(authority: &str) -> WebSocket<Stream> {
+        browser_with_cookie(authority, None)
+    }
+
+    fn browser_with_cookie(authority: &str, cookie: Option<&str>) -> WebSocket<Stream> {
         let mut request = format!("ws://{authority}/").into_client_request().unwrap();
         request
             .headers_mut()
             .insert("origin", format!("http://{authority}").parse().unwrap());
+        if let Some(cookie) = cookie {
+            request
+                .headers_mut()
+                .insert("cookie", cookie.parse().unwrap());
+        }
         let stream = TcpStream::connect(authority).unwrap();
         stream.set_read_timeout(Some(TIMEOUT)).unwrap();
         tungstenite::client(request, Stream::from(stream))
@@ -2982,6 +2991,32 @@ with open(sys.argv[2], "w") as out:
             assert_eq!(attributes, "HttpOnly; SameSite=Strict; Path=/");
             let cookie = format!("Cookie: {pair}\r\n{origin}");
             assert_eq!(upgrade(&authority, "/", &authority, &cookie), 101);
+            let mut browser = browser_with_cookie(&authority, Some(&pair));
+            browser
+                .send(
+                    transport::encode_client(&ClientMsg::Hello {
+                        proto: PROTOCOL_VERSION,
+                        kind: "web".into(),
+                        name: "local".into(),
+                        token: None,
+                    })
+                    .unwrap(),
+                )
+                .unwrap();
+            assert!(matches!(receive(&mut browser), ServerMsg::Welcome { .. }));
+            let push = request(
+                &mut browser,
+                1,
+                Request::PushSubscribe {
+                    endpoint: "https://push.example.invalid".into(),
+                    p256dh: String::new(),
+                    auth: String::new(),
+                },
+            );
+            assert_eq!(
+                push["error"],
+                "Web Push requires a persistent device pairing"
+            );
             // Downloads can omit Origin on a same-origin GET.
             let download_cookie = format!("Cookie: {pair}\r\n");
             let missing_file = "/files/0?path=missing.txt";

@@ -172,6 +172,10 @@ impl Origins {
             own_origins,
         })
     }
+
+    fn alternate_loopback(&self) -> bool {
+        self.url != format!("http://{}", self.addr)
+    }
 }
 
 pub struct Remote {
@@ -205,7 +209,13 @@ impl Remote {
             None => None,
         };
         let mut current = self.origins.write().unwrap_or_else(|p| p.into_inner());
-        self.devices().store.clear_local();
+        if current.as_ref().map(|origin| origin.addr) != origins.as_ref().map(|origin| origin.addr)
+        {
+            let mut devices = self.devices();
+            devices.store.clear_local();
+            devices.store.cancel();
+            devices.label = None;
+        }
         *current = origins;
         Ok(())
     }
@@ -356,12 +366,17 @@ impl Remote {
         self.devices().store.list().any(|device| device.id == id)
     }
 
+    pub fn persistent_device(&self, id: &str) -> bool {
+        self.devices().store.persistent_device(id)
+    }
+
     pub fn issue(&self, scope: Scope, label: Option<String>) -> Result<Value> {
         if let Some(label) = &label {
             check_label(label)?;
         }
-        let url = self.url().context(NO_LISTENER)?;
-        let addr = self.addr().context(NO_LISTENER)?;
+        let origins = self.origins();
+        let current = origins.as_ref().context(NO_LISTENER)?;
+        let (url, addr) = (&current.url, current.addr);
         let mut devices = self.devices();
         let code = devices.store.issue(scope)?;
         devices.label = label;
@@ -373,7 +388,7 @@ impl Remote {
             // The listener this daemon really bound (7878 may have been
             // taken): the desktop app pairs itself here, never at a guess.
             "listen": format!("http://{addr}"),
-            "local_browser": cfg!(target_os = "linux"),
+            "local_browser": cfg!(target_os = "linux") && current.alternate_loopback(),
             "qr": qr_modules(&pair_url),
             "pair_url": pair_url,
             "scope": scope,
@@ -575,8 +590,8 @@ impl Remote {
         {
             return respond(stream, 400, &json!({"error": "bad label"}));
         }
-        // A loopback browser on a daemon also served over HTTPS must never
-        // get a persistent credential that would work at the public URL.
+        // Browsers using the alternate loopback link get only a session
+        // credential, even when the configured URL also uses plain HTTP.
         let origins = self.origins();
         let Some(current) = origins.as_ref() else {
             return reject_http(stream, Reject::BadHost);
@@ -593,8 +608,10 @@ impl Remote {
         {
             return reject_http(stream, Reject::BadOrigin);
         }
-        let local = current.url.starts_with("https://")
-            && browser_origin.and_then(plain_browser_host).is_some();
+        let local = current.alternate_loopback()
+            && browser_origin
+                .and_then(plain_browser_host)
+                .is_some_and(|host| is_plain_loopback_host(current, host));
         let ends = stream.local_addr().ok().zip(stream.peer_addr().ok());
         if local && !local_browser_request(&head, current, ends) {
             return reject_http(stream, Reject::BadOrigin);
@@ -660,6 +677,19 @@ fn is_loopback_host(origins: &Origins, host: &str) -> bool {
         || host == format!("[::1]:{port}")
 }
 
+fn is_plain_loopback_host(origins: &Origins, host: &str) -> bool {
+    if is_loopback_host(origins, host) {
+        return true;
+    }
+    // Browser Host/Origin omit the port for HTTP on port 80.
+    if origins.addr.port() != 80 {
+        return false;
+    }
+    let host = host.to_ascii_lowercase();
+    host == origins.addr.ip().to_string()
+        || matches!(host.as_str(), "localhost" | "127.0.0.1" | "[::1]")
+}
+
 fn local_browser_request(
     head: &Head,
     origins: &Origins,
@@ -668,9 +698,9 @@ fn local_browser_request(
     !head.proxied
         && head
             .host
-            .is_some_and(|host| is_loopback_host(origins, host))
+            .is_some_and(|host| is_plain_loopback_host(origins, host))
         && head.origin.is_none_or(|origin| {
-            plain_browser_host(origin).is_some_and(|host| is_loopback_host(origins, host))
+            plain_browser_host(origin).is_some_and(|host| is_plain_loopback_host(origins, host))
         })
         && ends.is_some_and(|(local, peer)| {
             local == origins.addr
@@ -884,6 +914,41 @@ mod tests {
             command: Command::AgentResume { pane: 1 },
         };
         assert!(Scope::View.check(access(&resume)).is_err());
+    }
+
+    #[test]
+    fn loopback_browser_host_accepts_the_implicit_http_port() {
+        let origins = Origins::new(
+            "127.0.0.1:80".parse().unwrap(),
+            Some("http://localhost"),
+            &[],
+        )
+        .unwrap();
+        assert!(origins.alternate_loopback());
+        assert!(is_plain_loopback_host(&origins, "127.0.0.1"));
+        assert!(is_plain_loopback_host(&origins, "localhost"));
+        assert!(!is_plain_loopback_host(&origins, "localhost:443"));
+    }
+
+    #[test]
+    fn reapplying_the_same_listener_preserves_revocable_local_sessions() {
+        let dir = tempfile::tempdir().unwrap();
+        let remote =
+            Remote::open(&ServerConfig::default(), &dir.path().join("devices.toml")).unwrap();
+        let addr = "127.0.0.1:4321".parse().unwrap();
+        remote
+            .set_listener(Some((addr, Some("https://public.example"))))
+            .unwrap();
+        let link = remote.issue(Scope::Full, None).unwrap();
+        let (_, device) = remote
+            .redeem(link["code"].as_str().unwrap(), None, true)
+            .unwrap();
+        remote
+            .set_listener(Some((addr, Some("https://new.example"))))
+            .unwrap();
+        assert!(remote.active(&device.id));
+        assert!(!remote.persistent_device(&device.id));
+        assert_eq!(remote.revoke(&device.id).unwrap(), Some(device.id));
     }
 
     #[test]

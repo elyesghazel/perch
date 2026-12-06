@@ -485,10 +485,14 @@ fn run(
                     req: req @ Request::PushSubscribe { .. },
                 } => {
                     // Bound to the paired device, so revoking it stops its rings.
+                    let device = server.client_device(id);
                     let result = if server.client_in_pane(id) {
                         json!({"ok": false, "error": state::IN_PANE})
+                    } else if device.is_some_and(|id| {
+                        !remote.is_some_and(|remote| remote.persistent_device(id))
+                    }) {
+                        json!({"ok": false, "error": "Web Push requires a persistent device pairing"})
                     } else {
-                        let device = server.client_device(id);
                         server.notify_request(req, device)
                     };
                     server.send_to(
