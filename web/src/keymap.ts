@@ -294,12 +294,18 @@ export function readOverrides(value: unknown): KeyOverrides {
     if (allowedChord(action, chord) && !builtInConflict(chord)) overrides[action] = chord;
   }
   // A default added or moved since the user rebound a command wins: only the
-  // override in its way is dropped.
-  for (const action of MOVED) {
-    if (overrides[action]) continue;
-    const bindings = keymapFor(overrides);
-    const other = conflictingBinding(bindings.find((b) => b.action === action)!, bindings);
-    if (other) delete overrides[other.action];
+  // overrides in its way are dropped, and those in the way of the defaults
+  // that come back with that.
+  const defaults: Action[] = MOVED.filter((action) => !overrides[action]);
+  for (let i = 0; i < defaults.length; i++) {
+    for (;;) {
+      const bindings = keymapFor(overrides);
+      const mine = bindings.find((b) => b.action === defaults[i])!;
+      const other = conflictingBinding(mine, bindings.filter((b) => overrides[b.action]));
+      if (!other) break;
+      delete overrides[other.action];
+      defaults.push(other.action);
+    }
   }
   const bindings = keymapFor(overrides);
   return bindings.some((binding) => conflictingBinding(binding, bindings)) ? {} : overrides;

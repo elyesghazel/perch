@@ -277,3 +277,12 @@ test("the steer key stays out of the terminal and dialogs (#122)", () => {
   assert.equal(matchKey(press, { ...desktop, modal: true }), null);
   assert.equal(matchKey(press, { ...desktop, field: true })?.action, "steer-queued");
 });
+
+test("a default that comes back with a dropped override keeps the others (#122)", () => {
+  const read = readOverrides({
+    split: { mod: true, alt: true, key: "n" },
+    find: { mod: true, key: "\\" },
+    inbox: { mod: true, shift: true, key: "y" },
+  });
+  assert.deepEqual(Object.keys(read), ["inbox"]);
+});
