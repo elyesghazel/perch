@@ -3,16 +3,25 @@
 #
 #   curl -fsSL https://raw.githubusercontent.com/elyesghazel/perch/main/get.sh | sh
 #
-# Downloads the static perch from the latest GitHub release into ~/.local/bin
-# (x86_64 and aarch64 Linux), or builds it with cargo when there's no build for
-# this machine. Run it again to update.
+# Downloads the static perch and the desktop app from the latest GitHub release
+# into ~/.local/bin (x86_64 and aarch64 Linux), or builds them with cargo when
+# there's no build for this machine. The desktop app also gets a launcher entry
+# and icons in ~/.local/share. Run it again to update.
 #
 #   … | sh -s -- --uninstall      remove perch (your config stays)
 #   … | sh -s -- --source         build from source instead of downloading
+#   … | sh -s -- --no-desktop     only the perch command (a server)
 set -eu
 
 REPO="elyesghazel/perch"
 ROOT="${PERCH_ROOT:-$HOME/.local}"
+if [ -n "${PERCH_ROOT:-}" ]; then
+    DATA="$ROOT/share"
+else
+    DATA="${XDG_DATA_HOME:-$HOME/.local/share}"
+fi
+CONFIG="${XDG_CONFIG_HOME:-$HOME/.config}"
+APP_ID="io.github.elyesghazel.perch"
 
 say() { printf '\033[1;38;2;137;180;250m❯\033[0m %s\n' "$*"; }
 die() { printf '\033[38;2;243;139;168m✗\033[0m %s\n' "$*" >&2; exit 1; }
@@ -20,19 +29,39 @@ has() { command -v "$1" >/dev/null 2>&1; }
 
 action=install
 source=no
+desktop=yes
 for arg in "$@"; do
     case "$arg" in
         --uninstall) action=uninstall ;;
         --source) source=yes ;;
+        --no-desktop) desktop=no ;;
         *) die "unknown option $arg" ;;
     esac
 done
 
 bin="$ROOT/bin/perch"
+app="$ROOT/bin/perch-desktop"
+entry="$DATA/applications/$APP_ID.desktop"
+icon_svg="$DATA/icons/hicolor/scalable/apps/perch.svg"
+icon_png="$DATA/icons/hicolor/192x192/apps/perch.png"
+unit="$CONFIG/systemd/user/perch.service"
 
 if [ "$action" = uninstall ]; then
-    rm -f "$bin"
-    say "perch removed. Your config is still in ${XDG_CONFIG_HOME:-$HOME/.config}/perch"
+    rm -f "$bin" "$app" "$entry" "$icon_svg" "$icon_png"
+    # Only the service the desktop app installed; one you set up yourself stays.
+    if [ -f "$unit" ] && head -n 1 "$unit" | grep -q '^# Installed by perch desktop'; then
+        running=no
+        if has systemctl; then
+            if systemctl --user is-active --quiet perch.service 2>/dev/null; then running=yes; fi
+            systemctl --user disable perch.service >/dev/null 2>&1 || true
+        fi
+        rm -f "$unit"
+        if has systemctl; then systemctl --user daemon-reload >/dev/null 2>&1 || true; fi
+        if [ "$running" = yes ]; then
+            say "the perch daemon is still running with its agents; stop it with: systemctl --user stop perch.service"
+        fi
+    fi
+    say "perch removed. Your config is still in $CONFIG/perch"
     exit 0
 fi
 
@@ -41,7 +70,6 @@ mkdir -p "$ROOT/bin"
 tmp=$(mktemp -d)
 trap 'rm -rf "$tmp"' EXIT
 
-got=no
 arch=$(uname -m)
 case "$arch" in
     x86_64 | amd64) arch=x86_64 ;;
@@ -49,18 +77,73 @@ case "$arch" in
     *) arch="" ;;
 esac
 
+# fetch NAME URL: download NAME-<arch>-linux.tar.gz, check it and unpack it
+# into $tmp. Fails when there is nothing to download.
+fetch() {
+    curl -fsSL "$2" -o "$tmp/$1.tar.gz" && curl -fsSL "$2.sha256" -o "$tmp/$1.tar.gz.sha256" || return 1
+    (cd "$tmp" && sed "s/ .*/  $1.tar.gz/" "$1.tar.gz.sha256" | sha256sum -c --quiet) || die "the download is damaged; try again"
+    tar xzf "$tmp/$1.tar.gz" -C "$tmp"
+}
+
+# put FILE DEST MODE: replace DEST in one step, so a running binary is fine.
+put() {
+    mkdir -p "$(dirname "$2")"
+    install -m "$3" "$1" "$2.new" && mv "$2.new" "$2"
+}
+
+# launcher DIR_WITH_ICONS: the entry app launchers read, and the icons.
+launcher() {
+    put "$1/perch.svg" "$icon_svg" 644
+    put "$1/icon-192.png" "$icon_png" 644
+    case "$app" in
+        *'"'* | *'`'* | *'$'* | *\\* | *%*)
+            say "no launcher entry: $app has characters a .desktop file can't hold"
+            return ;;
+    esac
+    cat >"$tmp/entry" <<ENTRY
+[Desktop Entry]
+Type=Application
+Name=perch
+Comment=Run coding agents and steer them
+Exec="$app"
+Icon=perch
+Terminal=false
+Categories=Development;
+StartupWMClass=perch-desktop
+ENTRY
+    put "$tmp/entry" "$entry" 644
+    say "installed the desktop app to $app: open perch from your app launcher"
+}
+
+# The desktop app uses the system's WebKitGTK, so it only goes in if it starts.
+install_app() {
+    if "$1/perch-desktop" --help >/dev/null 2>&1; then
+        put "$1/perch-desktop" "$app" 755
+        launcher "$2"
+    else
+        say "skipped the desktop app: it needs WebKitGTK 4.1 (Debian/Ubuntu: libwebkit2gtk-4.1-0 libayatana-appindicator3-1, Arch: webkit2gtk-4.1 libayatana-appindicator); install them and run this again"
+    fi
+}
+
+got=no
 if [ "$source" = no ] && [ -n "$arch" ] && has curl; then
     say "downloading perch ($arch)"
-    url="${PERCH_URL:-https://github.com/$REPO/releases/latest/download/perch-$arch-linux.tar.gz}"
-    if curl -fsSL "$url" -o "$tmp/perch.tar.gz" && curl -fsSL "$url.sha256" -o "$tmp/perch.tar.gz.sha256"; then
-        (cd "$tmp" && sed 's/ .*/  perch.tar.gz/' perch.tar.gz.sha256 | sha256sum -c --quiet) || die "the download is damaged; try again"
-        tar xzf "$tmp/perch.tar.gz" -C "$tmp"
+    base="https://github.com/$REPO/releases/latest/download"
+    if fetch perch "${PERCH_URL:-$base/perch-$arch-linux.tar.gz}"; then
         if "$tmp/perch-$arch-linux/perch" --version >/dev/null 2>&1; then
-            install -m 755 "$tmp/perch-$arch-linux/perch" "$bin.new" && mv "$bin.new" "$bin"
+            put "$tmp/perch-$arch-linux/perch" "$bin" 755
             got=yes
         fi
     else
         say "no ready-built perch to download, building it instead"
+    fi
+    if [ "$got" = yes ] && [ "$desktop" = yes ]; then
+        if fetch perch-desktop "${PERCH_DESKTOP_URL:-$base/perch-desktop-$arch-linux.tar.gz}"; then
+            d="$tmp/perch-desktop-$arch-linux"
+            install_app "$d" "$d"
+        else
+            say "this release has no desktop app for $arch (--source builds one)"
+        fi
     fi
 fi
 
@@ -70,7 +153,20 @@ if [ "$got" = no ]; then
     say "building perch with cargo (takes a minute)"
     git clone -q --depth 1 "https://github.com/$REPO" "$tmp/src"
     (cd "$tmp/src" && cargo build --release --locked)
-    install -m 755 "$tmp/src/target/release/perch" "$bin.new" && mv "$bin.new" "$bin"
+    put "$tmp/src/target/release/perch" "$bin" 755
+    if [ "$desktop" = yes ]; then
+        if has pkg-config && pkg-config --exists webkit2gtk-4.1; then
+            say "building the desktop app (takes a few minutes)"
+            if (cd "$tmp/src/desktop" && cargo build --release --locked); then
+                cp "$tmp/src/assets/perch.svg" "$tmp/src/assets/icon-192.png" "$tmp/src/desktop/target/release/"
+                install_app "$tmp/src/desktop/target/release" "$tmp/src/desktop/target/release"
+            else
+                say "the desktop app did not build; perch itself is installed"
+            fi
+        else
+            say "skipped the desktop app: building it needs the WebKitGTK 4.1 development files"
+        fi
+    fi
 fi
 
 say "installed $("$bin" --version) to $bin"
@@ -79,4 +175,8 @@ case ":$PATH:" in
     *) say "add $ROOT/bin to your PATH, e.g. echo 'export PATH=\"$ROOT/bin:\$PATH\"' >> ~/.bashrc" ;;
 esac
 if [ -e "$ROOT/bin/amux" ]; then say "amux is now perch; the old amux binary can be removed"; fi
-say "start it with: perch   (or: perch claude)"
+if [ -x "$app" ]; then
+    say "open perch from your app launcher, or in this terminal: perch"
+else
+    say "start it with: perch   (or: perch claude)"
+fi
