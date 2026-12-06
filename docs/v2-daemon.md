@@ -937,6 +937,17 @@ The client also caps previews at 1 MiB for HTML or SVG, 32 MiB for raster images
   frames, plug-ins and inline JavaScript. Switching or closing a preview cancels its request
   and releases any object URL or PDF worker.
 
+### Slash commands before an agent exists (#122)
+
+`folder_commands {provider, cwd}` (full scope, refused in panes) answers the start screen's `/` menu.
+Only Claude lists commands. An agent already running the same preset in the same folder answers with
+its own list. Otherwise a worker thread, with its own two slots, reads `commands/*.md` and
+`skills/*/SKILL.md` from the preset's config folder and, only if the folder is trusted, from its
+`.claude/`; three built-ins are added. The picked folder is untrusted input and may be a stalled
+mount: nothing in it is touched on the daemon's loop, inside it no symlink is followed and only
+regular files with one name are read (first 8 KiB), and names and texts pass the same filters as an
+agent's own report.
+
 ### Port previews (#47)
 
 A development server a pane's processes listen on opens through the daemon as a Preview tab, at
