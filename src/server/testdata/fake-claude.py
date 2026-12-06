@@ -234,6 +234,25 @@ for line in sys.stdin:
             finish("metered", total_cost_usd=spent["cost"], modelUsage={
                 "fake-model": model,
                 "fake-small": model | {"cacheReadInputTokens": 0, "contextWindow": 100000}})
+        elif text == "subagents":
+            # Claude's own sub-agents: one finishes, one fails, one stays in
+            # the background.
+            for use, what, background in (("toolu_a", "Read the sidebar code", False),
+                                          ("toolu_b", "Run the web tests", False),
+                                          ("toolu_c", "Watch the build log", True)):
+                out({"type": "assistant", "session_id": session, "parent_tool_use_id": None,
+                     "message": {"content": [{"type": "tool_use", "id": use, "name": "Task",
+                         "input": {"description": what, "run_in_background": background}}]}})
+            for use, failed in (("toolu_a", False), ("toolu_b", True), ("toolu_c", False)):
+                out({"type": "user", "session_id": session, "message": {"content": [{
+                    "type": "tool_result", "tool_use_id": use, "is_error": failed,
+                    "content": "done"}]}})
+            finish("delegated")
+        elif text == "subagents end":
+            out({"type": "system", "subtype": "task_notification", "session_id": session,
+                 "task_id": "task_c", "tool_use_id": "toolu_c", "status": "completed",
+                 "summary": "built"})
+            finish("ended")
         elif text.startswith("plan "):
             # The todo list as a TodoWrite call: the first done, the second
             # in progress; a sub-agent's list is its own.

@@ -36,6 +36,7 @@ mod codex;
 pub mod commands;
 mod meters;
 pub mod plan;
+pub mod subagents;
 pub mod usage;
 
 pub use brief::{Brief, BriefPhase, Links};
@@ -495,6 +496,8 @@ pub struct AgentPane {
     pub plan: Option<AgentPlan>,
     /// The plan as last written to the store.
     pub saved_plan: Option<AgentPlan>,
+    /// The provider's own sub-agents (#121), see `subagents.rs`.
+    pub subagents: subagents::SubAgents,
     /// Prompts waiting for the running turn to end (#80), next first.
     pub queue: Vec<crate::proto::QueuedPrompt>,
     pub next_queued: u64,
@@ -571,6 +574,7 @@ impl AgentPane {
             saved_meters: AgentMeters::default(),
             plan: None,
             saved_plan: None,
+            subagents: Default::default(),
             queue: Vec::new(),
             next_queued: 1,
             queue_held: false,
@@ -881,6 +885,7 @@ impl AgentPane {
             }
             self.memory.drop_candidate();
             self.busy = true;
+            self.subagents.turn_started();
             self.meters.begin_turn(super::agent_panes::now_ms());
             return Ok(json!({"kind": "user", "text": text}));
         }
@@ -890,6 +895,7 @@ impl AgentPane {
         }))?;
         self.memory.drop_candidate();
         self.busy = true;
+        self.subagents.turn_started();
         self.meters.begin_turn(super::agent_panes::now_ms());
         Ok(json!({"kind": "user", "text": text}))
     }
@@ -1204,6 +1210,7 @@ impl AgentPane {
                     let post = meters::tokens(&info["post_tokens"]);
                     out.push(self.meters.compacted(trigger, pre, post));
                 }
+                Some("task_notification") => self.subagents.claude_notification(&message),
                 Some("permission_denied") => out.push(json!({
                     "kind": "notice",
                     "level": "warn",
@@ -1241,6 +1248,7 @@ impl AgentPane {
                             {
                                 plan::replace(&mut self.plan, plan);
                             }
+                            self.subagents.claude_tool_use(block);
                             out.push(json!({
                             "kind": "tool_use",
                             "tool_use_id": str_at(block, "id").map(|s| clip(s, 200)),
@@ -1255,6 +1263,7 @@ impl AgentPane {
             "user" => {
                 for block in content_blocks(&message) {
                     if str_at(block, "type") == Some("tool_result") {
+                        self.subagents.claude_tool_result(&message, block);
                         out.push(json!({
                             "kind": "tool_result",
                             "tool_use_id": str_at(block, "tool_use_id").map(|s| clip(s, 200)),
@@ -1275,6 +1284,7 @@ impl AgentPane {
             }
             "result" => {
                 self.busy = false;
+                self.subagents.claude_turn_ended();
                 self.take_session(&message, &mut out);
                 self.claude_result(&message);
                 out.push(json!({
@@ -1476,6 +1486,7 @@ impl AgentPane {
             });
         }
         self.busy = false;
+        self.subagents.clear();
     }
 
     /// Keep an event (already numbered) in the memory tail.
@@ -1557,6 +1568,11 @@ impl AgentPane {
             archived: self.links.archived,
             pinned: self.links.pinned,
             memory_notice: self.memory.notice(),
+            subagents: if self.running() {
+                self.subagents.list()
+            } else {
+                Vec::new()
+            },
         }
     }
 }

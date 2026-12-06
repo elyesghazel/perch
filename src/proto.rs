@@ -634,6 +634,27 @@ pub struct AgentMeta {
     pub pinned: bool,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub memory_notice: Option<MemoryNotice>,
+    /// Sub-agents the provider runs inside this thread (#121), oldest first:
+    /// the running ones and those finished since the last prompt.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub subagents: Vec<SubAgent>,
+}
+
+/// A provider's own sub-agent (#121). The title is the agent's text, shown
+/// as plain text.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct SubAgent {
+    pub id: String,
+    pub title: String,
+    pub state: SubAgentState,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum SubAgentState {
+    Working,
+    Done,
+    Failed,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]

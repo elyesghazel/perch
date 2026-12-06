@@ -1445,6 +1445,7 @@ impl Server {
         let queued = agent.queue.len();
         let meters = agent.meters.clone();
         let plan = agent.plan.clone();
+        let subagents = agent.subagents.list();
         let mut events = match line {
             Line::Json(message) => {
                 let mut events = agent.ingest(message);
@@ -1490,7 +1491,8 @@ impl Server {
         let session =
             (!new_fork && before.2 != after.2).then(|| (agent.id.clone(), after.2.clone()));
         // A new todo list (#46) goes out and to the store like the meters.
-        let metered = agent.meters != meters || agent.plan != plan;
+        let metered =
+            agent.meters != meters || agent.plan != plan || agent.subagents.list() != subagents;
         if events.is_empty() && before == after {
             // Only the numbers moved: nothing to record or draw. They go out
             // with the next refresh, so a flood of usage lines costs no
@@ -2223,6 +2225,35 @@ pub(super) mod tests {
             "{argv}"
         );
         assert!(argv.contains(r#""--permission-mode", "default""#), "{argv}");
+    }
+
+    #[test]
+    fn a_providers_own_sub_agents_show_in_the_thread_with_their_state() {
+        use crate::proto::SubAgentState::{Done, Failed, Working};
+        let mut h = Harness::new("agent-subagents");
+        let pane = h.new_agent();
+        let states = |s: &Server| -> Vec<_> {
+            let agent = s.panes[&pane].meta().agent.unwrap();
+            agent.subagents.into_iter().map(|sub| sub.state).collect()
+        };
+        h.server.agent_prompt(pane, "subagents").unwrap();
+        h.pump("first turn", |s| s.panes[&pane].state == AgentState::Done);
+        assert_eq!(states(&h.server), [Done, Failed, Working]);
+        // The next prompt drops the finished ones; the background one ends.
+        h.server.agent_prompt(pane, "subagents end").unwrap();
+        assert_eq!(states(&h.server), [Working]);
+        h.pump("second turn", |s| s.panes[&pane].state == AgentState::Done);
+        assert_eq!(states(&h.server), [Done]);
+        // They end with the process.
+        h.server
+            .panes
+            .get_mut(&pane)
+            .unwrap()
+            .agent
+            .as_mut()
+            .unwrap()
+            .kill();
+        assert_eq!(states(&h.server), []);
     }
 
     #[test]

@@ -1157,6 +1157,15 @@ impl AgentPane {
                 }
                 self.codex_next_prompt(&mut out);
             }
+            // Spawning, waiting for and closing Codex's own sub-agents (#121),
+            // as seen by this thread.
+            "item/started" | "item/completed"
+                if str_at(&params["item"], "type") == Some("collabAgentToolCall") =>
+            {
+                if str_at(params, "threadId") == self.session_id.as_deref() {
+                    self.subagents.codex_collab(&params["item"]);
+                }
+            }
             "item/started" => out.extend(self.codex_item(&params["item"], false)),
             "item/completed" => out.extend(self.codex_item(&params["item"], true)),
             "item/fileChange/patchUpdated" => {
