@@ -37,7 +37,7 @@ test("every action of the issue's table has exactly one binding", () => {
   const actions = KEYMAP.map((b) => b.action);
   assert.equal(new Set(actions).size, actions.length);
   for (const want of [
-    "new-task", "new-chat", "palette", "settings", "toggle-sidebar", "overview", "inbox", "next-needs-you",
+    "new-task", "new-chat", "steer-queued", "palette", "settings", "toggle-sidebar", "overview", "inbox", "next-needs-you",
     "prev-thread", "next-thread", "workspace", "focus-composer", "model-picker", "diff", "find", "search",
     "split", "close", "reopen", "shortcuts",
   ]) {
@@ -61,7 +61,8 @@ test("no two bindings share a chord on any host", () => {
 test("desktop keys match the table", () => {
   const cases: [KeyEventLike, string][] = [
     [ev("n", { ctrlKey: true }), "new-task"],
-    [ev("N", { ctrlKey: true, shiftKey: true }), "new-chat"],
+    [ev("N", { ctrlKey: true, shiftKey: true }), "steer-queued"],
+    [ev("n", { ctrlKey: true, altKey: true, code: "KeyN" }), "new-chat"],
     [ev("k", { ctrlKey: true }), "palette"],
     [ev(",", { ctrlKey: true, code: "Comma" }), "settings"],
     [ev("b", { ctrlKey: true }), "toggle-sidebar"],
@@ -98,7 +99,8 @@ test("Cmd replaces Ctrl on macOS, and Ctrl does nothing there", () => {
 test("a browser tab uses the Alt variants for keys it keeps", () => {
   assert.equal(matchKey(ev("n", { ctrlKey: true }), browser), null);
   assert.equal(matchKey(ev("n", { altKey: true }), browser)?.action, "new-task");
-  assert.equal(matchKey(ev("N", { altKey: true, shiftKey: true }), browser)?.action, "new-chat");
+  assert.equal(matchKey(ev("N", { altKey: true, shiftKey: true }), browser)?.action, "steer-queued");
+  assert.equal(matchKey(ev("n", { ctrlKey: true, altKey: true }), browser)?.action, "new-chat");
   assert.equal(matchKey(ev("w", { altKey: true }), browser)?.action, "close");
   assert.equal(matchKey(ev("T", { altKey: true, shiftKey: true }), browser)?.action, "reopen");
   assert.equal(matchKey(ev("3", { altKey: true }), browser)?.index, 3);
@@ -119,7 +121,10 @@ test("the overlay shows the chord that works where it runs", () => {
   assert.equal(shortcutLabel("new-task", "browser", false), "Alt+N");
   assert.equal(shortcutLabel("new-task", "pwa", false), "Ctrl+N");
   assert.equal(shortcutLabel("close", "pwa", false), "Alt+W");
-  assert.equal(shortcutLabel("new-chat", "desktop", true), "Cmd+Shift+N");
+  assert.equal(shortcutLabel("new-chat", "desktop", true), "Cmd+Option+N");
+  assert.equal(shortcutLabel("new-chat", "browser", false), "Ctrl+Alt+N");
+  assert.equal(shortcutLabel("steer-queued", "desktop", false), "Ctrl+Shift+N");
+  assert.equal(shortcutLabel("steer-queued", "browser", false), "Alt+Shift+N");
   assert.equal(shortcutLabel("workspace", "browser", false), "Alt+1..9");
   assert.equal(shortcutLabel("prev-thread", "desktop", false), "Alt+Up");
 });
@@ -256,4 +261,19 @@ test("plain-text paste stays available in text fields", () => {
     assert.deepEqual(readOverrides({ split: chord }), {});
     assert.equal(matchKey(event, { ...desktop, mac, field: true }, keymapFor({ split: chord })), null);
   }
+});
+
+test("a moved default only drops the override in its way (#122)", () => {
+  const read = readOverrides({
+    split: { mod: true, alt: true, key: "n" },
+    inbox: { mod: true, shift: true, key: "y" },
+  });
+  assert.deepEqual(Object.keys(read), ["inbox"]);
+});
+
+test("the steer key stays out of the terminal and dialogs (#122)", () => {
+  const press = ev("N", { ctrlKey: true, shiftKey: true });
+  assert.equal(matchKey(press, { ...desktop, terminal: true }), null);
+  assert.equal(matchKey(press, { ...desktop, modal: true }), null);
+  assert.equal(matchKey(press, { ...desktop, field: true })?.action, "steer-queued");
 });

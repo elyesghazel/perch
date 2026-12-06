@@ -1,7 +1,7 @@
 // node --test test/  (Node 22.6+ strips the types)
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { composerQueues, sendNowLabel, stepTo, steers } from "../src/queue.ts";
+import { composerQueues, sendNowLabel, steerQueued, stepTo, steers } from "../src/queue.ts";
 
 const q = [
   { id: 4, text: "a" },
@@ -30,4 +30,12 @@ test("send now steers only a running turn of a provider that can", () => {
   assert.match(sendNowLabel({ busy: true, provider: "acp" }).title, /takes no message/);
   assert.equal(steers("claude"), true);
   assert.equal(steers("other"), false);
+});
+
+test("the steer key sends the first queued prompt, or says why not (#122)", () => {
+  assert.deepEqual(steerQueued({ busy: true, queue: q }), { item: 4 });
+  assert.deepEqual(steerQueued({ busy: false, queue: q }), { item: 4 });
+  assert.ok("notice" in steerQueued({ busy: true, queue: [] }));
+  assert.ok("notice" in steerQueued(undefined));
+  assert.ok("notice" in steerQueued({ busy: true, queue: q, brief: { state: "writing" } as never }));
 });

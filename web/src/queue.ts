@@ -24,6 +24,17 @@ export function sendNowLabel(agent: Pick<AgentMeta, "busy" | "provider">): { lab
     : { label: "Steer", title: "This provider takes no message during a turn" };
 }
 
+/** What the steer key (#122) does for the focused agent: send the first
+ * queued prompt, or say why there is nothing to send. */
+export function steerQueued(
+  agent: Pick<AgentMeta, "queue" | "busy" | "brief"> | null | undefined,
+): { item: number } | { notice: string } {
+  const first = agent?.queue?.[0];
+  if (!first) return { notice: "Nothing is queued in this thread" };
+  if (agent.busy && agent.brief?.state === "writing") return { notice: "Wait for the handoff brief, or stop it first" };
+  return { item: first.id };
+}
+
 /** Providers that take a message into a running turn. */
 export function steers(provider: string): boolean {
   return provider === "claude" || provider === "codex";

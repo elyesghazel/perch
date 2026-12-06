@@ -19,6 +19,7 @@ import { type ScheduleActions, Schedules } from "./schedules";
 import { Dialog, Palette, type PaletteItem, PauseAll, Settings } from "./palette";
 import { canOpenSettings, isRecordingShortcut } from "./shortcuts";
 import { type Action, type Binding, type Hit, detectHost, detectMac, hitFor, keymapFor, matchKey, shortcutLabel, stepThread } from "./keymap";
+import { steerQueued } from "./queue";
 import { FindBar, KeysOverlay } from "./keys-overlay";
 import { ChatMove } from "./chat-move";
 import { SetupWizard, type SetupStep, setupDone } from "./setup";
@@ -1213,6 +1214,17 @@ function Session({ name, openHome, systemLight, onRetry, onPaired }: SessionProp
     }
     if (blocked) return;
     switch (hit.action) {
+      case "steer-queued": {
+        const onThread = phone ? phoneView === "term" : deskView === "panes";
+        const meta = onThread && focused !== null ? panesRef.current.get(focused) : undefined;
+        const steer = steerQueued(meta?.agent);
+        if ("notice" in steer) return setNotice(steer.notice);
+        if (!live) return setNotice("Not connected: the message stays queued");
+        void command({ op: "agent_queue", pane: meta!.id, action: "send", item: steer.item }).then((result) => {
+          if ("Err" in result) setNotice(result.Err);
+        });
+        return;
+      }
       case "new-task":
       case "new-chat":
         // Leaving a thread this way can be undone with reopen, like close.
@@ -1388,6 +1400,7 @@ function Session({ name, openHome, systemLight, onRetry, onPaired }: SessionProp
   const keyItems: PaletteItem[] = [
     { id: "key-new-task", icon: "plus", group: "New", label: "New task", hint: "pick a folder or No folder", keys: kb("new-task"), opens: true, run: () => runKey(hitFor("new-task"), true) },
     { id: "key-new-chat", icon: "chat", group: "New", label: "New chat with no folder", keys: kb("new-chat"), opens: true, run: () => runKey(hitFor("new-chat"), true) },
+    { id: "key-steer", icon: "arrowUp", group: "Workspace", label: "Send the queued message now", hint: "steers the running turn", keys: kb("steer-queued"), run: () => runKey(hitFor("steer-queued"), true) },
     { id: "key-next-needs", icon: "inbox", group: "View", label: "Next agent that needs you", keys: kb("next-needs-you"), opens: true, run: () => runKey(hitFor("next-needs-you"), true) },
     { id: "key-prev-thread", icon: "arrowUp", group: "View", label: "Previous thread", keys: kb("prev-thread"), opens: true, run: () => runKey(hitFor("prev-thread"), true) },
     { id: "key-next-thread", icon: "chevDown", group: "View", label: "Next thread", keys: kb("next-thread"), opens: true, run: () => runKey(hitFor("next-thread"), true) },
@@ -1906,8 +1919,8 @@ function Session({ name, openHome, systemLight, onRetry, onPaired }: SessionProp
               onStart={startFromHome}
               onOpen={(_, pane) => openPane(pane)}
               pickFolder={homeKey}
-                onPickDone={() => setHomeKey(null)}
-                noFolder={features.includes("chats")}
+              onPickDone={() => setHomeKey(null)}
+              noFolder={features.includes("chats")}
             />
           }
           inbox={inbox}

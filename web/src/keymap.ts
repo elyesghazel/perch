@@ -5,6 +5,7 @@
 export type Action =
   | "new-task"
   | "new-chat"
+  | "steer-queued"
   | "palette"
   | "settings"
   | "toggle-sidebar"
@@ -54,9 +55,10 @@ const digit = (n: number): Chord => ({ mod: true, key: String(n) });
 
 export const KEYMAP: readonly Binding[] = [
   { action: "new-task", label: "New task", keys: { mod: true, key: "n" }, browser: { alt: true, key: "n" } },
+  { action: "new-chat", label: "New chat with no folder", keys: { mod: true, alt: true, key: "n" } },
   {
-    action: "new-chat",
-    label: "New chat with no folder",
+    action: "steer-queued",
+    label: "Send the queued message into the running turn",
     keys: { mod: true, shift: true, key: "n" },
     browser: { alt: true, shift: true, key: "n" },
   },
@@ -275,6 +277,9 @@ export function rebind(overrides: KeyOverrides, action: Action, chord: Chord | n
   return error ? { error } : { overrides: next };
 }
 
+/** Commands whose default chord changed in #122. */
+const MOVED: readonly Action[] = ["new-chat", "steer-queued"];
+
 /** Old, malformed or conflicting preferences must leave a usable keymap. */
 export function readOverrides(value: unknown): KeyOverrides {
   const overrides: KeyOverrides = {};
@@ -287,6 +292,14 @@ export function readOverrides(value: unknown): KeyOverrides {
     if (typeof key !== "string") continue;
     const chord = { key, mod: mod === true, alt: alt === true, shift: key !== "/" && shift === true };
     if (allowedChord(action, chord) && !builtInConflict(chord)) overrides[action] = chord;
+  }
+  // A default added or moved since the user rebound a command wins: only the
+  // override in its way is dropped.
+  for (const action of MOVED) {
+    if (overrides[action]) continue;
+    const bindings = keymapFor(overrides);
+    const other = conflictingBinding(bindings.find((b) => b.action === action)!, bindings);
+    if (other) delete overrides[other.action];
   }
   const bindings = keymapFor(overrides);
   return bindings.some((binding) => conflictingBinding(binding, bindings)) ? {} : overrides;
