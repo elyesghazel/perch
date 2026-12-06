@@ -1275,6 +1275,18 @@ local perch daemon processes. It has no WebSocket or remote connector access. Se
   does not treat its contents as coming from someone less trusted than the user.
 - Remote clients may send `request` with `from: None`; a remote `from` claim needs the pane's token like a local one. MCP stays local stdio.
 
+### Sub-agents and sidebar groups (#121)
+
+- Helpers started through perch are panes and nest under their parent by `PaneMeta.parent`, also across workspaces.
+- A provider's own sub-agents (Claude's `Task`/`Agent` tool, Codex `collabAgentToolCall` items of this thread) have no
+  pane. `AgentMeta.subagents` (left out when empty) lists up to 16 of them: id, a title of one line (the tool's
+  description, or the first line of Codex's prompt) and `working`, `done` or `failed`. Finished ones leave the list at
+  the next prompt, all of them when the process stops; nothing is stored. A full list drops the oldest finished one,
+  else the oldest. Changes that come without other news go out with the once-a-second refresh. Claude's background tasks end with a
+  `task_notification`. The list is display text from the agent and is never acted on.
+- The web sidebar has the groups Workspaces (repositories), Other, Chats (no-folder chats), Rooms and Watchers. Which
+  ones are collapsed is kept per browser. A collapsed group shows how much it holds and its most urgent state.
+
 ### Delegation (#112)
 
 - Ordinary Claude, Codex and ACP panes receive the local perch MCP server when `[agents] enabled` is on. The child
