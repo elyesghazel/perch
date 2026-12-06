@@ -1,0 +1,117 @@
+// Things that sit above the page (#109): dialogs and sheets, popovers and
+// menus, toasts, tooltips and tabs. Menus are the base for context menus (#108).
+
+import { type ComponentPropsWithRef, type KeyboardEvent, type ReactNode, useEffect } from "react";
+import { type PressProps, Pressable } from "./button.tsx";
+import { cx } from "./cx.ts";
+
+/** A modal panel over a scrim; on a phone the same panel is a sheet. */
+export function Dialog({ label, onClose, children, className, restore }: {
+  label: string;
+  onClose(): void;
+  children: ReactNode;
+  className?: string;
+  /** Whether to give focus back on close; an item that opens a pane focuses it. */
+  restore?: { current: boolean };
+}) {
+  // Give focus back (e.g. to the terminal) when the dialog closes.
+  useEffect(() => {
+    const before = document.activeElement;
+    return () => {
+      if (restore && !restore.current) return;
+      if (before instanceof HTMLElement && before.isConnected) before.focus();
+    };
+  }, [restore]);
+  return (
+    <div
+      className="backdrop"
+      onPointerDown={(event) => {
+        if (event.target === event.currentTarget) onClose();
+      }}
+    >
+      <div className={cx("dialog", className)} role="dialog" aria-modal="true" aria-label={label}>
+        {children}
+      </div>
+    </div>
+  );
+}
+
+/** A floating panel placed by its anchor's own styles. */
+export function Popover({ className, ...rest }: ComponentPropsWithRef<"div">) {
+  return <div {...rest} className={cx("pop", className)} />;
+}
+
+/** Arrow keys, Home and End move through the items of a menu. */
+function moveInMenu(event: KeyboardEvent<HTMLDivElement>) {
+  const items = [...event.currentTarget.querySelectorAll<HTMLElement>('[role="menuitem"]:not(:disabled)')];
+  if (!items.length) return;
+  const at = items.indexOf(document.activeElement as HTMLElement);
+  const to = { ArrowDown: at + 1, ArrowUp: at < 0 ? -1 : at - 1, Home: 0, End: -1 }[event.key];
+  if (to === undefined) return;
+  event.preventDefault();
+  items.at(to % items.length)?.focus();
+}
+
+export function Menu({ label, className, onKeyDown, ...rest }: ComponentPropsWithRef<"div"> & { label: string }) {
+  return (
+    <Popover
+      {...rest}
+      className={cx("k-menu", className)}
+      role="menu"
+      aria-label={label}
+      onKeyDown={(event) => {
+        moveInMenu(event);
+        onKeyDown?.(event);
+      }}
+    />
+  );
+}
+
+export function MenuItem({ danger, className, ...rest }: PressProps & { danger?: boolean }) {
+  return <Pressable role="menuitem" {...rest} className={cx("pop-o", danger && "is-danger", className)} />;
+}
+
+export function MenuSeparator() {
+  return <div className="pop-sep" role="separator" />;
+}
+
+export function Tabs<T extends string>({ label, value, tabs, onChange }: {
+  label: string;
+  value: T;
+  tabs: readonly { value: T; label: ReactNode }[];
+  onChange(value: T): void;
+}) {
+  return (
+    <div className="k-tabs" role="tablist" aria-label={label}>
+      {tabs.map((t) => (
+        <Pressable
+          key={t.value}
+          role="tab"
+          aria-selected={t.value === value}
+          className="k-tab"
+          onClick={() => onChange(t.value)}
+        >
+          {t.label}
+        </Pressable>
+      ))}
+    </div>
+  );
+}
+
+/** A short confirmation that goes away by itself; the caller owns the timer. */
+export function Toast({ children, tone }: { children: ReactNode; tone?: "ok" | "bad" }) {
+  return (
+    <div className="k-toast-region" role="status" aria-live="polite">
+      {children && <div className={cx("k-toast", tone)}>{children}</div>}
+    </div>
+  );
+}
+
+/** A hint on hover and keyboard focus, for what has no room to say it. */
+export function Tooltip({ text, children }: { text: string; children: ReactNode }) {
+  return (
+    <span className="k-tip" data-tip={text}>
+      {children}
+    </span>
+  );
+}

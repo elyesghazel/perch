@@ -1,0 +1,74 @@
+// Things that show rather than do (#109).
+
+import type { ComponentPropsWithRef, ReactNode } from "react";
+import { cx } from "./cx.ts";
+
+export function Badge({ tone, children }: { tone?: "need" | "work" | "ok" | "bad"; children: ReactNode }) {
+  return <span className={cx("k-badge", tone)}>{children}</span>;
+}
+
+/** A number that waits for you. */
+export function Count({ value, label }: { value: number; label?: string }) {
+  return (
+    <span className="count" aria-label={label}>
+      {value}
+    </span>
+  );
+}
+
+export type RingState = "needs" | "parked" | "working" | "done" | "idle" | "exited";
+
+/** An avatar whose ring is the state. */
+export function RingAvatar({ state, failed, children, ...rest }: ComponentPropsWithRef<"span"> & {
+  state: RingState;
+  failed?: boolean;
+}) {
+  return (
+    <span {...rest} className={cx("av", state, failed && "err", rest.className)} aria-hidden="true">
+      {children}
+    </span>
+  );
+}
+
+/** One thing in a list: what it is on the left, what you can do on the right. */
+export function ListRow({ lead, title, note, end }: { lead?: ReactNode; title: ReactNode; note?: ReactNode; end?: ReactNode }) {
+  return (
+    <div className="k-row">
+      {lead}
+      <span className="k-row-text">
+        {title}
+        {note && <span className="faint">{note}</span>}
+      </span>
+      {end && <span className="k-row-end">{end}</span>}
+    </div>
+  );
+}
+
+export function Card({ className, ...rest }: ComponentPropsWithRef<"section">) {
+  return <section {...rest} className={cx("k-card", className)} />;
+}
+
+export function EmptyState({ title, children, action }: { title: string; children?: ReactNode; action?: ReactNode }) {
+  return (
+    <div className="k-empty">
+      <b>{title}</b>
+      {children && <p>{children}</p>}
+      {action}
+    </div>
+  );
+}
+
+/** Stands in for content that is on its way. */
+export function Skeleton({ lines = 3, label = "Loading" }: { lines?: number; label?: string }) {
+  return (
+    <div className="k-skeleton" role="status" aria-label={label}>
+      {Array.from({ length: lines }, (_, i) => (
+        <span key={i} />
+      ))}
+    </div>
+  );
+}
+
+export function Kbd({ children }: { children: ReactNode }) {
+  return <kbd>{children}</kbd>;
+}

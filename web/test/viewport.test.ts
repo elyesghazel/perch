@@ -3,7 +3,9 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { keyboardUp, MIN_FIELD_PX, PHONE_QUERY, viewportVars } from "../src/viewport.ts";
 
-const css = readFileSync(new URL("../src/styles.css", import.meta.url), "utf8");
+const css = ["ui/tokens.css", "ui/ui.css", "styles.css"]
+  .map((f) => readFileSync(new URL(`../src/${f}`, import.meta.url), "utf8"))
+  .join("\n");
 const html = readFileSync(new URL("../index.html", import.meta.url), "utf8");
 
 test("the app follows the visual viewport above the keyboard", () => {
