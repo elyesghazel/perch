@@ -288,6 +288,10 @@ pub fn devices(args: &[String]) -> Result<()> {
         None | Some("ls" | "list") => {
             let reply = ipc::request(&Request::Devices)?;
             let devices = reply["devices"].as_array().cloned().unwrap_or_default();
+            if args.iter().any(|arg| arg == "--json") {
+                println!("{}", Value::Array(devices));
+                return Ok(());
+            }
             if devices.is_empty() {
                 println!("no paired devices");
                 return Ok(());

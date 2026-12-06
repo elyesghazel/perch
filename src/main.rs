@@ -174,7 +174,7 @@ devices (needs perch serve and remote access on, or [server] listen):
   perch pair --redeem CODE (-e ENV | --url https://HOST) [--label NAME]
                              exchange a code for a device token; with -e
                              the url is read from (or added to) that env
-  perch devices ls            paired devices
+  perch devices ls [--json]   paired devices
   perch devices revoke ID|LABEL
                              revoke a device and drop its connections
   perch connector link|ls|revoke ID|LABEL
