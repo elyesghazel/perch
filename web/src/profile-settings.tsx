@@ -18,7 +18,8 @@ function failure(result: ReplyResult): string | null {
 }
 
 /** The form open in the section: a new profile, or the one being edited. */
-type Open = { create: boolean; form: ProfileForm; rev?: string } | null;
+type Open = { create: true; form: ProfileForm } | { create: false; form: ProfileForm; rev: string };
+type Confirmation = { handle: string; rev: string };
 
 export function ProfilesSettings({
   request,
@@ -33,8 +34,8 @@ export function ProfilesSettings({
   createNow: boolean;
 }) {
   const [profiles, setProfiles] = useState<Profile[] | null>(null);
-  const [open, setOpen] = useState<Open>(createNow ? { create: true, form: emptyForm } : null);
-  const [removing, setRemoving] = useState<string | null>(null);
+  const [open, setOpen] = useState<Open | null>(createNow ? { create: true, form: emptyForm } : null);
+  const [removing, setRemoving] = useState<Confirmation | null>(null);
   const [error, setError] = useState<string | null>(null);
   const asked = useRef(request);
   asked.current = request;
@@ -50,21 +51,34 @@ export function ProfilesSettings({
 
   if (!supported) return <p className="muted small">Update perch on this server to edit profiles here.</p>;
 
-  async function edit(handle: string) {
+  async function readProfile(handle: string) {
     setError(null);
     const result = await asked.current({ op: "profile_get", handle });
     const failed = failure(result);
-    const fields = failed ? null : fieldsFrom((result as { Ok: unknown }).Ok);
-    if (!fields) return setError(failed ?? "perch did not answer");
-    const { rev } = (result as { Ok: { rev?: string } }).Ok;
-    setOpen({ create: false, form: formOf(handle, fields), rev });
+    const reply = failed ? null : (result as { Ok: { rev?: string } }).Ok;
+    const fields = fieldsFrom(reply);
+    if (!fields || typeof reply?.rev !== "string") {
+      setError(failed ?? "perch did not return this profile");
+      return null;
+    }
+    return { fields, rev: reply.rev };
   }
 
-  async function remove(handle: string) {
-    const failed = failure(await asked.current({ op: "profile_delete", handle }));
+  async function edit(handle: string) {
+    const profile = await readProfile(handle);
+    if (profile) setOpen({ create: false, form: formOf(handle, profile.fields), rev: profile.rev });
+  }
+
+  async function confirmRemove(handle: string) {
+    const profile = await readProfile(handle);
+    if (profile) setRemoving({ handle, rev: profile.rev });
+  }
+
+  async function remove({ handle, rev }: Confirmation) {
+    const failed = failure(await asked.current({ op: "profile_delete", handle, rev }));
     setError(failed);
     setRemoving(null);
-    if (open?.form.handle === handle) setOpen(null);
+    if (!failed && open?.form.handle === handle) setOpen(null);
     await load();
   }
 
@@ -84,9 +98,9 @@ export function ProfilesSettings({
               <b>{visible(p.name)}</b>
               <span className="faint mono">@{p.handle}</span>
             </span>
-            {removing === p.handle ? (
+            {removing?.handle === p.handle ? (
               <>
-                <button type="button" className="button" disabled={!live} onClick={() => void remove(p.handle)}>
+                <button type="button" className="button" disabled={!live} onClick={() => void remove(removing)}>
                   Delete @{p.handle}
                 </button>
                 <button type="button" className="button quiet" onClick={() => setRemoving(null)}>
@@ -98,20 +112,20 @@ export function ProfilesSettings({
                 <button type="button" className="button" disabled={!live} onClick={() => void edit(p.handle)}>
                   Edit
                 </button>
-                <button type="button" className="button quiet" disabled={!live} onClick={() => setRemoving(p.handle)}>
+                <button type="button" className="button quiet" disabled={!live} onClick={() => void confirmRemove(p.handle)}>
                   Delete
                 </button>
               </>
             )}
           </div>
-          {removing === p.handle && (
+          {removing?.handle === p.handle && (
             <p className="muted small">Its open sessions run until they stop and then do not start again.</p>
           )}
         </section>
       ))}
       {open ? (
         <Editor
-          key={open.create ? "" : open.form.handle}
+          key={open.create ? "new" : `${open.form.handle}:${open.rev}`}
           create={open.create}
           initial={open.form}
           live={live}
@@ -119,7 +133,7 @@ export function ProfilesSettings({
           onSave={async (form) => {
             const handle = form.handle;
             const failed = failure(
-              await asked.current({ op: "profile_save", handle, profile: fieldsOf(form), create: open.create, rev: open.rev }),
+              await asked.current({ op: "profile_save", handle, profile: fieldsOf(form), create: open.create, rev: open.create ? undefined : open.rev }),
             );
             if (!failed) {
               setOpen(null);
@@ -280,8 +294,8 @@ function Editor({
       )}
       {!create && (
         <p className="faint small">
-          Open sessions of this profile take the change at their next start, but never gain tools: a
-          wider list applies to new threads. Saving rewrites the file without its comments.
+          Open sessions take changes at their next start. Their tool lists can only get shorter.
+          A wider list applies to new threads. Saving rewrites the file without its comments.
         </p>
       )}
       <div className="mcp-actions">

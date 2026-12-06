@@ -72,8 +72,8 @@ pub struct Links {
     pub last_activity_ms: Option<u64>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub title: Option<String>,
-    /// The tool list a profile session started with (#120): its history never
-    /// resumes with more, however the profile is edited or recreated.
+    /// The last tool limit enforced for a profile session (#120). Each
+    /// subsequent launch can only narrow it.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub tool_limit: Option<Vec<String>>,
     /// Set once `tool_limit` was recorded, where `None` means no limit.

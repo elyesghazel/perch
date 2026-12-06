@@ -1,7 +1,7 @@
 //! Reusable Claude personas configured by the account that runs the daemon.
 
 use sha2::{Digest, Sha256};
-use std::fs::{DirBuilder, OpenOptions};
+use std::fs::{DirBuilder, Metadata, OpenOptions};
 use std::io::{Read, Write};
 use std::os::unix::fs::{DirBuilderExt, MetadataExt, OpenOptionsExt, PermissionsExt};
 use std::path::{Path, PathBuf};
@@ -115,6 +115,10 @@ pub(super) struct Profile {
 
 impl Profile {
     pub fn load(dir: &Path, handle: &str) -> Result<Self, String> {
+        Self::read(dir, handle).map(|(profile, _, _)| profile)
+    }
+
+    fn read(dir: &Path, handle: &str) -> Result<(Self, Metadata, Vec<u8>), String> {
         valid_handle(handle)?;
         let mut file = OpenOptions::new()
             .read(true)
@@ -146,7 +150,7 @@ impl Profile {
         let profile: Self = toml::from_str(text)
             .map_err(|_| format!("profile @{handle} has invalid TOML or fields"))?;
         profile.validate(handle)?;
-        Ok(profile)
+        Ok((profile, metadata, bytes))
     }
 
     fn validate(&self, handle: &str) -> Result<(), String> {
@@ -175,8 +179,11 @@ impl Profile {
         Ok(())
     }
 
-    /// Drop what `limit` does not hold from the tools, and whether the
-    /// profile as it is now would have given more.
+    pub fn tools(&self) -> Option<&[String]> {
+        self.tools.as_deref()
+    }
+
+    /// Drop tools outside `limit`. Return whether the profile would have given more.
     pub fn keep_within(&mut self, limit: &[String]) -> bool {
         let Some(tools) = &mut self.tools else {
             self.tools = Some(limit.to_vec());
@@ -305,13 +312,21 @@ fn valid_handle(handle: &str) -> Result<(), String> {
     Ok(())
 }
 
-/// What an edit is based on: it changes whenever the profile's fields do.
-pub(super) fn profile_rev(fields: &ProfileFields) -> String {
-    let text = toml::to_string(fields).unwrap_or_default();
-    Sha256::digest(text.as_bytes())
-        .iter()
-        .map(|byte| format!("{byte:02x}"))
-        .collect()
+/// A revision identifies both the contents and the file that held them.
+fn profile_rev(metadata: &Metadata, bytes: &[u8]) -> String {
+    let mut hash = Sha256::new();
+    hash.update(metadata.dev().to_le_bytes());
+    hash.update(metadata.ino().to_le_bytes());
+    hash.update(metadata.ctime().to_le_bytes());
+    hash.update(metadata.ctime_nsec().to_le_bytes());
+    hash.update(bytes);
+    format!("{:x}", hash.finalize())
+}
+
+/// All daemons that share a profile directory must serialize its mutations.
+fn profile_write_lock(dir: &Path) -> Result<crate::config::ConfigWriteLock, String> {
+    crate::config::config_write_lock(&dir.join(".write.toml"))
+        .map_err(|error| format!("locking profiles: {error:#}"))
 }
 
 /// The file text of an edited profile, checked as `Profile::load` checks it.
@@ -353,9 +368,20 @@ fn valid_label(text: &str, max_chars: usize) -> bool {
 
 impl Server {
     /// What profile `handle` holds, for its editor.
-    pub(super) fn profile_get(&self, handle: &str) -> Result<ProfileFields, String> {
+    pub(super) fn profile_get(&self, handle: &str) -> Result<(ProfileFields, String), String> {
         editable()?;
-        Profile::load(&self.profile_dir, handle).map(Profile::fields)
+        let (profile, metadata, bytes) = Profile::read(&self.profile_dir, handle)?;
+        Ok((profile.fields(), profile_rev(&metadata, &bytes)))
+    }
+
+    fn check_profile_rev(&self, handle: &str, rev: Option<&str>) -> Result<(), String> {
+        let (_, current_rev) = self.profile_get(handle)?;
+        if rev != Some(current_rev.as_str()) {
+            return Err(format!(
+                "profile @{handle} changed since you opened it; open it again"
+            ));
+        }
+        Ok(())
     }
 
     /// Write profile `handle`. Open sessions of it take the change at their
@@ -372,6 +398,16 @@ impl Server {
         let text = profile_file(handle, fields)?;
         let dir = &self.profile_dir;
         let path = dir.join(format!("{handle}.toml"));
+        let failed = |error: std::io::Error| format!("saving profile @{handle}: {error}");
+        if !create && !dir.is_dir() {
+            return Err(format!("there is no profile @{handle}"));
+        }
+        DirBuilder::new()
+            .recursive(true)
+            .mode(0o700)
+            .create(dir)
+            .map_err(failed)?;
+        let _lock = profile_write_lock(dir)?;
         let exists = path.symlink_metadata().is_ok();
         if create && exists {
             return Err(format!("a profile @{handle} already exists"));
@@ -381,22 +417,13 @@ impl Server {
         }
         // An edit of an older read would undo what changed since, such as a
         // tool taken away on another device.
-        if !create && rev != Some(&profile_rev(&Profile::load(dir, handle)?.fields())) {
-            return Err(format!(
-                "profile @{handle} changed since you opened it; open it again"
-            ));
+        if !create {
+            self.check_profile_rev(handle, rev)?;
         }
         if create && profile_files(dir) >= MAX_PROFILES {
             return Err(format!("perch keeps at most {MAX_PROFILES} profiles"));
         }
-        let failed = |error: std::io::Error| format!("saving profile @{handle}: {error}");
-        DirBuilder::new()
-            .recursive(true)
-            .mode(0o700)
-            .create(dir)
-            .map_err(failed)?;
-        // Written beside the target and renamed over it: never half a file,
-        // and a link in its place is replaced, not followed.
+        // Written beside the target and renamed over it: never half a file.
         let mut file = tempfile::Builder::new()
             .prefix(".profile-")
             .permissions(std::fs::Permissions::from_mode(0o600))
@@ -419,15 +446,18 @@ impl Server {
 
     /// Delete profile `handle`. Its open sessions run on until they stop;
     /// without the file they do not start again.
-    pub(super) fn profile_delete(&mut self, handle: &str) -> Result<(), String> {
+    pub(super) fn profile_delete(&mut self, handle: &str, rev: &str) -> Result<(), String> {
         editable()?;
         valid_handle(handle)?;
-        std::fs::remove_file(self.profile_dir.join(format!("{handle}.toml"))).map_err(|error| {
-            match error.kind() {
-                std::io::ErrorKind::NotFound => format!("there is no profile @{handle}"),
-                _ => format!("deleting profile @{handle}: {error}"),
-            }
-        })
+        let dir = &self.profile_dir;
+        if !dir.is_dir() {
+            return Err(format!("there is no profile @{handle}"));
+        }
+        let _lock = profile_write_lock(dir)?;
+        self.check_profile_rev(handle, Some(rev))?;
+        std::fs::remove_file(dir.join(format!("{handle}.toml")))
+            .and_then(|()| std::fs::File::open(dir)?.sync_all())
+            .map_err(|error| format!("deleting profile @{handle}: {error}"))
     }
 
     /// The open session `handle` has in the thread with agent id `thread`.
@@ -715,7 +745,8 @@ memory = "Tabs, not spaces."
         let pane = mention(&mut h, thread, "first").unwrap();
         let session_id = session(&h, pane);
         h.server.command(0, Command::Close { pane }).unwrap();
-        h.server.profile_delete("reviewer").unwrap();
+        let (_, rev) = h.server.profile_get("reviewer").unwrap();
+        h.server.profile_delete("reviewer", &rev).unwrap();
         write(&h, "reviewer", "name = \"New\"\ninstructions = \"x\"\n");
         let again = mention(&mut h, thread, "second").unwrap();
         let argv = launches(&h).pop().unwrap();
@@ -1130,7 +1161,7 @@ memory = "Tabs, not spaces."
         assert_eq!(mode(&path), 0o600);
         assert_eq!(mode(&h.server.profile_dir), 0o700);
         assert_eq!(
-            h.server.profile_get("reviewer").unwrap(),
+            h.server.profile_get("reviewer").unwrap().0,
             fields("Reviewer")
         );
         assert_eq!(h.server.profile_list()[0].handle, "reviewer");
@@ -1139,28 +1170,116 @@ memory = "Tabs, not spaces."
             .server
             .profile_save("reviewer", fields("Other"), true, None);
         assert!(taken.unwrap_err().contains("already exists"));
-        let stale = profile_rev(&fields("Stale"));
-        for rev in [None, Some(stale.as_str())] {
+        for rev in [None, Some("stale")] {
             let refused = h
                 .server
                 .profile_save("reviewer", fields("Other"), false, rev);
             assert!(refused.unwrap_err().contains("changed since"));
         }
-        let rev = profile_rev(&h.server.profile_get("reviewer").unwrap());
+        let (_, rev) = h.server.profile_get("reviewer").unwrap();
         h.server
             .profile_save("reviewer", fields("Other"), false, Some(&rev))
             .unwrap();
-        assert_eq!(h.server.profile_get("reviewer").unwrap().name, "Other");
+        assert_eq!(h.server.profile_get("reviewer").unwrap().0.name, "Other");
         assert_eq!(mode(&path), 0o600);
-        assert_eq!(std::fs::read_dir(&h.server.profile_dir).unwrap().count(), 1);
+        assert_eq!(profile_files(&h.server.profile_dir), 1);
 
-        h.server.profile_delete("reviewer").unwrap();
+        let (_, rev) = h.server.profile_get("reviewer").unwrap();
+        h.server.profile_delete("reviewer", &rev).unwrap();
         assert!(h.server.profile_list().is_empty());
-        assert!(h.server.profile_delete("reviewer").is_err());
+        assert!(h.server.profile_delete("reviewer", &rev).is_err());
         let gone = h
             .server
             .profile_save("reviewer", fields("Back"), false, Some(&rev));
         assert!(gone.unwrap_err().contains("no profile"));
+    }
+
+    #[test]
+    fn profile_writes_share_a_lock_and_delete_confirms_the_same_file() {
+        let mut a = Harness::new("profile-write-a");
+        let mut b = Harness::new("profile-write-b");
+        b.server.profile_dir = a.server.profile_dir.clone();
+        a.server
+            .profile_save("reviewer", fields("Reviewer"), true, None)
+            .unwrap();
+        let (_, rev) = a.server.profile_get("reviewer").unwrap();
+        let lock = profile_write_lock(&a.server.profile_dir).unwrap();
+        assert!(
+            b.server
+                .profile_save("reviewer", fields("Other"), false, Some(&rev))
+                .unwrap_err()
+                .contains("busy")
+        );
+        assert!(
+            b.server
+                .profile_save("new", fields("New"), true, None)
+                .unwrap_err()
+                .contains("busy")
+        );
+        assert!(
+            b.server
+                .profile_delete("reviewer", &rev)
+                .unwrap_err()
+                .contains("busy")
+        );
+        drop(lock);
+
+        b.server.profile_delete("reviewer", &rev).unwrap();
+        b.server
+            .profile_save("reviewer", fields("Reviewer"), true, None)
+            .unwrap();
+        assert!(
+            a.server
+                .profile_delete("reviewer", &rev)
+                .unwrap_err()
+                .contains("changed since")
+        );
+        assert!(
+            a.server
+                .profile_save("reviewer", fields("Other"), false, Some(&rev))
+                .unwrap_err()
+                .contains("changed since")
+        );
+        assert_eq!(
+            a.server.profile_get("reviewer").unwrap().0,
+            fields("Reviewer")
+        );
+    }
+
+    #[test]
+    fn a_resumed_profile_keeps_its_narrowed_limit_after_restart() {
+        let mut h = harness("profile-narrow");
+        let thread = h.new_agent();
+        let pane = mention(&mut h, thread, "first").unwrap();
+        let session_id = session(&h, pane);
+        let thread_id = h.server.panes[&thread].agent.as_deref().unwrap().id.clone();
+        h.server.command(0, Command::Close { pane }).unwrap();
+        write(
+            &h,
+            "reviewer",
+            &REVIEWER.replace(r#""Read", "Grep""#, r#""Read""#),
+        );
+        let pane = mention(&mut h, thread, "narrowed").unwrap();
+        assert_eq!(after(&launches(&h).pop().unwrap(), "--tools"), Some("Read"));
+        assert_eq!(session(&h, pane), session_id);
+
+        write(&h, "reviewer", REVIEWER);
+        let mut h = h.restart();
+        let thread = *h
+            .server
+            .panes
+            .iter()
+            .find(|(_, p)| {
+                p.agent
+                    .as_deref()
+                    .is_some_and(|agent| agent.id == thread_id)
+            })
+            .unwrap()
+            .0;
+        mention(&mut h, thread, "after restart").unwrap();
+        let argv = launches(&h).pop().unwrap();
+        assert!(resumes(&argv, &session_id), "{argv:?}");
+        assert_eq!(after(&argv, "--tools"), Some("Read"));
     }
 
     #[test]
@@ -1173,7 +1292,7 @@ memory = "Tabs, not spaces."
                     .profile_save(handle, fields("x"), true, None)
                     .is_err()
             );
-            assert!(h.server.profile_delete(handle).is_err());
+            assert!(h.server.profile_delete(handle, "stale").is_err());
             assert!(h.server.profile_get(handle).is_err());
         }
         let broken: [fn(&mut ProfileFields); 6] = [
@@ -1206,10 +1325,10 @@ memory = "Tabs, not spaces."
                 .profile_save("reviewer", fields("x"), true, None)
                 .is_err()
         );
-        let rev = profile_rev(&fields("x"));
+        let rev = "stale";
         assert!(
             h.server
-                .profile_save("reviewer", fields("x"), false, Some(&rev))
+                .profile_save("reviewer", fields("x"), false, Some(rev))
                 .is_err()
         );
         assert_eq!(std::fs::read_to_string(&outside).unwrap(), "keep");
@@ -1229,7 +1348,7 @@ memory = "Tabs, not spaces."
                 .profile_save("more", fields("x"), true, None)
                 .is_err()
         );
-        let rev = profile_rev(&fields("x"));
+        let (_, rev) = h.server.profile_get("p0").unwrap();
         h.server
             .profile_save("p0", fields("y"), false, Some(&rev))
             .unwrap();
@@ -1261,7 +1380,10 @@ memory = "Tabs, not spaces."
                 create: true,
                 rev: None,
             },
-            Request::ProfileDelete { handle: "a".into() },
+            Request::ProfileDelete {
+                handle: "a".into(),
+                rev: "old".into(),
+            },
         ] {
             assert!(req.refused_in_pane(), "{req:?}");
         }

@@ -872,6 +872,23 @@ impl Server {
                 if let Some(limit) = &limit.links.tool_limit {
                     held_back = profile.keep_within(limit);
                 }
+                if !limit.links.tool_limit_known
+                    || limit.links.tool_limit.as_deref() != profile.tools()
+                {
+                    let mut links = limit.links.clone();
+                    links.tool_limit = profile.tools().map(<[_]>::to_vec);
+                    links.tool_limit_known = true;
+                    let encoded =
+                        serde_json::to_string(&links).map_err(|error| error.to_string())?;
+                    if !self
+                        .store
+                        .as_mut()
+                        .is_some_and(|store| store.set_links(&limit.id, &encoded))
+                    {
+                        return Err("could not save the profile's tool limit".into());
+                    }
+                    self.agent_mut(pane)?.links = links;
+                }
                 let preset_model = self.cfg.preset(&preset_name).and_then(|p| p.model.clone());
                 Some((profile, binding, preset_model))
             }
@@ -909,7 +926,7 @@ impl Server {
         events.extend(warning.map(Self::warn_notice));
         if held_back {
             events.push(Self::warn_notice(
-                "this session keeps the tool limit it started with; \
+                "this session keeps the tool limit it previously ran with; \
                  mention the profile in a new thread for its new tools"
                     .into(),
             ));

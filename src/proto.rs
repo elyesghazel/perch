@@ -1584,9 +1584,10 @@ pub enum Request {
         #[serde(default)]
         rev: Option<String>,
     },
-    /// Delete profile `handle`'s file (#120).
+    /// Delete profile `handle`'s file at the revision the client confirmed (#120).
     ProfileDelete {
         handle: String,
+        rev: String,
     },
     /// The TCP ports a pane's processes listen on and the pane's preview
     /// base path (#47). The path is the preview's only credential.

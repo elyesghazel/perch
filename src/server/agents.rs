@@ -246,10 +246,7 @@ impl Server {
             },
             Request::Profiles => json!({ "ok": true, "profiles": self.profile_list() }),
             Request::ProfileGet { handle } => match self.profile_get(&handle) {
-                Ok(profile) => {
-                    let rev = super::profiles::profile_rev(&profile);
-                    json!({ "ok": true, "profile": profile, "rev": rev })
-                }
+                Ok((profile, rev)) => json!({ "ok": true, "profile": profile, "rev": rev }),
                 Err(error) => err(error),
             },
             Request::ProfileSave {
@@ -261,7 +258,7 @@ impl Server {
                 Ok(()) => json!({ "ok": true }),
                 Err(error) => err(error),
             },
-            Request::ProfileDelete { handle } => match self.profile_delete(&handle) {
+            Request::ProfileDelete { handle, rev } => match self.profile_delete(&handle, &rev) {
                 Ok(()) => json!({ "ok": true }),
                 Err(error) => err(error),
             },
