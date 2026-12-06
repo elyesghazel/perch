@@ -1,3 +1,4 @@
+import { contextTarget, copyContextText } from "./context-menu";
 import type { ITheme } from "@xterm/xterm";
 // The daemon's split tree as nested flex boxes, one xterm.js per leaf, and a
 // draggable divider per split that sends the new ratio to the daemon.
@@ -345,7 +346,27 @@ function TermView({
 
   return (
     <>
-      <div className="term" ref={box} />
+      <div className="term" ref={(element) => {
+        box.current = element;
+        return contextTarget(() => {
+          const terminal = term.current?.term;
+          return terminal ? [
+            { label: "Copy", icon: "copy", disabled: !terminal.hasSelection(),
+              run: () => copyContextText(terminal.getSelection()) },
+            { label: "Paste", icon: "clipboard", disabled: !hostRef.current.live,
+              run: async () => {
+                if (!navigator.clipboard) throw new Error("Clipboard is unavailable in this window.");
+                const before = document.activeElement;
+                const text = await navigator.clipboard.readText();
+                if (term.current?.term === terminal && hostRef.current.live && document.activeElement === before) {
+                  terminal.focus();
+                  terminal.paste(text);
+                }
+              } },
+            { label: "Select all", icon: "listCheck", run: () => terminal.selectAll() },
+          ] : [];
+        })(element);
+      }} />
       {footer && (
         <div className="term-foot">
           {info && <span>{`${info.cols}x${info.rows}`}</span>}

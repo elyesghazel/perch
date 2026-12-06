@@ -79,6 +79,8 @@ pub struct Links {
     /// Set once `tool_limit` was recorded, where `None` means no limit.
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub tool_limit_known: bool,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub custom_title: Option<String>,
 }
 
 impl AgentPane {

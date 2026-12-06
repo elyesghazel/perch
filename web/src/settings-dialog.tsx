@@ -5,6 +5,7 @@
 
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 
+import { nativeContextMenu, setNativeContextMenu } from "./context-menu";
 import type { Appearance } from "./appearance";
 import { AppearanceSettings } from "./appearance-settings";
 import { DictationSettings } from "./dictate-settings";
@@ -122,6 +123,7 @@ export function Settings({
   prefs, appearance, appearanceSupported, keyHost, keyMac, bindings, request, live, env, notifications, onNotifications,
   section, profilesSupported, openMemorySource, memorySourceTitle, onSetup, onSignIn, onClose,
 }: SettingsProps) {
+  const [inspect, setInspect] = useState(nativeContextMenu);
   const createProfile = section === "profiles:new";
   const known = createProfile ? "profiles" : sections.find((s) => s.id === section)?.id ?? null;
   // null: no section picked, which on a phone is the list of sections.
@@ -296,6 +298,16 @@ export function Settings({
                 {head("appearance")}
                 <AppearanceSettings appearance={appearance} supported={appearanceSupported} live={live} request={ask} />
                 <SettingsGroup title="This client">
+                  {import.meta.env.DEV && (
+                    <SettingRow label="Browser developer menu" help="show Inspect on right-click">
+                      <input type="checkbox" aria-label="Browser developer menu" checked={inspect}
+                        onChange={(event) => {
+                          const enabled = event.currentTarget.checked;
+                          setNativeContextMenu(enabled);
+                          setInspect(enabled);
+                        }} />
+                    </SettingRow>
+                  )}
                   <SettingRow label="Density" help="how tight rows and lists are">
                     <Segmented
                       label="Density"

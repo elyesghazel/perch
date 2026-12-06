@@ -1,3 +1,4 @@
+import { contextTarget, copyContextText } from "./context-menu";
 // Files going into an agent: what the composer has attached, and the download
 // links under the tool cards for files coming out.
 
@@ -102,12 +103,16 @@ export function FileLinks({ pane, paths, cards, onPreview }: {
 }) {
   const [error, setError] = useState<string | null>(null);
 
+  async function save(path: string) {
+    setError(null);
+    setError(await download(pane, path));
+  }
+
   async function get(event: MouseEvent, path: string) {
     // Modified clicks keep what the browser does with a link.
     if (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
     event.preventDefault();
-    setError(null);
-    setError(await download(pane, path));
+    await save(path);
   }
 
   return (
@@ -124,7 +129,14 @@ export function FileLinks({ pane, paths, cards, onPreview }: {
           );
         }
         return (
-          <div key={path} className="file-card">
+          <div key={path} className="file-card" ref={contextTarget((card) => [
+            ...(format ? [{
+              label: "Open", icon: "file" as const,
+              run: () => card.querySelector<HTMLButtonElement>(".preview-trigger")?.click(),
+            }] : []),
+            { label: "Copy link", icon: "link", run: () => copyContextText(new URL(fileUrl(pane, path), location.href).href) },
+            { label: "Download", icon: "download", run: () => save(path) },
+          ])}>
             <Icon name="file" />
             <div className="file-card-text">
               <span className="file-card-name">{visible(baseName(path))}</span>

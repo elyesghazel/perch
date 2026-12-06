@@ -170,6 +170,60 @@ impl Server {
         Ok(())
     }
 
+    pub(super) fn pane_folder_trust(
+        &mut self,
+        pane: PaneId,
+        expected: &Path,
+        trusted: bool,
+    ) -> Result<(), String> {
+        let session = self.panes.get(&pane).ok_or("the pane is closed")?;
+        let dir = match session.agent.as_ref() {
+            Some(agent) => agent.spec.workdir(),
+            None => session.cwd.clone(),
+        }
+        .ok_or("the pane has no folder")?;
+        if expected != dir {
+            return Err("the pane's folder has changed".into());
+        }
+        if trusted && session.agent.is_some() {
+            return self.trust_folder(pane);
+        }
+        if trusted {
+            self.trust.trust(&dir)?;
+        } else {
+            self.trust.untrust(&dir)?;
+        }
+        self.publish_state();
+        Ok(())
+    }
+
+    pub(super) fn agent_rename(
+        &mut self,
+        pane: PaneId,
+        expected: &str,
+        title: &str,
+    ) -> Result<(), String> {
+        let title = title.trim();
+        if title.is_empty() || title.len() > 256 || title.chars().any(char::is_control) {
+            return Err("use a title of 1–256 bytes without control characters".into());
+        }
+        let agent = self.agent_mut(pane)?;
+        if agent.id != expected {
+            return Err("this pane now belongs to another thread".into());
+        }
+        let mut links = agent.links.clone();
+        links.custom_title = Some(title.to_owned());
+        let json = serde_json::to_string(&links).map_err(|err| err.to_string())?;
+        if let Some(store) = self.store.as_mut()
+            && !store.set_links(expected, &json)
+        {
+            return Err("could not save the thread title".into());
+        }
+        self.agent_mut(pane)?.links = links;
+        self.publish_state();
+        Ok(())
+    }
+
     /// Switch agent pane `pane` to permission mode `mode` (#62). The caller
     /// made sure the client is full scope and outside every pane. Claude
     /// takes it mid-run (`set_permission_mode`, from the next tool call on);

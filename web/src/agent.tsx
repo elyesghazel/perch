@@ -1,3 +1,4 @@
+import { contextTarget, copyContextText, type ContextAction } from "./context-menu";
 // Structured agent panes: the agent's events as a chat with tool-call cards.
 // Everything an agent sends is untrusted. It is only ever rendered as React
 // text (never as HTML), and JSON inputs are shown with JSON.stringify.
@@ -631,6 +632,45 @@ export function ChatView({
     return null;
   }
 
+  const completedReplies = useMemo(() => {
+    const replies = new Map<number, number>();
+    let turn: number | undefined;
+    for (let index = items.length - 1; index >= 0; index--) {
+      const item = items[index];
+      if (item.type === "user") turn = undefined;
+      if (item.type === "turn") turn = item.event.codex_turn ? item.id : undefined;
+      if (item.type === "text" && turn !== undefined) replies.set(item.id, turn);
+    }
+    return replies;
+  }, [items]);
+
+  function messageActions(item: Item): ((anchor: HTMLElement) => ContextAction[]) | undefined {
+    if (!("text" in item)) return undefined;
+    const content = visible(item.text);
+    return (anchor) => {
+      const actions: ContextAction[] = [
+        { label: "Copy", icon: "copy", run: () => copyContextText(anchor.innerText) },
+        { label: "Copy as markdown", icon: "copy", run: () => copyContextText(content) },
+        { label: "Quote in reply", icon: "chat", disabled: !host.live, run: () => {
+          const quote = content.split("\n").map((line) => `> ${line}`).join("\n");
+          setText((draft) => draft ? `${draft}\n\n${quote}\n\n` : `${quote}\n\n`);
+          box.current?.focus();
+        } },
+      ];
+      if (canFork && item.type === "user" && item.editable) {
+        actions.push({ label: "Rewind to here", icon: "back", disabled: forking, run: () => {
+          setForkError(null);
+          setEditing({ event: item.id, text: item.text });
+        } });
+      }
+      const turn = completedReplies.get(item.id);
+      if (canFork && turn !== undefined) {
+        actions.push({ label: "Rewind to here", icon: "back", disabled: forking, run: () => fork(turn) });
+      }
+      return actions;
+    };
+  }
+
   const attached = useAttachments(pane);
   // Profiles are mentioned from a thread's own pane, not from a profile's.
   const room = agent.profile ? undefined : host.room;
@@ -974,6 +1014,7 @@ export function ChatView({
                 : undefined
             }
             host={host}
+            menu={messageActions(item)}
             forkControls={forkControls(item)}
             reply={item.id === latestReply ? widgetAnswer : null}
             settle={
@@ -1275,6 +1316,7 @@ function ChatItem({
   files,
   settle,
   forkControls,
+  menu,
   reply,
 }: {
   item: Item;
@@ -1287,17 +1329,19 @@ function ChatItem({
   /** Settle the thread (#32), offered on the done card that ends it. */
   settle?: () => void;
   forkControls?: React.ReactNode;
+  menu?: (anchor: HTMLElement) => ContextAction[];
   /** Where this reply's widgets send answers (#37); null keeps them inert. */
   reply?: WidgetAnswer | null;
 }) {
+  const menuRef = menu ? contextTarget(menu) : undefined;
   switch (item.type) {
     case "user": {
-      const bubble = <div className="msg user" data-event={item.id}>{visible(item.text)}</div>;
+      const bubble = <div className="msg user" data-event={item.id} ref={menuRef} tabIndex={0}>{visible(item.text)}</div>;
       return forkControls ? <div className="fork-user">{bubble}{forkControls}</div> : bubble;
     }
     case "text":
       return (
-        <div className="msg assistant md" data-event={item.id}>
+        <div className="msg assistant md" data-event={item.id} ref={menuRef} tabIndex={0}>
           <WidgetContext.Provider value={reply ?? null}>
             <Markdown text={visible(item.text)} />
           </WidgetContext.Provider>
@@ -1319,7 +1363,7 @@ function ChatItem({
               </Pressable>
             )}
           </div>
-          <div className="msg assistant md"><Markdown text={visible(item.text)} /></div>
+          <div className="msg assistant md" ref={menuRef} tabIndex={0}><Markdown text={visible(item.text)} /></div>
         </div>
       );
     }
@@ -1336,7 +1380,7 @@ function ChatItem({
       );
     }
     case "reasoning":
-      return <div className="msg reasoning muted" data-event={item.id}>{visible(item.text)}</div>;
+      return <div className="msg reasoning muted" data-event={item.id} ref={menuRef} tabIndex={0}>{visible(item.text)}</div>;
     case "tool": {
       const card = (
         <details

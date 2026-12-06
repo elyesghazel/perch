@@ -35,6 +35,34 @@ pub(super) fn select(
 }
 
 impl Server {
+    pub(super) fn agent_fork_latest(
+        &mut self,
+        client: ClientId,
+        pane: PaneId,
+        expected_agent: &str,
+    ) -> Result<(), String> {
+        if self.active_agent_mut(pane)?.id != expected_agent {
+            return Err("this pane now belongs to another thread".into());
+        }
+        let store = self
+            .store
+            .as_mut()
+            .ok_or("agent history storage is required for forks")?;
+        let event = store
+            .tail(expected_agent, 128)
+            .into_iter()
+            .rev()
+            .find_map(|(id, raw)| {
+                let event: Value = serde_json::from_str(&raw).ok()?;
+                (event["kind"] == "turn_end"
+                    && event.get("codex_turn").is_some()
+                    && event["is_error"] != true)
+                    .then_some(id)
+            })
+            .ok_or("no completed Codex turn is available to fork")?;
+        self.agent_fork(client, pane, expected_agent, event, None, false)
+    }
+
     pub(super) fn agent_fork(
         &mut self,
         client: ClientId,

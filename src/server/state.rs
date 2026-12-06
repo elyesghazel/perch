@@ -142,6 +142,8 @@ fn features() -> Vec<String> {
         "rooms",
         "threads",
         "thread_forks",
+        "context_commands",
+        "thread_forks",
         "composer",
         "folder_commands",
         "chats",
@@ -514,6 +516,9 @@ impl Server {
                 | Command::AgentResume { .. }
                 | Command::AgentBrief { .. }
                 | Command::AgentFork { .. }
+                | Command::AgentForkLatest { .. }
+                | Command::AgentRename { .. }
+                | Command::PaneFolderTrust { .. }
                 | Command::UsageReset { .. }
                 | Command::SetupSignIn { .. }
                 | Command::AgentThread { .. }
@@ -731,6 +736,19 @@ impl Server {
             } => self.thread_action(pane, &agent, action)?,
             Command::AgentInterrupt { pane } => self.agent_interrupt(pane)?,
             Command::TrustFolder { pane } => self.trust_folder(pane)?,
+            Command::PaneFolderTrust {
+                pane,
+                folder,
+                trusted,
+            } => {
+                self.pane_folder_trust(pane, &folder, trusted)?;
+            }
+            Command::AgentRename { pane, agent, title } => {
+                self.agent_rename(pane, &agent, &title)?
+            }
+            Command::AgentForkLatest { pane, agent } => {
+                self.agent_fork_latest(client, pane, &agent)?
+            }
             Command::AgentSetMode {
                 pane,
                 mode,

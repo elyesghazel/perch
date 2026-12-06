@@ -235,6 +235,23 @@ pub enum Command {
         agent: String,
         action: ThreadAction,
     },
+    /// Persist a user-provided title for the named thread.
+    AgentRename {
+        pane: PaneId,
+        agent: String,
+        title: String,
+    },
+    /// Fork the last completed native turn, through the same checks as AgentFork.
+    AgentForkLatest {
+        pane: PaneId,
+        agent: String,
+    },
+    /// Update trust for the exact folder shown when the user confirmed.
+    PaneFolderTrust {
+        pane: PaneId,
+        folder: PathBuf,
+        trusted: bool,
+    },
     /// Stop the agent's current turn.
     AgentInterrupt {
         pane: PaneId,

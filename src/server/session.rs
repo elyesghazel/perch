@@ -584,7 +584,11 @@ impl Session {
         PaneMeta {
             id: self.id,
             title: match (
-                &self.label,
+                self.label.as_ref().or_else(|| {
+                    self.agent
+                        .as_ref()
+                        .and_then(|a| a.links.custom_title.as_ref())
+                }),
                 self.agent.as_ref().and_then(|a| a.links.title.as_ref()),
             ) {
                 (None, Some(title)) => title.clone(),
@@ -608,6 +612,13 @@ impl Session {
     }
 
     pub fn title(&self) -> String {
+        if let Some(title) = self
+            .agent
+            .as_ref()
+            .and_then(|a| a.links.custom_title.as_ref())
+        {
+            return title.clone();
+        }
         if let Some(l) = &self.label {
             return l.clone();
         }

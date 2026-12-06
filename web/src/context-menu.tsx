@@ -128,7 +128,8 @@ interface OpenMenu {
   target: Element;
   anchor: HTMLElement;
   before: HTMLElement | null;
-  labels: string[];
+  actions: ContextAction[];
+  resolve(): ContextAction[];
   x: number;
   y: number;
   sheet: boolean;
@@ -163,7 +164,10 @@ export function ContextMenus() {
       const next = {
         x, y, target, anchor: match.anchor,
         before: document.activeElement instanceof HTMLElement ? document.activeElement : null,
-        labels: match.actions.map((action) => action.label),
+        actions: match.actions,
+        resolve: targets.has(match.anchor)
+          ? () => targets.get(match.anchor)?.(match.anchor) ?? []
+          : () => match.actions,
         sheet: matchMedia(PHONE_QUERY).matches,
       };
       shown.current = next;
@@ -259,22 +263,27 @@ export function ContextMenus() {
     if (!menu.sheet) (element.querySelector<HTMLElement>('[role="menuitem"]:not(:disabled)') ?? element).focus({ preventScroll: true });
   }, [menu]);
 
-  const match = menu && hit(menu.target);
   return createPortal(<>
-    {menu && match && (
+    {menu && (
       <>
         {menu.sheet && <div className="context-scrim" />}
         <Menu ref={surface} label="Context actions" tabIndex={-1}
           className={menu.sheet ? "context-menu context-sheet" : "context-menu"}>
-          {match.actions.map((item, index) => (
+          {menu.actions.map((item) => (
             <MenuItem key={item.label} danger={item.danger} disabled={item.disabled} onClick={() => {
               // Resolve again: a row could have changed since the menu opened.
-              const current = menu.target.isConnected && hit(menu.target);
-              const action = current && current.anchor === menu.anchor ? current.actions[index] : undefined;
+              const action = menu.target.isConnected && menu.anchor.isConnected
+                ? menu.resolve().find((current) => current.label === item.label)
+                : undefined;
               close(!menu.sheet);
-              if (!action || action.disabled || action.label !== menu.labels[index]) return;
-              void Promise.resolve().then(() => action.run()).catch((err: unknown) =>
-                setError(err instanceof Error ? err.message : "The action failed."));
+              if (!action || item.disabled || action.disabled) return;
+              void (async () => {
+                try {
+                  await action.run();
+                } catch (err) {
+                  setError(err instanceof Error ? err.message : "The action failed.");
+                }
+              })();
             }}>
               <Icon name={item.icon} />
               {item.label}
