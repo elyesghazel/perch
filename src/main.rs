@@ -94,7 +94,8 @@ usage:
   perch [-L ENV] [PRESET]     attach, starting PRESET if the server is empty
   perch -- CMD [ARGS...]      attach, running CMD if the server is empty
   perch serve [--env ENV]     run the daemon in the foreground (opens
-                             [server] listen for paired devices if set)
+                             [server] listen for paired devices if set);
+      --keep                 stay up after the last pane closes
   perch -e ENV [PRESET]       attach to a named environment from
   perch connect ENV [PRESET]  ~/.config/perch/environments.toml (default =
                              \"ENV\" there picks one for plain perch)
@@ -261,16 +262,18 @@ fn real_main() -> Result<()> {
             attach_only(args[0].as_str())?;
             let mut rest = args[1..].to_vec();
             let local = rest.iter().any(|arg| arg == "--local");
-            rest.retain(|arg| arg != "--local");
+            // Stay up without panes, whatever `exit_when_empty` says (#119).
+            let keep = rest.iter().any(|arg| arg == "--keep");
+            rest.retain(|arg| arg != "--local" && arg != "--keep");
             let env = match rest.as_slice() {
                 [] => ipc::selected_env()?,
                 [flag, env] if flag == "--env" => {
                     ipc::validate_env(env)?;
                     env.clone()
                 }
-                _ => anyhow::bail!("usage: perch serve [--env ENV]"),
+                _ => anyhow::bail!("usage: perch serve [--env ENV] [--keep]"),
             };
-            return server::serve(env, local);
+            return server::serve(env, local, keep);
         }
         Some("kill-server") => {
             attach_only(args[0].as_str())?;

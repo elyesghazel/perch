@@ -119,7 +119,7 @@ enum ServerEvent {
 const DAEMON_COMM: &std::ffi::CStr = c"perch:daemon";
 
 /// `local` is the auto-started daemon, which never opens TCP.
-pub fn serve(env: String, local: bool) -> Result<()> {
+pub fn serve(env: String, local: bool, keep: bool) -> Result<()> {
     #[cfg(target_os = "linux")]
     {
         // SAFETY: DAEMON_COMM points to a static NUL-terminated thread name.
@@ -128,9 +128,12 @@ pub fn serve(env: String, local: bool) -> Result<()> {
             return Err(std::io::Error::last_os_error()).context("marking the daemon process");
         }
     }
-    let (cfg, warning) = Config::load()?;
+    let (mut cfg, warning) = Config::load()?;
     if let Some(warning) = warning {
         eprintln!("perch: {warning}");
+    }
+    if keep {
+        cfg.server.exit_when_empty = false;
     }
     let socket = ipc::socket_path(&env);
     // `perch serve` keeps paired devices even without a listener, so remote
