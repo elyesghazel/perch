@@ -126,7 +126,7 @@ function AgentCard({ card, live, actions }: { card: Card; live: boolean; actions
         <span>{card.where}</span>
       </p>
       {card.split && (
-        <button type="button" className="split-note muted" title="Open the split" onClick={() => actions.open(pane.id)}>
+        <Pressable className="split-note muted" title="Open the split" onClick={() => actions.open(pane.id)}>
           <span className="split-map" aria-hidden="true">
             {card.split.map.map((b) => (
               <span
@@ -137,7 +137,7 @@ function AgentCard({ card, live, actions }: { card: Card; live: boolean; actions
             ))}
           </span>
           <span className="split-with">Split with {card.split.others.map((t) => visible(t)).join(", ")}</span>
-        </button>
+        </Pressable>
       )}
       {message ? <p className="message">{visible(message)}</p> : <p className="message muted">No message yet.</p>}
       {details.length > 0 && <p className="details muted">{details.join(" · ")}</p>}

@@ -81,7 +81,7 @@ export function ThreadMenu({
             <>
               <div className="pop-sep" role="separator" />
               {splitChoices.map((c) => (
-                <button
+                <Pressable
                   key={c.split}
                   type="button"
                   role="menuitem"
@@ -96,7 +96,7 @@ export function ThreadMenu({
                     <span>{c.label}</span>
                     <span className="faint">{c.note}</span>
                   </span>
-                </button>
+                </Pressable>
               ))}
             </>
           )}
