@@ -23,11 +23,14 @@ existing `perch.service` is only started, never changed); otherwise it runs
 `perch serve --keep`, which the next launch starts again after a reboot.
 
 Later launches do the same for a default environment whose address is this
-computer's `[server] listen` (127.0.0.1:7878 if unset): the daemon is started
-if nothing answers, and the app pairs again if it has no login (its cookie
-lasts 30 days). A revoked device keeps its cookie and stays out. No other
-environment is ever started or paired this way, and nothing is set up when the
-app is opened from inside a perch pane. A daemon that a terminal `perch`
+computer's daemon (`this-computer`, or the address `[server] listen` names):
+the daemon is started if nothing answers, and the app pairs again if it has no
+login (its cookie lasts 30 days; the new device replaces the old one). Revoke
+the `perch desktop` device and the app stays out. Before loading that page the
+app asks the daemon over its Unix socket whether it holds the address, so
+another program on the port is never sent the login. No other environment is
+ever started or paired this way, and nothing is set up when the app is opened
+from inside a perch pane. A daemon that a terminal `perch`
 started has no listener; the app says to run `perch kill-server` first.
 
 Phones, browsers and remote environments come after: see
