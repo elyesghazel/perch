@@ -451,6 +451,24 @@ button.is-loading::after {
   animation: spin 900ms linear infinite;
 }
 
+/* pressed and busy, for what the browser doesn't show by itself */
+.chip:not(.is-static):not(:disabled):active,
+.pop-o:not(:disabled):active,
+.set-opt:not(.is-off):active {
+  background: var(--sel);
+}
+.a-switch:not(:disabled):active,
+.k-check:not(:disabled):active,
+.k-select:not(:disabled):active {
+  filter: brightness(0.85);
+}
+.k-input[aria-busy="true"],
+.a-switch[aria-busy="true"],
+.k-check[aria-busy="true"] {
+  cursor: progress;
+  animation: k-pulse 900ms var(--ease) infinite alternate;
+}
+
 /* ---------------------------------------------------------------- menus, tabs, toast, tooltip */
 
 .k-menu .pop-o:focus-visible {

@@ -8,4 +8,10 @@ import { App } from "./App";
 import { guardDrops } from "./files";
 
 guardDrops();
-createRoot(document.getElementById("root")!).render(<App />);
+const root = createRoot(document.getElementById("root")!);
+// The design kit's reference page (#109); dev builds only.
+if (import.meta.env.DEV && location.pathname === "/kit") {
+  void import("./ui/kit-page").then(({ KitPage }) => root.render(<KitPage />));
+} else {
+  root.render(<App />);
+}

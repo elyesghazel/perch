@@ -1,0 +1,253 @@
+// The kit's reference page (#109): every token and component, dark and light.
+// Dev builds serve it at /kit; `npm run kit` writes the static copy in
+// docs/design/kit.html. Phone sizes apply to the whole page when it is narrow.
+
+import type { ReactNode } from "react";
+import { Icon } from "../icons.tsx";
+import {
+  Badge, Button, ButtonLink, Card, Checkbox, Chip, Count, Dialog, EmptyState, IconButton, Input, Kbd, ListRow, Menu,
+  MenuItem, MenuSeparator, Popover, Pressable, RadioCard, RingAvatar, RowStatus, Segmented, Select, SettingRow,
+  SettingsGroup, Skeleton, SwitchRow, Tabs, Textarea, Toast, Toggle, Tooltip,
+} from "./index.ts";
+import tokens from "./tokens.css?raw";
+
+const noop = () => {};
+
+/** Every custom property tokens.css declares, with its first (dark) value. */
+function declared(css: string): [string, string][] {
+  const found = new Map<string, string>();
+  for (const [, name, value] of css.replace(/\/\*[\s\S]*?\*\//g, "").matchAll(/(--[a-z0-9-]+):\s*([^;]+);/g)) {
+    if (!found.has(name)) found.set(name, value.replace(/\s+/g, " ").trim());
+  }
+  return [...found];
+}
+
+const isColour = (value: string) => /^(#|rgb|hsl|color-mix)/.test(value);
+
+function Section({ title, children }: { title: string; children: ReactNode }) {
+  return (
+    <section className="kit-s">
+      <h3>{title}</h3>
+      {children}
+    </section>
+  );
+}
+
+function Line({ label, children }: { label: string; children: ReactNode }) {
+  return (
+    <div className="kit-line">
+      <span className="faint">{label}</span>
+      {children}
+    </div>
+  );
+}
+
+function Tokens() {
+  const all = declared(tokens);
+  return (
+    <>
+      <Section title="Colour">
+        <div className="kit-grid">
+          {all.filter(([, v]) => isColour(v)).map(([name]) => (
+            <div key={name} className="kit-swatch">
+              <i style={{ background: `var(${name})` }} />
+              <code>{name}</code>
+            </div>
+          ))}
+        </div>
+      </Section>
+      <Section title="Type, spacing, radii, shadows, motion, layers">
+        <div className="kit-grid wide">
+          {all.filter(([, v]) => !isColour(v)).map(([name, value]) => (
+            <div key={name} className="kit-token">
+              <code>{name}</code>
+              <span className="faint">{value}</span>
+            </div>
+          ))}
+        </div>
+      </Section>
+    </>
+  );
+}
+
+function Components({ id }: { id: string }) {
+  return (
+    <>
+      <Section title="Button">
+        {(["primary", "secondary", "quiet", "deny", "danger"] as const).map((v) => (
+          <Line key={v} label={v === "quiet" ? "quiet (ghost)" : v}>
+            <Button variant={v}>Save</Button>
+            <Button variant={v} size="small">Small</Button>
+            <Button variant={v} disabledReason="Needs full access">Disabled</Button>
+            <Button variant={v} loading>Loading</Button>
+          </Line>
+        ))}
+        <Line label="link">
+          <ButtonLink href="#kit">Download</ButtonLink>
+        </Line>
+        <Line label="bare">
+          <Pressable className="link-btn">Pressable</Pressable>
+        </Line>
+      </Section>
+      <Section title="Icon button and chip">
+        <Line label="icon button">
+          <IconButton label="Search"><Icon name="search" /></IconButton>
+          <IconButton label="Search" disabledReason="Nothing to search"><Icon name="search" /></IconButton>
+          <IconButton label="Search" loading />
+        </Line>
+        <Line label="chip / picker">
+          <Chip aria-expanded={false}><Icon name="folder" /><b>Folder</b></Chip>
+          <Chip aria-expanded>Open</Chip>
+          <Chip disabledReason="Pick a folder first">Disabled</Chip>
+          <Chip loading>Loading</Chip>
+        </Line>
+      </Section>
+      <Section title="Fields">
+        <Line label="input">
+          <Input aria-label="Name" placeholder="Name" />
+          <Input aria-label="Invalid" aria-invalid defaultValue="Not a path" />
+          <Input aria-label="Disabled" disabled title="Needs full access" placeholder="Disabled" />
+          <Input aria-label="Loading" aria-busy readOnly defaultValue="Loading" />
+        </Line>
+        <Line label="textarea">
+          <Textarea aria-label="Notes" placeholder="Notes" />
+          <Textarea aria-label="Disabled notes" disabled title="Needs full access" placeholder="Disabled" />
+        </Line>
+        <Line label="select">
+          <Select aria-label="Size"><option>Default</option></Select>
+          <Select aria-label="Disabled size" disabled title="Needs full access"><option>Disabled</option></Select>
+          <Select aria-label="Loading size" aria-busy><option>Loading</option></Select>
+        </Line>
+        <Line label="toggle">
+          <Toggle aria-label="On" defaultChecked />
+          <Toggle aria-label="Off" />
+          <Toggle aria-label="Disabled" disabled title="Needs full access" />
+          <Toggle aria-label="Loading" aria-busy />
+        </Line>
+        <Line label="checkbox">
+          <Checkbox aria-label="On" defaultChecked />
+          <Checkbox aria-label="Off" />
+          <Checkbox aria-label="Disabled" disabled title="Needs full access" />
+        </Line>
+        <Line label="segmented">
+          <Segmented label="Density" value="a" options={[{ value: "a", label: "Comfortable" }, { value: "b", label: "Compact" }]} onChange={noop} />
+          <Segmented label="Disabled" value="a" disabled options={[{ value: "a", label: "Full" }, { value: "b", label: "View" }]} onChange={noop} />
+        </Line>
+        <div className="set-opts">
+          <RadioCard name={`${id}-radio`} title="Selected" checked onSelect={noop}>One sentence about this choice.</RadioCard>
+          <RadioCard name={`${id}-radio`} title="Not selected" checked={false} onSelect={noop}>One sentence about this one.</RadioCard>
+          <RadioCard name={`${id}-radio`} title="Disabled" checked={false} disabled>Not available yet.</RadioCard>
+        </div>
+      </Section>
+      <Section title="Tabs, popover, menu, tooltip">
+        <Tabs label="Views" value="a" tabs={[{ value: "a", label: "Thread" }, { value: "b", label: "Changes" }]} onChange={noop} />
+        <div className="kit-float">
+          <Menu label="Thread actions">
+            <MenuItem><Icon name="search" />Find</MenuItem>
+            <MenuItem disabledReason="Nothing to copy">Copy</MenuItem>
+            <MenuSeparator />
+            <MenuItem danger>Delete</MenuItem>
+          </Menu>
+          <Popover>
+            <div className="pop-h">Popover</div>
+            <MenuItem loading>Loading</MenuItem>
+          </Popover>
+        </div>
+        <Line label="tooltip (hover or focus)">
+          <Tooltip text="Opens the palette"><Button>Hover me</Button></Tooltip>
+        </Line>
+      </Section>
+      <Section title="Dialog / sheet and toast">
+        <div className="kit-stage">
+          <Dialog label={`Example dialog ${id}`} onClose={noop}>
+            <Card>A dialog; on a phone the same panel is a sheet.</Card>
+          </Dialog>
+        </div>
+        <div className="kit-toasts">
+          <Toast tone="ok">Saved</Toast>
+        </div>
+        <div className="kit-toasts">
+          <Toast tone="bad">Could not save</Toast>
+        </div>
+      </Section>
+      <Section title="Badge, count, avatar, keys">
+        <Line label="badge">
+          <Badge>plain</Badge>
+          <Badge tone="need">needs you</Badge>
+          <Badge tone="work">working</Badge>
+          <Badge tone="ok">done</Badge>
+          <Badge tone="bad">failed</Badge>
+          <Count value={3} label="3 waiting" />
+        </Line>
+        <Line label="avatar ring">
+          {(["needs", "parked", "working", "done", "idle", "exited"] as const).map((s) => (
+            <RingAvatar key={s} state={s} title={s}><Icon name="bolt" /></RingAvatar>
+          ))}
+          <RingAvatar state="exited" failed title="failed"><Icon name="bolt" /></RingAvatar>
+        </Line>
+        <Line label="keys">
+          <Kbd>Ctrl</Kbd>
+          <Kbd>K</Kbd>
+        </Line>
+      </Section>
+      <Section title="List row, card, empty state, skeleton">
+        <ListRow lead={<Icon name="folder" />} title="A folder" note="two agents" end={<Button size="small">Open</Button>} />
+        <Card>A card groups what belongs together.</Card>
+        <EmptyState title="Nothing here yet" action={<Button>New task</Button>}>Say what would fill it.</EmptyState>
+        <Skeleton />
+      </Section>
+      <Section title="Settings rows and statuses">
+        <SettingsGroup title="Group" note="A short note under the heading.">
+          <SettingRow label="Row" help="one line of help"><Button size="small">Control</Button></SettingRow>
+          <SwitchRow label="Switch row" help="the whole text flips it" checked onChange={noop} />
+          <SwitchRow label="Disabled switch row" checked={false} disabled onChange={noop} />
+          <RowStatus action={<Button size="small">Install</Button>}>Something is missing.</RowStatus>
+          <RowStatus tone="bad">Something failed.</RowStatus>
+          <RowStatus tone="ok">Ready.</RowStatus>
+          <RowStatus tone="info">For your information.</RowStatus>
+        </SettingsGroup>
+      </Section>
+    </>
+  );
+}
+
+const SCHEMES = ["dark", "light"] as const;
+
+export function KitPage() {
+  return (
+    <div className="kit-page" data-color-scheme="dark">
+      <style>{PAGE}</style>
+      <div className="kit-cols">
+        {SCHEMES.map((scheme) => (
+          <div key={scheme} className="kit-col" data-color-scheme={scheme}>
+            <h2>perch kit - {scheme}</h2>
+            <Tokens />
+            <Components id={scheme} />
+          </div>
+        ))}
+      </div>
+    </div>
+  );
+}
+
+const PAGE = `
+html, body { height: auto; overflow: auto; position: static; }
+body { margin: 0; }
+#root { position: static; transform: none; height: auto; overflow: visible; }
+.kit-cols { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(30rem, 100%), 1fr)); }
+.kit-col { min-width: 0; padding: var(--s-4); background: var(--canvas); color: var(--text); }
+.kit-s { padding: var(--s-3) 0; border-top: 1px solid var(--line); display: grid; gap: var(--s-2); grid-template-columns: minmax(0, 1fr); }
+.kit-s h3, .kit-col h2 { margin: 0 0 var(--s-2); font-weight: var(--w-h); }
+.kit-line { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s-3); }
+.kit-line > .faint:first-child { width: 7rem; font-size: var(--fs-s); }
+.kit-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(9rem, 1fr)); gap: var(--s-2); }
+.kit-grid.wide { grid-template-columns: repeat(auto-fill, minmax(14rem, 1fr)); }
+.kit-swatch { display: flex; align-items: center; gap: var(--s-2); font-size: var(--t-xs); min-width: 0; }
+.kit-swatch i { flex: none; width: 1.5rem; height: 1.5rem; border-radius: var(--r-sm); box-shadow: inset 0 0 0 1px var(--line-2); }
+.kit-token { display: grid; font-size: var(--t-xs); min-width: 0; overflow-wrap: anywhere; }
+.kit-float { display: flex; flex-wrap: wrap; align-items: flex-start; gap: var(--s-4); }
+.kit-float > .pop { position: static; min-width: 12rem; animation: none; }
+.kit-stage { position: relative; height: 9rem; transform: translateZ(0); overflow: hidden; border-radius: var(--r-lg); }
+.kit-stage .backdrop { position: absolute; padding-top: var(--s-6); }
+.kit-toasts { position: relative; height: 3rem; }
+`;
