@@ -630,6 +630,9 @@ fn build(
             let mut builder = WebviewWindowBuilder::new(app, label, WebviewUrl::External(url))
                 .title(format!("perch - {}", target.name))
                 .initialization_script(script)
+                // The page drags threads onto panes itself (#123) and takes
+                // dropped files; Tauri's own handler would swallow both.
+                .disable_drag_drop_handler()
                 // Only a page that loaded has had the pairing code.
                 .on_page_load(move |window, payload| {
                     if payload.event() == PageLoadEvent::Finished
