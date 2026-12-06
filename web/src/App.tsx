@@ -1,6 +1,5 @@
 import { profilesOf, runningAgents } from "./mentions";
 import { Dismiss } from "./dismiss";
-import { visible } from "./visible";
 import { DictationEnv, DictationOffer, DictationShown } from "./dictate";
 import { DictationInstall } from "./dictate-install";
 import { archivedThreads, threadChoices } from "./threads";
