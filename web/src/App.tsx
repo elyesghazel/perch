@@ -1,5 +1,6 @@
 import { profilesOf, runningAgents } from "./mentions";
 import { Dismiss } from "./dismiss";
+import { visible } from "./visible";
 import { DictationEnv, DictationOffer, DictationShown } from "./dictate";
 import { DictationInstall } from "./dictate-install";
 import { archivedThreads, threadChoices } from "./threads";
@@ -2116,9 +2117,12 @@ function Session({ name, openHome, systemLight, onRetry, onPaired }: SessionProp
               <div className={`banner ring dismissable ${current.ring.kind}`}>
                 <span>
                   {current.ring.kind === "attention" ? "Needs you" : "Done"}
-                  {current.ring.message ? `: ${current.ring.message}` : ""}
+                  {current.ring.message ? `: ${visible(current.ring.message)}` : ""}
                 </span>
-                <Dismiss onClick={() => conn.current?.send({ t: "ack_ring", pane: current.id, dismiss: true })} />
+                {/* A waiting question stays up until it is answered, on every device. */}
+                {!current.agent?.pending.length && (
+                  <Dismiss onClick={() => conn.current?.send({ t: "ack_ring", pane: current.id, dismiss: true })} />
+                )}
               </div>
             )}
             {deskView === "inbox" && (

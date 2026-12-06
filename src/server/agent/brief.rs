@@ -72,6 +72,10 @@ pub struct Links {
     pub last_activity_ms: Option<u64>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub title: Option<String>,
+    /// The tool list a profile session started with (#120): its history never
+    /// resumes with more, however the profile is edited or recreated.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub tool_limit: Option<Vec<String>>,
 }
 
 impl AgentPane {

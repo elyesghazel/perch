@@ -475,9 +475,10 @@ impl Store {
         label: &str,
         spec: &AgentSpec,
         profile: &str,
+        links: &str,
         now_ms: u64,
     ) -> bool {
-        let result = self.insert_agent(id, label, spec, Some(profile), None, now_ms);
+        let result = self.insert_agent(id, label, spec, Some(profile), Some(links), now_ms);
         self.check("adding a profile session", result) == Some(1)
     }
 

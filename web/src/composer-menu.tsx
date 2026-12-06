@@ -196,7 +196,7 @@ export function ComposerMenu({ menu }: { menu: ReturnType<typeof useComposerMenu
             {item.kind === "agent" && (
               <>
                 <Icon name="term" />
-                <span className="strong menu-name">pane {item.agent.pane}</span>
+                <span className="strong menu-name">agent in pane {item.agent.pane}</span>
                 <span className="faint">{visible(item.agent.title)}</span>
               </>
             )}

@@ -174,6 +174,18 @@ impl Profile {
         Ok(())
     }
 
+    /// Drop what `limit` does not hold from the tools, and whether the
+    /// profile as it is now would have given more.
+    pub fn keep_within(&mut self, limit: &[String]) -> bool {
+        let Some(tools) = &mut self.tools else {
+            self.tools = Some(limit.to_vec());
+            return true;
+        };
+        let before = tools.len();
+        tools.retain(|tool| limit.contains(tool));
+        tools.len() != before
+    }
+
     fn fields(self) -> ProfileFields {
         ProfileFields {
             name: self.name,
@@ -259,6 +271,16 @@ impl Profile {
     }
 }
 
+/// Profiles hold trusted instructions and tool lists: they are read and
+/// written for clients only where perch can tell a pane from a client.
+fn editable() -> Result<(), String> {
+    if cfg!(target_os = "linux") {
+        Ok(())
+    } else {
+        Err("editing profiles needs Linux peer process verification".into())
+    }
+}
+
 /// How many profile files `dir` holds, readable or not.
 fn profile_files(dir: &Path) -> usize {
     std::fs::read_dir(dir).map_or(0, |entries| {
@@ -322,6 +344,7 @@ fn valid_label(text: &str, max_chars: usize) -> bool {
 impl Server {
     /// What profile `handle` holds, for its editor.
     pub(super) fn profile_get(&self, handle: &str) -> Result<ProfileFields, String> {
+        editable()?;
         Profile::load(&self.profile_dir, handle).map(Profile::fields)
     }
 
@@ -333,6 +356,7 @@ impl Server {
         fields: ProfileFields,
         create: bool,
     ) -> Result<(), String> {
+        editable()?;
         valid_handle(handle)?;
         let text = profile_file(handle, fields)?;
         let dir = &self.profile_dir;
@@ -368,12 +392,17 @@ impl Server {
             file.persist(&path)
         }
         .map_err(|error| failed(error.error))?;
+        // The rename is only durable once the folder is.
+        std::fs::File::open(dir)
+            .and_then(|dir| dir.sync_all())
+            .map_err(failed)?;
         Ok(())
     }
 
     /// Delete profile `handle`. Its open sessions run on until they stop;
     /// without the file they do not start again.
     pub(super) fn profile_delete(&mut self, handle: &str) -> Result<(), String> {
+        editable()?;
         valid_handle(handle)?;
         std::fs::remove_file(self.profile_dir.join(format!("{handle}.toml"))).map_err(|error| {
             match error.kind() {
@@ -447,6 +476,7 @@ impl Server {
         agent.preset = preset.clone();
         agent.profile = Some(binding);
         agent.profile_meta = Some(meta.clone());
+        agent.links.tool_limit = profile.tools.clone();
         let pane = self.spawn_structured_agent(
             &preset,
             agent,
@@ -657,6 +687,29 @@ memory = "Tabs, not spaces."
         assert!(resumes(&argv, &session_a), "{argv:?}");
         assert_eq!(after(&argv, "--tools"), Some("Read,Grep"));
         assert_eq!(session(&h, again), session_a);
+    }
+
+    #[test]
+    fn a_resumed_session_gains_no_tools_from_an_edit_or_a_new_profile_of_its_name() {
+        let mut h = harness("profile-ceiling");
+        let thread = h.new_agent();
+        let pane = mention(&mut h, thread, "first").unwrap();
+        let session_id = session(&h, pane);
+        h.server.command(0, Command::Close { pane }).unwrap();
+        h.server.profile_delete("reviewer").unwrap();
+        write(&h, "reviewer", "name = \"New\"\ninstructions = \"x\"\n");
+        let again = mention(&mut h, thread, "second").unwrap();
+        let argv = launches(&h).pop().unwrap();
+        assert!(resumes(&argv, &session_id), "{argv:?}");
+        assert_eq!(after(&argv, "--tools"), Some("Read,Grep"));
+        assert!(argv.iter().any(|a| a == "--strict-mcp-config"));
+        let events = h.server.panes[&again].agent.as_deref().unwrap();
+        let events = events.in_memory(0, 10_000).unwrap();
+        assert!(
+            events
+                .iter()
+                .any(|(_, e)| e.contains("keeps the tool limit"))
+        );
     }
 
     #[test]
@@ -1119,6 +1172,22 @@ memory = "Tabs, not spaces."
         }
         assert!(h.server.profile_save("more", fields("x"), true).is_err());
         h.server.profile_save("p0", fields("y"), false).unwrap();
+    }
+
+    #[test]
+    fn a_session_never_resumes_with_more_tools_than_it_started_with() {
+        let mut profile: Profile = toml::from_str(REVIEWER).unwrap();
+        let started = ["Read".to_string(), "Grep".to_string()];
+        assert!(!profile.keep_within(&started));
+        profile.tools = Some(vec!["Grep".into(), "Bash".into()]);
+        assert!(profile.keep_within(&started));
+        assert_eq!(profile.tools, Some(vec!["Grep".to_string()]));
+        profile.tools = None;
+        assert!(profile.keep_within(&started));
+        assert_eq!(profile.tools.as_deref(), Some(&started[..]));
+        profile.tools = None;
+        assert!(profile.keep_within(&[]));
+        assert_eq!(profile.tools, Some(Vec::new()));
     }
 
     #[test]

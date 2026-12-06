@@ -531,9 +531,13 @@ impl Server {
                 }
                 None => store.add_agent(&agent.id, label, &agent.spec, created_ms),
                 Some(binding) => {
-                    let saved = binding.to_json().is_some_and(|json| {
-                        store.add_profile_agent(&agent.id, label, &agent.spec, &json, created_ms)
-                    });
+                    let saved = binding
+                        .to_json()
+                        .zip(serde_json::to_string(&agent.links).ok())
+                        .is_some_and(|(json, links)| {
+                            let (id, spec) = (&agent.id, &agent.spec);
+                            store.add_profile_agent(id, label, spec, &json, &links, created_ms)
+                        });
                     if !saved {
                         agent.kill();
                         // Events from the terminated process may already be queued for this ID.
@@ -853,9 +857,14 @@ impl Server {
         super::ports::push_env(&mut env, &preview);
         // A profile is read again at every start, so an edit applies, and one
         // that is gone or broken stops the session from starting.
+        let mut held_back = false;
         let profile = match binding {
             Some(binding) => {
-                let profile = Profile::load(&self.profile_dir, &binding.handle)?;
+                let mut profile = Profile::load(&self.profile_dir, &binding.handle)?;
+                let limit = self.panes[&pane].agent.as_deref().unwrap();
+                if let Some(limit) = &limit.links.tool_limit {
+                    held_back = profile.keep_within(limit);
+                }
                 let preset_model = self.cfg.preset(&preset_name).and_then(|p| p.model.clone());
                 Some((profile, binding, preset_model))
             }
@@ -891,6 +900,13 @@ impl Server {
         };
         let mut events = vec![json!({"kind": "notice", "level": "info", "text": text})];
         events.extend(warning.map(Self::warn_notice));
+        if held_back {
+            events.push(Self::warn_notice(
+                "this session keeps the tool limit it started with; \
+                 mention the profile in a new thread for its new tools"
+                    .into(),
+            ));
+        }
         self.agent_emit(pane, events);
         Ok(())
     }

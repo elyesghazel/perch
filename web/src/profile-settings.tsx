@@ -279,8 +279,8 @@ function Editor({
       )}
       {!create && (
         <p className="faint small">
-          Open sessions of this profile take the change at their next start. Saving rewrites the file
-          without its comments.
+          Open sessions of this profile take the change at their next start, but never gain tools: a
+          wider list applies to new threads. Saving rewrites the file without its comments.
         </p>
       )}
       <div className="mcp-actions">
