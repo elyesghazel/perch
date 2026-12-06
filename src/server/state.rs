@@ -145,6 +145,7 @@ fn features() -> Vec<String> {
         "composer",
         "folder_commands",
         "chats",
+        "move_pane",
         "appearance",
     ]
     .map(String::from)
