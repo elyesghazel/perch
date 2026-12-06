@@ -45,6 +45,24 @@ pub(super) struct Rebuilt {
     pub notes: Vec<Value>,
 }
 
+fn pending_attention(pending: &agent::Pending) -> String {
+    let meta = &pending.meta;
+    if !meta.questions.is_empty() {
+        return "Claude is waiting for your answers".into();
+    }
+    format!(
+        "{}: {}",
+        meta.tool_name,
+        agent::summary(&meta.tool_name, &meta.input)
+    )
+}
+
+fn lost_claude_question(event: &Value) -> bool {
+    event["kind"] == "decision"
+        && event["behavior"] == "lost"
+        && event["tool_name"] == "AskUserQuestion"
+}
+
 impl Server {
     /// The agent spec for a preset, with `cwd` and an optional model override.
     pub(super) fn agent_spec(
@@ -1209,13 +1227,7 @@ impl Server {
 
     fn finish_answer(&mut self, pane: PaneId, event: Value) {
         let agent = self.panes[&pane].agent.as_ref().unwrap();
-        let next = agent.pending.first().map(|p| {
-            format!(
-                "{}: {}",
-                p.meta.tool_name,
-                agent::summary(&p.meta.tool_name, &p.meta.input)
-            )
-        });
+        let next = agent.pending.first().map(pending_attention);
         self.agent_emit(pane, vec![event]);
         let p = self.panes.get_mut(&pane).unwrap();
         match next {
@@ -1732,11 +1744,9 @@ impl Server {
             ));
         } else if let Some(first) = agent.pending.first() {
             if events.iter().any(|e| e["kind"] == "permission") {
-                let what = agent::summary(&first.meta.tool_name, &first.meta.input);
-                ring = Some((
-                    RingKind::Attention,
-                    format!("{}: {what}", first.meta.tool_name),
-                ));
+                ring = Some((RingKind::Attention, pending_attention(first)));
+            } else if events.iter().any(lost_claude_question) {
+                p.set_ring(RingKind::Attention, pending_attention(first));
             }
         } else if let Some(brief) = events.iter().find(|e| e["kind"] == "brief") {
             ring = Some(match brief["state"].as_str() {
@@ -1762,6 +1772,9 @@ impl Server {
                 ));
             }
         } else if agent.busy && p.state != AgentState::Working {
+            if events.iter().any(lost_claude_question) {
+                p.ring = None;
+            }
             p.state = AgentState::Working;
             p.working = true;
             changed = true;
@@ -3081,6 +3094,31 @@ pub(super) mod tests {
         h.server.command(0, command(next_event, None)).unwrap();
         h.pump("skipped", |s| s.panes[&pane].state == AgentState::Done);
         assert_eq!(answers(&h)[1]["response"]["behavior"], "deny");
+    }
+
+    #[test]
+    fn claude_questions_disappear_when_the_provider_cancels() {
+        let mut h = Harness::new("agent-cancelled-question");
+        let pane = h.new_agent();
+        h.server.agent_prompt(pane, "ask then cancel").unwrap();
+        h.pump("question canceled", |s| {
+            s.panes[&pane].state == AgentState::Done
+        });
+        assert!(
+            h.server.panes[&pane]
+                .agent
+                .as_ref()
+                .unwrap()
+                .pending
+                .is_empty()
+        );
+        let lost = h
+            .events(pane)
+            .into_iter()
+            .find(lost_claude_question)
+            .unwrap();
+        assert_eq!(lost["request_id"], "question-request");
+        assert!(answers(&h).is_empty());
     }
 
     #[test]

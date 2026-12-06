@@ -192,10 +192,15 @@ impl App {
             .iter()
             .filter_map(|e| serde_json::from_str(e.get()).ok())
             .collect();
-        self.logs
-            .entry(pane)
-            .or_default()
-            .apply(agent, reset, events);
+        let log = self.logs.entry(pane).or_default();
+        if log.agent != agent
+            && let Some(ui) = self.chats.get_mut(&pane)
+        {
+            ui.question = None;
+            ui.armed = None;
+            ui.answered = None;
+        }
+        log.apply(agent, reset, events);
     }
 
     /// The client's clock in ms (fixed in tests).
@@ -222,10 +227,10 @@ impl App {
             })
             .collect();
         for (pane, event) in panes {
-            let shown = self
-                .logs
-                .get(&pane)
-                .is_some_and(|l| l.events.iter().any(|e| e["id"].as_u64() == Some(event)));
+            let shown = self.logs.get(&pane).is_some_and(|l| {
+                self.agent_meta(pane).is_some_and(|a| a.id == l.agent)
+                    && l.events.iter().any(|e| e["id"].as_u64() == Some(event))
+            });
             let ui = self.chats.entry(pane).or_default();
             if !shown || ui.armed.is_some_and(|(id, _)| id == event) {
                 continue;
@@ -261,6 +266,7 @@ impl App {
             let event = self
                 .logs
                 .get(&pane)
+                .filter(|l| l.agent == meta.id)
                 .and_then(|l| {
                     l.events
                         .iter()

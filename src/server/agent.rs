@@ -1296,6 +1296,8 @@ impl AgentPane {
                 self.subagents.claude_turn_ended();
                 self.take_session(&message, &mut out);
                 self.claude_result(&message);
+                // A finished Claude turn cannot still be waiting for an answer.
+                self.cancel_questions(|_| true, &mut out);
                 out.push(json!({
                     "kind": "turn_end",
                     "subtype": str_at(&message, "subtype").map(|s| clip(s, 100)),
@@ -1324,6 +1326,11 @@ impl AgentPane {
                     return out;
                 }
                 out.extend(self.permission(request_id.to_owned(), request));
+            }
+            "control_cancel_request" => {
+                if let Some(id) = str_at(&message, "request_id") {
+                    self.cancel_questions(|pending| pending.meta.request_id == id, &mut out);
+                }
             }
             "control_response" => {
                 let response = message.get("response").unwrap_or(&Value::Null);
@@ -1912,6 +1919,9 @@ pub fn render(event: &Value) -> String {
             } else {
                 format!("{color}{body}{RESET}")
             }
+        }
+        "permission" if event["questions"].is_array() => {
+            format!("\x1b[1;35m? Claude is waiting for your answers.{RESET}")
         }
         "permission" => {
             let input = event.get("input").unwrap_or(&Value::Null);

@@ -6,7 +6,7 @@ use serde_json::{Map, Value, json};
 
 use crate::proto::AgentQuestion;
 
-use super::AgentPane;
+use super::{AgentPane, Pending};
 
 pub(super) fn parse(input: &Value) -> Result<Vec<AgentQuestion>, &'static str> {
     let invalid = "perch: AskUserQuestion sent invalid or oversized questions";
@@ -72,6 +72,26 @@ fn answers(questions: &[AgentQuestion], selections: &[Vec<usize>]) -> Result<Val
 }
 
 impl AgentPane {
+    pub(super) fn cancel_questions(
+        &mut self,
+        matches: impl Fn(&Pending) -> bool,
+        events: &mut Vec<Value>,
+    ) {
+        self.pending.retain(|pending| {
+            if pending.meta.questions.is_empty() || !matches(pending) {
+                return true;
+            }
+            events.push(json!({
+                "kind": "decision",
+                "request_id": pending.meta.request_id,
+                "tool_use_id": pending.meta.tool_use_id,
+                "behavior": "lost",
+                "tool_name": "AskUserQuestion",
+            }));
+            false
+        });
+    }
+
     pub(in crate::server) fn answer_question(
         &mut self,
         request_id: &str,
@@ -105,7 +125,6 @@ impl AgentPane {
             "request_id": request_id,
             "tool_use_id": pending.meta.tool_use_id,
             "behavior": if selections.is_some() { "allow" } else { "deny" },
-            "question_answered": selections.is_some(),
             "message": response["message"],
         });
         self.respond(request_id, response)?;

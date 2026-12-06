@@ -159,7 +159,7 @@ for line in sys.stdin:
                       for i in range(int(text.split()[1]))]
             out({"type": "assistant", "session_id": session, "message": {"content": blocks}})
             continue
-        if text in ("ask a question", "ask an invalid question"):
+        if text in ("ask a question", "ask an invalid question", "ask then cancel"):
             count += 1
             tool_use = f"toolu_{count}"
             questions = [
@@ -183,6 +183,10 @@ for line in sys.stdin:
                 "subtype": "can_use_tool", "tool_name": "AskUserQuestion", "input": tool_input,
                 "tool_use_id": tool_use,
                 "permission_suggestions": [{"type": "setMode", "mode": "plan", "destination": "session"}]}})
+            if text == "ask then cancel":
+                out({"type": "control_cancel_request", "request_id": request_id})
+                del pending[request_id]
+                finish("CANCELED")
             continue
         if text.split()[0] in ("touch", "multi", "big", "huge") or text == "hang":
             count += 1
