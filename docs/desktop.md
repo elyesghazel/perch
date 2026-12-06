@@ -2,6 +2,39 @@
 
 [Back to the README](../README.md)
 
+## Install and open
+
+```sh
+curl -fsSL https://raw.githubusercontent.com/elyesghazel/perch/main/get.sh | sh
+```
+
+Then open **perch** from your app launcher. Releases carry the Linux desktop
+app (x86_64 and aarch64) next to the `perch` command; `get.sh` puts both into
+`~/.local/bin` and adds a launcher entry and icon under `~/.local/share`. The
+app uses the system's WebKitGTK 4.1; without it, and with `--no-desktop` (a
+server), only `perch` is installed. `get.sh --uninstall` removes everything it
+and the app installed; your config stays.
+
+**First launch** (no `environments.toml` yet): the app starts the daemon on
+this computer, gives it a loopback listener, pairs itself and saves it as the
+environment `this-computer`. No terminal and no code. With a systemd user
+manager it writes and enables `~/.config/systemd/user/perch.service` (an
+existing `perch.service` is only started, never changed); otherwise it runs
+`perch serve --keep`, which the next launch starts again after a reboot.
+
+Later launches do the same for a default environment whose address is this
+computer's `[server] listen` (127.0.0.1:7878 if unset): the daemon is started
+if nothing answers, and the app pairs again if it has no login (its cookie
+lasts 30 days). A revoked device keeps its cookie and stays out. No other
+environment is ever started or paired this way, and nothing is set up when the
+app is opened from inside a perch pane. A daemon that a terminal `perch`
+started has no listener; the app says to run `perch kill-server` first.
+
+Phones, browsers and remote environments come after: see
+[the server page](server.md).
+
+## The app
+
 `desktop/` is a Tauri 2 window onto that same web client. It doesn't bundle
 the web UI. It opens the URL of a daemon, local or remote, and uses the UI
 served there. It is its own Cargo workspace, so a `cargo build` at the
@@ -33,7 +66,7 @@ On Windows, WebView2 follows the per-monitor scale and needs nothing.
 Dictation records through the webview. On Linux, WebKitGTK does that with
 GStreamer, so the base, good and bad plugin packages have to be installed.
 
-Linux needs the WebKitGTK development files (Debian/Ubuntu:
+From source, Linux needs the WebKitGTK development files (Debian/Ubuntu:
 `libwebkit2gtk-4.1-dev libgtk-3-dev libsoup-3.0-dev`, Arch: `webkit2gtk-4.1`):
 
 ```sh
