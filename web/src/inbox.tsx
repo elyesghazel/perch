@@ -5,7 +5,7 @@
 
 import { Avatar } from "./sidebar";
 import { Children, type FormEvent, type ReactNode, useEffect, useState } from "react";
-import { type Answer, PermissionAnswer, PermissionCard, pendingEvent, providerName, resetsAt, visible } from "./agent";
+import { type Answer, type AnswerQuestion, PermissionAnswer, PermissionCard, QuestionAnswer, pendingEvent, providerName, resetsAt, visible } from "./agent";
 import { type InboxItem } from "./model";
 import type { PaneId, ReplyResult, Request } from "./protocol";
 import { Button } from "./ui";
@@ -19,6 +19,7 @@ export interface InboxActions {
   open(pane: PaneId): void;
   /** Answer an agent pane's permission request. */
   answer(pane: PaneId): Answer;
+  answerQuestion(pane: PaneId, agent: string): AnswerQuestion;
   /** Continue an agent pane's thread on another provider. */
   handoff(pane: PaneId, provider: string): Promise<ReplyResult>;
   /** Resume an agent parked at a usage limit now. */
@@ -113,10 +114,14 @@ function AgentAsk({ item, live, actions }: { item: InboxItem; live: boolean; act
       )}
       {pending.map((p) => (
         <PermissionCard
-          key={p.request_id}
+          key={p.event}
           event={pendingEvent(p)}
           open
-          answer={<PermissionAnswer pending={p} live={live} answer={answer} open={() => actions.open(pane.id)} />}
+          answer={p.questions?.length && pane.agent ? (
+            <QuestionAnswer pending={p} live={live} answer={actions.answerQuestion(pane.id, pane.agent.id)} />
+          ) : (
+            <PermissionAnswer pending={p} live={live} answer={answer} open={() => actions.open(pane.id)} />
+          )}
         />
       ))}
       <div className="actions">

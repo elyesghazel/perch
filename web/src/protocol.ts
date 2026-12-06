@@ -49,6 +49,12 @@ export interface PaneMeta {
   agent?: AgentMeta | null;
 }
 
+export interface AgentQuestion {
+  question: string;
+  multiSelect: boolean;
+  options: { label: string; description: string }[];
+}
+
 /** A tool call an agent waits on you for. Every string is the agent's:
  * untrusted, render as text only. */
 export interface PendingPermission {
@@ -67,6 +73,7 @@ export interface PendingPermission {
   /** A one-line summary can hide part of the input: allow only from a view
    * that shows all of it (the daemon refuses otherwise). */
   needs_review?: boolean;
+  questions?: AgentQuestion[];
 }
 
 export interface AgentMeta {
@@ -375,6 +382,7 @@ export type Command =
   | { op: "agent_set_model"; pane: PaneId; model: string | null; effort: string | null }
   | { op: "agent_prompt"; pane: PaneId; text: string }
   | { op: "agent_interrupt"; pane: PaneId }
+  | { op: "agent_question_answer"; pane: PaneId; agent: string; request_id: string; event: number; selections: number[][] | null }
   | ({ op: "agent_queue"; pane: PaneId } & QueueAction)
   | { op: "trust_folder"; pane: PaneId }
   | { op: "agent_handoff"; pane: PaneId; provider: string }

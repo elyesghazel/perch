@@ -2589,6 +2589,25 @@ code {
 .permission-actions .error {
   margin: 0;
 }
+.agent-question-form fieldset {
+  display: grid;
+  gap: 0.375rem;
+  margin: 0;
+  padding: 0;
+  min-inline-size: 0;
+  border: 0;
+  overflow-wrap: anywhere;
+}
+.agent-question-form legend {
+  margin-bottom: 0.375rem;
+  padding: 0;
+  font-weight: 600;
+}
+.agent-question-form .set-opt input {
+  flex: none;
+  width: 1rem;
+  height: 1rem;
+}
 /* In an inbox card the request is the card's body, not a card of its own. */
 .agent-ask .permission {
   margin-top: 0.5rem;

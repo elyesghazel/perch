@@ -11,6 +11,7 @@ import {
   type FormEvent,
   type KeyboardEvent,
   useEffect,
+  useId,
   useLayoutEffect,
   useMemo,
   useRef,
@@ -42,7 +43,7 @@ import { offersContinue, pastContinueAt } from "./continuation";
 import { canPutAside } from "./threads";
 import type { PanePorts } from "./ports";
 import { visible } from "./visible";
-import { Button, IconButton, Pressable } from "./ui";
+import { Button, Checkbox, IconButton, Pressable, RadioCard } from "./ui";
 
 const KEEP_EVENTS = 2000;
 /** How many events a window opened at an older event (a search result) loads
@@ -551,7 +552,7 @@ function failure(result: ReplyResult): string | null {
 
 export interface PermissionActions {
   /** Renders the answer buttons for an open request; absent when the client can't answer. */
-  render?(pane: PaneMeta, requestId: string): React.ReactNode;
+  render?(pane: PaneMeta, event: number): React.ReactNode;
 }
 
 export function ChatView({
@@ -878,7 +879,7 @@ export function ChatView({
     ? [...items].reverse().find((i): i is Extract<Item, { type: "tool" }> => i.type === "tool" && !i.result)
     : undefined;
 
-  const open = new Set(agent.pending.map((p) => p.request_id));
+  const open = new Set(agent.pending.map((p) => p.event));
   // Widgets (#37) answer only from the latest reply, while the agent waits.
   const latestReply = useMemo(() => {
     for (let i = items.length - 1; i >= 0; i--) {
@@ -1022,10 +1023,10 @@ export function ChatView({
                 ? () => host.thread?.(meta, "settle")
                 : undefined
             }
-            open={item.type === "permission" && open.has(str(item.event.request_id))}
+            open={item.type === "permission" && open.has(item.id)}
             answer={
-              item.type === "permission" && open.has(str(item.event.request_id))
-                ? permissions?.render?.(meta, str(item.event.request_id))
+              item.type === "permission" && open.has(item.id)
+                ? permissions?.render?.(meta, item.id)
                 : item.type === "limit" && agent.limit?.event === item.id
                   ? [
                       ...((item.event.offer as unknown[] | undefined) ?? [])
@@ -1611,6 +1612,81 @@ export type Answer = (
   fullView?: boolean,
 ) => Promise<ReplyResult>;
 
+export type AnswerQuestion = (pending: PendingPermission, selections: number[][] | null) => Promise<ReplyResult>;
+
+export function QuestionAnswer({ pending, live, answer }: {
+  pending: PendingPermission;
+  live: boolean;
+  answer: AnswerQuestion;
+}) {
+  const questions = pending.questions ?? [];
+  const group = useId();
+  const [selected, setSelected] = useState<number[][]>(() => questions.map(() => []));
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const off = busy || !live;
+
+  function select(question: number, option: number) {
+    setSelected((previous) => previous.map((choices, index) => {
+      if (index !== question) return choices;
+      if (!questions[index].multiSelect) return [option];
+      return choices.includes(option) ? choices.filter((choice) => choice !== option) : [...choices, option];
+    }));
+  }
+
+  async function send(selections: number[][] | null) {
+    setBusy(true);
+    setError(null);
+    const failed = failure(await answer(pending, selections));
+    setBusy(false);
+    if (failed) setError(failed);
+  }
+
+  return (
+    <form className="agent-question-form permission-actions" onSubmit={(event) => {
+      event.preventDefault();
+      if (!off && selected.every((options) => options.length > 0)) void send(selected);
+    }}>
+      {questions.map((question, index) => (
+        <fieldset key={index} disabled={off}>
+          <legend>{visible(question.question)}</legend>
+          {question.multiSelect && <p className="muted">Select all that apply.</p>}
+          {question.options.map((option, choice) => {
+            const checked = selected[index].includes(choice);
+            const description = option.description && <span>{visible(option.description)}</span>;
+            return question.multiSelect ? (
+              <label key={choice} className={`set-opt${checked ? " is-on" : ""}${off ? " is-off" : ""}`}>
+                <Checkbox checked={checked} disabled={off} onChange={() => select(index, choice)} />
+                <span><b>{visible(option.label)}</b>{description}</span>
+              </label>
+            ) : (
+              <RadioCard
+                key={choice}
+                name={`${group}-${index}`}
+                title={visible(option.label)}
+                checked={checked}
+                disabled={off}
+                onSelect={() => select(index, choice)}
+              >
+                {option.description && visible(option.description)}
+              </RadioCard>
+            );
+          })}
+        </fieldset>
+      ))}
+      <div className="row">
+        <Button type="submit" variant="primary" disabled={off || selected.some((options) => options.length === 0)}>
+          Send answers
+        </Button>
+        <Button type="button" variant="quiet" disabled={off} onClick={() => void send(null)}>
+          Skip
+        </Button>
+      </div>
+      {error && <p role="alert" className="error">{error}</p>}
+    </form>
+  );
+}
+
 /** Whether a view that shows only a summary of the input may offer Allow:
  * only when that summary is all of it. */
 export function quickAllow(pending: PendingPermission): boolean {
@@ -1740,6 +1816,17 @@ export function PermissionCard({
   open: boolean;
   answer?: React.ReactNode;
 }) {
+  if (Array.isArray(event.questions) && event.questions.length) {
+    const status = decision === "allow" ? "Answered" : decision === "deny" ? "Skipped" : "Question closed";
+    return (
+      <div className={`permission${open ? " open" : ""}`} data-event={event.id} data-request={str(event.request_id)}>
+        <div className="permission-head"><span className="tool-name">Agent question</span></div>
+        {open ? (answer ?? <p className="muted">Waiting for answers.</p>) : (
+          <p className="muted">{status}</p>
+        )}
+      </div>
+    );
+  }
   // When a summary can hide part of the input, the whole input is shown,
   // not folded away: Allow in this card means "allow what you see here".
   const review = event.needs_review === true;

@@ -7,7 +7,7 @@ import { DictationEnv, DictationOffer, DictationShown } from "./dictate";
 import { DictationInstall } from "./dictate-install";
 import { archivedThreads, threadChoices } from "./threads";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
-import { type AgentHost, AgentLogs, PermissionAnswer, visible } from "./agent";
+import { type AgentHost, AgentLogs, PermissionAnswer, QuestionAnswer, visible } from "./agent";
 import { Connection, type Status } from "./connection";
 import { type ContinueDraft, continueDraft } from "./continuation";
 import { Inbox, type InboxActions } from "./inbox";
@@ -789,6 +789,15 @@ function Session({ name, openHome, systemLight, onRetry, onPaired }: SessionProp
           message,
           full_view: fullView || undefined,
         }),
+      answerQuestion: (pane, agent) => (pending, selections) =>
+        command({
+          op: "agent_question_answer",
+          pane,
+          agent,
+          request_id: pending.request_id,
+          event: pending.event,
+          selections,
+        }),
       handoff: (pane, provider) => command({ op: "agent_handoff", pane, provider }),
       resume: (pane) => command({ op: "agent_resume", pane }),
     }),
@@ -978,8 +987,11 @@ function Session({ name, openHome, systemLight, onRetry, onPaired }: SessionProp
       unsubscribe: (id) => conn.current?.send({ t: "unsubscribe", panes: [id] }),
       agents,
       permissions: {
-        render: (meta: PaneMeta, requestId: string) => {
-          const pending = meta.agent?.pending.find((p) => p.request_id === requestId);
+        render: (meta: PaneMeta, event: number) => {
+          const pending = meta.agent?.pending.find((p) => p.event === event);
+          if (meta.agent && pending?.questions?.length) {
+            return <QuestionAnswer key={pending.event} pending={pending} live={live} answer={inboxActions.answerQuestion(meta.id, meta.agent.id)} />;
+          }
           return pending ? (
             // The chat card shows the whole input from the event.
             <PermissionAnswer pending={pending} live={live} answer={inboxActions.answer(meta.id)} fullView />
