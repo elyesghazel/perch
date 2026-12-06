@@ -8,6 +8,7 @@ import { Icon } from "./icons";
 import { planSummary } from "./plan";
 import type { AgentMeta, AgentPlanItem } from "./protocol";
 import { visible } from "./visible";
+import { Pressable } from "./ui";
 
 const statusLabel = { pending: "to do", in_progress: "in progress", completed: "done" } as const;
 
@@ -44,7 +45,7 @@ export function PlanPanel({ agent }: { agent: AgentMeta }) {
           {done}/{total}
         </span>
       </h2>
-      <button type="button" className="plan-head plan-toggle" aria-expanded={open} aria-controls={body}
+      <Pressable className="plan-head plan-toggle" aria-expanded={open} aria-controls={body}
         onClick={() => setOpen(!open)}>
         <span className="plan-title">Plan</span>
         <span className="plan-count" title={`${done} of ${total} done`}>
@@ -54,7 +55,7 @@ export function PlanPanel({ agent }: { agent: AgentMeta }) {
         <span className="plan-chevron" aria-hidden="true">
           <Icon name={open ? "minus" : "plus"} />
         </span>
-      </button>
+      </Pressable>
       <div className="plan-body" id={body}>
         <div className="plan-progress" aria-hidden="true">
           <span style={{ width: `${(done / total) * 100}%` }} />

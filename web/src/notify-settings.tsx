@@ -5,6 +5,7 @@ import { useEffect, useState } from "react";
 
 import { KIND_OPTIONS, readKinds } from "./notify-kinds";
 import type { NotifyKinds, ReplyResult, Request } from "./protocol";
+import { RowStatus, SettingsGroup, SwitchRow } from "./ui";
 
 type Ask = (req: Request) => Promise<ReplyResult>;
 
@@ -49,28 +50,18 @@ export function NotifyKindsSettings({ request, live }: { request: Ask; live: boo
     }
   };
   return (
-    <div className="set-g notify-kinds">
+    <SettingsGroup title="Ring me when">
       {KIND_OPTIONS.map((o) => (
-        <label key={o.key} className="set-r set-sw">
-          <span>
-            {o.name}
-            <span className="faint">{o.note}</span>
-          </span>
-          <input
-            type="checkbox"
-            className="a-switch"
-            aria-label={o.name}
-            checked={kinds?.[o.key] ?? true}
-            disabled={!live || !kinds || busy}
-            onChange={(e) => void set(o.key, e.target.checked)}
-          />
-        </label>
+        <SwitchRow
+          key={o.key}
+          label={o.name}
+          help={o.note}
+          checked={kinds?.[o.key] ?? true}
+          disabled={!live || !kinds || busy}
+          onChange={(on) => void set(o.key, on)}
+        />
       ))}
-      {error && (
-        <p className="remote-error" role="alert">
-          {error}
-        </p>
-      )}
-    </div>
+      {error && <RowStatus tone="bad">{error}</RowStatus>}
+    </SettingsGroup>
   );
 }

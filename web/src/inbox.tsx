@@ -8,6 +8,7 @@ import { Children, type FormEvent, type ReactNode, useEffect, useState } from "r
 import { type Answer, PermissionAnswer, PermissionCard, pendingEvent, providerName, resetsAt, visible } from "./agent";
 import { type InboxItem } from "./model";
 import type { PaneId, ReplyResult, Request } from "./protocol";
+import { Button } from "./ui";
 
 export interface InboxActions {
   request(req: Request): Promise<ReplyResult>;
@@ -120,39 +121,36 @@ function AgentAsk({ item, live, actions }: { item: InboxItem; live: boolean; act
       ))}
       <div className="actions">
         {limit && pending.length === 0 && (
-          <button
-            type="button"
-            className={`button ${resumes ? "quiet" : "primary"}`}
+          <Button
+            variant={resumes ? "quiet" : "primary"}
             disabled={!live || switching}
             onClick={() => void resume()}
           >
             Resume now
-          </button>
+          </Button>
         )}
         {offers.map((p) => (
-          <button
+          <Button
             key={p}
-            type="button"
-            className="button primary"
+            variant="primary"
             disabled={!live || switching}
             onClick={() => void handoff(p)}
           >
             Continue on {providerName(p)}
-          </button>
+          </Button>
         ))}
-        <button type="button" className="button quiet" onClick={() => actions.open(pane.id)}>
+        <Button variant="quiet" onClick={() => actions.open(pane.id)}>
           Open
-        </button>
+        </Button>
         {pending.length === 0 && (
-          <button
-            type="button"
-            className="button quiet"
+          <Button
+            variant="quiet"
             disabled={!live}
             title="Clear this from the inbox"
             onClick={() => actions.dismiss(pane.id)}
           >
             Dismiss
-          </button>
+          </Button>
         )}
       </div>
       {error && <p className="error">{error}</p>}
@@ -222,41 +220,38 @@ function TerminalAsk({ item, live, actions }: { item: InboxItem; live: boolean; 
           autoComplete="off"
           enterKeyHint="send"
         />
-        <button type="submit" className="button" disabled={busy || !text.trim() || !live}>
+        <Button type="submit" disabled={busy || !text.trim() || !live}>
           Send
-        </button>
+        </Button>
       </form>
       <div className="actions">
-        <button
-          type="button"
-          className="button primary"
+        <Button
+          variant="primary"
           disabled={!live}
           title="Press Enter in the pane: accepts the highlighted option"
           onClick={() => key("\r")}
         >
           Approve
-        </button>
-        <button
-          type="button"
-          className="button deny"
+        </Button>
+        <Button
+          variant="deny"
           disabled={!live}
           title="Press Esc in the pane: declines and stops the agent"
           onClick={() => key("\x1b")}
         >
           Deny
-        </button>
-        <button type="button" className="button quiet" onClick={() => actions.open(pane.id)}>
+        </Button>
+        <Button variant="quiet" onClick={() => actions.open(pane.id)}>
           Open
-        </button>
-        <button
-          type="button"
-          className="button quiet"
+        </Button>
+        <Button
+          variant="quiet"
           disabled={!live}
           title="Clear this from the inbox without answering"
           onClick={() => actions.dismiss(pane.id)}
         >
           Dismiss
-        </button>
+        </Button>
       </div>
       {error && <p className="error">{error}</p>}
     </li>

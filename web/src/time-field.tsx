@@ -5,6 +5,7 @@
 import { useEffect, useId, useRef, useState } from "react";
 import { Icon } from "./icons";
 import { parseTime, TIME_ERROR } from "./time";
+import { IconButton, Pressable } from "./ui";
 
 const HOURS = Array.from({ length: 24 }, (_, h) => String(h).padStart(2, "0"));
 const MINUTES = Array.from({ length: 12 }, (_, i) => String(i * 5).padStart(2, "0"));
@@ -79,15 +80,14 @@ export function TimeField({ value, onChange, label }: {
           }}
           required
         />
-        <button
-          type="button"
-          className="icon-btn"
+        <IconButton
+         
           aria-label="Pick a time"
           aria-expanded={open}
           onClick={() => setOpen((o) => !o)}
         >
           <Icon name="clock" />
-        </button>
+        </IconButton>
       </span>
       {bad && (
         <span className="time-err" id={errorId} role="alert">
@@ -109,15 +109,15 @@ export function TimeField({ value, onChange, label }: {
         >
           <span className="time-col" role="listbox" aria-label="Hour">
             {HOURS.map((x) => (
-              <button key={x} type="button" role="option" aria-selected={x === h}
+              <Pressable key={x} role="option" aria-selected={x === h}
                 className={x === h ? "is-on" : undefined} onClick={() => pick(x, m)}>
                 {x}
-              </button>
+              </Pressable>
             ))}
           </span>
           <span className="time-col" role="listbox" aria-label="Minute">
             {MINUTES.map((x) => (
-              <button key={x} type="button" role="option" aria-selected={x === m}
+              <Pressable key={x} role="option" aria-selected={x === m}
                 className={x === m ? "is-on" : undefined}
                 onClick={() => {
                   pick(h, x);
@@ -125,7 +125,7 @@ export function TimeField({ value, onChange, label }: {
                   input.current?.focus();
                 }}>
                 {x}
-              </button>
+              </Pressable>
             ))}
           </span>
         </span>

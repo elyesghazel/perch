@@ -51,3 +51,11 @@ export function IconButton({ label, className, title, ...rest }: PressProps & { 
 export function Chip({ className, ...rest }: PressProps) {
   return <Pressable {...rest} className={cx("chip", className)} />;
 }
+
+/** A link that looks like a button: a download, or somewhere else to go. */
+export function ButtonLink({ variant = "secondary", size = "medium", className, ...rest }: ComponentPropsWithRef<"a"> & {
+  variant?: ButtonVariant;
+  size?: "small" | "medium";
+}) {
+  return <a {...rest} className={cx("button", variant !== "secondary" && variant, size === "small" && "small-btn", className)} />;
+}

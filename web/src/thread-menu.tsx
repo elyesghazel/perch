@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import { Icon } from "./icons";
 import type { PaneMeta, ThreadAction } from "./protocol";
 import { threadChoices } from "./threads";
+import { Pressable } from "./ui";
 
 const icons = { settle: "check", archive: "archive", restore: "refresh", pin: "pin", unpin: "pin" } as const;
 
@@ -41,8 +42,7 @@ export function ThreadMenu({
   if (!meta.agent) return null;
   return (
     <span className="thread-menu" ref={box}>
-      <button
-        type="button"
+      <Pressable
         className="thread-more"
         aria-label="Thread actions"
         title={meta.agent.pinned ? "Thread actions (pinned)" : "Thread actions"}
@@ -52,13 +52,12 @@ export function ThreadMenu({
         onClick={() => setOpen(!open)}
       >
         <Icon name={meta.agent.pinned ? "pin" : "more"} />
-      </button>
+      </Pressable>
       {open && (
         <div className="pop thread-pop" role="menu" aria-label="Thread actions">
           {threadChoices(meta.agent).map((c) => (
-            <button
+            <Pressable
               key={c.action}
-              type="button"
               role="menuitem"
               className="pop-o tall"
               disabled={c.disabled}
@@ -72,11 +71,10 @@ export function ThreadMenu({
                 <span>{c.label}</span>
                 <span className="faint">{c.note}</span>
               </span>
-            </button>
+            </Pressable>
           ))}
           {onChatMove && (
-            <button
-              type="button"
+            <Pressable
               role="menuitem"
               className="pop-o tall"
               onClick={() => {
@@ -89,7 +87,7 @@ export function ThreadMenu({
                 <span>Turn into a workspace</span>
                 <span className="faint">move the chat's folder out of Chats</span>
               </span>
-            </button>
+            </Pressable>
           )}
         </div>
       )}

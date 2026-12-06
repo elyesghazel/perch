@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import { Icon } from "./icons";
 import { type ModelChoice, choiceLabel, effortOptions, modelOptions, validModel } from "./model-choice";
+import { Chip, Pressable } from "./ui";
 
 export interface ModelPickerProps {
   provider: string;
@@ -47,9 +48,8 @@ export function ModelPicker({ provider, choice, disabled, below, onPick }: Model
   const custom = choice.model !== null && !models.some((m) => m.id === choice.model);
   return (
     <span className="mode-pick" ref={box}>
-      <button
-        type="button"
-        className="chip"
+      <Chip
+       
         data-k="model"
         aria-haspopup="listbox"
         aria-expanded={open}
@@ -60,12 +60,11 @@ export function ModelPicker({ provider, choice, disabled, below, onPick }: Model
         <Icon name="sliders" />
         <span>{choiceLabel(choice)}</span>
         <Icon name="chevDown" className="cv" />
-      </button>
+      </Chip>
       {open && (
         <div className={`pop mode-pop model-pop${below ? "" : " up"}`} role="listbox" aria-label="Model">
           <div className="pop-h">Model</div>
-          <button
-            type="button"
+          <Pressable
             role="option"
             aria-selected={choice.model === null}
             className="pop-o"
@@ -74,11 +73,10 @@ export function ModelPicker({ provider, choice, disabled, below, onPick }: Model
             Default
             <span className="r faint">the preset's</span>
             {choice.model === null && <Icon name="check" className="ok" />}
-          </button>
+          </Pressable>
           {[...models, ...(custom ? [{ id: choice.model!, label: choice.model!, note: "custom" }] : [])].map((m) => (
-            <button
+            <Pressable
               key={m.id}
-              type="button"
               role="option"
               aria-selected={m.id === choice.model}
               className="pop-o"
@@ -87,7 +85,7 @@ export function ModelPicker({ provider, choice, disabled, below, onPick }: Model
               {m.label}
               <span className="r faint">{m.note}</span>
               {m.id === choice.model && <Icon name="check" className="ok" />}
-            </button>
+            </Pressable>
           ))}
           <form
             className="pop-in"
@@ -118,15 +116,14 @@ export function ModelPicker({ provider, choice, disabled, below, onPick }: Model
               <div className="pop-h">Reasoning effort</div>
               <div className="effort-row" role="group" aria-label="Reasoning effort">
                 {[null, ...efforts].map((e) => (
-                  <button
+                  <Pressable
                     key={e ?? "default"}
-                    type="button"
                     className="effort-o"
                     aria-pressed={e === choice.effort}
                     onClick={() => void pick({ ...choice, effort: e }, false)}
                   >
                     {e ?? "default"}
-                  </button>
+                  </Pressable>
                 ))}
               </div>
             </>

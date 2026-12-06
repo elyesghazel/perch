@@ -2,11 +2,13 @@
 // the language, the hotkey and whether the text is sent by itself. Kept per
 // browser. The engine itself is only ever set in the server's config.toml.
 
+import { useId, useState } from "react";
 import { visible } from "./agent";
 import { usePrefsDictation, useDictationStatus } from "./dictate";
 import { DictationInstall } from "./dictate-install";
-import { LANGUAGES, type ModelSize, dictationPrefs, pickModel } from "./dictation";
+import { type DictationPrefs, LANGUAGES, type ModelSize, dictationPrefs, pickModel } from "./dictation";
 import type { ReplyResult, Request } from "./protocol";
+import { Button, Kbd, RadioCard, RowStatus, Segmented, Select, SettingRow, SettingsGroup, SwitchRow, useSaved } from "./ui";
 
 const sizes: Record<ModelSize, string> = {
   tiny: "tiny, 78 MB, fastest",
@@ -29,97 +31,80 @@ export function DictationSettings({
   const status = useDictationStatus(live);
   const whisper = !status || status.engine === "Whisper";
   const model = status ? pickModel(status, prefs.model) : prefs.model;
+  const modelId = useId();
+  const [asked, setAsked] = useState(0);
+  const saved = useSaved();
+  const keep = (change: Partial<DictationPrefs>) => {
+    dictationPrefs.set(change);
+    saved();
+  };
 
   return (
     <div className="dict-set">
       {status === null ? (
-        <p className="muted small">This device may not dictate: it needs full access to {env}.</p>
+        <RowStatus tone="info">This device may not dictate: it needs full access to {env}.</RowStatus>
       ) : (
         <>
-          <div className="set-opts" role="radiogroup" aria-label="Engine">
-            <div className={`set-opt${status?.available ? " is-on" : ""}`} role="radio" aria-checked={!!status?.available}>
-              <span className="radio" aria-hidden="true" />
-              <div>
-                <b>On the perch server</b>
-                <span>
-                  Audio goes to your perch server ({env}) and is transcribed there by{" "}
-                  {whisper ? "Whisper" : visible(status!.engine)}. If perch runs on this computer, it never leaves it.
-                </span>
-                {status && whisper && (
-                  <label className="set-sub">
-                    Model size
-                    <select value={model} onChange={(e) => dictationPrefs.set({ model: e.target.value as ModelSize })}>
-                      {status.models.map((m) => (
-                        <option key={m.id} value={m.id} disabled={!m.installed}>
-                          {sizes[m.id]}
-                          {m.installed ? "" : " (not on the server)"}
-                        </option>
-                      ))}
-                    </select>
-                  </label>
+          <SettingsGroup title="Engine">
+            <div className="set-opts" role="radiogroup" aria-label="Engine" data-row="">
+              <RadioCard name="dictation-engine" title="On the perch server" checked={!!status?.available}>
+                Audio goes to your perch server ({env}) and is transcribed there by{" "}
+                {whisper ? "Whisper" : visible(status!.engine)}. If perch runs on this computer, it never leaves it.
+              </RadioCard>
+              <RadioCard name="dictation-engine" title="On this device" checked={false} disabled>
+                Whisper inside the browser or desktop app is not available yet.
+              </RadioCard>
+              <RadioCard name="dictation-engine" title="A cloud engine you choose" checked={false} disabled>
+                Not available yet.
+              </RadioCard>
+            </div>
+            {status?.reason && (
+              <RowStatus
+                action={status.installable && (
+                  <Button size="small" disabled={!live} onClick={() => setAsked((n) => n + 1)}>Install</Button>
                 )}
-                {status?.reason && <span className="error">{visible(status.reason)}</span>}
-              </div>
-            </div>
-            <div className="set-opt is-off" role="radio" aria-checked="false" aria-disabled="true">
-              <span className="radio" aria-hidden="true" />
-              <div>
-                <b>On this device</b>
-                <span>Whisper inside the browser or desktop app is not available yet.</span>
-              </div>
-            </div>
-            <div className="set-opt is-off" role="radio" aria-checked="false" aria-disabled="true">
-              <span className="radio" aria-hidden="true" />
-              <div>
-                <b>A cloud engine you choose</b>
-                <span>Not available yet.</span>
-              </div>
-            </div>
-          </div>
-          <h4>Engine and models on {env}</h4>
-          <DictationInstall request={request} live={live} manage />
-          <h4>Language</h4>
-          <div className="setting">
-            <span>
-              Spoken language<span className="faint set-help">auto detects per recording</span>
-            </span>
-            <div className="segmented" role="group" aria-label="Spoken language">
-              {LANGUAGES.map((l) => (
-                <button
-                  key={l}
-                  type="button"
-                  className={`button${prefs.language === l ? " primary" : ""}`}
-                  aria-pressed={prefs.language === l}
-                  onClick={() => dictationPrefs.set({ language: l })}
-                >
-                  {l === "auto" ? "Auto" : l}
-                </button>
-              ))}
-            </div>
-          </div>
-          <h4>Hotkey</h4>
-          <div className="setting">
-            <span>
-              Dictate<span className="faint set-help">in a message box: hold to talk, tap to toggle</span>
-            </span>
-            <span className="set-keys">
-              <kbd>Ctrl</kbd>
-              <kbd>Space</kbd>
-            </span>
-          </div>
-          <label className="setting set-sw">
-            <span>
-              Send after dictation
-              <span className="faint set-help">off: the text lands in the box for you to edit</span>
-            </span>
-            <input
-              type="checkbox"
-              role="switch"
-              className="a-switch"
+              >
+                {visible(status.reason)}
+              </RowStatus>
+            )}
+            {status && whisper && (
+              <SettingRow label="Model size" help="bigger is more accurate and slower" htmlFor={modelId}>
+                <Select id={modelId} value={model} onChange={(e) => keep({ model: e.target.value as ModelSize })}>
+                  {status.models.map((m) => (
+                    <option key={m.id} value={m.id} disabled={!m.installed}>
+                      {sizes[m.id]}
+                      {m.installed ? "" : " (not on the server)"}
+                    </option>
+                  ))}
+                </Select>
+              </SettingRow>
+            )}
+          </SettingsGroup>
+          <SettingsGroup title={`Engine and models on ${env}`}>
+            <DictationInstall request={request} live={live} manage asked={asked} />
+          </SettingsGroup>
+          <SettingsGroup title="Speaking">
+            <SettingRow label="Spoken language" help="auto detects per recording">
+              <Segmented
+                label="Spoken language"
+                value={prefs.language}
+                options={LANGUAGES.map((l) => ({ value: l, label: l === "auto" ? "Auto" : l }))}
+                onChange={(language) => keep({ language })}
+              />
+            </SettingRow>
+            <SettingRow label="Dictate" help="in a message box: hold to talk, tap to toggle">
+              <span className="set-keys">
+                <Kbd>Ctrl</Kbd>
+                <Kbd>Space</Kbd>
+              </span>
+            </SettingRow>
+            <SwitchRow
+              label="Send after dictation"
+              help="off: the text lands in the box for you to edit"
               checked={prefs.send}
-              onChange={(e) => dictationPrefs.set({ send: e.target.checked })}
+              onChange={(send) => keep({ send })}
             />
-          </label>
+          </SettingsGroup>
           <p className="muted small">
             perch sends audio only to your perch server, and deletes the recording after transcription.
             {!whisper && " What the engine set in its config.toml does with it is up to that engine."}

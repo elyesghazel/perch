@@ -1,8 +1,8 @@
 // The keyboard shortcut overlay (Ctrl+/) and the find-in-thread bar (Ctrl+F)
 // of the default keymap (#111).
 import { useEffect, useRef, useState } from "react";
-import { Dialog } from "./palette";
 import { type Binding, type Host, fixedKeysFor, matchOffsets, shortcutLabel } from "./keymap";
+import { Button, Dialog } from "./ui";
 
 export function KeysOverlay({ host, mac, bindings, onEdit, onClose }: {
   host: Host;
@@ -28,8 +28,8 @@ export function KeysOverlay({ host, mac, bindings, onEdit, onClose }: {
         <div className="keys-head">
           <h2>Keyboard shortcuts</h2>
           <div className="shortcut-actions">
-            <button type="button" className="button small-btn" onClick={onEdit}>Edit shortcuts</button>
-            <button ref={close} type="button" className="button small-btn" onClick={onClose}>Close</button>
+            <Button size="small" onClick={onEdit}>Edit shortcuts</Button>
+            <Button ref={close} size="small" onClick={onClose}>Close</Button>
           </div>
         </div>
         <p className="muted small">Keys for {where}.</p>
@@ -150,15 +150,15 @@ export function FindBar({ root, onClose }: { root: () => Element | null; onClose
         }}
       />
       {hits && <span className="muted small" aria-live="polite">{hits.count ? `${hits.at + 1} of ${hits.count}` : "Not found"}</span>}
-      <button type="button" className="button small-btn" onClick={() => find(true)} aria-label="Previous match">
+      <Button size="small" onClick={() => find(true)} aria-label="Previous match">
         Prev
-      </button>
-      <button type="button" className="button small-btn" onClick={() => find(false)} aria-label="Next match">
+      </Button>
+      <Button size="small" onClick={() => find(false)} aria-label="Next match">
         Next
-      </button>
-      <button type="button" className="button small-btn" onClick={onClose}>
+      </Button>
+      <Button size="small" onClick={onClose}>
         Close
-      </button>
+      </Button>
     </div>
   );
 }

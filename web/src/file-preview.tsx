@@ -3,6 +3,7 @@ import { baseName, download, fetchPreview, inFolder, previewFormat, previewTag, 
 import { Icon } from "./icons";
 import type { PaneId } from "./protocol";
 import { visible } from "./visible";
+import { Button, IconButton } from "./ui";
 
 const titles = { html: "Static HTML", pdf: "PDF", image: "Image", video: "Video" };
 
@@ -216,19 +217,19 @@ export function FilePreview({
           <span className="preview-live" title="Updates when the agent changes this file">Live</span>
         )}
         {file && content && (
-          <button type="button" className="icon-btn preview-button" aria-label={`Reload ${name}`} title="Reload"
+          <IconButton className="preview-button" aria-label={`Reload ${name}`} title="Reload"
             onClick={() => setRevision((r) => r + 1)}>
             <Icon name="refresh" />
-          </button>
+          </IconButton>
         )}
         {file && (
-          <button type="button" className="icon-btn preview-button" aria-label={`Download ${name}`} onClick={() => void save()}>
+          <IconButton className="preview-button" aria-label={`Download ${name}`} onClick={() => void save()}>
             <Icon name="download" />
-          </button>
+          </IconButton>
         )}
-        <button type="button" className="icon-btn preview-button" aria-label="Close preview" ref={closeButton} onClick={onClose}>
+        <IconButton className="preview-button" aria-label="Close preview" ref={closeButton} onClick={onClose}>
           <Icon name="x" />
-        </button>
+        </IconButton>
       </header>
       {downloadError && <p className="preview-status error" role="status">{downloadError}</p>}
       {stale && content && <p className="preview-status error" role="status">{visible(stale)}</p>}
@@ -248,7 +249,7 @@ export function FilePreview({
                 autoComplete="off" autoCapitalize="off" spellCheck={false} required /></span>
             </label>
             {error && <p className="error" role="status">{error}</p>}
-            <button type="submit" className="button primary">Open preview</button>
+            <Button type="submit" variant="primary">Open preview</Button>
           </form>
         ) : error ? (
           <p className="preview-status error" role="status">{visible(error)}</p>

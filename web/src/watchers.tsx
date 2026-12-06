@@ -2,6 +2,7 @@ import { type FormEvent, useEffect, useRef, useState } from "react";
 
 import { visible } from "./agent";
 import type { PaneId, ReplyResult, Request, WatcherItem, WatcherMeta, WatcherSource, WatcherSpec } from "./protocol";
+import { Button, Pressable } from "./ui";
 
 const sources = {
   github_issues: "GitHub issues",
@@ -107,17 +108,17 @@ export function WatcherApproval({
         {detail && <pre className="watcher-text">{visible(review ? detail.summary ?? "No summary" : detail.prompt)}</pre>}
       </details>
       <div className="actions">
-        <button type="button" className="button primary" disabled={!live || busy || !expanded || !detail}
+        <Button variant="primary" disabled={!live || busy || !expanded || !detail}
           onClick={() => void decide(true)}>
           {review ? (watcher.result.kind === "pr" ? "Publish pull request" : "Post comment") : "Approve run"}
-        </button>
-        <button type="button" className="button deny" disabled={!live || busy} onClick={() => void decide(false)}>
+        </Button>
+        <Button variant="deny" disabled={!live || busy} onClick={() => void decide(false)}>
           {review ? "Skip publishing" : "Reject"}
-        </button>
+        </Button>
         {pane !== undefined && (
-          <button type="button" className="button quiet" onClick={() => open(pane)}>
+          <Button variant="quiet" onClick={() => open(pane)}>
             Open agent
-          </button>
+          </Button>
         )}
       </div>
       {error && <p className="error" role="alert">{visible(error)}</p>}
@@ -228,15 +229,15 @@ export function Watchers({ watchers, presets, live, request, open, only, create,
       {only === undefined && <div className="sched-bar watcher-bar">
         <h2>Watchers</h2>
         <div className="actions">
-          <button type="button" className="button quiet" disabled={!idle} onClick={() => {
+          <Button variant="quiet" disabled={!idle} onClick={() => {
             setError("");
             setDrafting(true);
-          }}>Describe a watcher</button>
-          <button type="button" className="button primary" disabled={!idle} onClick={() => {
+          }}>Describe a watcher</Button>
+          <Button variant="primary" disabled={!idle} onClick={() => {
             setError("");
             setMissing([]);
             setEditing(blank(presets[0] ?? ""));
-          }}>New watcher</button>
+          }}>New watcher</Button>
         </div>
       </div>}
       {drafting && (
@@ -246,10 +247,10 @@ export function Watchers({ watchers, presets, live, request, open, only, create,
               onChange={(event) => setDescription(event.target.value)} />
           </label>
           <div className="actions">
-            <button type="submit" className="button primary" disabled={!live || busy || !description.trim()}>
+            <Button type="submit" variant="primary" disabled={!live || busy || !description.trim()}>
               Create draft
-            </button>
-            <button type="button" className="button quiet" disabled={busy} onClick={() => setDrafting(false)}>Cancel</button>
+            </Button>
+            <Button variant="quiet" disabled={busy} onClick={() => setDrafting(false)}>Cancel</Button>
           </div>
         </form>
       )}
@@ -264,7 +265,7 @@ export function Watchers({ watchers, presets, live, request, open, only, create,
           <p>Copy this webhook secret now. It appears only once.</p>
           <p><code>{hook.path}</code></p>
           <pre className="watcher-text">{hook.secret}</pre>
-          <button type="button" className="button quiet" onClick={() => setHook(null)}>Hide secret</button>
+          <Button variant="quiet" onClick={() => setHook(null)}>Hide secret</Button>
         </div>
       )}
       {only === undefined && shown.length === 0 && !editing && !drafting && <p className="muted">No watchers yet.</p>}
@@ -303,20 +304,20 @@ function WatcherCard({ watcher, disabled, act, edit, open, detail }: {
       {watcher.ignored > 0 && <p className="muted">{watcher.ignored} ignored · {visible(watcher.last_ignored ?? "")}</p>}
       {watcher.error && <p className="error">{visible(watcher.error)}</p>}
       <div className="actions">
-        <button type="button" className="button quiet" disabled={disabled} onClick={edit}>Edit</button>
+        <Button variant="quiet" disabled={disabled} onClick={edit}>Edit</Button>
         {"repo" in source || source.type === "mail" || source.type === "files" ? (
-          <button type="button" className="button quiet" disabled={disabled || !watcher.enabled}
-            onClick={() => void act({ op: "watcher_poll", id })}>Check now</button>
+          <Button variant="quiet" disabled={disabled || !watcher.enabled}
+            onClick={() => void act({ op: "watcher_poll", id })}>Check now</Button>
         ) : null}
         {confirm ? (
           <>
-            <button type="button" className="button deny" disabled={disabled} onClick={() => {
+            <Button variant="deny" disabled={disabled} onClick={() => {
               void act({ op: "watcher_delete", id, rev });
               setConfirm(false);
-            }}>Confirm delete</button>
-            <button type="button" className="button quiet" onClick={() => setConfirm(false)}>Cancel</button>
+            }}>Confirm delete</Button>
+            <Button variant="quiet" onClick={() => setConfirm(false)}>Cancel</Button>
           </>
-        ) : <button type="button" className="button quiet" disabled={disabled} onClick={() => setConfirm(true)}>Delete</button>}
+        ) : <Button variant="quiet" disabled={disabled} onClick={() => setConfirm(true)}>Delete</Button>}
       </div>
       {watcher.items.length > 0 && (
         <details open={detail || undefined}>
@@ -335,7 +336,7 @@ function RecentItem({ item, open }: { item: WatcherItem; open(pane: PaneId): voi
   const pane = item.pane;
   return (
     <li className="watcher-text">
-      {pane === undefined ? title : <button type="button" onClick={() => open(pane)}>{title} ↗</button>}
+      {pane === undefined ? title : <Pressable onClick={() => open(pane)}>{title} ↗</Pressable>}
       <span className="muted"> · {item.status.replaceAll("_", " ")}{item.reason && ` · ${visible(item.reason)}`}</span>
       {item.result_url?.startsWith("https://github.com/") && (
         <> · <a href={item.result_url} target="_blank" rel="noreferrer">View on GitHub</a></>
@@ -507,8 +508,8 @@ function WatcherForm({ initial, presets, missing, disabled, save, cancel }: {
       <label className="check"><input type="checkbox" checked={spec.enabled}
         onChange={(event) => update({ enabled: event.target.checked })} /> Enabled</label>
       <div className="actions">
-        <button type="submit" className="button primary" disabled={disabled}>Save watcher</button>
-        <button type="button" className="button quiet" disabled={disabled} onClick={cancel}>Cancel</button>
+        <Button type="submit" variant="primary" disabled={disabled}>Save watcher</Button>
+        <Button variant="quiet" disabled={disabled} onClick={cancel}>Cancel</Button>
       </div>
     </form>
   );

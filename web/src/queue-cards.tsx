@@ -5,6 +5,7 @@ import { useState } from "react";
 import { Icon } from "./icons";
 import type { AgentMeta, QueueAction, QueuedPrompt, ReplyResult } from "./protocol";
 import { sendNowLabel, stepTo } from "./queue";
+import { Button, IconButton } from "./ui";
 
 export function QueueCards({
   agent,
@@ -112,12 +113,12 @@ function QueueCard({
           autoFocus
         />
         <div className="queue-actions">
-          <button type="button" className="button quiet" onClick={() => setEditing(null)}>
+          <Button variant="quiet" onClick={() => setEditing(null)}>
             Cancel
-          </button>
-          <button type="button" className="button" disabled={off || editing.trim() === ""} onClick={() => void save()}>
+          </Button>
+          <Button disabled={off || editing.trim() === ""} onClick={() => void save()}>
             Save
-          </button>
+          </Button>
         </div>
       </li>
     );
@@ -129,26 +130,26 @@ function QueueCard({
         {item.text}
       </p>
       <div className="queue-actions">
-        <button type="button" className="icon-btn" aria-label="Move up" title="Move up" disabled={off || up === null}
+        <IconButton aria-label="Move up" title="Move up" disabled={off || up === null}
           onClick={() => up !== null && void run({ action: "move", item: item.id, to: up })}>
           <Icon name="chevDown" className="flip" />
-        </button>
-        <button type="button" className="icon-btn" aria-label="Move down" title="Move down" disabled={off || down === null}
+        </IconButton>
+        <IconButton aria-label="Move down" title="Move down" disabled={off || down === null}
           onClick={() => down !== null && void run({ action: "move", item: item.id, to: down })}>
           <Icon name="chevDown" />
-        </button>
-        <button type="button" className="icon-btn" aria-label="Edit" title="Edit" disabled={off}
+        </IconButton>
+        <IconButton aria-label="Edit" title="Edit" disabled={off}
           onClick={() => setEditing(item.text)}>
           <Icon name="pencil" />
-        </button>
-        <button type="button" className="icon-btn" aria-label="Remove" title="Remove" disabled={off}
+        </IconButton>
+        <IconButton aria-label="Remove" title="Remove" disabled={off}
           onClick={() => void run({ action: "remove", item: item.id })}>
           <Icon name="x" />
-        </button>
-        <button type="button" className="button quiet queue-send" title={sendOff ? "Wait for the handoff brief" : send.title} disabled={off || sendOff}
+        </IconButton>
+        <Button variant="quiet" className="queue-send" title={sendOff ? "Wait for the handoff brief" : send.title} disabled={off || sendOff}
           onClick={() => void run({ action: "send", item: item.id })}>
           {send.label}
-        </button>
+        </Button>
       </div>
     </li>
   );

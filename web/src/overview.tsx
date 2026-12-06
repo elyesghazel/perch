@@ -20,6 +20,7 @@ import {
   ringTime,
 } from "./model";
 import type { PaneMeta } from "./protocol";
+import { Button, Pressable } from "./ui";
 
 interface Card {
   pane: PaneMeta;
@@ -105,13 +106,13 @@ function AgentCard({ card, live, actions }: { card: Card; live: boolean; actions
 
   return (
     <li className={`agent-card ${card.activity}`} data-pane={pane.id}>
-      <button type="button" className="card-head" onClick={() => actions.open(pane.id)}>
+      <Pressable className="card-head" onClick={() => actions.open(pane.id)}>
         <Avatar pane={pane} state={card.activity} />
         <span className="title">{pane.title}</span>
         <BypassBadge mode={pane.agent?.permission_mode} />
         <span className="faint">{pane.agent ? "chat" : "terminal"}</span>
         <span className="state">{activityLabel[card.activity]}</span>
-      </button>
+      </Pressable>
       <p className="where muted">
         <Icon name="branch" />
         <span>{card.where}</span>
@@ -124,27 +125,25 @@ function AgentCard({ card, live, actions }: { card: Card; live: boolean; actions
       )}
       {card.activity === "needs" && !pane.agent && (
         <div className="actions">
-          <button
-            type="button"
-            className="button primary"
+          <Button
+            variant="primary"
             disabled={!live}
             title="Press Enter in the pane: accepts the highlighted option"
             onClick={() => key("\r")}
           >
             Approve
-          </button>
-          <button
-            type="button"
-            className="button deny"
+          </Button>
+          <Button
+            variant="deny"
             disabled={!live}
             title="Press Esc in the pane: declines and stops the agent"
             onClick={() => key("\x1b")}
           >
             Deny
-          </button>
-          <button type="button" className="button quiet" onClick={() => actions.open(pane.id)}>
+          </Button>
+          <Button variant="quiet" onClick={() => actions.open(pane.id)}>
             Open
-          </button>
+          </Button>
         </div>
       )}
     </li>
@@ -168,33 +167,31 @@ function AgentActions({ pane, live, actions }: { pane: PaneMeta; live: boolean; 
       )}
       <div className="actions">
         {first && allow && (
-          <button
-            type="button"
-            className="button primary"
+          <Button
+            variant="primary"
             disabled={!live}
             title={`Allow ${visible(first.tool_name)}`}
             onClick={() => void answer(first, "allow")}
           >
             Allow
-          </button>
+          </Button>
         )}
         {first && (
-          <button type="button" className="button deny" disabled={!live} onClick={() => void answer(first, "deny")}>
+          <Button variant="deny" disabled={!live} onClick={() => void answer(first, "deny")}>
             Deny
-          </button>
+          </Button>
         )}
         {parked && (
-          <button type="button" className="button quiet" disabled={!live} onClick={() => void actions.resume(pane.id)}>
+          <Button variant="quiet" disabled={!live} onClick={() => void actions.resume(pane.id)}>
             Resume now
-          </button>
+          </Button>
         )}
-        <button
-          type="button"
-          className={`button ${first && !allow ? "primary" : "quiet"}`}
+        <Button
+          variant={first && !allow ? "primary" : "quiet"}
           onClick={() => actions.open(pane.id)}
         >
           {first && !allow ? "Open to review" : "Open"}
-        </button>
+        </Button>
       </div>
     </>
   );

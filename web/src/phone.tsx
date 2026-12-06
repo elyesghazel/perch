@@ -7,6 +7,7 @@ import { activity, activityLabel } from "./model";
 import { PaneBox, type PaneHost } from "./panes";
 import type { PaneId, PaneMeta } from "./protocol";
 import { BypassBadge } from "./modes";
+import { IconButton, Pressable } from "./ui";
 
 export type PhoneView = "home" | "inbox" | "overview" | "watchers" | "agents" | "search" | "term";
 
@@ -78,17 +79,17 @@ export function Phone(props: PhoneProps) {
     term: "Terminal",
   };
   const menu = (
-    <button type="button" className="icon-btn menu" aria-label="Commands" onClick={props.onPalette}>
+    <IconButton className="menu" aria-label="Commands" onClick={props.onPalette}>
       <Icon name="search" />
-    </button>
+    </IconButton>
   );
   return (
     <div className={`phone view-${view}`}>
       {view === "term" && current ? (
         <header className="ph-head ph-head-term">
-          <button type="button" className="icon-btn" aria-label="Back to agents" onClick={() => props.onView("agents")}>
+          <IconButton aria-label="Back to agents" onClick={() => props.onView("agents")}>
             <Icon name="back" />
-          </button>
+          </IconButton>
           <div className="ph-title-s">
             <b>
               {current.title} <BypassBadge mode={current.agent?.permission_mode} />
@@ -136,26 +137,24 @@ export function Phone(props: PhoneProps) {
               />
               {!current.agent && (
               <div className="keybar" role="toolbar" aria-label="Terminal keys">
-                <button
-                  type="button"
+                <Pressable
                   className={`key${props.ctrl ? " armed" : ""}`}
                   aria-pressed={props.ctrl}
                   onPointerDown={keepFocus}
                   onClick={() => props.onCtrl(!props.ctrl)}
                 >
                   Ctrl
-                </button>
+                </Pressable>
                 {keys.map((k) => (
-                  <button
+                  <Pressable
                     key={k.key}
-                    type="button"
                     className="key"
                     aria-label={k.aria}
                     onPointerDown={keepFocus}
                     onClick={() => props.onKey(k.key)}
                   >
                     {k.label}
-                  </button>
+                  </Pressable>
                 ))}
               </div>
               )}
@@ -168,9 +167,8 @@ export function Phone(props: PhoneProps) {
       {view !== "term" && (
         <nav className="ph-tabs" aria-label="Views">
           {tabs.map((tab) => (
-            <button
+            <Pressable
               key={tab.id}
-              type="button"
               data-view={tab.id}
               className={view === tab.id ? "active" : undefined}
               aria-current={view === tab.id ? "page" : undefined}
@@ -181,7 +179,7 @@ export function Phone(props: PhoneProps) {
                 {tab.count ? <span className="count">{tab.count}</span> : null}
               </span>
               {tab.label}
-            </button>
+            </Pressable>
           ))}
         </nav>
       )}

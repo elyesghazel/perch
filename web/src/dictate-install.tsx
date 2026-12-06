@@ -18,6 +18,7 @@ import {
 } from "./dictation-install";
 import { usePrefsDictation } from "./dictate";
 import type { ReplyResult, Request } from "./protocol";
+import { Button, RowStatus, Select, Skeleton } from "./ui";
 
 type Ask = (req: Request) => Promise<ReplyResult>;
 
@@ -34,11 +35,14 @@ export function DictationInstall({
   request,
   live,
   manage = false,
+  asked = 0,
 }: {
   request: Ask;
   live: boolean;
   /** Also list the models, to use or remove them. */
   manage?: boolean;
+  /** Counts up when something else on the page asks for the install plan. */
+  asked?: number;
 }) {
   const prefs = usePrefsDictation();
   const [setup, setSetup] = useState<DictationSetup | null>(null);
@@ -78,8 +82,13 @@ export function DictationInstall({
     return () => window.clearTimeout(timer);
   }, [live, running, setup, send]);
 
+  const reviewing = useRef<() => void>(() => {});
+  useEffect(() => {
+    if (asked) reviewing.current();
+  }, [asked]);
+
   if (!setup) {
-    return <p className={error ? "remote-error" : "muted small"}>{error ? visible(error) : "Asking the server..."}</p>;
+    return error ? <RowStatus tone="bad">{visible(error)}</RowStatus> : <Skeleton lines={2} label="Asking the server" />;
   }
 
   const job = setup.job;
@@ -92,6 +101,9 @@ export function DictationInstall({
       setError(null);
       setPlan(reply.value);
     }
+  };
+  reviewing.current = () => {
+    if (live && !busy && !running) void review();
   };
   const confirm = async () => {
     if (!plan) return;
@@ -111,7 +123,7 @@ export function DictationInstall({
   const have = setup.models.filter((m) => m.installed);
 
   return (
-    <div className="dict-install">
+    <div className="dict-install" data-row="">
       <p className="muted small">Engine: {engineText(setup)}.</p>
       {manage && setup.needs_model && have.length > 0 && (
         <ul className="dict-models" aria-label="Models on the server">
@@ -125,9 +137,9 @@ export function DictationInstall({
               {prefs.model === m.id ? (
                 <span className="faint">In use</span>
               ) : (
-                <button type="button" className="button quiet" onClick={() => dictationPrefs.set({ model: m.id })}>
+                <Button variant="quiet" onClick={() => dictationPrefs.set({ model: m.id })}>
                   Use
-                </button>
+                </Button>
               )}
               {!m.removable ? (
                 <span className="faint" title="perch did not download this file: remove it on the server">
@@ -135,17 +147,17 @@ export function DictationInstall({
                 </span>
               ) : removing === m.id ? (
                 <>
-                  <button type="button" className="button quiet" onClick={() => setRemoving(null)}>
+                  <Button variant="quiet" onClick={() => setRemoving(null)}>
                     Keep
-                  </button>
-                  <button type="button" className="button" disabled={!live} onClick={() => void remove(m.id)}>
+                  </Button>
+                  <Button disabled={!live} onClick={() => void remove(m.id)}>
                     Delete {m.id}
-                  </button>
+                  </Button>
                 </>
               ) : (
-                <button type="button" className="button quiet" disabled={!live || running} onClick={() => setRemoving(m.id)}>
+                <Button variant="quiet" disabled={!live || running} onClick={() => setRemoving(m.id)}>
                   Remove
-                </button>
+                </Button>
               )}
             </li>
           ))}
@@ -158,9 +170,9 @@ export function DictationInstall({
           </p>
           <progress max={100} value={job.state === "checking" ? undefined : percent(job)} aria-label="Install progress" />
           <div className="dict-act">
-            <button type="button" className="button quiet" disabled={!live} onClick={() => void send({ op: "dictation_cancel" })}>
+            <Button variant="quiet" disabled={!live} onClick={() => void send({ op: "dictation_cancel" })}>
               Cancel
-            </button>
+            </Button>
           </div>
         </div>
       ) : (
@@ -168,15 +180,13 @@ export function DictationInstall({
           {job?.state === "done" && <p className="small">Installed. The mic works now.</p>}
           {job?.state === "cancelled" && <p className="small muted">Install cancelled; nothing was kept.</p>}
           {job?.state === "failed" && (
-            <p className="remote-error" role="alert">
-              Install failed: {visible(job.error ?? "unknown reason")}
-            </p>
+            <RowStatus tone="bad">Install failed: {visible(job.error ?? "unknown reason")}</RowStatus>
           )}
           {setup.enabled && setup.needs_model && (setup.engine.source !== "none" || setup.engine.installable) && (
             <div className="dict-act">
               <label className="set-sub">
                 Model
-                <select
+                <Select
                   value={model}
                   onChange={(e) => {
                     setModel(e.target.value as ModelSize);
@@ -190,20 +200,20 @@ export function DictationInstall({
                       {setup.models.some((m) => m.id === id && m.installed) ? " (on the server)" : ""}
                     </option>
                   ))}
-                </select>
+                </Select>
               </label>
               {!plan && missing(setup, model) && (
-                <button type="button" className="button" disabled={!live || busy} onClick={() => void review()}>
+                <Button disabled={!live || busy} onClick={() => void review()}>
                   Install...
-                </button>
+                </Button>
               )}
             </div>
           )}
           {setup.enabled && !setup.needs_model && missing(setup, model) && !plan && (
             <div className="dict-act">
-              <button type="button" className="button" disabled={!live || busy} onClick={() => void review()}>
+              <Button disabled={!live || busy} onClick={() => void review()}>
                 Install...
-              </button>
+              </Button>
             </div>
           )}
           {!setup.enabled && <p className="muted small">Dictation is turned off in the server's config.toml.</p>}
@@ -236,19 +246,17 @@ export function DictationInstall({
             </p>
           ))}
           <div className="dict-act">
-            <button type="button" className="button quiet" disabled={busy} onClick={() => setPlan(null)}>
+            <Button variant="quiet" disabled={busy} onClick={() => setPlan(null)}>
               Cancel
-            </button>
-            <button type="button" className="button primary" disabled={!live || busy} onClick={() => void confirm()}>
+            </Button>
+            <Button variant="primary" disabled={!live || busy} onClick={() => void confirm()}>
               Download and install
-            </button>
+            </Button>
           </div>
         </div>
       )}
       {error && (
-        <p className="remote-error" role="alert">
-          {visible(error)}
-        </p>
+        <RowStatus tone="bad">{visible(error)}</RowStatus>
       )}
     </div>
   );

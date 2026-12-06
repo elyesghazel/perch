@@ -4,11 +4,11 @@
 import { type FormEvent, useEffect, useRef, useState } from "react";
 import { Icon, ProviderMark } from "./icons";
 import { modeLabel } from "./modes";
-import { Dialog } from "./palette";
 import type { CloseRefusal, Presets, ReplyResult, Request, WorkspaceMeta, WorktreeSpec } from "./protocol";
 import { basename } from "./model";
 import { generateText, useSmallModel } from "./small-model";
 import { shortPath } from "./sidebar";
+import { Button, Dialog, IconButton } from "./ui";
 
 /** A quick client-side check; the daemon runs `git check-ref-format`. */
 function branchProblem(name: string): string | null {
@@ -33,9 +33,9 @@ function Head({ title, note, onClose }: { title: string; note: string; onClose()
     <header className="dlg-head">
       <h2>{title}</h2>
       <span className="faint">{note}</span>
-      <button type="button" className="icon-btn" aria-label="Close" onClick={onClose}>
+      <IconButton aria-label="Close" onClick={onClose}>
         <Icon name="x" />
-      </button>
+      </IconButton>
     </header>
   );
 }
@@ -124,10 +124,10 @@ export function NewWorktree({ repo, presets, defaultPreset, trusted, request, on
               <span className="dlg-in">
                 <input id="branch-purpose" value={purpose} maxLength={1024} disabled={suggesting}
                   onChange={(e) => setPurpose(e.target.value)} />
-                <button type="button" className="button small-btn" disabled={!purpose.trim() || busy || suggesting}
+                <Button size="small" disabled={!purpose.trim() || busy || suggesting}
                   onClick={() => void suggestBranch()}>
                   {suggesting ? "Generating…" : "Suggest branch"}
-                </button>
+                </Button>
               </span>
               <span className="dlg-hint">The task summary goes to {model.model}.</span>
             </div>
@@ -184,12 +184,12 @@ export function NewWorktree({ repo, presets, defaultPreset, trusted, request, on
         </div>
         <footer className="dlg-foot">
           <span className="faint dlg-key">Ctrl Enter to create</span>
-          <button type="button" className="button quiet" onClick={onClose}>
+          <Button variant="quiet" onClick={onClose}>
             Cancel
-          </button>
-          <button type="submit" className="button primary" disabled={!branch.trim() || !!problem || busy || suggesting}>
+          </Button>
+          <Button type="submit" variant="primary" disabled={!branch.trim() || !!problem || busy || suggesting}>
             Create
-          </button>
+          </Button>
         </footer>
       </form>
     </Dialog>
@@ -243,22 +243,22 @@ export function CloseWorkspace({ ws, label, onCloseWorkspace, onClose }: ClosePr
           {refusal && <p className="wt-error small">{refusal.error}</p>}
         </div>
         <footer className="dlg-foot">
-          <button ref={cancel} type="button" className="button quiet" onClick={onClose}>
+          <Button ref={cancel} variant="quiet" onClick={onClose}>
             Cancel
-          </button>
+          </Button>
           {wt && refusal?.workLoss && (
-            <button type="button" className="button danger" disabled={busy} onClick={() => run(true, true)}>
+            <Button variant="danger" disabled={busy} onClick={() => run(true, true)}>
               Remove anyway
-            </button>
+            </Button>
           )}
           {wt && !refusal && (
-            <button type="button" className="button" disabled={busy} onClick={() => run(true, false)}>
+            <Button disabled={busy} onClick={() => run(true, false)}>
               Remove worktree
-            </button>
+            </Button>
           )}
-          <button type="button" className="button primary" disabled={busy} onClick={() => run(false, false)}>
+          <Button variant="primary" disabled={busy} onClick={() => run(false, false)}>
             {wt ? "Keep worktree" : "Close"}
-          </button>
+          </Button>
         </footer>
       </div>
     </Dialog>

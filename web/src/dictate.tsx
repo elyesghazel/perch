@@ -26,6 +26,7 @@ import {
   transcribe,
 } from "./dictation";
 import { Icon } from "./icons";
+import { Button, IconButton } from "./ui";
 
 /** The environment's name, for naming where the engine runs. */
 export const DictationEnv = createContext("the server");
@@ -362,9 +363,9 @@ export function InstallOffer({ dictation: d }: { dictation: Dictation }) {
   const open = useContext(DictationOffer);
   if (!open || !d.installable) return null;
   return (
-    <button type="button" className="button dict-offer" onClick={open}>
+    <Button className="dict-offer" onClick={open}>
       Install...
-    </button>
+    </Button>
   );
 }
 
@@ -407,9 +408,8 @@ export function MicButton({ dictation: d, disabled }: { dictation: Dictation; di
 
   const recording = d.phase.kind === "recording" || d.phase.kind === "starting";
   return (
-    <button
-      type="button"
-      className={`icon-btn mic${recording ? " is-on" : ""}`}
+    <IconButton
+      className={`mic${recording ? " is-on" : ""}`}
       aria-label={recording ? "Stop recording" : "Dictate"}
       aria-pressed={recording}
       title={d.unavailable ?? "Dictate: hold Ctrl+Space"}
@@ -426,7 +426,7 @@ export function MicButton({ dictation: d, disabled }: { dictation: Dictation; di
       }}
     >
       <Icon name="mic" />
-    </button>
+    </IconButton>
   );
 }
 
@@ -482,13 +482,13 @@ export function DictationPanel({ dictation: d }: { dictation: Dictation }) {
                   )}
         </span>
         <span className="spacer" />
-        <button type="button" className="button quiet" onClick={d.cancel}>
+        <Button variant="quiet" onClick={d.cancel}>
           Cancel
-        </button>
+        </Button>
         {p.kind !== "transcribing" && (
-          <button type="button" className="button primary" disabled={!recording} onClick={d.stop}>
+          <Button variant="primary" disabled={!recording} onClick={d.stop}>
             Stop
-          </button>
+          </Button>
         )}
       </div>
     </div>

@@ -9,6 +9,7 @@ import { Icon } from "./icons";
 import type { ForwardedPort, PaneId } from "./protocol";
 import { type PanePorts, normalPath, portAddress, portUrl, samePorts } from "./ports";
 import { visible } from "./visible";
+import { Button, IconButton, Pressable } from "./ui";
 
 /** How often a shown pane's ports are listed. */
 const POLL_MS = 3_000;
@@ -94,8 +95,7 @@ export function PortTab({ ports, open, onToggle }: { ports: ForwardedPort[]; ope
   const more = open === null ? ports.length - 1 : 0;
   const listening = ports.some((p) => p.port === port);
   return (
-    <button
-      type="button"
+    <Pressable
       className="port-tab"
       aria-pressed={open !== null}
       title={open !== null ? "Close the preview" : `Preview ${ports.map(portLabel).join(", ")}`}
@@ -106,7 +106,7 @@ export function PortTab({ ports, open, onToggle }: { ports: ForwardedPort[]; ope
       Preview
       <span className="mono">:{port}</span>
       {more > 0 && <span className="faint">+{more}</span>}
-    </button>
+    </Pressable>
   );
 }
 
@@ -148,10 +148,10 @@ export function PortPreview({
       }}
     >
       <header className="preview-header port-bar">
-        <button type="button" className="icon-btn preview-button" aria-label="Reload" title="Reload"
+        <IconButton className="preview-button" aria-label="Reload" title="Reload"
           disabled={!listening} onClick={() => setLoad((n) => n + 1)}>
           <Icon name="refresh" />
-        </button>
+        </IconButton>
         <form
           className="port-address"
           onSubmit={(event) => {
@@ -181,22 +181,22 @@ export function PortPreview({
             </option>
           ))}
         </select>
-        <button type="button" className="icon-btn preview-button" aria-label="Open in a new tab" title="Open in a new tab"
+        <IconButton className="preview-button" aria-label="Open in a new tab" title="Open in a new tab"
           disabled={!listening || !url} onClick={() => url && window.open(url, "_blank", "noopener,noreferrer")}>
           <Icon name="external" />
-        </button>
-        <button type="button" className="icon-btn preview-button" aria-label="Close preview" ref={closeButton} onClick={onClose}>
+        </IconButton>
+        <IconButton className="preview-button" aria-label="Close preview" ref={closeButton} onClick={onClose}>
           <Icon name="x" />
-        </button>
+        </IconButton>
       </header>
       <div className="preview-body port-body">
         {inDesktopShell() && listening && url ? (
           // The desktop shell's commands rely on no frame ever loading in
           // its window, so the page opens in the system browser instead.
           <p className="preview-status muted" role="status">
-            <button type="button" className="button" onClick={() => window.open(url, "_blank", "noopener,noreferrer")}>
+            <Button onClick={() => window.open(url, "_blank", "noopener,noreferrer")}>
               Open :{port} in the browser
-            </button>
+            </Button>
           </p>
         ) : !listening ? (
           <p className="preview-status muted" role="status">Port {port} closed</p>

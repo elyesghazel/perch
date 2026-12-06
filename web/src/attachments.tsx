@@ -7,6 +7,7 @@ import { baseName, download, fileUrl, previewFormat, uploadFile } from "./files"
 import type { PreviewSelection } from "./file-preview";
 import { Icon } from "./icons";
 import type { PaneId } from "./protocol";
+import { Button, ButtonLink, IconButton } from "./ui";
 
 export interface Attachment {
   key: number;
@@ -83,9 +84,9 @@ export function AttachmentList({ list, onRemove }: { list: Attachment[]; onRemov
           <span className="attachment-state" role="status">
             {a.error ? visible(a.error) : a.path ? sizeText(a.size) : "uploading"}
           </span>
-          <button type="button" className="icon-btn" aria-label={`Remove ${visible(a.name)}`} onClick={() => onRemove(a.key)}>
+          <IconButton aria-label={`Remove ${visible(a.name)}`} onClick={() => onRemove(a.key)}>
             <Icon name="x" />
-          </button>
+          </IconButton>
         </li>
       ))}
     </ul>
@@ -130,17 +131,17 @@ export function FileLinks({ pane, paths, cards, onPreview }: {
               <span className="file-card-dir">{visible(path)}</span>
             </div>
             {format && (
-              <button type="button" className="button small-btn preview-trigger" aria-label={`Preview ${visible(path)}`}
+              <Button size="small" className="preview-trigger" aria-label={`Preview ${visible(path)}`}
                 onClick={(event) => onPreview({ path, format }, event.currentTarget)}>
                 <Icon name="eye" />
                 <span>Preview</span>
-              </button>
+              </Button>
             )}
-            <a className="button small-btn file-download" href={fileUrl(pane, path)} download={baseName(path)}
+            <ButtonLink size="small" className="file-download" href={fileUrl(pane, path)} download={baseName(path)}
               aria-label={`Download ${visible(path)}`} onClick={(e) => void get(e, path)}>
               <Icon name="download" />
               <span>Download</span>
-            </a>
+            </ButtonLink>
           </div>
         );
       })}

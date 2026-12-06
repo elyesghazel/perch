@@ -6,7 +6,6 @@
 import { useCallback, useEffect, useState } from "react";
 
 import { DictationInstall } from "./dictate-install";
-import { Dialog } from "./palette";
 import type {
   MemoryMode,
   NotifyStatus,
@@ -19,6 +18,7 @@ import type {
 import { SuggestedProviders } from "./provider-install";
 import { Qr, RemoteSetup, useRemote } from "./remote";
 import { leaveRemoteWarning, pairOffer, shareablePairUrl, type RemoteChoice } from "./remote-pair";
+import { Button, Dialog, Pressable } from "./ui";
 
 type Ask = (req: Request) => Promise<ReplyResult>;
 type Target = "claude" | "codex" | "tailscale";
@@ -95,14 +95,14 @@ function Foot({
   return (
     <div className="wz-foot">
       {onBack && (
-        <button type="button" className="button quiet" onClick={onBack}>
+        <Button variant="quiet" onClick={onBack}>
           Back
-        </button>
+        </Button>
       )}
       <span className="spacer" />
-      <button type="button" className="button primary" disabled={disabled} onClick={onNext}>
+      <Button variant="primary" disabled={disabled} onClick={onNext}>
         {next}
-      </button>
+      </Button>
     </div>
   );
 }
@@ -145,9 +145,9 @@ function Accounts({
             {p.installed && p.signed_in ? (
               <span className="wzd-ok">Signed in</span>
             ) : (
-              <button type="button" className="button" disabled={!p.installed} onClick={() => onSignIn(p.id)}>
+              <Button disabled={!p.installed} onClick={() => onSignIn(p.id)}>
                 Log in
-              </button>
+              </Button>
             )}
           </div>
         ))}
@@ -158,9 +158,9 @@ function Accounts({
         )}
       </div>
       <div>
-        <button type="button" className="button quiet" disabled={checking} onClick={() => void check()}>
+        <Button variant="quiet" disabled={checking} onClick={() => void check()}>
           {checking ? "Checking..." : "Check again"}
-        </button>
+        </Button>
       </div>
       <SuggestedProviders request={request} live={live} />
       <Foot onNext={onNext} />
@@ -206,9 +206,9 @@ function Pair({
             {warning ?? offer.reason} Turn it on in the remote access step, or skip this.
           </p>
           <div>
-            <button type="button" className="button" onClick={onRemote}>
+            <Button onClick={onRemote}>
               Set up remote access
-            </button>
+            </Button>
           </div>
         </>
       ) : (
@@ -238,14 +238,13 @@ function Pair({
                 </p>
               )}
               <div className="pair-act">
-                <button
-                  type="button"
-                  className="button primary"
+                <Button
+                  variant="primary"
                   disabled={!status.can_control}
                   onClick={() => void pair()}
                 >
                   {code ? "New code" : "Show a pairing code"}
-                </button>
+                </Button>
               </div>
               {!status.can_control && <p className="set-note">{status.control_error}</p>}
             </div>
@@ -589,14 +588,13 @@ function Notifications({
           {subscribed ? (
             <span className="wzd-ok">On</span>
           ) : (
-            <button
-              type="button"
-              className="button"
+            <Button
+             
               disabled={!pushSupported() || !status || busy}
               onClick={() => void enablePush()}
             >
               Turn on
-            </button>
+            </Button>
           )}
         </div>
       </div>
@@ -626,12 +624,12 @@ function Notifications({
           </label>
         </div>
         <div className="pair-act">
-          <button type="button" className="button" disabled={!ntfyOk || busy || !status} onClick={() => void saveNtfy()}>
+          <Button disabled={!ntfyOk || busy || !status} onClick={() => void saveNtfy()}>
             Save ntfy
-          </button>
-          <button type="button" className="button quiet" disabled={busy || !status} onClick={() => void test()}>
+          </Button>
+          <Button variant="quiet" disabled={busy || !status} onClick={() => void test()}>
             Send a test
-          </button>
+          </Button>
         </div>
       </div>
       {note && <p className="muted small">{note}</p>}
@@ -698,10 +696,10 @@ export function SetupWizard({
         <ol className="wzd-steps" aria-label="Setup steps">
           {SETUP_STEPS.map((name, i) => (
             <li key={name} className={`wzd-s${i === step ? " is-on" : ""}`} aria-current={i === step ? "step" : undefined}>
-              <button type="button" onClick={() => setStep(i)}>
+              <Pressable onClick={() => setStep(i)}>
                 <span className="n">{i + 1}</span>
                 {name}
-              </button>
+              </Pressable>
             </li>
           ))}
         </ol>

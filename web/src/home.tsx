@@ -19,6 +19,7 @@ import type { ContinueDraft } from "./continuation";
 import type { PaneId, PaneMeta } from "./protocol";
 import { Avatar, shortPath } from "./sidebar";
 import { visible } from "./agent";
+import { Button, Chip, Pressable } from "./ui";
 
 type HomeProvider = "claude" | "codex" | "acp";
 
@@ -295,9 +296,8 @@ export function Home({ projects, env, onStart, onOpen, draft, onDiscard, pickFol
             </p>
           )}
           <div className="cmp-b">
-            <button
-              type="button"
-              className="chip"
+            <Chip
+             
               aria-expanded={open === "folder"}
               onClick={() => setOpen(open === "folder" ? null : "folder")}
               title={chat ? "No folder: a new empty folder for this chat" : folder?.path ?? "Pick a folder for the agent"}
@@ -311,17 +311,16 @@ export function Home({ projects, env, onStart, onOpen, draft, onDiscard, pickFol
                 </span>
               )}
               <Icon name="chevDown" className="cv" />
-            </button>
-            <button
-              type="button"
-              className="chip"
+            </Chip>
+            <Chip
+             
               aria-expanded={open === "model"}
               onClick={() => setOpen(open === "model" ? null : "model")}
             >
               <ProviderMark provider={provider} />
               {providers.find((p) => p.id === provider)?.name}
               <Icon name="chevDown" className="cv" />
-            </button>
+            </Chip>
             <ModelPicker
               provider={provider}
               choice={choice}
@@ -350,8 +349,7 @@ export function Home({ projects, env, onStart, onOpen, draft, onDiscard, pickFol
             />
             <span className="spacer" />
             <MicButton dictation={dictation} />
-            <button
-              type="button"
+            <Pressable
               className="send"
               aria-label="Send"
               title={!folder ? "Pick a folder before sending" : draft ? "Send (Ctrl+Enter)" : "Send (Enter)"}
@@ -359,7 +357,7 @@ export function Home({ projects, env, onStart, onOpen, draft, onDiscard, pickFol
               onClick={() => void send()}
             >
               <Icon name="arrowUp" />
-            </button>
+            </Pressable>
           </div>
           {open === "folder" && (
             <div className="pop home-pop" role="listbox" aria-label="Folders">
@@ -412,9 +410,8 @@ export function Home({ projects, env, onStart, onOpen, draft, onDiscard, pickFol
                 return (
                   <Fragment key={c.kind === "chat" ? "chat" : `${c.kind}:${c.path}`}>
                     {first && <div className="pop-h">Recent</div>}
-                    <button
+                    <Pressable
                       id={`home-folder-${i}`}
-                      type="button"
                       role="option"
                       aria-selected={picked}
                       className={`pop-o${i === Math.min(active, folderList.length - 1) ? " active" : ""}`}
@@ -427,7 +424,7 @@ export function Home({ projects, env, onStart, onOpen, draft, onDiscard, pickFol
                         {c.kind === "chat" ? "a new empty folder for this chat" : shortPath(c.path)}
                       </span>
                       {picked && <Icon name="check" className="ok" />}
-                    </button>
+                    </Pressable>
                   </Fragment>
                 );
               })}
@@ -436,9 +433,8 @@ export function Home({ projects, env, onStart, onOpen, draft, onDiscard, pickFol
           {open === "model" && (
             <div className="pop home-pop model" role="listbox" aria-label="Provider">
               {providers.map((p) => (
-                <button
+                <Pressable
                   key={p.id}
-                  type="button"
                   role="option"
                   aria-selected={p.id === provider}
                   className="pop-o"
@@ -452,7 +448,7 @@ export function Home({ projects, env, onStart, onOpen, draft, onDiscard, pickFol
                   {p.name}
                   <span className="r faint">{p.note}</span>
                   {p.id === provider && <Icon name="check" className="ok" />}
-                </button>
+                </Pressable>
               ))}
             </div>
           )}
@@ -470,9 +466,9 @@ export function Home({ projects, env, onStart, onOpen, draft, onDiscard, pickFol
               </span>
             )}
             <span className="spacer" />
-            <button type="button" className="button quiet" onClick={onDiscard}>
+            <Button variant="quiet" onClick={onDiscard}>
               Discard
-            </button>
+            </Button>
           </div>
         )}
         {(error ?? dictation.error) && (
@@ -488,9 +484,8 @@ export function Home({ projects, env, onStart, onOpen, draft, onDiscard, pickFol
               <span className="faint">Ctrl K to search all</span>
             </div>
             {recent.slice(0, 6).map(({ pane, ws, where }) => (
-              <button
+              <Pressable
                 key={pane.id}
-                type="button"
                 className={`ag flat ${activity(pane)}`}
                 onClick={() => onOpen(ws, pane.id)}
               >
@@ -498,7 +493,7 @@ export function Home({ projects, env, onStart, onOpen, draft, onDiscard, pickFol
                 <span className="ag-name">{pane.agent?.provider ?? pane.title}</span>
                 <span className="ag-msg">{visible(pane.last_message || pane.title)}</span>
                 <span className="home-w mono">{where}</span>
-              </button>
+              </Pressable>
             ))}
           </section>
         )}

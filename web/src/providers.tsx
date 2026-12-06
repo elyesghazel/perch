@@ -13,6 +13,7 @@ import type {
   ReplyResult,
   Request,
 } from "./protocol";
+import { Button, IconButton, Input, Pressable, RowStatus, Skeleton, Toggle } from "./ui";
 
 type Ask = (req: Request) => Promise<ReplyResult>;
 
@@ -87,9 +88,7 @@ export function ProvidersSettings({
         perch never sees the token.
       </p>
       <SuggestedProviders request={request} live={live} onInstalled={() => void check()} />
-      {!cards && (
-        <p className="muted small">{error ?? "Checking this machine..."}</p>
-      )}
+      {!cards && (error ? <RowStatus tone="bad">{error}</RowStatus> : <Skeleton label="Checking this machine" />)}
       {cards?.map((card) => (
         <Card key={card.preset} card={card} onSave={save} onSignIn={onSignIn} />
       ))}
@@ -102,19 +101,16 @@ export function ProvidersSettings({
         />
       ))}
       {cards && error && (
-        <p className="remote-error" role="alert">
-          {error}
-        </p>
+        <RowStatus tone="bad">{error}</RowStatus>
       )}
       <div>
-        <button
-          type="button"
-          className="button quiet"
+        <Button
+          variant="quiet"
           disabled={checking || !live}
           onClick={() => void check()}
         >
           {checking ? "Checking..." : "Check again"}
-        </button>
+        </Button>
       </div>
     </div>
   );
@@ -165,12 +161,15 @@ function Card({
   const [envValue, setEnvValue] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
-  useEffect(() => {
-    setProgram(card.program ?? "");
-    setArgs(card.args.join(" "));
-    setModel(card.model ?? "");
-    setModels(card.models.join(", "));
-  }, [card]);
+  // One effect per field: saving one must not undo what is typed in the next.
+  const savedProgram = card.program ?? "";
+  const savedArgs = card.args.join(" ");
+  const savedModel = card.model ?? "";
+  const savedModels = card.models.join(", ");
+  useEffect(() => setProgram(savedProgram), [savedProgram]);
+  useEffect(() => setArgs(savedArgs), [savedArgs]);
+  useEffect(() => setModel(savedModel), [savedModel]);
+  useEffect(() => setModels(savedModels), [savedModels]);
   const run = async (work: () => Promise<string | null>) => {
     setBusy(true);
     const failed = await work();
@@ -181,7 +180,7 @@ function Card({
   const s = status(card);
   const id = `prov-${card.preset}`;
   return (
-    <section className="prov-card" aria-labelledby={id}>
+    <section className="prov-card" aria-labelledby={id} data-row="">
       <div className="prov-head">
         <ProviderMark provider={card.provider} />
         <span className="prov-title">
@@ -198,20 +197,18 @@ function Card({
           </span>
         </span>
         {s.text === "Sign in" ? (
-          <button
-            type="button"
-            className="button"
+          <Button
+           
             disabled={busy}
             onClick={() => void run(() => onSignIn(card.preset))}
           >
             Sign in
-          </button>
+          </Button>
         ) : (
           <span className={`prov-state ${s.tone}`}>{s.text}</span>
         )}
         <label className="prov-toggle">
-          <input
-            type="checkbox"
+          <Toggle
             checked={card.enabled}
             disabled={busy}
             onChange={(e) =>
@@ -228,19 +225,21 @@ function Card({
           className="prov-form"
           onSubmit={(e) => {
             e.preventDefault();
-            void run(() =>
-              onSave(card.preset, {
-                program: program.trim(),
-                args: words(args),
-                model: model.trim(),
-                models: words(models),
-              }),
-            );
+            (document.activeElement as HTMLElement | null)?.blur();
+          }}
+          onBlur={() => {
+            // Leaving a field keeps it; only what changed is sent.
+            const change: ProviderChange = {};
+            if (program.trim() !== savedProgram) change.program = program.trim();
+            if (words(args).join(" ") !== words(savedArgs).join(" ")) change.args = words(args);
+            if (model.trim() !== savedModel) change.model = model.trim();
+            if (words(models).join(" ") !== words(savedModels).join(" ")) change.models = words(models);
+            if (Object.keys(change).length) void run(() => onSave(card.preset, change));
           }}
         >
           <label>
             <span>CLI path</span>
-            <input
+            <Input
               className="mono"
               value={program}
               onChange={(e) => setProgram(e.target.value)}
@@ -249,7 +248,7 @@ function Card({
           </label>
           <label>
             <span>Extra arguments</span>
-            <input
+            <Input
               className="mono"
               value={args}
               onChange={(e) => setArgs(e.target.value)}
@@ -258,7 +257,7 @@ function Card({
           </label>
           <label>
             <span>Default model</span>
-            <input
+            <Input
               value={model}
               placeholder="the CLI's default"
               onChange={(e) => setModel(e.target.value)}
@@ -267,18 +266,14 @@ function Card({
           </label>
           <label>
             <span>Custom model ids</span>
-            <input
+            <Input
               value={models}
               placeholder="comma separated"
               onChange={(e) => setModels(e.target.value)}
               spellCheck={false}
             />
           </label>
-          <div>
-            <button type="submit" className="button" disabled={busy}>
-              Save
-            </button>
-          </div>
+          <Pressable type="submit" hidden />
         </form>
         <div
           className="prov-env"
@@ -293,9 +288,8 @@ function Card({
             <div key={name} className="prov-var">
               <span className="mono">{name}</span>
               <span className="faint small">value hidden</span>
-              <button
-                type="button"
-                className="icon-btn"
+              <IconButton
+               
                 aria-label={`Remove ${name}`}
                 disabled={busy}
                 onClick={() =>
@@ -303,7 +297,7 @@ function Card({
                 }
               >
                 <Icon name="x" />
-              </button>
+              </IconButton>
             </div>
           ))}
           <form
@@ -322,7 +316,7 @@ function Card({
               });
             }}
           >
-            <input
+            <Input
               className="mono"
               aria-label="Variable name"
               placeholder="NAME"
@@ -330,7 +324,7 @@ function Card({
               onChange={(e) => setEnvName(e.target.value.toUpperCase())}
               spellCheck={false}
             />
-            <input
+            <Input
               type="password"
               aria-label="Value"
               placeholder="value"
@@ -338,20 +332,18 @@ function Card({
               value={envValue}
               onChange={(e) => setEnvValue(e.target.value)}
             />
-            <button
+            <Button
               type="submit"
-              className="button"
+             
               disabled={busy || !envName.trim()}
             >
               Set
-            </button>
+            </Button>
           </form>
         </div>
       </details>
       {error && (
-        <p className="remote-error" role="alert">
-          {error}
-        </p>
+        <RowStatus tone="bad">{error}</RowStatus>
       )}
     </section>
   );
@@ -372,6 +364,7 @@ function AddAccount({
   return (
     <form
       className="prov-add"
+      data-row=""
       onSubmit={(e) => {
         e.preventDefault();
         const account = name.trim();
@@ -383,20 +376,18 @@ function AddAccount({
       }}
     >
       <span>Add another {label} account</span>
-      <input
+      <Input
         aria-label={`New ${label} account name`}
         placeholder="e.g. work"
         value={name}
         onChange={(e) => setName(e.target.value.toLowerCase())}
         spellCheck={false}
       />
-      <button type="submit" className="button" disabled={!name.trim()}>
+      <Button type="submit" disabled={!name.trim()}>
         Add
-      </button>
+      </Button>
       {error && (
-        <p className="remote-error" role="alert">
-          {error}
-        </p>
+        <RowStatus tone="bad">{error}</RowStatus>
       )}
     </form>
   );

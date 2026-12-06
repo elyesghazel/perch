@@ -3,7 +3,7 @@
 // agent in Bypass carries everywhere it appears.
 import { useEffect, useRef, useState } from "react";
 import { Icon, type IconName } from "./icons";
-import { Dialog } from "./palette";
+import { Button, Chip, Dialog, Pressable, cx } from "./ui";
 
 export const BYPASS = "bypassPermissions";
 
@@ -133,11 +133,11 @@ export function ModePicker({ provider, mode, variant, disabled, below, cwd, onBy
   }
 
   const options = safeModes(provider);
+  const Face = variant === "badge" ? Pressable : Chip;
   return (
     <span className="mode-pick" ref={box}>
-      <button
-        type="button"
-        className={`${variant === "badge" ? "mode-chip" : "chip"}${bypass ? " is-bypass" : ""}`}
+      <Face
+        className={cx(variant === "badge" && "mode-chip", bypass && "is-bypass")}
         aria-haspopup="listbox"
         aria-expanded={open}
         disabled={disabled}
@@ -147,14 +147,13 @@ export function ModePicker({ provider, mode, variant, disabled, below, cwd, onBy
         <Icon name={bypass ? "alert" : "shield"} />
         {modeLabel(provider, mode)}
         <Icon name="chevDown" className="cv" />
-      </button>
+      </Face>
       {open && (
         <div className={`pop mode-pop${variant === "chip" && !below ? " up" : ""}`} role="listbox" aria-label="Permission mode">
           <div className="pop-h">Permission mode</div>
           {options.map((o) => (
-            <button
+            <Pressable
               key={o.id}
-              type="button"
               role="option"
               aria-selected={o.id === mode}
               className="pop-o tall"
@@ -168,13 +167,12 @@ export function ModePicker({ provider, mode, variant, disabled, below, cwd, onBy
               {o.tag && <span className="r faint">{o.tag}</span>}
               {o.id === "auto" && <span className="r faint">Claude only</span>}
               {o.id === mode && <Icon name="check" className="ok" />}
-            </button>
+            </Pressable>
           ))}
           {offersBypass(provider) && (
             <>
               <div className="pop-sep" />
-              <button
-                type="button"
+              <Pressable
                 role="option"
                 aria-selected={bypass}
                 className="pop-o tall is-danger"
@@ -188,7 +186,7 @@ export function ModePicker({ provider, mode, variant, disabled, below, cwd, onBy
                   </span>
                 </span>
                 {bypass && <Icon name="check" className="ok" />}
-              </button>
+              </Pressable>
             </>
           )}
           <div className="pop-sep" />
@@ -253,13 +251,13 @@ export function BypassConfirm({
           <li>Switch back any time from the badge, or Shift+Tab</li>
         </ul>
         <div className="dialog-actions">
-          <button type="button" className="button" autoFocus onClick={onCancel}>
+          <Button autoFocus onClick={onCancel}>
             Cancel
-          </button>
+          </Button>
           <span className="spacer" />
-          <button type="button" className="button danger" onClick={onConfirm}>
+          <Button variant="danger" onClick={onConfirm}>
             Turn on Bypass
-          </button>
+          </Button>
         </div>
       </div>
     </Dialog>

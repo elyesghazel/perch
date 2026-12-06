@@ -9,6 +9,7 @@ import { shortTime } from "./model";
 import { parseTime, TIME_ERROR } from "./time";
 import { TimeField } from "./time-field";
 import type { PaneId, RunMeta, RunStatus, ScheduleMeta, ScheduleSpec } from "./protocol";
+import { Button, Pressable } from "./ui";
 
 export interface ScheduleActions {
   /** Create or edit; resolves to an error message or null. */
@@ -137,15 +138,14 @@ export function Schedules({ schedules, presets, modes, live, actions, create, on
         <span className="faint">
           {schedules.length === 0 ? "No schedules yet." : `${schedules.length} schedule${schedules.length > 1 ? "s" : ""}`}
         </span>
-        <button
-          type="button"
-          className="button primary"
+        <Button
+          variant="primary"
           disabled={!live || editing !== null}
           onClick={() => setEditing(blank())}
         >
           <Icon name="plus" />
           New schedule
-        </button>
+        </Button>
       </div>}
       <div ref={form}>
         {editing && (
@@ -232,20 +232,20 @@ function ScheduleCard({
         {s.prompt_clipped ? "…" : ""}
       </p>
       <div className="actions">
-        <button type="button" className="button quiet" disabled={!live} onClick={() => void act(actions.runNow(s.id, s.rev))}>
+        <Button variant="quiet" disabled={!live} onClick={() => void act(actions.runNow(s.id, s.rev))}>
           Run now
-        </button>
-        <button type="button" className="button quiet" disabled={!live} onClick={() => void edit()}>
+        </Button>
+        <Button variant="quiet" disabled={!live} onClick={() => void edit()}>
           Edit
-        </button>
+        </Button>
         {confirm ? (
-          <button type="button" className="button deny" disabled={!live} onClick={() => void act(actions.remove(s.id, s.rev))}>
+          <Button variant="deny" disabled={!live} onClick={() => void act(actions.remove(s.id, s.rev))}>
             Delete with history
-          </button>
+          </Button>
         ) : (
-          <button type="button" className="button quiet" disabled={!live} onClick={() => setConfirm(true)}>
+          <Button variant="quiet" disabled={!live} onClick={() => setConfirm(true)}>
             Delete
-          </button>
+          </Button>
         )}
       </div>
       {error && <p className="error">{error}</p>}
@@ -257,9 +257,9 @@ function ScheduleCard({
         </ol>
       )}
       {runs.length > 5 && (
-        <button type="button" className="link" onClick={() => setAll(!all)}>
+        <Pressable className="link" onClick={() => setAll(!all)}>
           {all ? "Fewer runs" : `All ${runs.length} runs`}
-        </button>
+        </Pressable>
       )}
     </li>
   );
@@ -280,9 +280,9 @@ function RunRow({ run, open }: { run: RunMeta; open(pane: PaneId): void }) {
   return (
     <li>
       {run.pane !== undefined ? (
-        <button type="button" className="run" title="Open its pane" onClick={() => open(run.pane as PaneId)}>
+        <Pressable className="run" title="Open its pane" onClick={() => open(run.pane as PaneId)}>
           {body}
-        </button>
+        </Pressable>
       ) : (
         <div className="run" title={run.agent ? "Its pane was closed" : undefined}>
           {body}
@@ -416,12 +416,12 @@ function ScheduleForm({
       </p>
       {error && <p className="error">{error}</p>}
       <div className="actions">
-        <button type="submit" className="button primary" disabled={!live || busy}>
+        <Button type="submit" variant="primary" disabled={!live || busy}>
           Save
-        </button>
-        <button type="button" className="button quiet" onClick={onCancel}>
+        </Button>
+        <Button variant="quiet" onClick={onCancel}>
           Cancel
-        </button>
+        </Button>
       </div>
     </form>
   );

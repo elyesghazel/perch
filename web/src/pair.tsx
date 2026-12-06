@@ -2,6 +2,7 @@ import { deviceLabel } from "./device-label";
 import { cleanCode, CODE_LENGTH } from "./pair-code";
 import { Logo } from "./icons";
 import { type FormEvent, Fragment, type ReactNode, useEffect, useRef, useState } from "react";
+import { Pressable } from "./ui";
 
 /** The one-time code from a `perch pair` QR link (`/#pair=CODE`). It is taken
  * out of the address bar at once, so it never stays in history. */
@@ -137,9 +138,9 @@ export function PairForm({ code: linked = "", autoSubmit = false, onPaired }: {
           autoComplete="off"
           onChange={(event) => setLabel(event.target.value)}
         />
-        <button type="submit" disabled={busy || !complete || !label.trim()}>
+        <Pressable type="submit" disabled={busy || !complete || !label.trim()}>
           {busy ? "Pairing..." : "Pair"}
-        </button>
+        </Pressable>
       </form>
       {error && (
         <p className="error" role="alert">
@@ -165,7 +166,7 @@ export function Refused({ reason, onRetry }: { reason: string; onRetry(): void }
           onRetry();
         }}
       >
-        <button type="submit">Retry</button>
+        <Pressable type="submit">Retry</Pressable>
       </form>
     </Shell>
   );

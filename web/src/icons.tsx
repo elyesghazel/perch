@@ -145,6 +145,8 @@ const paths = {
     </>
   ),
   chevDown: <path d="m6 9 6 6 6-6" />,
+  chevLeft: <path d="m15 18-6-6 6-6" />,
+  chevRight: <path d="m9 18 6-6-6-6" />,
   globe: (
     <>
       <circle cx="12" cy="12" r="10" />

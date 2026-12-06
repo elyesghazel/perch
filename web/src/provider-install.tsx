@@ -12,6 +12,7 @@ import type {
   ReplyResult,
   Request,
 } from "./protocol";
+import { Button, Input, RowStatus, Select, Skeleton } from "./ui";
 
 type Ask = (req: Request) => Promise<ReplyResult>;
 
@@ -57,7 +58,7 @@ export function SuggestedProviders({
     <div className="prov-suggest">
       <h4>Suggested</h4>
       {!found && (
-        <p className="muted small">{error ?? "Looking for local models..."}</p>
+        error ? <RowStatus tone="bad">{error}</RowStatus> : <Skeleton lines={2} label="Looking for local models" />
       )}
       {found && (
         <p className="muted small">
@@ -151,7 +152,7 @@ function Package({
   };
   const id = `prov-pkg-${pkg.package}`;
   return (
-    <section className="prov-card" aria-labelledby={id}>
+    <section className="prov-card" aria-labelledby={id} data-row="">
       <div className="prov-head">
         <span className="prov-title">
           <b id={id}>{pkg.name}</b>
@@ -167,7 +168,7 @@ function Package({
       <div className="prov-form">
         <label>
           Model source
-          <select
+          <Select
             value={runtime}
             onChange={(e) => {
               setRuntime(e.target.value);
@@ -184,12 +185,12 @@ function Package({
               </option>
             ))}
             <option value="openai">OpenAI-compatible URL</option>
-          </select>
+          </Select>
         </label>
         {runtime === "openai" && (
           <label>
             Base URL
-            <input
+            <Input
               value={baseUrl}
               placeholder="http://127.0.0.1:8080/v1"
               onChange={(e) => {
@@ -203,7 +204,7 @@ function Package({
           <label>
             Model
             {models.length ? (
-              <select
+              <Select
                 value={model}
                 onChange={(e) => {
                   setModel(e.target.value);
@@ -213,9 +214,9 @@ function Package({
                 {models.map((m) => (
                   <option key={m}>{m}</option>
                 ))}
-              </select>
+              </Select>
             ) : (
-              <input
+              <Input
                 value={model}
                 onChange={(e) => {
                   setModel(e.target.value);
@@ -257,35 +258,30 @@ function Package({
         </div>
       )}
       {error && (
-        <p className="remote-error" role="alert">
-          {error}
-        </p>
+        <RowStatus tone="bad">{error}</RowStatus>
       )}
-      {done && <p className="small prov-done">{done}</p>}
+      {done && <RowStatus tone="ok">{done}</RowStatus>}
       <div className="prov-add">
         {plan ? (
           <>
-            <button
-              type="button"
-              className="button quiet"
+            <Button
+              variant="quiet"
               disabled={busy !== null}
               onClick={() => setPlan(null)}
             >
               Cancel
-            </button>
-            <button
-              type="button"
-              className="button primary"
+            </Button>
+            <Button
+              variant="primary"
               disabled={busy !== null}
               onClick={() => void install()}
             >
               {busy === "install" ? "Installing..." : "Confirm and install"}
-            </button>
+            </Button>
           </>
         ) : (
-          <button
-            type="button"
-            className="button"
+          <Button
+           
             disabled={busy !== null || (runtime !== "" && !model)}
             onClick={() => void review()}
           >
@@ -294,7 +290,7 @@ function Package({
               : pkg.installed
                 ? "Set up again..."
                 : "Install..."}
-          </button>
+          </Button>
         )}
       </div>
     </section>

@@ -3,6 +3,7 @@ import { AnnotationMode, getDocument, PDFWorker } from "pdfjs-dist/legacy/build/
 import type { PDFDocumentLoadingTask, PDFDocumentProxy, PDFPageProxy, RenderTask } from "pdfjs-dist";
 // Built through `pdf-budget.js`, which bounds what the decoder may allocate.
 import workerUrl from "pdfjs-dist/legacy/build/pdf.worker.mjs?worker&url";
+import { Button } from "./ui";
 
 const decodeTimeout = 30_000;
 
@@ -109,9 +110,9 @@ export default function PdfPreview({ file, onError }: { file: Blob; onError(mess
     <div className="preview-pdf">
       {pdf && (
         <div className="preview-pages">
-          <button type="button" className="button" disabled={page === 1} onClick={() => setPage(page - 1)}>Previous</button>
+          <Button disabled={page === 1} onClick={() => setPage(page - 1)}>Previous</Button>
           <span aria-live="polite">{page} / {pdf.numPages}</span>
-          <button type="button" className="button" disabled={page === pdf.numPages} onClick={() => setPage(page + 1)}>Next</button>
+          <Button disabled={page === pdf.numPages} onClick={() => setPage(page + 1)}>Next</Button>
         </div>
       )}
       {painted !== page && <p className="preview-status muted" role="status">{pdf ? "Rendering page…" : "Opening PDF…"}</p>}

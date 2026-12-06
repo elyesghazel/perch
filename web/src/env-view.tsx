@@ -12,6 +12,7 @@ import {
 } from "./environments";
 import { resetTime } from "./usage-view";
 import { isRecordingShortcut } from "./shortcuts";
+import { Pressable } from "./ui";
 
 const EVERY_MS = 15_000;
 const AGAIN_MS = 1_200;
@@ -97,9 +98,8 @@ export function Machines({ envs, live }: { envs: EnvState; live: boolean }) {
         const note = envs.going === env.name ? "connecting…" : environmentNote(env, resetTime);
         const name = environmentLabel(env.name);
         return (
-          <button
+          <Pressable
             key={env.name}
-            type="button"
             className={`mx-m${env.current ? " is-on" : ""}${env.state === "offline" ? " is-off" : ""}`}
             aria-current={env.current ? "true" : undefined}
             disabled={!env.switchable}
@@ -109,7 +109,7 @@ export function Machines({ envs, live }: { envs: EnvState; live: boolean }) {
             <span className={`sd ${dot(env, live)}`} aria-hidden="true" />
             <b>{name}</b>
             <span className="mx-ms">{env.state === "online" || envs.going === env.name ? note : ""}</span>
-          </button>
+          </Pressable>
         );
       })}
     </div>
@@ -142,8 +142,7 @@ export function EnvStatus({ envs, live }: { envs: EnvState; live: boolean }) {
   if (!current) return null;
   return (
     <span className="st-env env-switch" ref={box}>
-      <button
-        type="button"
+      <Pressable
         aria-haspopup="dialog"
         aria-expanded={open}
         title="Switch environment"
@@ -152,14 +151,13 @@ export function EnvStatus({ envs, live }: { envs: EnvState; live: boolean }) {
         <span className={`sd ${dot(current, live)}`} aria-hidden="true" />
         {environmentLabel(current.name)}
         {current.ms !== null && <span className="faint">{current.ms} ms</span>}
-      </button>
+      </Pressable>
       {open && (
         <div className="pop env-pop" role="dialog" aria-label="Environments">
           <div className="pop-h">Environments</div>
           {envs.list.map((env, at) => (
-            <button
+            <Pressable
               key={env.name}
-              type="button"
               className="pop-o tall"
               disabled={!env.switchable}
               aria-current={env.current ? "true" : undefined}
@@ -180,7 +178,7 @@ export function EnvStatus({ envs, live }: { envs: EnvState; live: boolean }) {
                 {env.current && <Icon name="check" className="ok" />}
                 {at < 9 && <kbd>Ctrl Alt {at + 1}</kbd>}
               </span>
-            </button>
+            </Pressable>
           ))}
           <div className="pop-sep" />
           <div className="pop-f faint">Each keeps its own sidebar. Add more in environments.toml.</div>

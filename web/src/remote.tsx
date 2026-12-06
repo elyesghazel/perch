@@ -8,6 +8,7 @@ import { useCallback, useEffect, useState } from "react";
 import { Icon } from "./icons";
 import { pairOffer, shareablePairUrl, type RemoteChoice } from "./remote-pair";
 import type { PairCode, PairedDevice, RemoteMethod, RemoteStatus, ReplyResult, Request } from "./protocol";
+import { Button, Input, RowStatus, Segmented, Skeleton, SwitchRow } from "./ui";
 
 type Ask = (req: Request) => Promise<ReplyResult>;
 
@@ -176,7 +177,9 @@ export function RemoteSettings({ request, live, env }: { request: Ask; live: boo
   useEffect(() => setCode(null), [status?.enabled, status?.url]);
 
   if (!status) {
-    return <p className="muted small">{remote.error ?? "Loading remote access..."}</p>;
+    return remote.error
+      ? <RowStatus tone="bad">{remote.error}</RowStatus>
+      : <Skeleton label="Loading remote access" />;
   }
   const control = status.can_control && !remote.busy;
   const offer = pairOffer(status);
@@ -193,21 +196,14 @@ export function RemoteSettings({ request, live, env }: { request: Ask; live: boo
   };
   return (
     <div className="remote">
-      <div className="set-g">
-        <label className="set-r set-sw">
-          <span>
-            Let other devices connect to this machine
-            <span className="faint">phones, laptops and browsers reach perch on {env || "this machine"}</span>
-          </span>
-          <input
-            type="checkbox"
-            className="a-switch"
-            checked={status.enabled}
-            disabled={!control}
-            aria-label="Let other devices connect to this machine"
-            onChange={(e) => void remote.set(e.target.checked, method)}
-          />
-        </label>
+      <div className="set-g" data-part="remote">
+        <SwitchRow
+          label="Let other devices connect to this machine"
+          help={`phones, laptops and browsers reach perch on ${env || "this machine"}`}
+          checked={status.enabled}
+          disabled={!control}
+          onChange={(on) => void remote.set(on, method)}
+        />
         <p className="set-note">
           <Icon name="lock" />
           {status.can_control
@@ -221,13 +217,9 @@ export function RemoteSettings({ request, live, env }: { request: Ask; live: boo
           </p>
         ))}
         {remote.busy && <p className="muted small">Working...</p>}
-        {remote.error && (
-          <p className="remote-error" role="alert">
-            {remote.error}
-          </p>
-        )}
+        {remote.error && <RowStatus tone="bad">{remote.error}</RowStatus>}
       </div>
-      <div className="set-g">
+      <div className="set-g" data-part="remote" data-row="">
         <div className="set-t">How they reach it</div>
         {METHODS.map((m) => (
           <Method
@@ -243,20 +235,20 @@ export function RemoteSettings({ request, live, env }: { request: Ask; live: boo
           </Method>
         ))}
         {method === "tailscale" && !status.tailscale.found && (
-          <p className="muted small">{status.tailscale.error}</p>
+          <RowStatus>{status.tailscale.error}</RowStatus>
         )}
         {status.enabled && status.url && (
           <div className="set-url">
             <Icon name="link" />
             <span className="mono">{status.url}</span>
-            <button type="button" className="button small-btn" onClick={() => copy(status.url ?? "")}>
+            <Button size="small" onClick={() => copy(status.url ?? "")}>
               {copied ? "Copied" : "Copy"}
-            </button>
+            </Button>
           </div>
         )}
       </div>
       {offer.kind === "off" ? (
-        <div className="set-g">
+        <div className="set-g" data-part="remote" data-row="">
           <div className="set-t">Pair a device</div>
           <p className="muted small">
             {offer.reason} Turn remote access on above to pair a phone; on this machine, <code>perch pair</code>{" "}
@@ -264,7 +256,7 @@ export function RemoteSettings({ request, live, env }: { request: Ask; live: boo
           </p>
         </div>
       ) : (
-        <div className="set-g">
+        <div className="set-g" data-part="remote" data-row="">
           <div className="set-t">Pair a device</div>
           <div className="pair-row">
             {shown?.qr ? (
@@ -277,47 +269,40 @@ export function RemoteSettings({ request, live, env }: { request: Ask; live: boo
                 Scan with the phone or open the link. The code works once and expires in 5 minutes.
               </span>
               {code && !shown && (
-                <p className="remote-error" role="alert">
-                  perch answered with a link only this machine can open. Check remote access, then try again.
-                </p>
+                <RowStatus tone="bad">perch answered with a link only this machine can open. Check remote access, then try again.</RowStatus>
               )}
               {shown && (
                 <div className="pair-code">
                   <b className="mono">{shown.code}</b>
-                  <button type="button" className="button small-btn" onClick={() => copy(shown.pair_url)}>
+                  <Button size="small" onClick={() => copy(shown.pair_url)}>
                     Copy link
-                  </button>
+                  </Button>
                 </div>
               )}
               <div className="pair-act">
-                <div className="segmented" role="group" aria-label="Access of the new device">
-                  {(["full", "view"] as const).map((s) => (
-                    <button
-                      key={s}
-                      type="button"
-                      className={`button${scope === s ? " primary" : ""}`}
-                      aria-pressed={scope === s}
-                      disabled={!status.can_control}
-                      onClick={() => setScope(s)}
-                    >
-                      {s === "full" ? "Full access" : "View only"}
-                    </button>
-                  ))}
-                </div>
-                <button
-                  type="button"
-                  className="button primary"
+                <Segmented<"full" | "view">
+                  label="Access of the new device"
+                  value={scope}
+                  options={[
+                    { value: "full", label: "Full access" },
+                    { value: "view", label: "View only" },
+                  ]}
+                  disabled={!status.can_control}
+                  onChange={setScope}
+                />
+                <Button
+                  variant="primary"
                   disabled={!status.can_control}
                   onClick={() => void remote.pair(scope).then(setCode)}
                 >
                   Pair a device
-                </button>
+                </Button>
               </div>
             </div>
           </div>
         </div>
       )}
-      <div className="set-g" id="set-devices">
+      <div className="set-g" data-part="devices" data-row="" id="set-devices">
         <div className="set-t">
           Paired devices <span className="faint">{status.devices.length}</span>
         </div>
@@ -361,9 +346,9 @@ function Device({
         </span>
       </div>
       {!self && canRevoke && (
-        <button type="button" className="button deny small-btn" onClick={onRevoke}>
+        <Button variant="deny" size="small" onClick={onRevoke}>
           Revoke
-        </button>
+        </Button>
       )}
     </div>
   );
@@ -453,7 +438,7 @@ export function RemoteSetup({
         {choice === "domain" && (
           <label className="set-field">
             <span className="small">Address</span>
-            <input
+            <Input
               className="input mono"
               type="url"
               placeholder="https://perch.example.com"
@@ -475,40 +460,37 @@ export function RemoteSetup({
         </Method>
       </div>
       {status && choice === "tailscale" && (
-        <p className={status.tailscale.found ? "muted small" : "remote-error"}>
+        <RowStatus tone={!status.tailscale.found ? "bad" : needsLogin ? "need" : "ok"}>
           {!status.tailscale.found
             ? status.tailscale.error
             : needsLogin
               ? "Tailscale is installed but not logged in. Log in first; the link opens in a terminal pane."
               : "tailscale found. The next step pairs your phone with a single-use code."}
-        </p>
+        </RowStatus>
       )}
       {needsLogin && onSignIn && (
         <div>
-          <button type="button" className="button" disabled={!control} onClick={onSignIn}>
+          <Button disabled={!control} onClick={onSignIn}>
             Log in to Tailscale
-          </button>
+          </Button>
         </div>
       )}
       {status && !status.can_control && <p className="set-note">{status.control_error}</p>}
       {remote.error && (
-        <p className="remote-error" role="alert">
-          {remote.error}
-        </p>
+        <RowStatus tone="bad">{remote.error}</RowStatus>
       )}
       <div className="wz-foot">
-        <button type="button" className="button quiet" onClick={onBack}>
+        <Button variant="quiet" onClick={onBack}>
           Back
-        </button>
+        </Button>
         <span className="spacer" />
-        <button
-          type="button"
-          className="button primary"
+        <Button
+          variant="primary"
           disabled={!control || (choice === "domain" && !domainOk)}
           onClick={() => void go()}
         >
           {remote.busy ? "Working..." : label}
-        </button>
+        </Button>
       </div>
     </div>
   );

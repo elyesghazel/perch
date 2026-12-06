@@ -5,6 +5,7 @@ import { providerName } from "./agent";
 import { Icon, ProviderMark } from "./icons";
 import type { ReplyResult } from "./protocol";
 import { RINGS, type UsageRow, agents, confirmText, providerShare, ringShare, rowName } from "./usage";
+import { Button, Pressable } from "./ui";
 
 /** "16:00" today, "Mon 18:00" on another day. */
 export function resetTime(seconds: number): string {
@@ -78,9 +79,9 @@ function Row({ row, onUse }: { row: UsageRow; onUse(): void }) {
             <span role="status">{row.attempt?.message ?? "Resets the limit now, paused agents resume."}</span>
           </div>
           {row.resets > 0 && (
-            <button type="button" className="button primary" disabled={pending} onClick={onUse}>
+            <Button variant="primary" disabled={pending} onClick={onUse}>
               Use 1 of {row.resets}
-            </button>
+            </Button>
           )}
         </div>
       )}
@@ -148,8 +149,7 @@ export function Usage({ rows, live, open, onOpen, onReset }: UsageProps) {
 
   return (
     <div className="usage" ref={box}>
-      <button
-        type="button"
+      <Pressable
         className={`u-pill${hot ? " is-hot" : ""}${isOpen ? " is-open" : ""}`}
         aria-haspopup="dialog"
         aria-expanded={isOpen}
@@ -162,7 +162,7 @@ export function Usage({ rows, live, open, onOpen, onReset }: UsageProps) {
           <Arc r={4} share={inner} />
         </svg>
         <span className="u-label">Usage</span>
-      </button>
+      </Pressable>
       {isOpen && (
         <div className="u-pop" role="dialog" aria-label="Usage">
           <div className="u-pop-h">
@@ -197,18 +197,17 @@ export function Usage({ rows, live, open, onOpen, onReset }: UsageProps) {
                 <p className="u-amb">The number of resets changed. Close this and look again.</p>
               )}
               <div className="u-conf-b">
-                <button type="button" className="button quiet" autoFocus onClick={() => onOpen(true)}>
+                <Button variant="quiet" autoFocus onClick={() => onOpen(true)}>
                   Cancel
-                </button>
-                <button
-                  type="button"
-                  className="button primary"
+                </Button>
+                <Button
+                  variant="primary"
                   disabled={!live || confirm.resets !== seen}
                   onClick={() => void use()}
                 >
                   <Icon name="refresh" />
                   Use reset
-                </button>
+                </Button>
               </div>
             </div>
           )}

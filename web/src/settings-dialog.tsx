@@ -1,0 +1,340 @@
+// Settings (#109): sections on the left with a search over every row; each
+// section is rows with a label and a line of help on the left and the control
+// on the right. Changes save on their own and say so. On a phone the sections
+// are a list and each opens as its own page.
+
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+
+import type { Appearance } from "./appearance";
+import { AppearanceSettings } from "./appearance-settings";
+import { DictationSettings } from "./dictate-settings";
+import { Icon } from "./icons";
+import type { Binding, Host } from "./keymap";
+import { McpSettings } from "./mcp-settings";
+import { MemorySettings } from "./memory";
+import { NotifyKindsSettings } from "./notify-settings";
+import { type PrefsApi, ZOOM_MAX, ZOOM_MIN } from "./prefs";
+import type { ReplyResult, Request } from "./protocol";
+import { ProvidersSettings } from "./providers";
+import { RemoteSettings } from "./remote";
+import { savesSetting } from "./settings-saves";
+import { shownRows } from "./settings-search";
+import type { SetupStep } from "./setup";
+import { ShortcutSettings } from "./shortcut-settings";
+import { SmallModelSettings } from "./small-model";
+import { desktopTray } from "./tray";
+import { TraySection } from "./tray-settings";
+import {
+  Button, Dialog, EmptyState, IconButton, Input, Pressable, SavedContext, Segmented, SettingRow, SettingsGroup, Toast,
+} from "./ui";
+
+interface SettingsProps {
+  prefs: PrefsApi;
+  appearance: Appearance;
+  appearanceSupported: boolean;
+  keyHost: Host;
+  keyMac: boolean;
+  bindings: readonly Binding[];
+  request(req: Request): Promise<ReplyResult>;
+  live: boolean;
+  env: string;
+  notifications: NotificationPermission | "unsupported";
+  onNotifications(): void;
+  /** Opened at this section. */
+  section?: string | null;
+  openMemorySource(agent: string, event: number): void;
+  memorySourceTitle(agent: string): string | undefined;
+  /** Open the setup wizard (#35), at a step. */
+  onSetup(step?: SetupStep): void;
+  /** Sign one provider account in, in a terminal pane (#76). */
+  onSignIn(preset: string): Promise<string | null>;
+  onClose(): void;
+}
+
+const sections = [
+  { id: "appearance", name: "Appearance", icon: "sliders" },
+  { id: "providers", name: "Providers", icon: "users" },
+  { id: "mcp", name: "MCP and skills", icon: "link" },
+  { id: "dictation", name: "Dictation", icon: "mic" },
+  { id: "memory", name: "Memory", icon: "book" },
+  { id: "remote", name: "Remote access", icon: "globe" },
+  { id: "devices", name: "Devices", icon: "phone" },
+  { id: "notifications", name: "Notifications", icon: "inbox" },
+  { id: "tray", name: "Tray", icon: "monitor" },
+  { id: "shortcuts", name: "Shortcuts", icon: "keyboard" },
+] as const;
+
+type SectionId = (typeof sections)[number]["id"];
+
+const SAVED_MS = 1800;
+
+/** "Saved", for a moment after anything was kept. */
+function useSavedNote() {
+  const [note, setNote] = useState(0);
+  useEffect(() => {
+    if (!note) return;
+    const timer = window.setTimeout(() => setNote(0), SAVED_MS);
+    return () => window.clearTimeout(timer);
+  }, [note]);
+  const saved = useCallback(() => setNote((n) => n + 1), []);
+  return { shown: note > 0, saved };
+}
+
+/** Shows the open section, or while searching every row that matches. */
+function applyView(root: HTMLElement, open: SectionId, query: string): number {
+  let found = 0;
+  for (const section of root.querySelectorAll<HTMLElement>("[data-sec]")) {
+    const ids = section.dataset.sec!.split(" ");
+    const rows = [...section.querySelectorAll<HTMLElement>("[data-row]")].filter(
+      (row) => !row.parentElement?.closest("[data-row]"),
+    );
+    if (!query.trim()) {
+      rows.forEach((row) => (row.hidden = false));
+      section.querySelectorAll<HTMLElement>("[data-group]").forEach((g) => (g.hidden = false));
+      section.hidden = !ids.includes(open);
+      section.dataset.view = open;
+      continue;
+    }
+    delete section.dataset.view;
+    const shown = shownRows(
+      section.dataset.title ?? "",
+      rows.map((row) => ({
+        text: row.textContent ?? "",
+        group: row.closest<HTMLElement>("[data-group]")?.dataset.group ?? "",
+      })),
+      query,
+    );
+    rows.forEach((row, i) => (row.hidden = !shown[i]));
+    for (const group of section.querySelectorAll<HTMLElement>("[data-group]")) {
+      group.hidden = !group.querySelector("[data-row]:not([hidden])");
+    }
+    section.hidden = !shown.includes(true);
+    if (!section.hidden) found += 1;
+  }
+  return found;
+}
+
+export function Settings({
+  prefs, appearance, appearanceSupported, keyHost, keyMac, bindings, request, live, env, notifications, onNotifications,
+  section, openMemorySource, memorySourceTitle, onSetup, onSignIn, onClose,
+}: SettingsProps) {
+  const known = sections.find((s) => s.id === section)?.id ?? null;
+  // null: no section picked, which on a phone is the list of sections.
+  const [picked, setPicked] = useState<SectionId | null>(known);
+  const [query, setQuery] = useState("");
+  const [found, setFound] = useState(1);
+  const open = picked ?? "appearance";
+  const main = useRef<HTMLDivElement>(null);
+  const current = useRef<HTMLButtonElement>(null);
+  useEffect(() => {
+    current.current?.focus();
+  }, []);
+  useEffect(() => {
+    if (known) setPicked(known);
+  }, [known]);
+
+  const view = useRef({ open, query });
+  view.current = { open, query };
+  const apply = useCallback(() => {
+    if (main.current) setFound(applyView(main.current, view.current.open, view.current.query));
+  }, []);
+  useLayoutEffect(apply);
+  // Sections load their rows after they are asked for.
+  useEffect(() => {
+    const watch = new MutationObserver(apply);
+    watch.observe(main.current!, { childList: true, subtree: true, characterData: true });
+    return () => watch.disconnect();
+  }, [apply]);
+  useLayoutEffect(() => {
+    main.current?.scrollTo(0, 0);
+  }, [open, query]);
+
+  const note = useSavedNote();
+  const ask = useCallback(
+    async (req: Request) => {
+      const reply = await request(req);
+      if (savesSetting(req, reply)) note.saved();
+      return reply;
+    },
+    [request, note.saved],
+  );
+  const local = useMemo<PrefsApi>(() => {
+    const then = <A extends unknown[]>(f: (...args: A) => void) => (...args: A) => {
+      f(...args);
+      note.saved();
+    };
+    return {
+      ...prefs,
+      setDensity: then(prefs.setDensity),
+      zoomBy: then(prefs.zoomBy),
+      zoomReset: then(prefs.zoomReset),
+      setShortcuts: then(prefs.setShortcuts),
+    };
+  }, [prefs, note.saved]);
+
+  const shown = sections.filter((s) => s.id !== "tray" || desktopTray());
+  const title = (id: SectionId) => sections.find((s) => s.id === id)!.name;
+  const head = (id: SectionId) => <h3 id={`set-${id}`}>{title(id)}</h3>;
+
+  return (
+    <Dialog label="Settings" onClose={onClose} className="settings app-settings">
+      <div
+        data-open={picked ?? ""}
+        data-searching={query.trim() ? "" : undefined}
+        onKeyDown={(event) => {
+          if (event.key === "Escape" && !event.defaultPrevented) onClose();
+        }}
+      >
+        <div className="set-head">
+          <IconButton className="set-back" label="All sections" onClick={() => setPicked(null)}>
+            <Icon name="chevLeft" />
+          </IconButton>
+          <h2>
+            <span className="set-title-all">Settings</span>
+            <span className="set-title-one">{title(open)}</span>
+          </h2>
+          <IconButton label="Close settings" onClick={onClose}>
+            <Icon name="x" />
+          </IconButton>
+        </div>
+        <div className="set-body">
+          <div className="set-side">
+            <Input
+              type="search"
+              className="set-search"
+              aria-label="Search settings"
+              placeholder="Search settings"
+              value={query}
+              onChange={(e) => setQuery(e.target.value)}
+              onKeyDown={(e) => {
+                if (e.key === "Escape" && query) {
+                  e.preventDefault();
+                  setQuery("");
+                }
+              }}
+            />
+            <nav className="set-nav" aria-label="Settings sections">
+              {shown.map((s) => (
+                <Pressable
+                  key={s.id}
+                  ref={s.id === open ? current : undefined}
+                  aria-current={!query && s.id === open ? "page" : undefined}
+                  onClick={() => {
+                    setQuery("");
+                    setPicked(s.id);
+                  }}
+                >
+                  <Icon name={s.icon} />
+                  <span>{s.name}</span>
+                  <Icon name="chevRight" className="set-go" />
+                </Pressable>
+              ))}
+            </nav>
+            <Button variant="quiet" className="set-setup" onClick={() => onSetup()} title="Accounts, remote access, pairing, memory, defaults and notifications in one go">
+              Run setup
+            </Button>
+          </div>
+          <SavedContext.Provider value={note.saved}>
+            <div className="set-main" ref={main}>
+              <section data-sec="appearance" data-title="Appearance">
+                {head("appearance")}
+                <AppearanceSettings appearance={appearance} supported={appearanceSupported} live={live} request={ask} />
+                <SettingsGroup title="This client">
+                  <SettingRow label="Density" help="how tight rows and lists are">
+                    <Segmented
+                      label="Density"
+                      value={local.density}
+                      options={[
+                        { value: "comfortable", label: "Comfortable" },
+                        { value: "compact", label: "Compact" },
+                      ]}
+                      onChange={local.setDensity}
+                    />
+                  </SettingRow>
+                  <SettingRow label="Zoom" help="scales the whole app">
+                    <div className="segmented" role="group" aria-label="Zoom">
+                      <Button aria-label="Zoom out" disabled={local.zoom <= ZOOM_MIN} onClick={() => local.zoomBy(-1)}>
+                        −
+                      </Button>
+                      <Button aria-label="Reset zoom" onClick={local.zoomReset}>
+                        {Math.round(local.zoom * 100)}%
+                      </Button>
+                      <Button aria-label="Zoom in" disabled={local.zoom >= ZOOM_MAX} onClick={() => local.zoomBy(1)}>
+                        +
+                      </Button>
+                    </div>
+                  </SettingRow>
+                </SettingsGroup>
+              </section>
+              <section data-sec="providers" data-title="Providers">
+                {head("providers")}
+                <ProvidersSettings request={ask} live={live} onSignIn={onSignIn} />
+                <SmallModelSettings request={ask} live={live} />
+              </section>
+              <section data-sec="mcp" data-title="MCP servers and skills">
+                {head("mcp")}
+                <McpSettings request={ask} live={live} />
+              </section>
+              <section data-sec="dictation" data-title="Dictation">
+                {head("dictation")}
+                <DictationSettings env={env} live={live} request={ask} />
+              </section>
+              <section data-sec="memory" data-title="Memory">
+                {head("memory")}
+                <MemorySettings request={ask} live={live} sourceTitle={memorySourceTitle} openSource={openMemorySource} />
+              </section>
+              <section data-sec="remote devices" data-title="Remote access and devices">
+                <h3 id="set-remote">{open === "devices" && !query ? "Devices" : "Remote access"}</h3>
+                <RemoteSettings request={ask} live={live} env={env} />
+              </section>
+              <section data-sec="notifications" data-title="Notifications">
+                {head("notifications")}
+                <NotifyKindsSettings request={ask} live={live} />
+                <SettingsGroup title="Where they arrive">
+                  <SettingRow label="Web Push and ntfy" help="reach a phone while perch is closed">
+                    <Button onClick={() => onSetup("Notifications")}>Set up</Button>
+                  </SettingRow>
+                  <SettingRow
+                    label="Browser notifications"
+                    help={
+                      notifications === "denied"
+                        ? "blocked: allow them in the browser's site settings"
+                        : "while perch is open in this browser"
+                    }
+                  >
+                    {notifications === "default" ? (
+                      <Button onClick={onNotifications}>Enable</Button>
+                    ) : (
+                      <span className="muted">
+                        {notifications === "granted" ? "on" : notifications === "denied" ? "blocked" : "not supported"}
+                      </span>
+                    )}
+                  </SettingRow>
+                </SettingsGroup>
+              </section>
+              {desktopTray() && (
+                <section data-sec="tray" data-title="Tray">
+                  {head("tray")}
+                  <TraySection env={env} />
+                </section>
+              )}
+              <section data-sec="shortcuts" data-title="Keyboard shortcuts">
+                <ShortcutSettings
+                  bindings={bindings}
+                  host={keyHost}
+                  mac={keyMac}
+                  overrides={local.shortcuts}
+                  onChange={local.setShortcuts}
+                />
+              </section>
+              {query.trim() && found === 0 && (
+                <EmptyState title="No setting matches">Try a shorter word.</EmptyState>
+              )}
+            </div>
+          </SavedContext.Provider>
+        </div>
+        <Toast>{note.shown && "Saved"}</Toast>
+      </div>
+    </Dialog>
+  );
+}

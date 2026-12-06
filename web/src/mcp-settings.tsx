@@ -14,6 +14,7 @@ import type {
   ReplyResult,
   Request,
 } from "./protocol";
+import { Button, IconButton, Input, Pressable, RowStatus, Skeleton, Textarea, Toggle } from "./ui";
 
 type Ask = (req: Request) => Promise<ReplyResult>;
 type Save = (name: string, change: McpChange) => Promise<string | null>;
@@ -74,7 +75,7 @@ export function McpSettings({
         every folder or only the ones listed. A folder you have not trusted
         still loads only these, nothing from the folder itself.
       </p>
-      {!servers && <p className="muted small">{error ?? "Loading..."}</p>}
+      {!servers && (error ? <RowStatus tone="bad">{error}</RowStatus> : <Skeleton />)}
       {servers?.length === 0 && (
         <p className="faint small">No MCP servers yet.</p>
       )}
@@ -93,9 +94,8 @@ export function McpSettings({
             A hidden skill is left out of the composer&apos;s / menu.
           </p>
           {skills.map((skill) => (
-            <label key={skill.name} className="prov-toggle">
-              <input
-                type="checkbox"
+            <label key={skill.name} className="prov-toggle" data-row="">
+              <Toggle
                 checked={!skill.hidden}
                 disabled={!live}
                 onChange={(e) =>
@@ -108,9 +108,7 @@ export function McpSettings({
         </div>
       )}
       {servers && error && (
-        <p className="remote-error" role="alert">
-          {error}
-        </p>
+        <RowStatus tone="bad">{error}</RowStatus>
       )}
     </div>
   );
@@ -130,10 +128,10 @@ function ServerCard({
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const shown = server.url ?? server.command.join(" ");
-  useEffect(() => {
-    setTarget(shown);
-    setFolders(server.projects.join("\n"));
-  }, [shown, server.projects]);
+  const savedFolders = server.projects.join("\n");
+  // One effect per field: saving one must not undo what is typed in the other.
+  useEffect(() => setTarget(shown), [shown]);
+  useEffect(() => setFolders(savedFolders), [savedFolders]);
   const run = async (work: () => Promise<string | null>) => {
     setBusy(true);
     const failed = await work();
@@ -144,7 +142,7 @@ function ServerCard({
   const secret = server.kind === "url" ? "Headers" : "Environment";
   const id = `mcp-${server.name}`;
   return (
-    <section className="prov-card" aria-labelledby={id}>
+    <section className="prov-card" aria-labelledby={id} data-row="">
       <div className="prov-head">
         <Icon name={server.kind === "url" ? "globe" : "term"} />
         <span className="prov-title">
@@ -157,8 +155,7 @@ function ServerCard({
             : "All folders"}
         </span>
         <label className="prov-toggle">
-          <input
-            type="checkbox"
+          <Toggle
             checked={server.enabled}
             disabled={busy}
             onChange={(e) =>
@@ -181,21 +178,26 @@ function ServerCard({
           className="prov-form"
           onSubmit={(e) => {
             e.preventDefault();
-            // The URL comes back without its query (it may hold a key):
-            // left as shown, it stays as saved.
+            (document.activeElement as HTMLElement | null)?.blur();
+          }}
+          onBlur={() => {
+            // Leaving a field keeps it. The URL comes back without its query
+            // (it may hold a key): left as shown, it stays as saved.
+            const next = target.trim();
             const change: McpChange =
-              target.trim() === shown
+              !next || next === shown
                 ? {}
-                : isUrl(target)
-                  ? { url: target.trim() }
-                  : { url: "", command: splitCommand(target) };
-            change.projects = splitFolders(folders);
-            void run(() => onSave(server.name, change));
+                : isUrl(next)
+                  ? { url: next }
+                  : { url: "", command: splitCommand(next) };
+            const listed = splitFolders(folders);
+            if (listed.join("\n") !== savedFolders) change.projects = listed;
+            if (Object.keys(change).length) void run(() => onSave(server.name, change));
           }}
         >
           <label>
             <span>Command or URL</span>
-            <input
+            <Input
               className="mono"
               value={target}
               onChange={(e) => setTarget(e.target.value)}
@@ -204,7 +206,7 @@ function ServerCard({
           </label>
           <label>
             <span>Only in these folders</span>
-            <textarea
+            <Textarea
               className="mono"
               rows={2}
               value={folders}
@@ -213,18 +215,15 @@ function ServerCard({
               spellCheck={false}
             />
           </label>
+          <Pressable type="submit" hidden />
           <div className="mcp-actions">
-            <button type="submit" className="button" disabled={busy}>
-              Save
-            </button>
-            <button
-              type="button"
-              className="button quiet"
+            <Button
+              variant="quiet"
               disabled={busy}
               onClick={() => void run(() => onRemove(server.name))}
             >
               Remove
-            </button>
+            </Button>
           </div>
         </form>
         <Secrets
@@ -256,9 +255,7 @@ function ServerCard({
         />
       </details>
       {error && (
-        <p className="remote-error" role="alert">
-          {error}
-        </p>
+        <RowStatus tone="bad">{error}</RowStatus>
       )}
     </section>
   );
@@ -291,15 +288,14 @@ function Secrets({
         <div key={n} className="prov-var">
           <span className="mono">{n}</span>
           <span className="faint small">value hidden</span>
-          <button
-            type="button"
-            className="icon-btn"
+          <IconButton
+           
             aria-label={`Remove ${n}`}
             disabled={busy}
             onClick={() => void onRemove(n)}
           >
             <Icon name="x" />
-          </button>
+          </IconButton>
         </div>
       ))}
       <form
@@ -316,7 +312,7 @@ function Secrets({
           });
         }}
       >
-        <input
+        <Input
           className="mono"
           aria-label={header ? "Header name" : "Variable name"}
           placeholder={header ? "Authorization" : "NAME"}
@@ -326,7 +322,7 @@ function Secrets({
           }
           spellCheck={false}
         />
-        <input
+        <Input
           type="password"
           aria-label="Value"
           placeholder="value"
@@ -334,13 +330,13 @@ function Secrets({
           value={value}
           onChange={(e) => setValue(e.target.value)}
         />
-        <button
+        <Button
           type="submit"
-          className="button"
+         
           disabled={busy || !name.trim()}
         >
           Set
-        </button>
+        </Button>
       </form>
     </div>
   );
@@ -354,6 +350,7 @@ function AddServer({ onSave }: { onSave: Save }) {
   return (
     <form
       className="prov-card mcp-add"
+      data-row=""
       aria-label="Add an MCP server"
       onSubmit={(e) => {
         e.preventDefault();
@@ -374,7 +371,7 @@ function AddServer({ onSave }: { onSave: Save }) {
       <div className="prov-form">
         <label>
           <span>Name</span>
-          <input
+          <Input
             value={name}
             placeholder="e.g. github"
             onChange={(e) => setName(e.target.value.toLowerCase())}
@@ -383,7 +380,7 @@ function AddServer({ onSave }: { onSave: Save }) {
         </label>
         <label>
           <span>Command or URL</span>
-          <input
+          <Input
             className="mono"
             value={target}
             placeholder="npx -y @scope/server, or https://..."
@@ -393,7 +390,7 @@ function AddServer({ onSave }: { onSave: Save }) {
         </label>
         <label>
           <span>Only in these folders</span>
-          <input
+          <Input
             className="mono"
             value={folders}
             placeholder="empty: every folder"
@@ -403,21 +400,19 @@ function AddServer({ onSave }: { onSave: Save }) {
         </label>
       </div>
       <div>
-        <button
+        <Button
           type="submit"
-          className="button"
+         
           disabled={!name.trim() || !target.trim()}
         >
           Add
-        </button>
+        </Button>
       </div>
       <p className="faint small">
         Secrets (env or headers) are set after adding, under Details.
       </p>
       {error && (
-        <p className="remote-error" role="alert">
-          {error}
-        </p>
+        <RowStatus tone="bad">{error}</RowStatus>
       )}
     </form>
   );

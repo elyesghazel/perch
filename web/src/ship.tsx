@@ -3,6 +3,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import type { ReplyResult, Request } from "./protocol";
 import { generateText, useSmallModel } from "./small-model";
 import { safeUrl, unpushed as hasUnpushed } from "./ship-parse";
+import { Button } from "./ui";
 
 export interface WorkspaceGit {
   ok: boolean;
@@ -247,12 +248,12 @@ export function ShipBar({
         {model?.enabled && git.trusted && (
           <div className="ship-row">
             <span className="spacer" />
-            <button type="button" className="button small-btn"
+            <Button size="small"
               title={`Send the change summary to ${model.model}`}
               disabled={!live || busy || suggesting || (all ? !git.changed : !git.staged.length)}
               onClick={() => void suggestCommit()}>
               {suggesting ? "Generating…" : "Suggest message"}
-            </button>
+            </Button>
           </div>
         )}
         <div className="ship-row">
@@ -265,12 +266,11 @@ export function ShipBar({
             {all && git.untracked_count > 0 ? `, ${git.untracked_count} new` : ""}
           </span>
           <span className="spacer" />
-          <button type="submit" className="button small-btn primary" disabled={!canCommit}>
+          <Button type="submit" variant="primary" size="small" disabled={!canCommit}>
             Commit
-          </button>
-          <button
-            type="button"
-            className="button small-btn"
+          </Button>
+          <Button
+            size="small"
             disabled={!canPush}
             onClick={() =>
               void run({ op: "workspace_push", ws }, () => {
@@ -281,7 +281,7 @@ export function ShipBar({
             }
           >
             Push
-          </button>
+          </Button>
         </div>
       </form>
       {all && git.trusted && git.untracked_count > 0 && (
@@ -295,9 +295,9 @@ export function ShipBar({
           {error}
           {output && <pre className="ship-out">{output}</pre>}
           {error.includes("replace it with a lease") && !rejected && (
-            <button type="button" className="button small-btn quiet" onClick={() => setRejected(true)}>
+            <Button variant="quiet" size="small" onClick={() => setRejected(true)}>
               Replace the remote branch…
-            </button>
+            </Button>
           )}
         </div>
       )}
@@ -321,9 +321,8 @@ export function ShipBar({
             </ul>
           )}
           {confirmLease ? (
-            <button
-              type="button"
-              className="button small-btn danger"
+            <Button
+              variant="danger" size="small"
               disabled={busy || !live}
               onClick={() => {
                 setConfirmLease(false);
@@ -337,11 +336,11 @@ export function ShipBar({
               }}
             >
               Replace for good
-            </button>
+            </Button>
           ) : (
-            <button type="button" className="button small-btn quiet" onClick={() => setConfirmLease(true)}>
+            <Button variant="quiet" size="small" onClick={() => setConfirmLease(true)}>
               Push with lease
-            </button>
+            </Button>
           )}
         </div>
       )}
@@ -351,14 +350,13 @@ export function ShipBar({
         </p>
       )}
       {git.trusted && git.upstream_sha && pr === null && !prForm && (
-        <button
-          type="button"
-          className="button small-btn"
+        <Button
+          size="small"
           disabled={!live || busy}
           onClick={() => setPrForm({ title: git.pr_title, body: git.pr_body, base: git.base ?? "", draft: false })}
         >
           Open a pull request
-        </button>
+        </Button>
       )}
       {prForm && (
         <form
@@ -402,12 +400,12 @@ export function ShipBar({
           {model?.enabled && (
             <div className="ship-row">
               <span className="spacer" />
-              <button type="button" className="button small-btn"
+              <Button size="small"
                 title={`Send the PR summary to ${model.model}`}
                 disabled={!live || busy || suggesting}
                 onClick={() => void suggestPr()}>
                 {suggesting ? "Generating…" : "Suggest PR text"}
-              </button>
+              </Button>
             </div>
           )}
           <div className="ship-row">
@@ -429,12 +427,12 @@ export function ShipBar({
               Draft
             </label>
             <span className="spacer" />
-            <button type="button" className="button small-btn quiet" disabled={suggesting} onClick={() => setPrForm(null)}>
+            <Button variant="quiet" size="small" disabled={suggesting} onClick={() => setPrForm(null)}>
               Cancel
-            </button>
-            <button type="submit" className="button small-btn primary" disabled={busy || suggesting || !live || !prForm.title.trim()}>
+            </Button>
+            <Button type="submit" variant="primary" size="small" disabled={busy || suggesting || !live || !prForm.title.trim()}>
               Create PR
-            </button>
+            </Button>
           </div>
         </form>
       )}

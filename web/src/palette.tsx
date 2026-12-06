@@ -1,26 +1,11 @@
 // Ctrl+K: one list of everything you can do or jump to, filtered as you type.
-// Also the settings dialog it opens.
 
-import type { Appearance } from "./appearance";
-import { AppearanceSettings } from "./appearance-settings";
-import { DictationSettings } from "./dictate-settings";
-import { MemorySettings } from "./memory";
-import { Fragment, type KeyboardEvent, type ReactNode, useEffect, useMemo, useRef, useState } from "react";
+import { Fragment, type KeyboardEvent, useEffect, useMemo, useRef, useState } from "react";
 import { agents } from "./usage";
 import { Icon, type IconName, ProviderMark } from "./icons";
-import { type PrefsApi, ZOOM_MAX, ZOOM_MIN } from "./prefs";
-import type { PaneMeta, ReplyResult, Request } from "./protocol";
-import { McpSettings } from "./mcp-settings";
-import { ProvidersSettings } from "./providers";
-import { RemoteSettings } from "./remote";
-import type { SetupStep } from "./setup";
-import type { Binding, Host } from "./keymap";
-import { ShortcutSettings } from "./shortcut-settings";
-import { desktopTray } from "./tray";
-import { SmallModelSettings } from "./small-model";
-import { TraySection } from "./tray-settings";
-import { NotifyKindsSettings } from "./notify-settings";
+import type { PaneMeta } from "./protocol";
 import { Avatar } from "./sidebar";
+import { Button, Dialog } from "./ui";
 
 export interface PaletteItem {
   id: string;
@@ -53,36 +38,6 @@ function matches(item: PaletteItem, words: string[]): boolean {
   return words.every((w) => text.includes(w));
 }
 
-export function Dialog({ label, onClose, children, className, restore }: {
-  label: string;
-  onClose(): void;
-  children: ReactNode;
-  className: string;
-  /** Whether to give focus back on close; an item that opens a pane focuses it. */
-  restore?: { current: boolean };
-}) {
-  // Give focus back (e.g. to the terminal) when the dialog closes.
-  useEffect(() => {
-    const before = document.activeElement;
-    return () => {
-      if (restore && !restore.current) return;
-      if (before instanceof HTMLElement && before.isConnected) before.focus();
-    };
-  }, [restore]);
-  return (
-    <div
-      className="backdrop"
-      onPointerDown={(event) => {
-        if (event.target === event.currentTarget) onClose();
-      }}
-    >
-      <div className={`dialog ${className}`} role="dialog" aria-modal="true" aria-label={label}>
-        {children}
-      </div>
-    </div>
-  );
-}
-
 /** Asks before interrupting every running turn (the tray's "Pause all"). */
 export function PauseAll({ busy, live, onPause, onClose }: {
   busy: number[];
@@ -100,12 +55,11 @@ export function PauseAll({ busy, live, onPause, onClose }: {
             : `Interrupts the running turn of ${agents(busy.length)}. Work in progress stops where it is.`}
         </p>
         <div className="dialog-actions">
-          <button type="button" className="button quiet" autoFocus onClick={onClose}>
+          <Button variant="quiet" autoFocus onClick={onClose}>
             Cancel
-          </button>
-          <button
-            type="button"
-            className="button primary"
+          </Button>
+          <Button
+            variant="primary"
             disabled={!live || busy.length === 0}
             onClick={() => {
               onPause(busy);
@@ -113,7 +67,7 @@ export function PauseAll({ busy, live, onPause, onClose }: {
             }}
           >
             Pause all
-          </button>
+          </Button>
         </div>
       </div>
     </Dialog>
@@ -230,180 +184,6 @@ export function Palette({ items, onClose }: { items: PaletteItem[]; onClose(): v
         <span>commands only</span>
         <kbd>@</kbd>
         <span>agents only</span>
-      </div>
-    </Dialog>
-  );
-}
-
-interface SettingsProps {
-  prefs: PrefsApi;
-  appearance: Appearance;
-  appearanceSupported: boolean;
-  keyHost: Host;
-  keyMac: boolean;
-  bindings: readonly Binding[];
-  request(req: Request): Promise<ReplyResult>;
-  live: boolean;
-  env: string;
-  notifications: NotificationPermission | "unsupported";
-  onNotifications(): void;
-  /** Opened at this section. */
-  section?: string | null;
-  openMemorySource(agent: string, event: number): void;
-  memorySourceTitle(agent: string): string | undefined;
-  /** Open the setup wizard (#35), at a step. */
-  onSetup(step?: SetupStep): void;
-  /** Sign one provider account in, in a terminal pane (#76). */
-  onSignIn(preset: string): Promise<string | null>;
-  onClose(): void;
-}
-
-const sections = [
-  { id: "appearance", name: "Appearance", icon: "sliders" },
-  { id: "providers", name: "Providers", icon: "users" },
-  { id: "mcp", name: "MCP and skills", icon: "link" },
-  { id: "dictation", name: "Dictation", icon: "mic" },
-  { id: "memory", name: "Memory", icon: "book" },
-  { id: "remote", name: "Remote access", icon: "globe" },
-  { id: "devices", name: "Devices", icon: "phone" },
-  { id: "notifications", name: "Notifications", icon: "inbox" },
-  { id: "tray", name: "Tray", icon: "monitor" },
-  { id: "shortcuts", name: "Shortcuts", icon: "keyboard" },
-] as const;
-
-export function Settings({
-  prefs, appearance, appearanceSupported, keyHost, keyMac, bindings, request, live, env, notifications, onNotifications,
-  section, openMemorySource, memorySourceTitle, onSetup, onSignIn, onClose,
-}: SettingsProps) {
-  const first = useRef<HTMLButtonElement>(null);
-  useEffect(() => {
-    first.current?.focus();
-    if (section) document.getElementById(`set-${section}`)?.scrollIntoView({ block: "start" });
-  }, [section]);
-  return (
-    <Dialog label="Settings" onClose={onClose} className="settings app-settings">
-      <div
-        onKeyDown={(event) => {
-          if (event.key === "Escape") onClose();
-        }}
-      >
-        <div className="set-head">
-          <h2>Settings</h2>
-          <button type="button" className="icon-btn" aria-label="Close settings" onClick={onClose}>
-            <Icon name="x" />
-          </button>
-        </div>
-        <div className="set-body">
-          <nav className="set-nav" aria-label="Settings sections">
-            {sections.filter((s) => s.id !== "tray" || desktopTray()).map((s) => (
-              <button
-                key={s.id}
-                type="button"
-                onClick={() => document.getElementById(`set-${s.id}`)?.scrollIntoView({ block: "start" })}
-              >
-                <Icon name={s.icon} />
-                {s.name}
-              </button>
-            ))}
-          </nav>
-          <div className="set-main">
-            <div className="setting">
-              <span>Accounts, remote access, pairing, memory, defaults and notifications in one go</span>
-              <button type="button" className="button" onClick={() => onSetup()}>
-                Run setup
-              </button>
-            </div>
-            <h3 id="set-appearance">Appearance</h3>
-            <AppearanceSettings appearance={appearance} supported={appearanceSupported} live={live} request={request} />
-        <div className="setting">
-          <span>Density</span>
-          <div className="segmented" role="group" aria-label="Density">
-            {(["comfortable", "compact"] as const).map((d) => (
-              <button
-                key={d}
-                ref={d === "comfortable" ? first : undefined}
-                type="button"
-                className={`button${prefs.density === d ? " primary" : ""}`}
-                aria-pressed={prefs.density === d}
-                onClick={() => prefs.setDensity(d)}
-              >
-                {d === "compact" ? "Compact" : "Comfortable"}
-              </button>
-            ))}
-          </div>
-        </div>
-        <div className="setting">
-          <span>Zoom</span>
-          <div className="segmented" role="group" aria-label="Zoom">
-            <button
-              type="button"
-              className="button"
-              aria-label="Zoom out"
-              disabled={prefs.zoom <= ZOOM_MIN}
-              onClick={() => prefs.zoomBy(-1)}
-            >
-              −
-            </button>
-            <button type="button" className="button" aria-label="Reset zoom" onClick={prefs.zoomReset}>
-              {Math.round(prefs.zoom * 100)}%
-            </button>
-            <button
-              type="button"
-              className="button"
-              aria-label="Zoom in"
-              disabled={prefs.zoom >= ZOOM_MAX}
-              onClick={() => prefs.zoomBy(1)}
-            >
-              +
-            </button>
-          </div>
-        </div>
-            <h3 id="set-providers">Providers</h3>
-            <ProvidersSettings request={request} live={live} onSignIn={onSignIn} />
-            <SmallModelSettings request={request} live={live} />
-            <h3 id="set-mcp">MCP servers and skills</h3>
-            <McpSettings request={request} live={live} />
-            <h3 id="set-dictation">Dictation</h3>
-            <DictationSettings env={env} live={live} request={request} />
-            <h3 id="set-memory">Memory</h3>
-            <MemorySettings request={request} live={live} sourceTitle={memorySourceTitle} openSource={openMemorySource} />
-            <h3 id="set-remote">Remote access</h3>
-            <RemoteSettings request={request} live={live} env={env} />
-            <h3 id="set-notifications">Notifications</h3>
-            <NotifyKindsSettings request={request} live={live} />
-        <div className="setting">
-          <span>Web Push and ntfy</span>
-          <button type="button" className="button" onClick={() => onSetup("Notifications")}>
-            Set up
-          </button>
-        </div>
-        <div className="setting">
-          <span>Browser notifications</span>
-          {notifications === "default" ? (
-            <button type="button" className="button" onClick={onNotifications}>
-              Enable
-            </button>
-          ) : (
-            <span className="muted">
-              {notifications === "granted" ? "on" : notifications === "denied" ? "blocked" : "not supported"}
-            </span>
-          )}
-        </div>
-            {desktopTray() && (
-              <>
-                <h3 id="set-tray">Tray</h3>
-                <TraySection env={env} />
-              </>
-            )}
-            <ShortcutSettings
-              bindings={bindings}
-              host={keyHost}
-              mac={keyMac}
-              overrides={prefs.shortcuts}
-              onChange={prefs.setShortcuts}
-            />
-          </div>
-        </div>
       </div>
     </Dialog>
   );

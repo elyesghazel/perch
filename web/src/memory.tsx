@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import type { MemoryAction, MemoryMode, MemoryNotice, PaneId, ReplyResult, Request } from "./protocol";
 import { visible } from "./visible";
+import { Button, Input, RowStatus, Segmented, SettingRow } from "./ui";
 
 interface Entry {
   id: string;
@@ -75,11 +76,11 @@ export function MemoryCard({ notice, pane, live, send }: {
       <div className="done-actions">
         {notice.state === "offer" ? (
           <>
-            <button type="button" className="button primary" disabled={!live || busy} onClick={() => void act("save")}>Save</button>
-            <button type="button" className="button quiet" disabled={!live || busy} onClick={() => void act("dismiss")}>Dismiss</button>
+            <Button variant="primary" disabled={!live || busy} onClick={() => void act("save")}>Save</Button>
+            <Button variant="quiet" disabled={!live || busy} onClick={() => void act("dismiss")}>Dismiss</Button>
           </>
         ) : (
-          <button type="button" className="button quiet" disabled={!live || busy} onClick={() => void act("undo")}>Undo</button>
+          <Button variant="quiet" disabled={!live || busy} onClick={() => void act("undo")}>Undo</Button>
         )}
       </div>
       {error && <p className="error">{error}</p>}
@@ -137,70 +138,62 @@ export function MemorySettings({ request, live, sourceTitle, openSource }: {
 
   return (
     <div className="memory-settings">
-      <div className="setting">
-        <span>Save memories</span>
-        <div className="segmented" role="group" aria-label="Memory mode">
-          {modes.map(({ key, label }) => (
-            <button
-              key={key}
-              type="button"
-              className={view?.mode === key ? "button primary" : "button"}
-              aria-pressed={view?.mode === key}
-              disabled={!able || !view?.available || view.mode === key}
-              onClick={() => view && void act({ action: "set_mode", mode: key, expect: view.mode })}
-            >
-              {label}
-            </button>
-          ))}
-        </div>
-      </div>
+      <SettingRow label="Save memories" help="what perch keeps from your messages">
+        <Segmented
+          label="Memory mode"
+          value={view?.mode ?? ("" as never)}
+          options={modes.map(({ key, label }) => ({ value: key, label }))}
+          disabled={!able || !view?.available}
+          onChange={(mode) => view && mode !== view.mode && void act({ action: "set_mode", mode, expect: view.mode })}
+        />
+      </SettingRow>
       <p className="muted small">
         Try a short message like “Remember: Use metric units” or “I prefer short commit subjects”.
         Ask offers to save it. Automatic saves it after the turn and offers Undo.
         Saved memories are sent to the provider in future prompts from the same folder.
       </p>
-      {!live && <p className="muted small">Connect to manage memory.</p>}
-      {view?.available === false && <p className="error">Memory storage is unavailable on this daemon.</p>}
-      {error && <p className="error" role="alert">{error}</p>}
-      {!!view?.skipped && <p className="error">{view.skipped} memory file(s) could not be read. The daemon log names them.</p>}
+      {!live && <RowStatus tone="info">Connect to manage memory.</RowStatus>}
+      {view?.available === false && <RowStatus tone="bad">Memory storage is unavailable on this daemon.</RowStatus>}
+      {error && <RowStatus tone="bad">{error}</RowStatus>}
+      {!!view?.skipped && <RowStatus>{view.skipped} memory file(s) could not be read. The daemon log names them.</RowStatus>}
       {(view?.available || error) && (
         <div className="memory-search">
-          <input type="search" aria-label="Search memory" placeholder="Search memory" value={query} onChange={(e) => setQuery(e.target.value)} />
-          <button type="button" className="button" disabled={!able} onClick={() => void act({ action: "list" })}>Refresh</button>
+          <Input type="search" aria-label="Search memory" placeholder="Search memory" value={query} onChange={(e) => setQuery(e.target.value)} />
+          <Button disabled={!able} onClick={() => void act({ action: "list" })}>Refresh</Button>
         </div>
       )}
       {matches?.length === 0 && <p className="muted small">{term ? "No matching memories." : "No memories saved."}</p>}
       {matches?.map((entry) => {
         const title = sourceTitle(entry.agent);
         return (
-          <article className="memory-entry" key={entry.id}>
+          <article className="memory-entry" key={entry.id} data-row="">
             {editing?.id === entry.id ? (
               <form onSubmit={(e) => {
                 e.preventDefault();
                 if (able && editing.text.trim()) void act({ action: "edit", id: editing.id, rev: editing.rev, text: editing.text });
               }}>
-                <input aria-label="Memory text" value={editing.text} onChange={(e) => setEditing({ ...editing, text: e.target.value })} />
+                <Input aria-label="Memory text" value={editing.text} onChange={(e) => setEditing({ ...editing, text: e.target.value })} />
                 <div className="done-actions">
-                  <button type="submit" className="button primary" disabled={!able || !editing.text.trim()}>Save edit</button>
-                  <button type="button" className="button quiet" disabled={busy} onClick={() => setEditing(null)}>Cancel</button>
+                  <Button type="submit" variant="primary" disabled={!able || !editing.text.trim()}>Save edit</Button>
+                  <Button variant="quiet" disabled={busy} onClick={() => setEditing(null)}>Cancel</Button>
                 </div>
               </form>
             ) : <p>{visible(entry.text)}</p>}
             <span className="muted small">Folder <code>{visible(entry.folder)}</code></span>
             <div className="small">
               {title ? (
-                <button type="button" className="button quiet" onClick={() => openSource(entry.agent, entry.source_event)}>Source thread · {visible(title)}</button>
+                <Button variant="quiet" onClick={() => openSource(entry.agent, entry.source_event)}>Source thread · {visible(title)}</Button>
               ) : <span className="muted">Source thread <code>{visible(entry.agent)}</code> · closed</span>}
             </div>
             {deleting === entry.id ? (
               <div className="done-actions">
-                <button type="button" className="button" disabled={!able} onClick={() => void act({ action: "delete", id: entry.id, rev: entry.rev })}>Delete memory</button>
-                <button type="button" className="button quiet" disabled={busy} onClick={() => setDeleting(null)}>Cancel</button>
+                <Button disabled={!able} onClick={() => void act({ action: "delete", id: entry.id, rev: entry.rev })}>Delete memory</Button>
+                <Button variant="quiet" disabled={busy} onClick={() => setDeleting(null)}>Cancel</Button>
               </div>
             ) : editing?.id !== entry.id && (
               <div className="done-actions">
-                <button type="button" className="button quiet" disabled={!able} onClick={() => { setEditing(entry); setDeleting(null); }}>Edit</button>
-                <button type="button" className="button quiet" disabled={!able} onClick={() => { setDeleting(entry.id); setEditing(null); }}>Delete</button>
+                <Button variant="quiet" disabled={!able} onClick={() => { setEditing(entry); setDeleting(null); }}>Edit</Button>
+                <Button variant="quiet" disabled={!able} onClick={() => { setDeleting(entry.id); setEditing(null); }}>Delete</Button>
               </div>
             )}
           </article>

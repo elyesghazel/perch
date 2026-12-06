@@ -7,6 +7,7 @@ import { providerName, visible } from "./agent";
 import { Icon } from "./icons";
 import type { ProjectView } from "./model";
 import type { ReplyResult, Request, SearchHit, SearchQuery, SearchReply } from "./protocol";
+import { Button, Pressable } from "./ui";
 
 const kindLabel: Record<string, string> = {
   user: "Prompt",
@@ -170,17 +171,16 @@ export function SearchView({
         </div>
         <div className="search-filters">
           <div className="seg" role="group" aria-label="Query syntax">
-            <button type="button" aria-pressed={filters.mode === "words"} onClick={() => set({ mode: "words" })}>
+            <Pressable aria-pressed={filters.mode === "words"} onClick={() => set({ mode: "words" })}>
               Words
-            </button>
-            <button
-              type="button"
+            </Pressable>
+            <Pressable
               aria-pressed={filters.mode === "fts"}
               title="SQLite FTS5 syntax: phrases, AND/OR/NOT, NEAR, prefix*"
               onClick={() => set({ mode: "fts" })}
             >
               FTS5
-            </button>
+            </Pressable>
           </div>
           <select value={filters.provider} onChange={(e) => set({ provider: e.target.value })} aria-label="Provider">
             <option value="">All providers</option>
@@ -214,9 +214,9 @@ export function SearchView({
             <input type="date" value={filters.to} min={filters.from || undefined} onChange={(e) => set({ to: e.target.value })} />
           </label>
           {filtered && (
-            <button type="button" className="button quiet" onClick={() => setFilters((f) => ({ ...none, mode: f.mode }))}>
+            <Button variant="quiet" onClick={() => setFilters((f) => ({ ...none, mode: f.mode }))}>
               Clear filters
-            </button>
+            </Button>
           )}
         </div>
       </form>
@@ -240,15 +240,14 @@ export function SearchView({
           return (
             <li key={`${hit.agent}-${hit.event}`}>
               {hit.pane !== null ? (
-                <button
-                  type="button"
+                <Pressable
                   className="search-hit"
                   title={hit.archived ? "Restore this thread and open it at this event" : "Open this event in its pane"}
                   onClick={() => onJump(hit)}
                 >
                   {head}
                   {hit.archived && <span className="search-restore">Restore and open</span>}
-                </button>
+                </Pressable>
               ) : (
                 <div className="search-hit closed" title="This agent's pane is closed">
                   {head}
@@ -266,9 +265,9 @@ export function SearchView({
       )}
       {next && (
         <div className="search-more">
-          <button type="button" className="button" disabled={busy || !live} onClick={() => void run(next)}>
+          <Button disabled={busy || !live} onClick={() => void run(next)}>
             Load more
-          </button>
+          </Button>
         </div>
       )}
     </div>

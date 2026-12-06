@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import type { ReplyResult, Request, SmallModelTask } from "./protocol";
+import { Button, RowStatus, SettingRow, SettingsGroup } from "./ui";
 
 type Ask = (req: Request) => Promise<ReplyResult>;
 
@@ -45,6 +46,8 @@ export async function generateText(
   return { error: body?.error ?? "The small model returned no text." };
 }
 
+const RESPONDED = "The model responded.";
+
 export function SmallModelSettings({ request, live }: { request: Ask; live: boolean }) {
   const status = useSmallModel(request, live);
   const [testing, setTesting] = useState(false);
@@ -54,26 +57,28 @@ export function SmallModelSettings({ request, live }: { request: Ask; live: bool
     setTesting(true);
     setResult(null);
     const reply = await generateText(request, "test");
-    setResult("error" in reply ? reply.error : "The model responded.");
+    setResult("error" in reply ? reply.error : RESPONDED);
     setTesting(false);
   }
 
   return (
-    <div>
-      <div className="setting">
-        <span>
-          <strong>Small model</strong>
-          {status?.enabled && <> · {providerNames[status.provider]} · {status.model}</>}
-        </span>
-        <button type="button" className="button" disabled={!live || !status?.enabled || testing}
-          onClick={() => void test()}>
-          {testing ? "Testing…" : "Test"}
-        </button>
-      </div>
-      {status?.enabled
-        ? <p className="small">{status.thread_titles ? "Sends new threads’ first prompts for titles." : "Automatic thread titles are off."} Git suggestions send the selected summary.</p>
-        : <p className="small">Configure <code>[small_model]</code> in the daemon’s <code>config.toml</code>.</p>}
-      {result && <p className="small" role="status">{result}</p>}
-    </div>
+    <SettingsGroup title="Small model">
+      <SettingRow
+        label={status?.enabled ? `${providerNames[status.provider]} · ${status.model}` : "Titles and Git suggestions"}
+        help={status?.enabled
+          ? `${status.thread_titles ? "Sends new threads’ first prompts for titles." : "Automatic thread titles are off."} Git suggestions send the selected summary.`
+          : <>Configure <code>[small_model]</code> in the daemon’s <code>config.toml</code>.</>}
+        status={result && <RowStatus tone={result === RESPONDED ? "ok" : "bad"}>{result}</RowStatus>}
+      >
+        <Button
+          loading={testing}
+          disabledReason={!status?.enabled && "No small model is configured"}
+          disabled={!live}
+          onClick={() => void test()}
+        >
+          Test
+        </Button>
+      </SettingRow>
+    </SettingsGroup>
   );
 }

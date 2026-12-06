@@ -15,6 +15,7 @@ import {
 import { complete, type Profile, suggestions } from "./mentions";
 import { Avatar, type RoomHost } from "./rooms";
 import { visible } from "./visible";
+import { Pressable } from "./ui";
 
 export interface ComposerSources {
   /** Profiles to mention (#36); undefined where none can be. */
@@ -156,8 +157,7 @@ export function ComposerMenu({ menu }: { menu: ReturnType<typeof useComposerMenu
     <ul className="mention-menu" role="listbox" aria-label={menu.label}>
       {menu.items.map((item, i) => (
         <li key={item.key} role="option" aria-selected={i === menu.index}>
-          <button
-            type="button"
+          <Pressable
             tabIndex={-1}
             // The box keeps its focus.
             onMouseDown={(e) => e.preventDefault()}
@@ -183,7 +183,7 @@ export function ComposerMenu({ menu }: { menu: ReturnType<typeof useComposerMenu
                 {visible(item.path)}
               </span>
             )}
-          </button>
+          </Pressable>
         </li>
       ))}
     </ul>

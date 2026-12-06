@@ -5,6 +5,7 @@ import {
   type Appearance, type AppearanceEdit, type ColorMode, type ColorTheme,
 } from "./appearance";
 import type { ReplyResult, Request } from "./protocol";
+import { Button, RowStatus, Select, SettingRow, SettingsGroup, Textarea } from "./ui";
 
 const sizes = Array.from({ length: FONT_MAX - FONT_MIN + 1 }, (_, index) => FONT_MIN + index);
 
@@ -16,14 +17,13 @@ function FontSize({ label, value, disabled, update }: {
 }) {
   const id = useId();
   return (
-    <div className="setting">
-      <label htmlFor={id}>{label}</label>
-      <select id={id} className="button" value={value ?? ""} disabled={disabled}
+    <SettingRow label={label} htmlFor={id}>
+      <Select id={id} value={value ?? ""} disabled={disabled}
         onChange={(event) => update(event.target.value ? Number(event.target.value) : null)}>
         <option value="">Default</option>
         {sizes.map((size) => <option key={size} value={size}>{size} px</option>)}
-      </select>
-    </div>
+      </Select>
+    </SettingRow>
   );
 }
 
@@ -87,55 +87,47 @@ export function AppearanceSettings({ appearance, supported, live, request }: {
   }
 
   return (
-    <>
-      {supported ? (
-        <p className="small">Shared by clients connected to this environment.</p>
-      ) : (
-        <p className="small">Update this environment to change shared appearance.</p>
-      )}
-      <div className="setting">
-        <label htmlFor={modeId}>Color mode</label>
-        <select id={modeId} className="button" value={appearance.mode} disabled={disabled}
+    <SettingsGroup
+      title="Look"
+      note={supported ? "Shared by clients connected to this environment." : undefined}
+    >
+      {!supported && <RowStatus tone="info">Update this environment to change shared appearance.</RowStatus>}
+      <SettingRow label="Color mode" help="light, dark, or what the device uses" htmlFor={modeId}>
+        <Select id={modeId} value={appearance.mode} disabled={disabled}
           onChange={(event) => void save({ field: "mode", value: event.target.value as ColorMode })}>
           <option value="system">System</option>
           <option value="light">Light</option>
           <option value="dark">Dark</option>
-        </select>
-      </div>
-      <div className="setting">
-        <label htmlFor={themeId}>Theme</label>
-        <select id={themeId} className="button" value={appearance.theme} disabled={disabled}
+        </Select>
+      </SettingRow>
+      <SettingRow label="Theme" help="High contrast makes text and lines stronger" htmlFor={themeId}>
+        <Select id={themeId} value={appearance.theme} disabled={disabled}
           onChange={(event) => void save({ field: "theme", value: event.target.value as ColorTheme })}>
           <option value="perch">Perch</option>
           <option value="high_contrast">High contrast</option>
-        </select>
-      </div>
+        </Select>
+      </SettingRow>
       <FontSize label="Chat font size" value={appearance.chat_size} disabled={disabled}
         update={(value) => void save({ field: "chat_size", value })} />
       <FontSize label="Terminal font size" value={appearance.terminal_size} disabled={disabled}
         update={(value) => void save({ field: "terminal_size", value })} />
-      <div className="setting">
-        <span>Appearance file</span>
-        <div className="segmented">
-          <button type="button" className="button" disabled={disabled} onClick={() => input.current?.click()}>
-            Import JSON
-          </button>
-          <button type="button" className="button" onClick={download}>Export JSON</button>
-        </div>
+      <SettingRow label="Appearance file" help="take these choices to another environment">
+        <Button disabled={disabled} onClick={() => input.current?.click()}>Import JSON</Button>
+        <Button onClick={download}>Export JSON</Button>
         <input ref={input} type="file" accept=".json,application/json" hidden
           onChange={(event) => {
             const file = event.currentTarget.files?.[0];
             event.currentTarget.value = "";
             if (file) void readFile(file);
           }} />
-      </div>
+      </SettingRow>
       {exportText !== null && (
-        <label className="appearance-export small">
+        <label className="appearance-export small" data-row="">
           Copy the appearance JSON to save it as a file.
-          <textarea ref={exportBox} aria-label="Exported appearance JSON" value={exportText} readOnly rows={8} />
+          <Textarea ref={exportBox} aria-label="Exported appearance JSON" value={exportText} readOnly rows={8} />
         </label>
       )}
-      {message && <p className="small" role="status">{message}</p>}
-    </>
+      {message && <RowStatus tone={message === "Appearance imported." ? "ok" : "bad"}>{message}</RowStatus>}
+    </SettingsGroup>
   );
 }

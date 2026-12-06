@@ -21,6 +21,7 @@ import { BypassBadge } from "./modes";
 import { PrBadge, type PrInfo } from "./ship";
 import type { RoomRow, WatchRow, WatchSelection } from "./side-rows";
 import { type GroupKey, groupOf, readClosed, toggleGroup } from "./side-groups";
+import { IconButton, Pressable } from "./ui";
 
 /** The last two folders of a path: "~/src/perch" stays, "/a/b/c/d" is "…/c/d". */
 export function shortPath(path: string): string {
@@ -117,14 +118,13 @@ export function Sidebar(props: SidebarProps) {
           </span>
         </div>
       )}
-      <button type="button" className="search" onClick={props.onSearch}>
+      <Pressable className="search" onClick={props.onSearch}>
         <Icon name="search" />
         <span>Search</span>
         <kbd>Ctrl K</kbd>
-      </button>
+      </Pressable>
       <nav className="nav" aria-label="Views">
-        <button
-          type="button"
+        <Pressable
           className="nav-row"
           data-view="overview"
           aria-current={view === "overview" ? "page" : undefined}
@@ -133,12 +133,12 @@ export function Sidebar(props: SidebarProps) {
           <Icon name="grid" />
           <span className="nav-name">Overview</span>
           <span className="faint num">{agents}</span>
-        </button>
-        <button type="button" className="nav-row" data-view="memory" onClick={props.onMemory}>
+        </Pressable>
+        <Pressable className="nav-row" data-view="memory" onClick={props.onMemory}>
           <Icon name="book" />
           <span className="nav-name">Memory</span>
           {props.memories !== null && <span className="faint num">{props.memories}</span>}
-        </button>
+        </Pressable>
       </nav>
       <section className={`needs-list${waiting ? "" : " quiet"}`} aria-label="Needs you">
         <h2 className="group-h">
@@ -146,9 +146,8 @@ export function Sidebar(props: SidebarProps) {
         </h2>
         {waiting === 0 && <p className="side-none">Nothing needs you</p>}
         {items.map(({ pane, ws }) => (
-          <button
+          <Pressable
             key={pane.id}
-            type="button"
             className="ag flat needs"
             onClick={() => props.onPane(ws.id, pane.id)}
             title={visible(pane.ring?.message || pane.last_message || pane.title)}
@@ -157,12 +156,11 @@ export function Sidebar(props: SidebarProps) {
             <span className="ag-name">{visible(pane.title)}</span>
             <BypassBadge mode={pane.agent?.permission_mode} />
             <span className="ag-msg">{visible(pane.ring?.message || pane.last_message || "needs you")}</span>
-          </button>
+          </Pressable>
         ))}
         {approvals.map((item) => (
-          <button
+          <Pressable
             key={item.key}
-            type="button"
             className="ag flat needs"
             onClick={() => props.onView("inbox")}
             title={`${visible(item.name)}: ${visible(item.title)}`}
@@ -172,7 +170,7 @@ export function Sidebar(props: SidebarProps) {
             </span>
             <span className="ag-name">{visible(item.name)}</span>
             <span className="ag-msg">{visible(item.title)}</span>
-          </button>
+          </Pressable>
         ))}
       </section>
       <div className="side-scroll">
@@ -242,7 +240,7 @@ function SectionHead({ group, title, groups, count, state, add, onAdd, view, cur
   return (
     <div className="group-h">
       <h2>
-        <button type="button" className="group-toggle" aria-expanded={open} onClick={() => groups.toggle(group)}>
+        <Pressable className="group-toggle" aria-expanded={open} onClick={() => groups.toggle(group)}>
           <span>{title}</span>
           <Icon name="chevDown" className="cv" />
           {!open && count > 0 && <span className="faint num">{count}</span>}
@@ -252,12 +250,11 @@ function SectionHead({ group, title, groups, count, state, add, onAdd, view, cur
               <span className="sr">{activityLabel[state as Activity]}</span>
             </>
           )}
-        </button>
+        </Pressable>
       </h2>
       {onAdd && (
-        <button
-          type="button"
-          className="icon-btn side-add"
+        <IconButton
+          className="side-add"
           aria-label={add}
           title={add}
           data-view={view}
@@ -265,7 +262,7 @@ function SectionHead({ group, title, groups, count, state, add, onAdd, view, cur
           onClick={onAdd}
         >
           <Icon name="plus" />
-        </button>
+        </IconButton>
       )}
     </div>
   );
@@ -299,9 +296,8 @@ function Rooms({ rooms, focused, onPane, onNew, groups }: {
           {rooms.map(({ pane, ws, members, activity: state }) => {
             const names = members.map((m) => `@${visible(m.agent!.profile!.handle)}`).join(" ");
             return (
-              <button
+              <Pressable
                 key={pane.id}
-                type="button"
                 className={`srow${pane.id === focused ? " selected" : ""}`}
                 onClick={() => onPane(ws, pane.id)}
                 title={`${visible(pane.title)}: ${names}`}
@@ -310,7 +306,7 @@ function Rooms({ rooms, focused, onPane, onNew, groups }: {
                 <span className="srow-name">{visible(pane.title)}</span>
                 <span className="srow-meta">{names}</span>
                 <span className="sr">{activityLabel[state]}</span>
-              </button>
+              </Pressable>
             );
           })}
         </>
@@ -336,9 +332,8 @@ function WatchList({ watch, open, groups }: { watch: WatchSection; open: boolean
         {watch.rows.map((row) => {
           const selected = open && watch.selected?.kind === row.kind && watch.selected.id === row.id;
           return (
-            <button
+            <Pressable
               key={`${row.kind}-${row.id}`}
-              type="button"
               className={`srow ${row.dot}${selected ? " selected" : ""}`}
               data-watch={`${row.kind}-${row.id}`}
               aria-current={selected ? "page" : undefined}
@@ -348,14 +343,14 @@ function WatchList({ watch, open, groups }: { watch: WatchSection; open: boolean
               <span className={`sd ${row.dot}`} aria-hidden="true" />
               <span className="srow-name">{visible(row.name)}</span>
               <span className="srow-meta">{row.meta}</span>
-            </button>
+            </Pressable>
           );
         })}
         {watch.onDescribe && (
-          <button type="button" className="srow srow-new" onClick={watch.onDescribe}>
+          <Pressable className="srow srow-new" onClick={watch.onDescribe}>
             <Icon name="plus" />
             <span className="srow-name">New watcher - describe it in words</span>
-          </button>
+          </Pressable>
         )}
         {!watch.onDescribe && watch.rows.length === 0 && <p className="side-none">No watchers yet</p>}
       </div>}
@@ -384,11 +379,10 @@ function SideFoot({ onSettings, archived, onRestore, clients, footer }: SidebarP
   return (
     <footer className="side-foot" ref={foot}>
       {shown && <Archived threads={archived} onRestore={onRestore} />}
-      <button type="button" className="icon-btn" aria-label="Settings" title="Settings" onClick={onSettings}>
+      <IconButton aria-label="Settings" title="Settings" onClick={onSettings}>
         <Icon name="sliders" />
-      </button>
-      <button
-        type="button"
+      </IconButton>
+      <Pressable
         className="foot-btn"
         aria-expanded={shown}
         disabled={archived.length === 0}
@@ -397,7 +391,7 @@ function SideFoot({ onSettings, archived, onRestore, clients, footer }: SidebarP
       >
         Archived
         <span className="faint num">{archived.length}</span>
-      </button>
+      </Pressable>
       <span className="spacer" />
       {footer}
       {clients !== null && (
@@ -452,8 +446,7 @@ function Archived({ threads, onRestore }: { threads: PaneMeta[]; onRestore(pane:
       <ul className="agents settled-list">
         {threads.map((pane) => (
           <li key={pane.id}>
-            <button
-              type="button"
+            <Pressable
               className="ag flat is-settled"
               onClick={() => onRestore(pane)}
               title={`Restore ${visible(pane.title)}`}
@@ -465,7 +458,7 @@ function Archived({ threads, onRestore }: { threads: PaneMeta[]; onRestore(pane:
                 <Icon name="refresh" />
                 <span className="sr">Restore</span>
               </span>
-            </button>
+            </Pressable>
           </li>
         ))}
       </ul>
@@ -534,8 +527,7 @@ function AgentTree(props: TreeProps) {
               const rows = nested(shown);
               return (
                 <li key={w.ws.id} className={`wt${selected ? " active" : ""}`}>
-                  <button
-                    type="button"
+                  <Pressable
                     className={`wt-h ${w.activity}`}
                     aria-current={selected ? "true" : undefined}
                     onClick={() => onWorkspace(w.ws.id)}
@@ -565,7 +557,7 @@ function AgentTree(props: TreeProps) {
                           ? "settled"
                           : `${shown.length} panes`}
                     </span>
-                  </button>
+                  </Pressable>
                   {rows.length > 0 && (
                     <ul className="agents">
                       {rows.map(({ pane, depth }) => {
@@ -576,8 +568,7 @@ function AgentTree(props: TreeProps) {
                           state === "parked" ? parkedNote(pane) : visible(pane.ring?.message || pane.last_message || "");
                         return (
                           <li key={pane.id}>
-                            <button
-                              type="button"
+                            <Pressable
                               className={`ag ${state}${current ? " selected" : ""}${depth > 0 ? " sub" : ""}`}
                               style={depth > 1 ? { paddingLeft: `${2.125 + depth * 1.125}rem` } : undefined}
                               onClick={() => onPane(workspaceByPane.get(pane.id) ?? w.ws.id, pane.id)}
@@ -590,7 +581,7 @@ function AgentTree(props: TreeProps) {
                               <span className="ag-msg">{note || activityLabel[state]}</span>
                               {note && <span className="sr">{activityLabel[state]}</span>}
                               <ContextHint meters={pane.agent?.meters} continueAt={pane.agent?.continue_at} />
-                            </button>
+                            </Pressable>
                             <SubAgents
                               pane={pane}
                               depth={depth + 1}
@@ -607,8 +598,7 @@ function AgentTree(props: TreeProps) {
           </ul>
           {settled.length > 0 && (
             <>
-              <button
-                type="button"
+              <Pressable
                 className="settled-h"
                 aria-expanded={showSettled}
                 onClick={() =>
@@ -623,13 +613,12 @@ function AgentTree(props: TreeProps) {
                 <Icon name="chevDown" className="cv" />
                 Settled
                 <span className="faint">{settled.length}</span>
-              </button>
+              </Pressable>
               {showSettled && (
                 <ul className="agents settled-list">
                   {settled.map(({ ws, node: { pane } }) => (
                     <li key={pane.id}>
-                      <button
-                        type="button"
+                      <Pressable
                         className={`ag sub is-settled${ws === selectedWs && pane.id === focused ? " selected" : ""}`}
                         onClick={() => onPane(ws, pane.id)}
                         title={pane.agent?.continued_to ? `Continued in ${visible(pane.agent.continued_to.title)}` : visible(pane.title)}
@@ -637,14 +626,14 @@ function AgentTree(props: TreeProps) {
                         <Avatar pane={pane} />
                         <span className="ag-name">{visible(pane.title)}</span>
                         <span className="ag-msg">{visible(pane.last_message || "") || "settled"}</span>
-                      </button>
+                      </Pressable>
                     </li>
                   ))}
                   <li>
-                    <button type="button" className="ag sub is-settled settled-more" onClick={onHistory}>
+                    <Pressable className="ag sub is-settled settled-more" onClick={onHistory}>
                       <Icon name="chat" />
                       <span className="ag-msg">Search history</span>
-                    </button>
+                    </Pressable>
                   </li>
                 </ul>
               )}
@@ -700,8 +689,7 @@ function SubAgents({ pane, depth, onOpen }: { pane: PaneMeta; depth: number; onO
     <ul className="subagents" aria-label="Sub-agents">
       {list.map((sub) => (
         <li key={sub.id}>
-          <button
-            type="button"
+          <Pressable
             className="ag sub native"
             style={depth > 1 ? { paddingLeft: `${2.125 + depth * 1.125}rem` } : undefined}
             onClick={onOpen}
@@ -710,7 +698,7 @@ function SubAgents({ pane, depth, onOpen }: { pane: PaneMeta; depth: number; onO
             <span className={`sd ${sub.state}`} aria-hidden="true" />
             <span className="ag-name">{visible(sub.title)}</span>
             <span className="ag-msg">{sub.state}</span>
-          </button>
+          </Pressable>
         </li>
       ))}
     </ul>

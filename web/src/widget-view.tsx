@@ -4,6 +4,7 @@
 
 import { createContext, useContext, useState } from "react";
 import { type FieldValue, MAX_TEXT, type Widget, checklistAnswer, formAnswer, initialValue } from "./widgets";
+import { Button } from "./ui";
 
 export interface WidgetAnswer {
   /** Sends text as the person's next prompt; resolves to an error, or null. */
@@ -72,9 +73,9 @@ function Body({ widget, off, send }: { widget: Widget; off: boolean; send(text: 
       return (
         <div className="widget-options">
           {widget.options.map((option) => (
-            <button key={option} type="button" className="button" disabled={off} onClick={() => send(option)}>
+            <Button key={option} disabled={off} onClick={() => send(option)}>
               {option}
-            </button>
+            </Button>
           ))}
         </div>
       );
@@ -124,7 +125,7 @@ function Checklist({ items, off, send }: { items: string[]; off: boolean; send(t
           {item}
         </label>
       ))}
-      <button type="submit" className="button primary" disabled={off}>Send</button>
+      <Button type="submit" variant="primary" disabled={off}>Send</Button>
     </form>
   );
 }
@@ -167,7 +168,7 @@ function Form({ widget, off, send }: { widget: Extract<Widget, { type: "form" }>
           )}
         </label>
       ))}
-      <button type="submit" className="button primary" disabled={off}>{widget.submit}</button>
+      <Button type="submit" variant="primary" disabled={off}>{widget.submit}</Button>
     </form>
   );
 }

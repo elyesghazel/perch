@@ -2,6 +2,7 @@ import { type KeyboardEvent, useState } from "react";
 import {
   type Action, type Binding, type Host, type KeyOverrides, chordFromEvent, fixedKeysFor, rebind, shortcutLabel,
 } from "./keymap";
+import { Button, Kbd, SettingRow, SettingsGroup } from "./ui";
 
 export function ShortcutSettings({ bindings, host, mac, overrides, onChange }: {
   bindings: readonly Binding[];
@@ -41,76 +42,75 @@ export function ShortcutSettings({ bindings, host, mac, overrides, onChange }: {
   }
 
   return (
-    <section className="shortcut-settings" aria-labelledby="set-shortcuts">
+    <div className="shortcut-settings">
       <div className="shortcut-heading">
         <h3 id="set-shortcuts">Keyboard shortcuts</h3>
-        <button
-          type="button"
-          className="button"
-          disabled={!Object.keys(overrides).length}
+        <Button
+          disabledReason={!Object.keys(overrides).length && "Nothing is changed"}
           onClick={() => {
             onChange({});
             setError(null);
           }}
         >
           Reset all
-        </button>
+        </Button>
       </div>
-      <p className="muted small">Changes are saved on this client.</p>
-      <ul className="shortcut-list">
+      <SettingsGroup title="Shortcuts" note="Changes are saved on this client.">
         {bindings.map(({ action, label }) => {
           const listening = recording === action;
           const message = error?.action === action ? error.message : null;
           const description = message ? `shortcut-${action}-error` : undefined;
           const keys = shortcutLabel(action, host, mac, bindings);
           return (
-            <li key={action} data-action={action}>
-              <div className="shortcut-row">
-                <span>{label}</span>
-                <div className="shortcut-actions">
-                  <button
-                    type="button"
-                    className="button"
-                    aria-label={listening ? `Recording shortcut for ${label}. Escape cancels.` : `Rebind ${label}: ${keys}`}
+            <div key={action} data-action={action}>
+              <SettingRow
+                label={label}
+                status={message && (
+                  <div className="k-status bad" id={description} role="alert">
+                    <span className="k-status-dot" aria-hidden="true" />
+                    <span>{message}</span>
+                  </div>
+                )}
+              >
+                <Button
+                  aria-label={listening ? `Recording shortcut for ${label}. Escape cancels.` : `Rebind ${label}: ${keys}`}
+                  aria-describedby={description}
+                  aria-pressed={listening}
+                  data-record-shortcut={listening ? "" : undefined}
+                  onKeyDown={(event) => record(event, action)}
+                  onBlur={() => {
+                    if (listening) setRecording(null);
+                  }}
+                  onClick={(event) => {
+                    event.currentTarget.focus();
+                    setError(null);
+                    setRecording(listening ? null : action);
+                  }}
+                >
+                  {listening ? "Press keys…" : <Kbd>{keys}</Kbd>}
+                </Button>
+                {overrides[action] && (
+                  <Button
+                    variant="quiet"
+                    aria-label={`Reset ${label}`}
                     aria-describedby={description}
-                    aria-pressed={listening}
-                    data-record-shortcut={listening ? "" : undefined}
-                    onKeyDown={(event) => record(event, action)}
-                    onBlur={() => {
-                      if (listening) setRecording(null);
-                    }}
-                    onClick={(event) => {
-                      event.currentTarget.focus();
-                      setError(null);
-                      setRecording(listening ? null : action);
-                    }}
+                    onClick={() => apply(action, null)}
                   >
-                    {listening ? "Press keys…" : <kbd>{keys}</kbd>}
-                  </button>
-                  {overrides[action] && (
-                    <button
-                      type="button"
-                      className="button quiet"
-                      aria-label={`Reset ${label}`}
-                      aria-describedby={description}
-                      onClick={() => apply(action, null)}
-                    >
-                      Reset
-                    </button>
-                  )}
-                </div>
-              </div>
-              {message && <p className="shortcut-error" id={description} role="alert">{message}</p>}
-            </li>
+                    Reset
+                  </Button>
+                )}
+              </SettingRow>
+            </div>
           );
         })}
-      </ul>
-      <h3>Fixed shortcuts</h3>
-      <ul className="shortcut-list">
+      </SettingsGroup>
+      <SettingsGroup title="Fixed shortcuts">
         {fixedKeysFor(host, mac).map(({ label, keys }) => (
-          <li key={label} className="shortcut-row"><span>{label}</span><kbd>{keys}</kbd></li>
+          <SettingRow key={label} label={label}>
+            <Kbd>{keys}</Kbd>
+          </SettingRow>
         ))}
-      </ul>
-    </section>
+      </SettingsGroup>
+    </div>
   );
 }

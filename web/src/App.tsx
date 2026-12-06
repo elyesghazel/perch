@@ -16,7 +16,8 @@ import { useTray } from "./use-tray";
 import { type Dismissal, activity, activityLabel, buildTree, panesWithHelperUsage, dismissal, inboxItems, moreUrgent, workspaceOf } from "./model";
 import { Overview } from "./overview";
 import { type ScheduleActions, Schedules } from "./schedules";
-import { Dialog, Palette, type PaletteItem, PauseAll, Settings } from "./palette";
+import { Palette, type PaletteItem, PauseAll } from "./palette";
+import { Settings } from "./settings-dialog";
 import { canOpenSettings, isRecordingShortcut } from "./shortcuts";
 import { type Action, type Binding, type Hit, detectHost, detectMac, hitFor, keymapFor, matchKey, shortcutLabel, stepThread } from "./keymap";
 import { steerQueued } from "./queue";
@@ -69,6 +70,7 @@ import type { PrInfo } from "./ship";
 import { safeUrl } from "./ship-parse";
 import { statusCounters } from "./status-counts";
 import { FIELD_SELECTOR, keyboardUp, PHONE_QUERY, viewportVars } from "./viewport";
+import { Button, Dialog, IconButton, Pressable } from "./ui";
 
 export function App() {
   const [pairLink, setPairLink] = useState(() => {
@@ -1697,9 +1699,9 @@ function Session({ name, openHome, systemLight, onRetry, onPaired }: SessionProp
             <h2>Install dictation on {env}</h2>
             <DictationInstall request={request} live={live} />
             <div className="dialog-actions">
-              <button type="button" className="button quiet" autoFocus onClick={() => setDialog(null)}>
+              <Button variant="quiet" autoFocus onClick={() => setDialog(null)}>
                 Close
-              </button>
+              </Button>
             </div>
           </div>
         </Dialog>
@@ -1795,14 +1797,14 @@ function Session({ name, openHome, systemLight, onRetry, onPaired }: SessionProp
     <>
       {detail && (
         <div className="watch-back">
-          <button type="button" className="button quiet" onClick={() => setWatching(null)}>
+          <Button variant="quiet" onClick={() => setWatching(null)}>
             <Icon name="back" />
             All watchers
-          </button>
+          </Button>
           {detail.kind === "watcher" && approvals.some((a) => a.watcher.id === detail.id) && (
-            <button type="button" className="button" onClick={() => show("inbox")}>
+            <Button onClick={() => show("inbox")}>
               Answer in Inbox
-            </button>
+            </Button>
           )}
         </div>
       )}
@@ -1840,9 +1842,9 @@ function Session({ name, openHome, systemLight, onRetry, onPaired }: SessionProp
     </>
   );
   const notify = permission === "default" && (
-    <button type="button" className="link" onClick={enableNotifications}>
+    <Pressable className="link" onClick={enableNotifications}>
       Enable notifications
-    </button>
+    </Pressable>
   );
   const sidebar: SidebarProps = {
     env: machine,
@@ -1983,16 +1985,14 @@ function Session({ name, openHome, systemLight, onRetry, onPaired }: SessionProp
             </nav>
           </div>
           <div className="seg" role="group" aria-label="View">
-            <button
-              type="button"
+            <Pressable
               aria-pressed={deskView === "panes"}
               onClick={() => setDeskView("panes")}
             >
               <Icon name="split" />
               Split
-            </button>
-            <button
-              type="button"
+            </Pressable>
+            <Pressable
               data-view="overview"
               aria-pressed={deskView === "overview"}
               onClick={() => setDeskView("overview")}
@@ -2000,23 +2000,22 @@ function Session({ name, openHome, systemLight, onRetry, onPaired }: SessionProp
               <Icon name="grid" />
               Overview
               {inboxCount > 0 && <span className="count">{inboxCount}</span>}
-            </button>
+            </Pressable>
           </div>
           <div className="top-right">
             <div className="zoom" role="group" aria-label="Zoom">
-              <button type="button" className="icon-btn" aria-label="Zoom out" onClick={() => prefs.zoomBy(-1)}>
+              <IconButton aria-label="Zoom out" onClick={() => prefs.zoomBy(-1)}>
                 <Icon name="minus" />
-              </button>
-              <button type="button" className="zoom-label" title="Reset zoom" onClick={prefs.zoomReset}>
+              </IconButton>
+              <Pressable className="zoom-label" title="Reset zoom" onClick={prefs.zoomReset}>
                 {Math.round(prefs.zoom * 100)}%
-              </button>
-              <button type="button" className="icon-btn" aria-label="Zoom in" onClick={() => prefs.zoomBy(1)}>
+              </Pressable>
+              <IconButton aria-label="Zoom in" onClick={() => prefs.zoomBy(1)}>
                 <Icon name="plus" />
-              </button>
+              </IconButton>
             </div>
             {usagePill}
-            <button
-              type="button"
+            <Pressable
               className="tbtn"
               data-view="inbox"
               aria-pressed={deskView === "inbox"}
@@ -2025,7 +2024,7 @@ function Session({ name, openHome, systemLight, onRetry, onPaired }: SessionProp
               <Icon name="inbox" />
               Inbox
               {inboxCount > 0 && <span className="count">{inboxCount}</span>}
-            </button>
+            </Pressable>
           </div>
         </header>
         <div className={sideHidden ? "body side-hidden" : "body"}>
@@ -2065,10 +2064,10 @@ function Session({ name, openHome, systemLight, onRetry, onPaired }: SessionProp
                 {canDiff && (
                   <>
                     <span className="spacer" />
-                    <button type="button" className="button small-btn" aria-pressed={diffOpen}
+                    <Button size="small" aria-pressed={diffOpen}
                       onClick={() => setDiffOpen(!diffOpen)}>
                       {diffOpen ? "Close diff" : "Open diff"}
-                    </button>
+                    </Button>
                   </>
                 )}
               </div>

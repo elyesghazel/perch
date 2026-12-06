@@ -3,6 +3,7 @@ import { Icon } from "./icons";
 import { type DiffFile, type WorkspaceDiff, parseHunk, tally } from "./diff-parse";
 import type { ReplyResult, Request } from "./protocol";
 import { type PrInfo, ShipBar } from "./ship";
+import { Button, IconButton, Pressable } from "./ui";
 
 export type HunkAction = "stage" | "unstage" | "revert" | "stage_file";
 
@@ -48,25 +49,25 @@ function Hunk({
         <span className="spacer" />
         {side === "unstaged" && (
           <>
-            <button type="button" className="button small-btn" disabled={busy} onClick={() => onAction("stage")}>
+            <Button size="small" disabled={busy} onClick={() => onAction("stage")}>
               Stage hunk
-            </button>
+            </Button>
             {confirm ? (
-              <button type="button" className="button small-btn danger" disabled={busy}
+              <Button variant="danger" size="small" disabled={busy}
                 onClick={() => { setConfirm(false); onAction("revert"); }}>
                 Revert for good
-              </button>
+              </Button>
             ) : (
-              <button type="button" className="button small-btn quiet" disabled={busy} onClick={() => setConfirm(true)}>
+              <Button variant="quiet" size="small" disabled={busy} onClick={() => setConfirm(true)}>
                 Revert
-              </button>
+              </Button>
             )}
           </>
         )}
         {side === "staged" && (
-          <button type="button" className="button small-btn quiet" disabled={busy} onClick={() => onAction("unstage")}>
+          <Button variant="quiet" size="small" disabled={busy} onClick={() => onAction("unstage")}>
             Unstage
-          </button>
+          </Button>
         )}
       </div>
       {lines.map((l, i) => {
@@ -74,8 +75,7 @@ function Hunk({
         const open = commenting?.key === key;
         return (
           <div key={i}>
-            <button
-              type="button"
+            <Pressable
               className={`dp-l ${l.kind}${open ? " is-on" : ""}`}
               title={l.kind === "nl" ? undefined : "Comment on this line"}
               disabled={l.kind === "nl"}
@@ -86,7 +86,7 @@ function Hunk({
             >
               <span className="n">{l.n ?? ""}</span>
               <span className="t">{l.kind === "ad" ? "+" : l.kind === "dl" ? "-" : " "}{l.text}</span>
-            </button>
+            </Pressable>
             {open && commenting && (
               <form
                 className="dp-c"
@@ -112,12 +112,12 @@ function Hunk({
                     {commenting.line ? `line ${commenting.line}` : "removed line"} goes to the agent as a prompt
                   </span>
                   <span className="spacer" />
-                  <button type="button" className="button small-btn quiet" onClick={() => onComment(null)}>
+                  <Button variant="quiet" size="small" onClick={() => onComment(null)}>
                     Cancel
-                  </button>
-                  <button type="submit" className="button small-btn primary" disabled={busy || !text.trim()}>
+                  </Button>
+                  <Button type="submit" variant="primary" size="small" disabled={busy || !text.trim()}>
                     Send to agent
-                  </button>
+                  </Button>
                 </div>
               </form>
             )}
@@ -150,10 +150,10 @@ function Side({
       <div className="dp-side-h">
         <span>{label}</span>
         {side === "untracked" && (
-          <button type="button" className="button small-btn" disabled={rest.busy}
+          <Button size="small" disabled={rest.busy}
             onClick={() => rest.onAction(file.path, "stage_file", "")}>
             Stage file
-          </button>
+          </Button>
         )}
       </div>
       {h.binary && <p className="faint">Binary or not text: no hunks to show.</p>}
@@ -270,12 +270,12 @@ export function DiffPanel({
           </span>
         )}
         <span className="spacer" />
-        <button type="button" className="icon-btn" aria-label="Refresh" disabled={!live || busy || loading} onClick={() => void load()}>
+        <IconButton aria-label="Refresh" disabled={!live || busy || loading} onClick={() => void load()}>
           <Icon name="refresh" />
-        </button>
-        <button type="button" className="icon-btn" aria-label="Close diff" onClick={onClose}>
+        </IconButton>
+        <IconButton aria-label="Close diff" onClick={onClose}>
           <Icon name="x" />
-        </button>
+        </IconButton>
       </div>
       <div className="sp-b">
         {diff?.dir && (
@@ -297,9 +297,8 @@ export function DiffPanel({
         {files.length > 0 && (
           <div className="dp-files" role="listbox" aria-label="Changed files">
             {files.map((f) => (
-              <button
+              <Pressable
                 key={f.path}
-                type="button"
                 role="option"
                 aria-selected={f === file}
                 className={`dp-f${f === file ? " is-on" : ""}`}
@@ -310,7 +309,7 @@ export function DiffPanel({
               >
                 <span className={`dp-st ${f.status}`}>{f.status[0].toUpperCase()}</span>
                 <span className="mono">{f.path}</span>
-              </button>
+              </Pressable>
             ))}
             {!!diff?.more_files && <p className="faint">{diff.more_files} more files not listed</p>}
           </div>

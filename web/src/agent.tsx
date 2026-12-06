@@ -40,6 +40,7 @@ import { offersContinue, pastContinueAt } from "./continuation";
 import { canPutAside } from "./threads";
 import type { PanePorts } from "./ports";
 import { visible } from "./visible";
+import { Button, IconButton, Pressable } from "./ui";
 
 const KEEP_EVENTS = 2000;
 /** How many events a window opened at an older event (a search result) loads
@@ -591,10 +592,10 @@ export function ChatView({
     const failure = forkError?.event === item.id && <div className="error" role="alert">{forkError.text}</div>;
     if (item.type === "user" && item.editable) {
       if (editing?.event !== item.id) {
-        return <button type="button" className="button quiet" disabled={forking} onClick={() => {
+        return <Button variant="quiet" disabled={forking} onClick={() => {
           setForkError(null);
           setEditing({ event: item.id, text: item.text });
-        }}>Edit from here</button>;
+        }}>Edit from here</Button>;
       }
       return (
         <form className="fork-edit" onSubmit={(event) => {
@@ -604,13 +605,13 @@ export function ChatView({
           <textarea aria-label="Edited message" autoFocus value={editing.text} rows={3}
             disabled={forking} onChange={(event) => setEditing({ event: item.id, text: event.target.value })} />
           <div className="fork-actions">
-            <button type="button" className="button quiet" disabled={forking} onClick={() => {
+            <Button variant="quiet" disabled={forking} onClick={() => {
               setEditing(null);
               setForkError(null);
-            }}>Cancel</button>
-            <button type="submit" className="button primary" disabled={forking || !editing.text.trim()}>
+            }}>Cancel</Button>
+            <Button type="submit" variant="primary" disabled={forking || !editing.text.trim()}>
               Run in new thread
-            </button>
+            </Button>
           </div>
           {failure}
         </form>
@@ -618,9 +619,9 @@ export function ChatView({
     }
     if (item.type === "turn" && item.event.codex_turn) {
       return <>
-        <button type="button" className="button quiet" disabled={forking} onClick={() => void fork(item.id)}>
+        <Button variant="quiet" disabled={forking} onClick={() => void fork(item.id)}>
           Fork from this reply
-        </button>
+        </Button>
         {failure}
       </>;
     }
@@ -882,15 +883,14 @@ export function ChatView({
     if (failed) setError(failed);
   }
   const offer = (provider: string) => (
-    <button
+    <Button
       key={provider}
-      type="button"
-      className="button primary"
+      variant="primary"
       disabled={!host.live || switching}
       onClick={() => void handoff(provider)}
     >
       Continue on {providerName(provider)}
-    </button>
+    </Button>
   );
   const back = (agent.parked ?? []).filter((p) => p !== agent.provider);
   async function resume() {
@@ -901,9 +901,9 @@ export function ChatView({
     if (failed) setError(failed);
   }
   const resumeNow = (
-    <button key="resume" type="button" className="button quiet" disabled={!host.live || switching} onClick={() => void resume()}>
+    <Button key="resume" variant="quiet" disabled={!host.live || switching} onClick={() => void resume()}>
       Resume now
-    </button>
+    </Button>
   );
 
   const chat = (
@@ -926,17 +926,17 @@ export function ChatView({
               ? "This folder is not trusted in perch: perch refuses the agent's file writes and asks for every edit."
               : "Project settings of this folder are not loaded (hooks, permission rules, MCP servers): it is not trusted in perch."}
           </span>
-          <button type="button" className="button" disabled={!host.live} onClick={() => void trust()}>
+          <Button disabled={!host.live} onClick={() => void trust()}>
             Trust folder
-          </button>
+          </Button>
         </div>
       )}
       {refusal !== undefined && (
         <div className="history-banner" role="alert">
           <span className="error">{refusal}</span>
-          <button type="button" className="button quiet" onClick={() => host.logs.dismiss(pane)}>
+          <Button variant="quiet" onClick={() => host.logs.dismiss(pane)}>
             Dismiss
-          </button>
+          </Button>
         </div>
       )}
       {log?.anchor !== undefined && (
@@ -945,9 +945,9 @@ export function ChatView({
             Older history from event {log.anchor}
             {paused ? `, the next ${log.events.length} events` : ""}
           </span>
-          <button type="button" className="button quiet" onClick={() => host.logs.release(pane)}>
+          <Button variant="quiet" onClick={() => host.logs.release(pane)}>
             Back to latest
-          </button>
+          </Button>
         </div>
       )}
       <div
@@ -1014,16 +1014,15 @@ export function ChatView({
         <div className="switch-back">
           <span className="muted">Runs on {providerName(agent.provider)} now.</span>
           {back.map((p) => (
-            <button
+            <Button
               key={p}
-              type="button"
-              className="button quiet"
+              variant="quiet"
               disabled={!host.live || switching}
               title={`Resume ${providerName(p)}'s own session with what happened since`}
               onClick={() => void handoff(p)}
             >
               Switch back to {providerName(p)}
-            </button>
+            </Button>
           ))}
         </div>
       )}
@@ -1035,16 +1034,15 @@ export function ChatView({
         <AttachmentList list={attached.list} onRemove={(key) => attached.remove([key])} />
         {host.files && (
           <>
-            <button
-              type="button"
-              className="icon-btn attach"
+            <IconButton
+              className="attach"
               aria-label="Attach files"
               title="Attach files (or drop or paste them)"
               disabled={!canAttach}
               onClick={() => picker.current?.click()}
             >
               <Icon name="paperclip" />
-            </button>
+            </IconButton>
             <input
               ref={picker}
               type="file"
@@ -1055,10 +1053,10 @@ export function ChatView({
                 e.target.value = "";
               }}
             />
-            <button type="button" className="icon-btn preview-button" aria-label="Preview a file"
+            <IconButton className="preview-button" aria-label="Preview a file"
               title="Preview a file from this folder" onClick={(event) => showPreview(null, event.currentTarget)}>
               <Icon name="eye" />
-            </button>
+            </IconButton>
           </>
         )}
         {dictation.active && <DictationPanel dictation={dictation} />}
@@ -1106,15 +1104,15 @@ export function ChatView({
           }}
         />
         {agent.busy && (
-          <button type="button" className="button" disabled={!host.live} onClick={() => void host.interrupt(pane)}>
+          <Button disabled={!host.live} onClick={() => void host.interrupt(pane)}>
             Stop
-          </button>
+          </Button>
         )}
         <MicButton dictation={dictation} disabled={!host.live} />
-        <button type="submit" className="send" aria-label={queues ? "Queue" : "Send"} title={queues ? "Queue (Enter)" : "Send (Enter)"}
+        <Pressable type="submit" className="send" aria-label={queues ? "Queue" : "Send"} title={queues ? "Queue (Enter)" : "Send (Enter)"}
           disabled={!host.live || sending || !sendable || dictation.active}>
           <Icon name="arrowUp" />
-        </button>
+        </Pressable>
         {dictated && text !== "" && !dictation.active && (
           <p className="dict-note faint">
             <Icon name="mic" />
@@ -1161,9 +1159,9 @@ function ThreadLink({ item, host }: { item: Extract<Item, { type: "link" }>; hos
   const at = typeof e.ts === "number" ? new Date(e.ts).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }) : "";
   const link =
     other !== null ? (
-      <button type="button" className="link-btn" onClick={() => host.openPane(other)}>
+      <Pressable className="link-btn" onClick={() => host.openPane(other)}>
         {name}
-      </button>
+      </Pressable>
     ) : (
       <b title="That thread is closed">{name}</b>
     );
@@ -1218,9 +1216,9 @@ function ContinueBar({ meta, host }: { meta: PaneMeta; host: AgentHost }) {
             {at !== null ? `auto-compacts at ~${at}%, ` : ""}a fresh thread keeps more detail
           </span>
           <span className="spacer" />
-          <button type="button" className="button" disabled={!host.live || asking} onClick={() => void ask()}>
+          <Button disabled={!host.live || asking} onClick={() => void ask()}>
             Continue in new thread
-          </button>
+          </Button>
         </>
       )}
       {brief?.state === "waiting" && (
@@ -1246,9 +1244,9 @@ function ContinueBar({ meta, host }: { meta: PaneMeta; host: AgentHost }) {
         <>
           <span className="continue-note">Handoff brief ready: it opens as a draft, nothing is sent</span>
           <span className="spacer" />
-          <button type="button" className="button primary" onClick={() => host.continueIn(meta.id)}>
+          <Button variant="primary" onClick={() => host.continueIn(meta.id)}>
             Open in new thread
-          </button>
+          </Button>
         </>
       )}
       {error && <span className="error">{error}</span>}
@@ -1304,9 +1302,9 @@ function ChatItem({
             <span className="strong">{visible(item.title)}</span>
             <span className="faint">{visible(item.status)}</span>
             {pane !== null && (
-              <button type="button" className="link-btn" onClick={() => host.openPane(pane)}>
+              <Pressable className="link-btn" onClick={() => host.openPane(pane)}>
                 Open helper
-              </button>
+              </Pressable>
             )}
           </div>
           <div className="msg assistant md"><Markdown text={visible(item.text)} /></div>
@@ -1371,10 +1369,10 @@ function ChatItem({
           <div className="done-stats">{item.files === 1 ? "1 file edited" : `${item.files} files edited`}</div>
           {(settle || forkControls) && (
             <div className="done-actions fork-actions">
-              {settle && <button type="button" className="button quiet" title="Done for now: folds under Settled" onClick={settle}>
+              {settle && <Button variant="quiet" title="Done for now: folds under Settled" onClick={settle}>
                 <Icon name="check" />
                 Settle
-              </button>}
+              </Button>}
               {forkControls}
             </div>
           )}
@@ -1606,34 +1604,32 @@ export function PermissionAnswer({
       )}
       <div className="row">
         {canAllow ? (
-          <button type="button" className="button primary" disabled={off} onClick={() => void send("allow")}>
+          <Button variant="primary" disabled={off} onClick={() => void send("allow")}>
             Allow
-          </button>
+          </Button>
         ) : (
           open && (
-            <button type="button" className="button primary" onClick={open}>
+            <Button variant="primary" onClick={open}>
               Open to review
-            </button>
+            </Button>
           )
         )}
-        <button
-          type="button"
-          className="button deny"
+        <Button
+          variant="deny"
           disabled={off}
           onClick={() => (denying ? void send("deny", undefined, reason.trim() || undefined) : setDenying(true))}
         >
           Deny
-        </button>
+        </Button>
         {canAllow && suggestions.length > 0 && (
-          <button
-            type="button"
-            className="button"
+          <Button
+           
             disabled={off}
             title={suggestionLabel(suggestions[pick], pending.tool_name)}
             onClick={() => void send("always", pick)}
           >
             Always allow
-          </button>
+          </Button>
         )}
       </div>
       {canAllow && suggestions.length > 1 && (
@@ -1667,9 +1663,9 @@ export function PermissionAnswer({
             aria-label="Reason for denying"
             autoFocus
           />
-          <button type="submit" className="button" disabled={off}>
+          <Button type="submit" disabled={off}>
             Send deny
-          </button>
+          </Button>
         </form>
       )}
       {error && <p className="error">{error}</p>}

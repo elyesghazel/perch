@@ -1,8 +1,8 @@
 // Turn a No folder chat into a workspace (#111): move its folder out of the
 // chats dir, then start a new thread there with the same provider.
 import { useState } from "react";
-import { Dialog } from "./palette";
 import { basename } from "./model";
+import { Button, Dialog } from "./ui";
 
 export function ChatMove({
   cwd,
@@ -51,12 +51,12 @@ export function ChatMove({
         />
         {error && <p className="error small" role="alert">{error}</p>}
         <div className="dialog-actions">
-          <button type="button" className="button quiet" onClick={onClose}>
+          <Button variant="quiet" onClick={onClose}>
             Cancel
-          </button>
-          <button type="submit" className="button primary" disabled={busy || !live}>
+          </Button>
+          <Button type="submit" variant="primary" disabled={busy || !live}>
             Move
-          </button>
+          </Button>
         </div>
       </form>
     </Dialog>
