@@ -850,6 +850,30 @@ mod tests {
     }
 
     #[test]
+    fn context_fork_uses_the_latest_completed_codex_turn() {
+        let mut h = harness("context-codex-fork", true);
+        let pane = h.new_codex(None);
+        prompt_and_wait(&mut h, pane, "first");
+        prompt_and_wait(&mut h, pane, "second");
+        let id = agent(&h, pane).id.clone();
+        let fork = |agent: &str| Command::AgentForkLatest {
+            pane,
+            agent: agent.into(),
+        };
+        h.attach_as(7, true);
+        assert!(h.server.command(7, fork(&id)).is_err());
+        assert!(h.server.command(0, fork("stale")).is_err());
+        h.server.command(0, fork(&id)).unwrap();
+        let copy = h.server.focused.unwrap();
+        assert_ne!(copy, pane);
+        assert!(
+            h.events(copy)
+                .iter()
+                .any(|e| e["kind"] == "user" && e["text"] == "second")
+        );
+    }
+
+    #[test]
     fn a_native_codex_fork_branches_at_the_selected_turn() {
         let mut h = harness("native-codex-fork", true);
         let source = h.new_codex(None);

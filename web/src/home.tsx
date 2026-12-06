@@ -59,7 +59,7 @@ interface HomeProps {
   /** Pending from Ctrl+N (open the folder list) or Ctrl+Alt+N (No
    * folder); Home acts on it once, also right after mounting, then calls
    * `onPickDone`. */
-  pickFolder?: { chat: boolean } | null;
+  pickFolder?: { chat: boolean; path?: string } | null;
   onPickDone?(): void;
   /** The daemon makes No folder chats (feature "chats"); older ones can't. */
   noFolder?: boolean;
@@ -163,8 +163,8 @@ export function Home({ projects, env, onStart, onOpen, draft, onDiscard, pickFol
   useEffect(() => {
     if (!keyPick) return;
     onPickDone?.();
-    if (keyPick.chat && noFolder) {
-      pickFolder(NO_FOLDER);
+    if (keyPick.path || (keyPick.chat && noFolder)) {
+      pickFolder(keyPick.path ? { path: keyPick.path, branch: null } : NO_FOLDER);
       setOpen(null);
       box.current?.focus();
     } else {

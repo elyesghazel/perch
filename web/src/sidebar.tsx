@@ -1,3 +1,5 @@
+import type { WorkspaceMeta } from "./protocol";
+import { contextTarget, type ContextAction } from "./context-menu";
 // Sidebar, grouped by what needs attention (#99): search, Overview and Memory,
 // what needs you, the project > workspace > agent tree with one state ring per
 // agent, rooms, and the watchers at the bottom above the footer.
@@ -60,6 +62,7 @@ export interface WatchSection {
   /** The watcher whose detail is open. */
   selected: WatchSelection | null;
   onOpen(row: WatchRow): void;
+  context(row: WatchRow): ContextAction[];
   onNew(): void;
   /** Absent when the daemon cannot draft a watcher from words. */
   onDescribe?(): void;
@@ -77,6 +80,8 @@ export interface SidebarProps {
   focused: PaneId | null;
   /** Thread rows can be dragged onto a pane edge (#123). */
   dragThreads?: boolean;
+  threadContext(pane: PaneMeta): ContextAction[];
+  workspaceContext(ws: WorkspaceMeta): ContextAction[];
   onWorkspace(ws: number): void;
   onPane(ws: number, pane: PaneId): void;
   archived: PaneMeta[];
@@ -153,6 +158,7 @@ export function Sidebar(props: SidebarProps) {
           <Pressable
             key={pane.id}
             className="ag flat needs"
+            ref={contextTarget(() => props.threadContext(pane))}
             onClick={() => props.onPane(ws.id, pane.id)}
             title={visible(pane.ring?.message || pane.last_message || pane.title)}
           >
@@ -190,6 +196,7 @@ export function Sidebar(props: SidebarProps) {
             focused={view === "panes" ? props.focused : null}
             onPane={props.onPane}
             onNew={props.onNewRoom}
+            context={props.threadContext}
             groups={groups}
           />
         )}
@@ -276,8 +283,9 @@ function urgentOf(states: Activity[]): Activity | undefined {
   return states.length ? states.reduce(moreUrgent) : undefined;
 }
 
-function Rooms({ rooms, focused, onPane, onNew, groups }: {
+function Rooms({ rooms, focused, onPane, onNew, groups, context }: {
   rooms: RoomRow[];
+  context: SidebarProps["threadContext"];
   focused: PaneId | null;
   onPane(ws: number, pane: PaneId): void;
   onNew(): void;
@@ -303,6 +311,7 @@ function Rooms({ rooms, focused, onPane, onNew, groups }: {
               <Pressable
                 key={pane.id}
                 className={`srow${pane.id === focused ? " selected" : ""}`}
+                ref={contextTarget(() => context(pane))}
                 onClick={() => onPane(ws, pane.id)}
                 title={`${visible(pane.title)}: ${names}`}
               >
@@ -340,6 +349,7 @@ function WatchList({ watch, open, groups }: { watch: WatchSection; open: boolean
               key={`${row.kind}-${row.id}`}
               className={`srow ${row.dot}${selected ? " selected" : ""}`}
               data-watch={`${row.kind}-${row.id}`}
+              ref={contextTarget(() => watch.context(row))}
               aria-current={selected ? "page" : undefined}
               onClick={() => watch.onOpen(row)}
               title={`${visible(row.name)}: ${row.meta}`}
@@ -362,7 +372,7 @@ function WatchList({ watch, open, groups }: { watch: WatchSection; open: boolean
   );
 }
 
-function SideFoot({ onSettings, archived, onRestore, clients, footer }: SidebarProps) {
+function SideFoot({ onSettings, archived, onRestore, clients, footer, threadContext }: SidebarProps) {
   const [open, setOpen] = useState(false);
   const shown = open && archived.length > 0;
   const foot = useRef<HTMLElement>(null);
@@ -382,7 +392,7 @@ function SideFoot({ onSettings, archived, onRestore, clients, footer }: SidebarP
   }, [shown]);
   return (
     <footer className="side-foot" ref={foot}>
-      {shown && <Archived threads={archived} onRestore={onRestore} />}
+      {shown && <Archived threads={archived} onRestore={onRestore} context={threadContext} />}
       <IconButton aria-label="Settings" title="Settings" onClick={onSettings}>
         <Icon name="sliders" />
       </IconButton>
@@ -422,6 +432,8 @@ interface TreeProps {
   newTaskOpen: boolean;
   onNewChat?(): void;
   dragThreads?: boolean;
+  threadContext(pane: PaneMeta): ContextAction[];
+  workspaceContext(ws: WorkspaceMeta): ContextAction[];
 }
 
 function dragRow(pane: PaneId) {
@@ -459,7 +471,7 @@ export function splitSettled(agents: AgentNode[]): { shown: AgentNode[]; settled
 }
 
 /** Archived threads (#32): in no workspace until restored. */
-function Archived({ threads, onRestore }: { threads: PaneMeta[]; onRestore(pane: PaneMeta): void }) {
+function Archived({ threads, onRestore, context }: { threads: PaneMeta[]; onRestore(pane: PaneMeta): void; context: SidebarProps["threadContext"] }) {
   return (
     <div className="side-archived" aria-label="Archived threads">
       <ul className="agents settled-list">
@@ -467,6 +479,7 @@ function Archived({ threads, onRestore }: { threads: PaneMeta[]; onRestore(pane:
           <li key={pane.id}>
             <Pressable
               className="ag flat is-settled"
+              ref={contextTarget(() => context(pane))}
               onClick={() => onRestore(pane)}
               title={`Restore ${visible(pane.title)}`}
             >
@@ -534,7 +547,9 @@ function AgentTree(props: TreeProps) {
         return (
         <section key={project.key} className="proj">
           {groupOf(project) === "workspaces" && (
-            <h3 className="proj-h" title={project.title}>
+            <h3 className="proj-h" title={project.title}
+              tabIndex={parts.length === 1 ? 0 : undefined}
+              ref={parts.length === 1 ? contextTarget(() => props.workspaceContext(parts[0].w.ws)) : undefined}>
               <Icon name="folder" />
               <span className="proj-name">{project.label}</span>
               {/^[/~]/.test(project.title) && <span className="path">{shortPath(project.title)}</span>}
@@ -548,6 +563,7 @@ function AgentTree(props: TreeProps) {
                 <li key={w.ws.id} className={`wt${selected ? " active" : ""}`}>
                   <Pressable
                     className={`wt-h ${w.activity}`}
+                    ref={contextTarget(() => props.workspaceContext(w.ws))}
                     aria-current={selected ? "true" : undefined}
                     onClick={() => onWorkspace(w.ws.id)}
                     title={w.ws.worktree ? `${w.label} · worktree ${w.ws.worktree.branch} at ${w.ws.worktree.path}` : w.label}
@@ -589,6 +605,7 @@ function AgentTree(props: TreeProps) {
                           <li key={pane.id}>
                             <Pressable
                               className={`ag ${state}${current ? " selected" : ""}${depth > 0 ? " sub" : ""}`}
+                              ref={contextTarget(() => props.threadContext(pane))}
                               style={depth > 1 ? { paddingLeft: `${2.125 + depth * 1.125}rem` } : undefined}
                               onClick={() => onPane(workspaceByPane.get(pane.id) ?? w.ws.id, pane.id)}
                               title={note || visible(pane.title)}
@@ -640,6 +657,7 @@ function AgentTree(props: TreeProps) {
                     <li key={pane.id}>
                       <Pressable
                         className={`ag sub is-settled${ws === selectedWs && pane.id === focused ? " selected" : ""}`}
+                        ref={contextTarget(() => props.threadContext(pane))}
                         onClick={() => onPane(ws, pane.id)}
                         title={pane.agent?.continued_to ? `Continued in ${visible(pane.agent.continued_to.title)}` : visible(pane.title)}
                       >

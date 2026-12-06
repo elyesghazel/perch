@@ -331,6 +331,7 @@ export type Command =
       op: "new_workspace";
       preset: string;
       cwd_from: PaneId | null;
+      cwd?: string;
       area: { width: number; height: number };
       worktree?: WorktreeSpec;
     }
@@ -363,8 +364,11 @@ export type Command =
       continue_from?: PaneId;
     }
   | { op: "agent_brief"; pane: PaneId }
+  | { op: "agent_rename"; pane: PaneId; agent: string; title: string }
+  | { op: "agent_fork_latest"; pane: PaneId; agent: string }
+  | { op: "pane_folder_trust"; pane: PaneId; folder: string; trusted: boolean }
   | { op: "agent_fork"; pane: PaneId; agent: string; event: number; replacement?: string }
-  | { op: "agent_set_mode"; pane: PaneId; mode: string; confirm_bypass?: boolean }
+  | { op: "agent_set_mode"; pane: PaneId; agent?: string; mode: string; confirm_bypass?: boolean }
   /** Switch model and effort from the next turn on (#77); null: the default. */
   | { op: "agent_set_model"; pane: PaneId; model: string | null; effort: string | null }
   | { op: "agent_prompt"; pane: PaneId; text: string }
@@ -408,6 +412,7 @@ export type Request =
   | { op: "schedule_run"; id: number; rev?: number }
   | { op: "schedule_get"; id: number }
   | { op: "schedule_enable"; id: number; enabled: boolean; rev: number }
+  | { op: "agent_reply"; pane: PaneId; agent: string }
   | { op: "watcher_get"; id: number }
   | { op: "watcher_item_get"; item: number }
   | { op: "watcher_save"; watcher: WatcherSpec; new_secret?: boolean }

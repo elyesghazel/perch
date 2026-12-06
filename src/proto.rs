@@ -194,6 +194,8 @@ pub enum Command {
     /// scope, never from inside a pane; Bypass needs `confirm_bypass`.
     AgentSetMode {
         pane: PaneId,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        agent: Option<String>,
         mode: String,
         #[serde(default, skip_serializing_if = "std::ops::Not::not")]
         confirm_bypass: bool,
@@ -1311,6 +1313,11 @@ pub enum Request {
     /// Watcher summaries, with the same scope as the watcher subscription.
     WatcherList,
     /// One watcher configuration, or the prompt and result of one item.
+    /// The completed reply for the specified thread, as in read --reply.
+    AgentReply {
+        pane: PaneId,
+        agent: String,
+    },
     WatcherGet {
         id: u64,
     },
@@ -1732,6 +1739,7 @@ impl Request {
             self,
             Request::AgentsPurge { .. }
                 | Request::Search(_)
+                | Request::AgentReply { .. }
                 | Request::SetupStatus
                 | Request::AppearanceSet { .. }
                 | Request::SetupDefaults { .. }

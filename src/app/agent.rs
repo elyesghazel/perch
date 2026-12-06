@@ -335,6 +335,7 @@ impl App {
                 let next = chat::next_safe_mode(&meta.provider, &meta.permission_mode);
                 self.agent_cmd(Command::AgentSetMode {
                     pane,
+                    agent: None,
                     mode: next.into(),
                     confirm_bypass: false,
                 });
@@ -501,6 +502,7 @@ impl App {
         match target {
             ModeTarget::Pane(pane) => self.agent_cmd(Command::AgentSetMode {
                 pane,
+                agent: None,
                 mode: mode.into(),
                 confirm_bypass: confirmed && mode == BYPASS,
             }),

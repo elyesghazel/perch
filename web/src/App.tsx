@@ -1,5 +1,8 @@
 import { profilesOf, runningAgents } from "./mentions";
 import { Dismiss } from "./dismiss";
+import { watcherMenu, scheduleMenu } from "./watch-menu";
+import { type ContextAction, copyContextText } from "./context-menu";
+import { safeModes } from "./modes";
 import { DictationEnv, DictationOffer, DictationShown } from "./dictate";
 import { DictationInstall } from "./dictate-install";
 import { archivedThreads, threadChoices } from "./threads";
@@ -358,7 +361,16 @@ function Session({ name, openHome, systemLight, onRetry, onPaired }: SessionProp
   const [sideHidden, setSideHidden] = useState(false);
   const [findOpen, setFindOpen] = useState(false);
   const [closed, setClosed] = useState<PaneId[]>([]);
-  const [homeKey, setHomeKey] = useState<{ chat: boolean } | null>(null);
+  const [contextDialog, setContextDialog] = useState<
+    | { kind: "rename" | "mode"; pane: PaneMeta }
+    | { kind: "confirm"; title: string; message: string; run(): Promise<void>; danger?: boolean }
+    | null
+  >(null);
+  const [contextTitle, setContextTitle] = useState("");
+  const [contextError, setContextError] = useState("");
+  const [contextBusy, setContextBusy] = useState(false);
+  const [watchEdit, setWatchEdit] = useState<WatchSelection | null>(null);
+  const [homeKey, setHomeKey] = useState<{ chat: boolean; path?: string } | null>(null);
   const mainBox = useRef<HTMLElement>(null);
   /** Pull requests seen per workspace, for the sidebar badge (#83). */
   const [prs, setPrs] = useState<Record<number, PrInfo>>({});
@@ -1007,9 +1019,9 @@ function Session({ name, openHome, systemLight, onRetry, onPaired }: SessionProp
     };
   }
 
-  async function newWorkspace(preset: string) {
+  async function newWorkspace(preset: string, cwd?: string) {
     expectSpawn.current = true;
-    const result = await command({ op: "new_workspace", preset, cwd_from: focused, area: newArea() });
+    const result = await command({ op: "new_workspace", preset, cwd_from: focused, cwd, area: newArea() });
     if ("Err" in result) {
       expectSpawn.current = false;
       setNotice(result.Err);
@@ -1809,7 +1821,199 @@ function Session({ name, openHome, systemLight, onRetry, onPaired }: SessionProp
       )}
     </>
   );
-  const overview = <Overview projects={projects} live={live} actions={inboxActions} />;
+  const contextCommands = features.includes("context_commands");
+  const threadIcons = { settle: "check", archive: "archive", restore: "refresh", pin: "pin", unpin: "pin" } as const;
+
+  async function contextCommand(op: Command) {
+    const result = await command(op);
+    if ("Err" in result) throw new Error(result.Err);
+    return result.Ok;
+  }
+
+  function showContext(next: NonNullable<typeof contextDialog>) {
+    setContextError("");
+    setContextDialog(next);
+  }
+
+  async function applyContext(run: () => Promise<void>) {
+    setContextBusy(true);
+    setContextError("");
+    try {
+      await run();
+      setContextDialog(null);
+    } catch (error) {
+      setContextError(error instanceof Error ? error.message : "The action failed.");
+    } finally {
+      setContextBusy(false);
+    }
+  }
+
+  function threadContext(meta: PaneMeta): ContextAction[] {
+    const agent = meta.agent;
+    if (agent?.archived) {
+      return [{ label: "Restore thread", icon: "refresh", disabled: !live, run: () => restore(meta) }];
+    }
+    const source = workspaceOf(workspaces, meta.id);
+    const target = focused !== null && focused !== meta.id ? workspaceOf(workspaces, focused) : null;
+    const canSplit = !phone && target && (source?.id === target.id || (!source?.worktree && !target.worktree));
+    const actions: ContextAction[] = [
+      { label: "Open", icon: "chat", run: () => openPane(meta.id) },
+      { label: "Open in new pane", icon: "split", disabled: !live || !canMove || !canSplit,
+        run: () => { if (focused !== null) return movePane(meta.id, focused, "Right"); } },
+    ];
+    if (agent && contextCommands) {
+      actions.push({ label: "Rename", icon: "pencil", disabled: !live, run: () => {
+        setContextTitle(visible(meta.title));
+        showContext({ kind: "rename", pane: meta });
+      } });
+    }
+    if (agent && threads) {
+      actions.push(...threadChoices(agent).map((choice) => ({
+        label: choice.label, icon: threadIcons[choice.action], disabled: !live || choice.disabled,
+        run: () => thread(meta, choice.action),
+      })));
+    }
+    if (agent) {
+      actions.push(
+        { label: "Change mode", icon: "shield", disabled: !live || !agent.running || !contextCommands,
+          run: () => showContext({ kind: "mode", pane: meta }) },
+        { label: "Copy reply", icon: "copy", disabled: !live || !contextCommands || agent.busy,
+          run: () => copyContextText(request({ op: "agent_reply", pane: meta.id, agent: agent.id }).then((result) => {
+            if ("Err" in result) throw new Error(result.Err);
+            const body = result.Ok as { reply?: string; error?: string } | null;
+            if (typeof body?.reply !== "string") throw new Error(body?.error ?? "The reply is unavailable.");
+            return visible(body.reply);
+          })) },
+        { label: "Fork", icon: "branch", disabled: !live || !contextCommands || agent.provider !== "codex" || agent.busy,
+          run: async () => {
+            const pane = await contextCommand({ op: "agent_fork_latest", pane: meta.id, agent: agent.id });
+            if (typeof pane === "number") setPendingOpen(pane);
+          } },
+      );
+    }
+    actions.push({ label: "Close", icon: "x", danger: true, disabled: !live, run: () => showContext({
+      kind: "confirm", title: "Close thread", message: `Close ${visible(meta.title)}?`, danger: true,
+      run: async () => { await contextCommand({ op: "close", pane: meta.id }); },
+    }) });
+    return actions;
+  }
+
+  function workspaceContext(ws: WorkspaceMeta): ContextAction[] {
+    const meta = panes.get(ws.focus);
+    const folder = meta?.cwd;
+    const actions: ContextAction[] = [
+      { label: "New agent here", icon: "plus", disabled: !live || !folder, run: () => {
+        if (!folder) return;
+        setDraft(null);
+        show("home");
+        setHomeKey({ chat: false, path: folder });
+      } },
+      { label: "New terminal", icon: "term", disabled: !live || !folder, run: () => newWorkspace("shell", folder ?? undefined) },
+      { label: "Open diff", icon: "branch", disabled: !live || !features.includes("diff") || !(ws.worktree || meta?.project),
+        run: () => { openPane(ws.focus); setDiffOpen(true); } },
+      { label: "Reveal path (copy)", icon: "copy", disabled: !folder,
+        run: () => copyContextText(folder ?? "") },
+    ];
+    if (folder && contextCommands) {
+      for (const trusted of [true, false]) {
+        const title = trusted ? "Trust folder" : "Untrust folder";
+        actions.push({ label: title, icon: "shield", disabled: !live, run: () => showContext({
+          kind: "confirm", title,
+          message: trusted ? `Allow project settings to load in ${visible(folder)}?` : `Block project settings for future starts in ${visible(folder)}?`,
+          run: async () => { await contextCommand({ op: "pane_folder_trust", pane: ws.focus, folder, trusted }); },
+        }) });
+      }
+    }
+    actions.push({ label: "Close workspace", icon: "x", danger: true, disabled: !live, run: () => {
+      setClosingWs(ws.id);
+      setDialog("close-ws");
+    } });
+    return actions;
+  }
+
+  const contextOverlay = contextDialog && (
+    <Dialog label={contextDialog.kind === "confirm" ? contextDialog.title : contextDialog.kind === "mode" ? "Change mode" : "Rename thread"}
+      onClose={() => { if (!contextBusy) setContextDialog(null); }}>
+      <div onKeyDown={(event) => {
+        if (event.key === "Escape" && !contextBusy) setContextDialog(null);
+      }}>
+      {contextDialog.kind === "rename" && (
+        <form onSubmit={(event) => {
+          event.preventDefault();
+          const pane = contextDialog.pane;
+          void applyContext(async () => {
+            await contextCommand({ op: "agent_rename", pane: pane.id, agent: pane.agent!.id, title: contextTitle });
+          });
+        }}>
+          <label>Thread title<input autoFocus required maxLength={256} value={contextTitle}
+            onChange={(event) => setContextTitle(event.target.value)} /></label>
+          <div className="dialog-actions">
+            <Button disabled={contextBusy} onClick={() => setContextDialog(null)}>Cancel</Button>
+            <Button type="submit" variant="primary" disabled={!live || contextBusy || !contextTitle.trim()}>Rename</Button>
+          </div>
+        </form>
+      )}
+      {contextDialog.kind === "mode" && (() => {
+        const pane = contextDialog.pane;
+        const agent = pane.agent!;
+        return <div className="actions">{safeModes(agent.provider).map((mode) => (
+          <Button key={mode.id} disabled={!live || contextBusy || agent.permission_mode === mode.id}
+            onClick={() => void applyContext(async () => {
+              await contextCommand({ op: "agent_set_mode", pane: pane.id, agent: agent.id, mode: mode.id });
+            })}>{mode.label}</Button>
+        ))}</div>;
+      })()}
+      {contextDialog.kind === "confirm" && <>
+        <p>{contextDialog.message}</p>
+        <div className="dialog-actions">
+          <Button autoFocus disabled={contextBusy} onClick={() => setContextDialog(null)}>Cancel</Button>
+          <Button variant={contextDialog.danger ? "danger" : "primary"} disabled={!live || contextBusy}
+            onClick={() => void applyContext(contextDialog.run)}>{contextDialog.title}</Button>
+        </div>
+      </>}
+      {contextError && <p className="error" role="alert">{visible(contextError)}</p>}
+      </div>
+    </Dialog>
+  );
+
+  function watchContext(selection: WatchSelection, edit?: () => void, disabled = false): ContextAction[] {
+    const { id, kind } = selection;
+    const available = live && !disabled;
+    const chooseEdit = edit ?? (() => {
+      showWatchers(selection);
+      setWatchEdit(selection);
+    });
+    const confirmDelete = (name: string, remove: () => Promise<void>) => showContext({
+      kind: "confirm", title: `Delete ${kind}`, message: `Delete ${visible(name)}?`, run: remove, danger: true,
+    });
+    const check = (error: string | null) => { if (error) throw new Error(error); };
+    if (kind === "schedule") {
+      const row = schedules?.find((item) => item.id === id);
+      if (!row) return [];
+      return scheduleMenu(row, available, {
+        edit: chooseEdit,
+        run: async () => check(await scheduleActions.runNow(id, row.rev)),
+        enable: async (enabled) => check(await scheduleActions.enable(id, enabled, row.rev ?? 0)),
+        remove: () => confirmDelete(row.name, async () => check(await scheduleActions.remove(id, row.rev))),
+      });
+    }
+    const row = watchers?.find((item) => item.id === id);
+    if (!row) return [];
+    async function perform(op: Request) {
+      const result = await request(op);
+      if ("Err" in result) throw new Error(result.Err);
+      const outcome = result.Ok as { ok?: boolean; error?: string } | null;
+      if (!outcome?.ok) throw new Error(outcome?.error ?? "The watcher action failed.");
+    }
+    return watcherMenu(row, available, {
+      edit: chooseEdit,
+      run: () => perform({ op: "watcher_poll", id }),
+      enable: (enabled) => perform({ op: "watcher_enable", id, rev: row.rev, enabled }),
+      remove: () => confirmDelete(row.name, () => perform({ op: "watcher_delete", id, rev: row.rev })),
+    });
+  }
+
+  const overview = <Overview projects={projects} live={live} actions={inboxActions} context={threadContext} />;
   // A detail whose watcher or schedule is gone falls back to the list.
   const detail = watching &&
     (watching.kind === "watcher" ? watchers : schedules)?.some((item) => item.id === watching.id)
@@ -1821,7 +2025,9 @@ function Session({ name, openHome, systemLight, onRetry, onPaired }: SessionProp
       .map((p) => p.name)}
       live={live} request={request} open={inboxActions.open}
       only={detail ? (detail.kind === "watcher" ? detail.id : null) : undefined}
-      create={newWatcher} onCreated={() => setNewWatcher(null)} />
+      create={newWatcher} onCreated={() => setNewWatcher(null)}
+      editId={watchEdit?.kind === "watcher" ? watchEdit.id : null} onEditDone={() => setWatchEdit(null)}
+      context={(id, edit, disabled) => watchContext({ kind: "watcher", id }, edit, disabled)} />
   );
   const watchersView = (
     <>
@@ -1846,6 +2052,8 @@ function Session({ name, openHome, systemLight, onRetry, onPaired }: SessionProp
         actions={scheduleActions}
         create={newSchedule}
         onCreated={() => setNewSchedule(false)}
+        editId={watchEdit?.kind === "schedule" ? watchEdit.id : null} onEditDone={() => setWatchEdit(null)}
+        context={(id, edit) => watchContext({ kind: "schedule", id }, edit)}
         only={detail ? (detail.kind === "schedule" ? detail.id : null) : undefined}
       >
         {watcherList}
@@ -1878,6 +2086,8 @@ function Session({ name, openHome, systemLight, onRetry, onPaired }: SessionProp
     </Pressable>
   );
   const sidebar: SidebarProps = {
+    threadContext,
+    workspaceContext,
     dragThreads: !phone && canMove && status.kind === "live",
     env: machine,
     machines: envs.list.length ? <Machines envs={envs} live={status.kind === "live"} /> : undefined,
@@ -1919,6 +2129,7 @@ function Session({ name, openHome, systemLight, onRetry, onPaired }: SessionProp
       ? {
           rows: watchRows(watchers, schedules, now * 1000),
           selected: detail,
+          context: watchContext,
           onOpen: (row) => showWatchers({ kind: row.kind, id: row.id }),
           onNew: () => newWatch("form"),
           onDescribe: watchers ? () => newWatch("describe") : undefined,
@@ -1986,7 +2197,7 @@ function Session({ name, openHome, systemLight, onRetry, onPaired }: SessionProp
           diff={canDiff && diffOpen && workspace ? diffPanel(workspace.id) : undefined}
           onPalette={() => setDialog("palette")}
           banners={banners}
-          dialogs={dialogs}
+          dialogs={<>{dialogs}{contextOverlay}</>}
         />
         </DictationOffer.Provider>
       </DictationEnv.Provider>
@@ -2196,6 +2407,7 @@ function Session({ name, openHome, systemLight, onRetry, onPaired }: SessionProp
           ))}
         </footer>
         {dialogs}
+        {contextOverlay}
       </div>
       </DictationOffer.Provider>
     </DictationEnv.Provider>

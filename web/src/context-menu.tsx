@@ -3,6 +3,7 @@ import { createPortal } from "react-dom";
 import { Icon, type IconName } from "./icons";
 import { safeHref } from "./markdown";
 import { Menu, MenuItem } from "./ui";
+import { visible } from "./visible";
 import { PHONE_QUERY } from "./viewport";
 
 export interface ContextAction {
@@ -40,9 +41,21 @@ export function setNativeContextMenu(enabled: boolean) {
   if (import.meta.env.DEV) sessionStorage.setItem(NATIVE_MENU, String(enabled));
 }
 
-export async function copyContextText(text: string) {
-  if (!navigator.clipboard) throw new Error("Clipboard is unavailable in this window.");
-  await navigator.clipboard.writeText(text);
+export async function copyContextText(text: string | Promise<string>) {
+  if (!navigator.clipboard) {
+    if (typeof text !== "string") void text.catch(() => undefined);
+    throw new Error("Clipboard is unavailable in this window.");
+  }
+  if (typeof text === "string") {
+    await navigator.clipboard.writeText(text);
+  } else if (typeof ClipboardItem !== "undefined" && navigator.clipboard.write) {
+    // Start the clipboard operation in the click, even if the data is still loading.
+    await navigator.clipboard.write([new ClipboardItem({
+      "text/plain": text.then((value) => new Blob([value], { type: "text/plain" })),
+    })]);
+  } else {
+    await navigator.clipboard.writeText(await text);
+  }
 }
 
 function fieldActions(field: HTMLInputElement | HTMLTextAreaElement): ContextAction[] {
@@ -60,9 +73,10 @@ function fieldActions(field: HTMLInputElement | HTMLTextAreaElement): ContextAct
         const start = field.selectionStart;
         const end = field.selectionEnd;
         const value = field.value;
+        const active = document.activeElement;
         await copyContextText(selected());
         if (!field.isConnected || field.disabled || field.readOnly || field.value !== value ||
-            field.selectionStart !== start || field.selectionEnd !== end) return;
+            field.selectionStart !== start || field.selectionEnd !== end || document.activeElement !== active) return;
         field.focus();
         document.execCommand("delete");
       },
@@ -91,9 +105,10 @@ function linkActions(anchor: HTMLAnchorElement): ContextAction[] {
   const href = safeHref(anchor.href);
   if (!href) return [];
   return [
-    { label: anchor.hasAttribute("download") ? "Download" : "Open", icon: "file", run: () => anchor.click() },
+    { label: anchor.hasAttribute("download") ? "Download" : "Open", icon: "file",
+      run: () => { if (safeHref(anchor.href) === href) anchor.click(); } },
     ...(!anchor.hasAttribute("download") ? [
-      { label: "Open in browser", icon: "eye", run: () => { window.open(href, "_blank", "noopener,noreferrer"); } },
+      { label: "Open in browser", icon: "external", run: () => { window.open(href, "_blank", "noopener,noreferrer"); } },
     ] as ContextAction[] : []),
     { label: "Copy link", icon: "copy", run: () => copyContextText(href) },
   ];
@@ -133,6 +148,7 @@ interface OpenMenu {
   x: number;
   y: number;
   sheet: boolean;
+  touch: boolean;
 }
 
 export function ContextMenus() {
@@ -155,7 +171,7 @@ export function ContextMenus() {
       if (press) window.clearTimeout(press.timer);
       press = null;
     }
-    function open(target: Element, x: number, y: number) {
+    function open(target: Element, x: number, y: number, touch = false) {
       const match = hit(target);
       if (!match?.actions.length || !target.isConnected) {
         close();
@@ -167,8 +183,15 @@ export function ContextMenus() {
         actions: match.actions,
         resolve: targets.has(match.anchor)
           ? () => targets.get(match.anchor)?.(match.anchor) ?? []
-          : () => match.actions,
+          : () => {
+            if (match.anchor instanceof HTMLInputElement || match.anchor instanceof HTMLTextAreaElement) {
+              return fieldActions(match.anchor);
+            }
+            if (match.anchor instanceof HTMLAnchorElement) return linkActions(match.anchor);
+            return match.actions;
+          },
         sheet: matchMedia(PHONE_QUERY).matches,
+        touch,
       };
       shown.current = next;
       setError("");
@@ -182,7 +205,8 @@ export function ContextMenus() {
       cancelPress();
       if (swallowed?.target === event.target && performance.now() < swallowed.until) return;
       const rect = event.target.getBoundingClientRect();
-      open(event.target, event.clientX || rect.left, event.clientY || rect.bottom);
+      open(event.target, event.detail === 0 && !event.clientX && !event.clientY ? rect.left : event.clientX,
+        event.detail === 0 && !event.clientX && !event.clientY ? rect.bottom : event.clientY);
     }
     function key(event: KeyboardEvent) {
       if (shown.current && (event.key === "Escape" || event.key === "Tab")) {
@@ -198,10 +222,10 @@ export function ContextMenus() {
       }
     }
     function down(event: PointerEvent) {
+      swallowed = null;
       if (event.target instanceof Node && surface.current?.contains(event.target)) return;
       close();
       cancelPress();
-      swallowed = null;
       if (nativeContextMenu() || event.pointerType !== "touch" || !event.isPrimary ||
           !(event.target instanceof Element) || !hit(event.target)?.actions.length) return;
       const { pointerId, clientX, clientY, target } = event;
@@ -209,7 +233,7 @@ export function ContextMenus() {
         id: pointerId, x: clientX, y: clientY,
         timer: window.setTimeout(() => {
           press = null;
-          if (open(target, clientX, clientY)) swallowed = { id: pointerId, target, until: Infinity };
+          if (open(target, clientX, clientY, true)) swallowed = { id: pointerId, target, until: Infinity };
         }, 550),
       };
     }
@@ -222,8 +246,7 @@ export function ContextMenus() {
       if (swallowed?.id === event.pointerId) swallowed.until = performance.now() + 500;
     }
     function click(event: MouseEvent) {
-      if (!swallowed || performance.now() >= swallowed.until || event.detail === 0 ||
-          !(event.target instanceof Element) || !swallowed.target.contains(event.target)) return;
+      if (!swallowed || performance.now() >= swallowed.until || event.detail === 0) return;
       swallowed = null;
       event.preventDefault();
       event.stopImmediatePropagation();
@@ -260,7 +283,7 @@ export function ContextMenus() {
       element.style.left = `${Math.max(8, Math.min(menu.x, innerWidth - element.offsetWidth - 8))}px`;
       element.style.top = `${Math.max(8, Math.min(menu.y, innerHeight - element.offsetHeight - 8))}px`;
     }
-    if (!menu.sheet) (element.querySelector<HTMLElement>('[role="menuitem"]:not(:disabled)') ?? element).focus({ preventScroll: true });
+    if (!menu.touch) (element.querySelector<HTMLElement>('[role="menuitem"]:not(:disabled)') ?? element).focus({ preventScroll: true });
   }, [menu]);
 
   return createPortal(<>
@@ -275,13 +298,13 @@ export function ContextMenus() {
               const action = menu.target.isConnected && menu.anchor.isConnected
                 ? menu.resolve().find((current) => current.label === item.label)
                 : undefined;
-              close(!menu.sheet);
+              close(!menu.touch);
               if (!action || item.disabled || action.disabled) return;
               void (async () => {
                 try {
-                  await action.run();
+                  await item.run();
                 } catch (err) {
-                  setError(err instanceof Error ? err.message : "The action failed.");
+                  setError(err instanceof Error ? visible(err.message) : "The action failed.");
                 }
               })();
             }}>

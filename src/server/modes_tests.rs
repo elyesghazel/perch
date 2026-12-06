@@ -50,6 +50,7 @@ fn new_agent(mode: Option<&str>, confirm: bool, h: &Harness) -> Command {
 fn set_mode(pane: u32, mode: &str, confirm: bool) -> Command {
     Command::AgentSetMode {
         pane,
+        agent: None,
         mode: mode.into(),
         confirm_bypass: confirm,
     }

@@ -901,7 +901,7 @@ impl Server {
     /// a worker thread; everything else now.
     pub(super) fn client_cmd(&mut self, client: ClientId, id: u64, command: Cmd) {
         if let Some(command) = self.worktree_cmd(client, command, Reply::Cmd(client, id)) {
-            let fork = matches!(command, Cmd::AgentFork { .. });
+            let fork = matches!(command, Cmd::AgentFork { .. } | Cmd::AgentForkLatest { .. });
             let result = self.command(client, command).map(|()| {
                 if fork {
                     json!(self.focused)

@@ -185,10 +185,13 @@ impl Server {
         if expected != dir {
             return Err("the pane's folder has changed".into());
         }
-        if trusted && session.agent.is_some() {
-            return self.trust_folder(pane);
-        }
         if trusted {
+            if dir.canonicalize().as_deref().ok() != Some(expected) {
+                return Err("the pane's folder no longer resolves to the same path".into());
+            }
+            if session.agent.is_some() {
+                return self.trust_folder(pane);
+            }
             self.trust.trust(&dir)?;
         } else {
             self.trust.untrust(&dir)?;
@@ -2288,6 +2291,70 @@ pub(super) mod tests {
                 .find(|v| v["kind"] == "text")
                 .and_then(|v| v["text"].as_str().map(String::from))
         })
+    }
+
+    #[test]
+    fn context_thread_commands_check_identity_and_persist_the_title() {
+        let mut h = Harness::with_store("context-thread");
+        let pane = h.new_agent();
+        let id = h.server.agent_mut(pane).unwrap().id.clone();
+        let rename = |agent: &str, title: &str| Command::AgentRename {
+            pane,
+            agent: agent.into(),
+            title: title.into(),
+        };
+        h.attach_as(7, true);
+        let refused = h.server.command(7, rename(&id, "Other title")).unwrap_err();
+        assert!(refused.contains("inside a perch pane"));
+        assert!(h.server.command(0, rename("stale", "Other title")).is_err());
+        assert!(h.server.command(0, rename(&id, "line\nfeed")).is_err());
+        h.server.command(0, rename(&id, "  New title  ")).unwrap();
+        h.server.agent_prompt(pane, "separate prompt").unwrap();
+        h.pump("completed reply", |s| s.panes[&pane].reply.is_some());
+        assert_eq!(h.server.panes[&pane].meta().title, "New title");
+
+        let reply = |agent: &str| Request::AgentReply {
+            pane,
+            agent: agent.into(),
+        };
+        assert_eq!(h.server.request(reply("stale"))["ok"], false);
+        assert!(reply(&id).refused_in_pane());
+        assert_eq!(
+            h.server.request(reply(&id))["reply"],
+            "echo: separate prompt"
+        );
+
+        let h = h.restart();
+        let stored = h
+            .server
+            .panes
+            .values()
+            .find(|p| p.agent.as_ref().is_some_and(|a| a.id == id))
+            .unwrap();
+        assert_eq!(stored.meta().title, "New title");
+    }
+
+    #[test]
+    fn context_trust_requires_the_expected_folder_and_an_outside_client() {
+        let mut h = Harness::new("context-trust");
+        let pane = h.new_agent();
+        let trust = |folder: PathBuf, trusted| Command::PaneFolderTrust {
+            pane,
+            folder,
+            trusted,
+        };
+        h.attach_as(7, true);
+        assert!(h.server.command(7, trust(h.dir.clone(), false)).is_err());
+        assert!(
+            h.server
+                .command(0, trust(h.dir.join("other"), false))
+                .is_err()
+        );
+        assert!(h.server.trust.contains(&h.dir));
+        h.server.command(0, trust(h.dir.clone(), false)).unwrap();
+        assert!(!h.server.trust.contains(&h.dir));
+        h.server.command(0, trust(h.dir.clone(), true)).unwrap();
+        assert!(h.server.trust.contains(&h.dir));
     }
 
     #[test]

@@ -143,7 +143,6 @@ fn features() -> Vec<String> {
         "threads",
         "thread_forks",
         "context_commands",
-        "thread_forks",
         "composer",
         "folder_commands",
         "chats",
@@ -751,9 +750,17 @@ impl Server {
             }
             Command::AgentSetMode {
                 pane,
+                agent,
                 mode,
                 confirm_bypass,
-            } => self.agent_set_mode(pane, &mode, confirm_bypass)?,
+            } => {
+                if let Some(expected) = agent
+                    && self.active_agent_mut(pane)?.id != expected
+                {
+                    return Err("this pane now belongs to another thread".into());
+                }
+                self.agent_set_mode(pane, &mode, confirm_bypass)?;
+            }
             Command::AgentSetModel {
                 pane,
                 model,

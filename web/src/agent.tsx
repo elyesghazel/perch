@@ -637,9 +637,9 @@ export function ChatView({
     let turn: number | undefined;
     for (let index = items.length - 1; index >= 0; index--) {
       const item = items[index];
-      if (item.type === "user") turn = undefined;
-      if (item.type === "turn") turn = item.event.codex_turn ? item.id : undefined;
-      if (item.type === "text" && turn !== undefined) replies.set(item.id, turn);
+      if (item.type === "user" && item.editable) turn = undefined;
+      if (item.type === "turn") turn = item.event.codex_turn && item.event.is_error !== true ? item.id : undefined;
+      if (item.type === "text" && !item.inherited && turn !== undefined) replies.set(item.id, turn);
     }
     return replies;
   }, [items]);

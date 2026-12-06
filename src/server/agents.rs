@@ -37,6 +37,7 @@ impl Server {
             | Request::RemoteStatus
             | Request::RemoteSet { .. }
             | Request::AgentsPurge { .. }
+            | Request::AgentReply { .. }
             | Request::ScheduleList
             | Request::WatcherList
             | Request::WatcherGet { .. }
@@ -348,6 +349,22 @@ impl Server {
                         json!({ "ok": true, "pane": self.pane_json(id) })
                     }
                     Err(e) => err(e),
+                }
+            }
+            Request::AgentReply { pane, agent } => {
+                let Some(session) = self.panes.get(&pane) else {
+                    return err("the thread is closed");
+                };
+                if session
+                    .agent
+                    .as_ref()
+                    .is_none_or(|current| current.id != agent)
+                {
+                    return err("this pane now belongs to another thread");
+                }
+                match &session.reply {
+                    Some(reply) => json!({ "ok": true, "reply": reply }),
+                    None => err("the thread has no completed reply"),
                 }
             }
             Request::Read {

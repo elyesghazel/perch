@@ -1,3 +1,4 @@
+import { contextTarget, type ContextAction } from "./context-menu";
 // Scheduled agents (#26): the list with next run and enable toggle, a form to
 // create or edit one, and each schedule's run history. A run opens its pane.
 
@@ -35,6 +36,9 @@ interface Props {
   /** Set to open an empty form (palette "New schedule"). */
   create: boolean;
   onCreated(): void;
+  editId: number | null;
+  onEditDone(): void;
+  context(id: number, edit: () => void): ContextAction[];
   /** One schedule's detail: just its card, all runs. null: none (a watcher's
    * detail), keeping only an open form. */
   only?: number | null;
@@ -101,7 +105,7 @@ function dateTime(ms: number): string {
   return new Date(ms).toLocaleString([], { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit" });
 }
 
-export function Schedules({ schedules, presets, modes, live, actions, create, onCreated, only, children }: Props) {
+export function Schedules({ schedules, presets, modes, live, actions, create, onCreated, only, children, editId, onEditDone, context }: Props) {
   const [editing, setEditing] = useState<ScheduleSpec | null>(null);
   const blank = (): ScheduleSpec => ({
     name: "",
@@ -165,7 +169,7 @@ export function Schedules({ schedules, presets, modes, live, actions, create, on
       </div>
       <ul className="sched-list">
         {shown.map((s) => (
-          <ScheduleCard key={s.id} schedule={s} live={live} actions={actions} onEdit={setEditing} detail={only === s.id} />
+          <ScheduleCard key={s.id} schedule={s} live={live} actions={actions} onEdit={setEditing} detail={only === s.id} editRequested={editId === s.id} onEditDone={onEditDone} context={context} />
         ))}
       </ul>
     </div>
@@ -178,8 +182,14 @@ function ScheduleCard({
   actions,
   onEdit,
   detail,
+  editRequested,
+  onEditDone,
+  context,
 }: {
   detail: boolean;
+  editRequested: boolean;
+  onEditDone(): void;
+  context: Props["context"];
   schedule: ScheduleMeta;
   live: boolean;
   actions: ScheduleActions;
@@ -200,10 +210,16 @@ function ScheduleCard({
     if (typeof full === "string") setError(full);
     else onEdit(full);
   }
+  useEffect(() => {
+    if (!editRequested) return;
+    onEditDone();
+    if (live) void edit();
+  });
+
   const { runs, next_run } = s;
   const shown = all || detail ? runs : runs.slice(0, 5);
   return (
-    <li className={`sched-card${s.enabled ? "" : " off"}`} data-schedule={s.id}>
+    <li className={`sched-card${s.enabled ? "" : " off"}`} data-schedule={s.id} tabIndex={0} ref={contextTarget(() => context(s.id, () => void edit()))}>
       <div className="sched-head">
         <Icon name="clock" />
         <span className="title">{visible(s.name)}</span>

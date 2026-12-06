@@ -1,3 +1,4 @@
+import { contextTarget, type ContextAction } from "./context-menu";
 import { type FormEvent, useEffect, useRef, useState } from "react";
 
 import { visible } from "./agent";
@@ -129,7 +130,7 @@ export function WatcherApproval({
 /** What the sidebar asked for: the empty form, or the one-sentence draft. */
 export type WatcherCreate = "form" | "describe";
 
-export function Watchers({ watchers, presets, live, request, open, only, create, onCreated }: {
+export function Watchers({ watchers, presets, live, request, open, only, create, onCreated, editId, onEditDone, context }: {
   watchers: WatcherMeta[];
   presets: string[];
   live: boolean;
@@ -140,6 +141,9 @@ export function Watchers({ watchers, presets, live, request, open, only, create,
   only?: number | null;
   create?: WatcherCreate | null;
   onCreated?(): void;
+  editId: number | null;
+  onEditDone(): void;
+  context(id: number, edit: () => void, disabled: boolean): ContextAction[];
 }) {
   const [editing, setEditing] = useState<WatcherSpec | null>(null);
   const [description, setDescription] = useState("");
@@ -222,6 +226,13 @@ export function Watchers({ watchers, presets, live, request, open, only, create,
   }
 
   const idle = live && !busy && !editing && !drafting;
+  useEffect(() => {
+    if (editId === null) return;
+    onEditDone();
+    const watcher = watchers.find((row) => row.id === editId);
+    if (idle && watcher) void edit(watcher);
+  });
+
   const shown = only === undefined ? watchers : watchers.filter((watcher) => watcher.id === only);
   return (
     <section className="watchers" aria-label="Watchers" onInput={() => { typed.current = true; }}
@@ -272,16 +283,17 @@ export function Watchers({ watchers, presets, live, request, open, only, create,
       <ul className="sched-list">
         {shown.map((watcher) => (
           <WatcherCard key={watcher.id} watcher={watcher} disabled={!idle} act={act} detail={only === watcher.id}
-            edit={() => void edit(watcher)} open={open} />
+            edit={() => void edit(watcher)} open={open} context={context} />
         ))}
       </ul>
     </section>
   );
 }
 
-function WatcherCard({ watcher, disabled, act, edit, open, detail }: {
+function WatcherCard({ watcher, disabled, act, edit, open, detail, context }: {
   watcher: WatcherMeta;
   detail: boolean;
+  context(id: number, edit: () => void, disabled: boolean): ContextAction[];
   disabled: boolean;
   act(req: Request): Promise<void>;
   edit(): void;
@@ -290,7 +302,8 @@ function WatcherCard({ watcher, disabled, act, edit, open, detail }: {
   const [confirm, setConfirm] = useState(false);
   const { id, rev, source } = watcher;
   return (
-    <li className={`sched-card${watcher.enabled ? "" : " off"}`}>
+    <li className={`sched-card${watcher.enabled ? "" : " off"}`} tabIndex={0}
+      ref={contextTarget(() => context(id, edit, disabled))}>
       <div className="sched-head">
         <span className="title">{visible(watcher.name)}</span>
         <label className="switch">

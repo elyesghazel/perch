@@ -130,10 +130,13 @@ export function FileLinks({ pane, paths, cards, onPreview }: {
         }
         return (
           <div key={path} className="file-card" ref={contextTarget((card) => [
-            ...(format ? [{
-              label: "Open", icon: "file" as const,
-              run: () => card.querySelector<HTMLButtonElement>(".preview-trigger")?.click(),
-            }] : []),
+            { label: "Open", icon: "file", run: () => {
+              if (format) card.querySelector<HTMLButtonElement>(".preview-trigger")?.click();
+              else return save(path);
+            } },
+            { label: "Open in browser", icon: "external", run: () => {
+              window.open(fileUrl(pane, path), "_blank", "noopener,noreferrer");
+            } },
             { label: "Copy link", icon: "link", run: () => copyContextText(new URL(fileUrl(pane, path), location.href).href) },
             { label: "Download", icon: "download", run: () => save(path) },
           ])}>

@@ -1,3 +1,4 @@
+import { contextTarget, type ContextAction } from "./context-menu";
 // Every agent in every workspace on one page, the ones that need you first,
 // with what each said last. Structured agents also show how full their context
 // is, their cost and run time (see meters.tsx); plan progress is not in the
@@ -57,9 +58,10 @@ interface OverviewProps {
   projects: ProjectView[];
   live: boolean;
   actions: InboxActions;
+  context(pane: PaneMeta): ContextAction[];
 }
 
-export function Overview({ projects, live, actions }: OverviewProps) {
+export function Overview({ projects, live, actions, context }: OverviewProps) {
   const cards = overviewCards(projects);
   if (!cards.length) {
     return (
@@ -89,14 +91,14 @@ export function Overview({ projects, live, actions }: OverviewProps) {
       </div>
       <ul className="ov-grid">
         {groups.flatMap((group) =>
-          group.cards.map((card) => <AgentCard key={card.pane.id} card={card} live={live} actions={actions} />),
+          group.cards.map((card) => <AgentCard key={card.pane.id} card={card} live={live} actions={actions} context={context} />),
         )}
       </ul>
     </div>
   );
 }
 
-function AgentCard({ card, live, actions }: { card: Card; live: boolean; actions: InboxActions }) {
+function AgentCard({ card, live, actions, context }: { card: Card; live: boolean; actions: InboxActions; context: OverviewProps["context"] }) {
   const { pane } = card;
   const message = pane.ring?.message || pane.last_message;
   const details = [
@@ -113,7 +115,7 @@ function AgentCard({ card, live, actions }: { card: Card; live: boolean; actions
   }
 
   return (
-    <li className={`agent-card ${card.activity}`} data-pane={pane.id}>
+    <li className={`agent-card ${card.activity}`} data-pane={pane.id} ref={contextTarget(() => context(pane))}>
       <Pressable className="card-head" onClick={() => actions.open(pane.id)}>
         <Avatar pane={pane} state={card.activity} />
         <span className="title">{pane.title}</span>
