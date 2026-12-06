@@ -1292,10 +1292,15 @@ impl Server {
         let to = self
             .ws_of(target)
             .ok_or_else(|| format!("no pane {target}"))?;
-        // Removing a worktree closes its workspace's panes first, so a pane
-        // that left would be running in a folder that is about to go.
-        if from != to && self.workspaces[from].worktree.is_some() {
-            return Err("a pane stays in its worktree workspace".into());
+        // Removing a worktree closes its workspace's panes: one that left
+        // would run in a folder that is about to go, and one that moved in
+        // would be closed with a worktree it never worked in.
+        if from != to
+            && [from, to]
+                .iter()
+                .any(|&i| self.workspaces[i].worktree.is_some())
+        {
+            return Err("panes don't move into or out of a worktree workspace".into());
         }
         let to = self.workspaces[to].id;
         let source = &mut self.workspaces[from];
@@ -1308,9 +1313,18 @@ impl Server {
                 }
                 source.root = root;
             }
-            // It was alone, so the target is elsewhere.
+            // It was alone, so the target is elsewhere. Archived threads
+            // that came from here still find its name.
             None => {
-                self.workspaces.remove(from);
+                let gone = self.workspaces.remove(from);
+                let wanted = self.panes.values().any(|p| {
+                    p.agent
+                        .as_deref()
+                        .is_some_and(|a| a.archived_from == Some(gone.id))
+                });
+                if wanted {
+                    self.archived_workspaces.insert(gone.id, gone);
+                }
             }
         }
         let wi = self
@@ -1318,10 +1332,9 @@ impl Server {
             .iter()
             .position(|w| w.id == to)
             .expect("the target's workspace keeps the target");
-        let workspace = &mut self.workspaces[wi];
-        workspace.root.insert(target, pane, side);
-        workspace.focus = pane;
-        self.focused = Some(pane);
+        // The workspace keeps its focus: its diff, commits and sidebar group
+        // follow that pane's repository, and a drag must not switch them.
+        self.workspaces[wi].root.insert(target, pane, side);
         self.own(client, pane);
         self.publish_state();
         Ok(())
@@ -1992,8 +2005,7 @@ mod tests {
 
         f.server.command(A, to(second, first, Dir::Left)).unwrap();
         assert_eq!(panes_of(&f.server), vec![(first, vec![second, first])]);
-        assert_eq!(f.server.workspaces[0].focus, second);
-        assert_eq!(f.server.focused, Some(second));
+        assert_eq!(f.server.workspaces[0].focus, first, "focus stays");
         assert!(f.server.rev > rev);
 
         f.server.command(A, to(second, first, Dir::Down)).unwrap();
@@ -2038,7 +2050,7 @@ mod tests {
     }
 
     #[test]
-    fn move_pane_never_leaves_a_worktree_workspace_or_comes_from_a_pane() {
+    fn move_pane_never_crosses_a_worktree_workspace_or_comes_from_a_pane() {
         let mut f = fixture();
         let first = f.pane;
         let second = extra_pane(&mut f.server);
@@ -2057,6 +2069,14 @@ mod tests {
         };
         let refused = f.server.command(A, out).unwrap_err();
         assert!(refused.contains("worktree"), "{refused}");
+        let into = Command::MovePane {
+            pane: first,
+            target: second,
+            side: Dir::Left,
+        };
+        let refused = f.server.command(A, into).unwrap_err();
+        assert!(refused.contains("worktree"), "{refused}");
+        f.server.workspaces[1].worktree = None;
         let into = || Command::MovePane {
             pane: first,
             target: second,

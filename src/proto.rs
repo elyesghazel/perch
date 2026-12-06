@@ -114,8 +114,8 @@ pub enum Command {
         pane: PaneId,
     },
     /// Move an open pane next to `target`, on `side` of it (#123), also from
-    /// another workspace; a workspace left empty goes. A pane never leaves a
-    /// worktree workspace. Full scope, and refused from inside a pane.
+    /// another workspace; a workspace left empty goes. Panes never move into
+    /// or out of a worktree workspace. Full scope, refused inside a pane.
     MovePane {
         pane: PaneId,
         target: PaneId,

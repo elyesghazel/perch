@@ -73,7 +73,7 @@ WebSocket everywhere: tokio-tungstenite over a `UnixStream` locally, axum on TCP
   - `subscribe{panes:[{id, resume?:{epoch, offset}}]}`, `unsubscribe`
   - `resize_report{ws, area, panes:[{id, rows, cols}]}`
   - `focus{pane, window_focused}`, `ack_ring{pane}`
-  - `cmd{op: new_workspace|split|close|rename|resize_split|set_ratio|zoom_hint|launch}`; `set_ratio{ws, path, ratio}` sets one split's ratio for drag-to-resize, `path` walking from the workspace root with one `a` or `b` per step (ratio clamped to 0.1..0.9, an unknown workspace or a path that doesn't end on a split is an error reply)
+  - `cmd{op: new_workspace|split|close|rename|resize_split|set_ratio|move_pane|zoom_hint|launch}`; `move_pane{pane, target, side}` (feature `move_pane`) puts an open pane on one side of another, also from another workspace (an emptied one goes, the target workspace keeps its focus, and nothing moves into or out of a worktree workspace); full scope, refused from inside a pane; `set_ratio{ws, path, ratio}` sets one split's ratio for drag-to-resize, `path` walking from the workspace root with one `a` or `b` per step (ratio clamped to 0.1..0.9, an unknown workspace or a path that doesn't end on a split is an error reply)
   - `request{id, req: proto::Request}`: the existing spawn/list/read/send/close/notify
     - `presets` answers `{ok, presets:[{name, command}], default}` for a client's new-workspace menu. An older daemon answers it with an error reply, which clients treat as "default preset only".
     - `search{query, mode?, provider?, agent?, pane?, workspace?, since?, until?, cursor?, limit?}` answers `{ok, results, next}` (section 3, Search).
