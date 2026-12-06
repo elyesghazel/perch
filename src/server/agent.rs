@@ -1214,6 +1214,8 @@ impl AgentPane {
                 Some("permission_denied") => out.push(json!({
                     "kind": "notice",
                     "level": "warn",
+                    "tool_denied": true,
+                    "tool_use_id": str_at(&message, "tool_use_id").map(|s| clip(s, 200)),
                     "text": clip(str_at(&message, "message").unwrap_or("permission denied"), MAX_TEXT),
                 })),
                 _ => {}

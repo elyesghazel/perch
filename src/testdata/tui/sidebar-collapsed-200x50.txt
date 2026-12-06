@@ -1,5 +1,5 @@
 ▌● parser fix · Claude · 1 agent ─────────────────────────────────────────────── Bash wants to run │ ○ ↳ Ada · Claude ──────────────────────────────────────────────────────── ctx 21% · $0.31 · 4m 12s
- › Fix the failing parser test                                                                     │
+ │ Fix the failing parser test                                                                     │
                                                                                                    │
  Plan                                                                                              │
                                                                                                    │

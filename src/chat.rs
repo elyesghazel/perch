@@ -114,10 +114,12 @@ pub enum Item {
         name: String,
         input: Value,
         result: Option<(String, bool)>,
+        stop: Option<ToolStop>,
     },
     Permission {
         event: Value,
         decision: Option<String>,
+        shown_on_tool: bool,
     },
     Turn {
         error: bool,
@@ -130,6 +132,12 @@ pub enum Item {
     Event(Value),
 }
 
+#[derive(Debug, Clone)]
+pub enum ToolStop {
+    Denied(Option<String>),
+    Lost,
+}
+
 fn s<'a>(v: &'a Value, k: &str) -> &'a str {
     v[k].as_str().unwrap_or("")
 }
@@ -139,6 +147,7 @@ pub fn items(events: &[Value]) -> Vec<Item> {
     let mut out: Vec<Item> = vec![];
     // tool_use_id -> index of its tool row; request_id -> its permission.
     let mut tools = std::collections::HashMap::<String, usize>::new();
+    let mut reported_denials = HashSet::new();
     let mut asks = std::collections::HashMap::<String, usize>::new();
     for e in events {
         let id = e["id"].as_u64().unwrap_or(0);
@@ -161,12 +170,16 @@ pub fn items(events: &[Value]) -> Vec<Item> {
                     name: s(e, "name").into(),
                     input: e["input"].clone(),
                     result: None,
+                    stop: None,
                 })
             }
             "tool_result" => {
                 let result = (s(e, "text").to_string(), e["is_error"] == true);
                 match tools.get(s(e, "tool_use_id")).map(|&i| &mut out[i]) {
                     Some(Item::Tool { result: r, .. }) => *r = Some(result),
+                    // A replay can start after the call, but still include its
+                    // denial notice followed by the provider's error result.
+                    _ if result.1 && reported_denials.contains(s(e, "tool_use_id")) => {}
                     _ => out.push(Item::Notice {
                         level: if result.1 { "error" } else { "info" }.into(),
                         text: result.0,
@@ -178,28 +191,45 @@ pub fn items(events: &[Value]) -> Vec<Item> {
                 out.push(Item::Permission {
                     event: e.clone(),
                     decision: None,
+                    shown_on_tool: false,
                 })
             }
             "decision" => {
                 let Some(&at) = asks.get(s(e, "request_id")) else {
                     continue;
                 };
-                let mut lost_tool = None;
-                if let Item::Permission { decision, event } = &mut out[at] {
-                    *decision = Some(s(e, "behavior").into());
-                    if s(e, "behavior") == "lost" {
-                        lost_tool = tools.get(s(event, "tool_use_id")).copied();
+                let Item::Permission {
+                    decision,
+                    event,
+                    shown_on_tool,
+                } = &mut out[at]
+                else {
+                    continue;
+                };
+                let behavior = s(e, "behavior");
+                *decision = Some(behavior.into());
+                let Some(&tool) = tools.get(s(event, "tool_use_id")) else {
+                    continue;
+                };
+                *shown_on_tool = matches!(behavior, "deny" | "lost");
+                if let Item::Tool { stop, .. } = &mut out[tool] {
+                    match behavior {
+                        "deny" if stop.is_none() => *stop = Some(ToolStop::Denied(None)),
+                        "lost" if stop.is_none() => *stop = Some(ToolStop::Lost),
+                        _ => {}
                     }
                 }
-                // A lost request's tool never runs and never gets a result.
-                if let Some(i) = lost_tool
-                    && let Item::Tool { result, .. } = &mut out[i]
-                    && result.is_none()
-                {
-                    *result = Some((
-                        "Not run: the agent stopped while waiting for approval.".into(),
-                        true,
-                    ));
+            }
+            "notice" if e["tool_denied"] == true && !s(e, "tool_use_id").is_empty() => {
+                let key = s(e, "tool_use_id");
+                let text = hide_ids(s(e, "text"));
+                if let Some(Item::Tool { stop, .. }) = tools.get(key).map(|&i| &mut out[i]) {
+                    *stop = Some(ToolStop::Denied(Some(text)));
+                } else if reported_denials.insert(key) {
+                    out.push(Item::Notice {
+                        text,
+                        level: s(e, "level").into(),
+                    });
                 }
             }
             "turn_end" => out.push(Item::Turn {
@@ -571,18 +601,49 @@ pub fn render(
     let open: HashSet<&str> = meta
         .map(|m| m.pending.iter().map(|p| p.request_id.as_str()).collect())
         .unwrap_or_default();
-    let provider = meta.map_or("claude", |m| m.provider.as_str());
-    for item in items {
+    let mut rest = items;
+    while let Some((item, remaining)) = rest.split_first() {
+        rest = remaining;
+        if groupable_tool(item, ui) {
+            let count = rest
+                .iter()
+                .take_while(|item| groupable_tool(item, ui))
+                .count()
+                + 1;
+            if count > 1 {
+                out.push(Line::from(vec![
+                    Span::styled("  ✓ ", Style::default().fg(pal.done)),
+                    Span::styled(
+                        crate::ui::trunc(
+                            &format!("{count} tool calls · ↑/↓ to inspect"),
+                            w.saturating_sub(4),
+                        ),
+                        muted,
+                    ),
+                ]));
+                rest = &rest[count - 1..];
+                continue;
+            }
+        }
         match item {
             Item::User(t) => {
                 gap(&mut out);
-                let first = vec![Span::styled("› ", Style::default().fg(pal.accent))];
-                let body: Vec<Span> = clean_lines(t)
-                    .join(" ⏎ ")
-                    .split_inclusive(' ')
-                    .map(|p| Span::styled(p.to_string(), text.add_modifier(Modifier::BOLD)))
-                    .collect();
-                out.extend(wrap(body, w, first, vec![Span::raw("  ")]));
+                let body = text.bg(pal.raised).add_modifier(Modifier::BOLD);
+                let gutter = vec![Span::styled("│ ", text.bg(pal.raised))];
+                for l in clean_lines(t) {
+                    for mut line in wrap(
+                        vec![Span::styled(l, body)],
+                        w,
+                        gutter.clone(),
+                        gutter.clone(),
+                    ) {
+                        line.spans.push(Span::styled(
+                            " ".repeat(w.saturating_sub(line.width())),
+                            body,
+                        ));
+                        out.push(line);
+                    }
+                }
                 out.push(Line::default());
             }
             Item::Text(t) => {
@@ -601,14 +662,19 @@ pub fn render(
                 name,
                 input,
                 result,
+                stop,
             } => {
-                let (glyph, gst, state) = match result {
-                    None => (cx.spinner, Style::default().fg(pal.working), ""),
-                    Some((_, true)) => ("✕", Style::default().fg(pal.error), " failed"),
-                    Some(_) if matches!(name.as_str(), "Bash" | "shell") => {
+                let (glyph, gst, state) = match (stop, result) {
+                    (Some(ToolStop::Denied(_)), _) => {
+                        ("✕", Style::default().fg(pal.error), " denied")
+                    }
+                    (Some(ToolStop::Lost), _) => ("·", muted, " not answered"),
+                    (None, None) => (cx.spinner, Style::default().fg(pal.working), ""),
+                    (None, Some((_, true))) => ("✕", Style::default().fg(pal.error), " failed"),
+                    (None, Some(_)) if matches!(name.as_str(), "Bash" | "shell") => {
                         ("✓", Style::default().fg(pal.done), " ok")
                     }
-                    Some(_) => ("✓", Style::default().fg(pal.done), ""),
+                    (None, Some(_)) => ("✓", Style::default().fg(pal.done), ""),
                 };
                 let selected = ui.sel == Some(*id);
                 let open_row = ui.expanded.contains(id);
@@ -626,15 +692,11 @@ pub fn render(
                 let row = vec![
                     mark,
                     Span::styled(format!("{glyph} "), gst),
-                    Span::styled(crate::ui::trunc(&label, w.saturating_sub(12)), lst),
                     Span::styled(
-                        state.to_string(),
-                        if result.as_ref().is_some_and(|r| r.1) {
-                            Style::default().fg(pal.error)
-                        } else {
-                            muted
-                        },
+                        crate::ui::trunc(&label, w.saturating_sub(4 + state.len())),
+                        lst,
                     ),
+                    Span::styled(state, gst),
                 ];
                 out.push(Line::from(row));
                 // Edits show their diff in place; a failed one shows why
@@ -654,12 +716,15 @@ pub fn render(
                             bar.clone(),
                         ));
                     }
-                    if let Some((r, err)) = result {
-                        let st = if *err {
-                            Style::default().fg(pal.error)
-                        } else {
-                            Style::default().fg(pal.text2)
-                        };
+                    let output = match stop {
+                        Some(ToolStop::Denied(Some(reason))) => Some(reason.as_str()),
+                        Some(ToolStop::Lost) => {
+                            Some("The agent stopped while waiting for approval.")
+                        }
+                        _ => result.as_ref().map(|(r, _)| r.as_str()),
+                    };
+                    if let Some(r) = output {
+                        let st = Style::default().fg(pal.text2);
                         let lines = clean_lines(r);
                         let shown = lines.len().min(40);
                         for l in &lines[..shown] {
@@ -688,14 +753,18 @@ pub fn render(
                     }
                 }
             }
-            Item::Permission { event, decision } => {
+            Item::Permission {
+                event,
+                decision,
+                shown_on_tool,
+            } => {
                 let rid = s(event, "request_id");
                 let tool = clean(s(event, "tool_name"));
                 if open.contains(rid) {
                     gap(&mut out);
                     out.extend(card(event, meta, ui, cx));
                     out.push(Line::default());
-                } else {
+                } else if !shown_on_tool {
                     let (glyph, st, what) = match decision.as_deref() {
                         Some("allow") => ("✓", Style::default().fg(pal.done), "Allowed"),
                         Some("always") => ("✓", Style::default().fg(pal.done), "Always allowed"),
@@ -749,6 +818,22 @@ pub fn render(
                     out.extend(wrap(vec![Span::styled(l, st)], w, f, vec![Span::raw("  ")]));
                 }
             }
+            Item::Event(e) if s(e, "kind") == "mode" => {
+                let mut last = e;
+                let mut bypass = s(e, "to") == BYPASS;
+                while let Some((Item::Event(next), remaining)) = rest.split_first() {
+                    if s(next, "kind") != "mode"
+                        || s(next, "provider") != s(e, "provider")
+                        || s(next, "from") != s(last, "to")
+                    {
+                        break;
+                    }
+                    last = next;
+                    bypass |= s(last, "to") == BYPASS;
+                    rest = remaining;
+                }
+                out.push(mode_line(e, last, bypass, cx));
+            }
             Item::Event(e) => out.extend(event_lines(e, meta, cx)),
         }
     }
@@ -761,6 +846,7 @@ pub fn render(
                 name,
                 input,
                 result: None,
+                stop: None,
                 ..
             } => Some(tool_label(name, input)),
             _ => None,
@@ -804,7 +890,6 @@ pub fn render(
             Style::default().fg(pal.working),
         )));
     }
-    let _ = provider;
     while out.last().is_some_and(|l| l.width() == 0) {
         out.pop();
     }
@@ -945,19 +1030,55 @@ fn card(event: &Value, meta: Option<&AgentMeta>, ui: &ChatUi, cx: &Ctx) -> Vec<L
     boxed(title, body, st, cx.width)
 }
 
+// Keep inline diffs and rows under inspection visible.
+fn groupable_tool(item: &Item, ui: &ChatUi) -> bool {
+    matches!(
+        item,
+        Item::Tool { id, name, input, result: Some((_, false)), stop: None }
+            if ui.sel != Some(*id)
+                && !ui.expanded.contains(id)
+                && !matches!(name.as_str(), "Edit" | "MultiEdit" | "Write" | "apply_patch")
+                && !input["diff"].is_array()
+    )
+}
+
+fn separator(label: String, style: Style, cx: &Ctx) -> Line<'static> {
+    let lw = unicode_width::UnicodeWidthStr::width(label.as_str());
+    let side = cx.width.saturating_sub(lw + 2) / 2;
+    let border = Style::default().fg(cx.pal.border);
+    Line::from(vec![
+        Span::styled("─".repeat(side.min(12)), border),
+        Span::styled(format!(" {label} "), style),
+        Span::styled("─".repeat(side.min(12)), border),
+    ])
+}
+
+fn mode_line(first: &Value, last: &Value, bypass: bool, cx: &Ctx) -> Line<'static> {
+    let muted = Style::default().fg(cx.pal.muted);
+    if s(last, "to") == BYPASS {
+        return Line::from(vec![
+            Span::styled(" ⚠ Bypass on ", cx.pal.bypass()),
+            Span::styled(" every tool runs without asking", muted),
+        ]);
+    }
+
+    let provider = s(first, "provider");
+    let from = mode_label(provider, s(first, "from"));
+    let to = mode_label(provider, s(last, "to"));
+    let via = if bypass { " (via Bypass)" } else { "" };
+    let label = if from == to {
+        format!("Mode back to {to}{via}")
+    } else {
+        format!("Mode changed: {from} → {to}{via}")
+    };
+    separator(label, muted, cx)
+}
+
 fn event_lines(e: &Value, meta: Option<&AgentMeta>, cx: &Ctx) -> Vec<Line<'static>> {
     let pal = cx.pal;
     let muted = Style::default().fg(pal.muted);
     let w = cx.width;
-    let rule = |label: String, st: Style| {
-        let lw = unicode_width::UnicodeWidthStr::width(label.as_str());
-        let side = w.saturating_sub(lw + 2) / 2;
-        Line::from(vec![
-            Span::styled("─".repeat(side.min(12)), Style::default().fg(pal.border)),
-            Span::styled(format!(" {label} "), st),
-            Span::styled("─".repeat(side.min(12)), Style::default().fg(pal.border)),
-        ])
-    };
+    let rule = |label: String, st: Style| separator(label, st, cx);
     match s(e, "kind") {
         "limit" => {
             let provider = provider_name(s(e, "provider"));
@@ -1012,24 +1133,6 @@ fn event_lines(e: &Value, meta: Option<&AgentMeta>, cx: &Ctx) -> Vec<Line<'stati
                 st,
                 w,
             )
-        }
-        "mode" => {
-            let provider = s(e, "provider");
-            if s(e, "to") == BYPASS {
-                vec![Line::from(vec![
-                    Span::styled(" ⚠ Bypass on ", pal.bypass()),
-                    Span::styled(" every tool runs without asking", muted),
-                ])]
-            } else {
-                vec![rule(
-                    format!(
-                        "Mode changed: {} → {}",
-                        mode_label(provider, s(e, "from")),
-                        mode_label(provider, s(e, "to"))
-                    ),
-                    muted,
-                )]
-            }
         }
         "compaction" => vec![rule(
             match s(e, "trigger") {
@@ -1223,12 +1326,130 @@ mod tests {
             focused: true,
         };
         let out = plain(&render(&it, None, &ChatUi::default(), &cx));
-        assert!(out.contains("› fix the tests"), "{out}");
+        assert!(out.contains("│ fix the tests"), "{out}");
         assert!(out.contains("Plan\n• read\n• fix lib.rs"), "{out}");
         assert!(out.contains("✓ Edited src/lib.rs +2 -1"), "{out}");
         assert!(out.contains("✕ Ran cargo test failed"), "{out}");
         assert!(out.contains("done · 3.2 s"), "{out}");
         assert!(!out.contains("s-123") && !out.contains("0.5"), "{out}");
+    }
+
+    #[test]
+    fn user_messages_have_a_wrapped_gutter_and_surface() {
+        let pal = Palette::with_depth(&Theme::default(), Depth::True);
+        let cx = Ctx {
+            pal: &pal,
+            width: 18,
+            now_ms: 0,
+            spinner: "*",
+            focused: true,
+        };
+        let log = [
+            json!({"kind":"user", "text":"a long first line of text\n\nsecond line"}),
+            json!({"kind":"text", "text":"The answer."}),
+        ];
+        let lines = render(&items(&log), None, &ChatUi::default(), &cx);
+        let (prompt, reply) = lines.split_at(4);
+        assert!(prompt.iter().all(|l| {
+            l.width() == cx.width
+                && l.spans[0].content == "│ "
+                && l.spans[0].style.bg == Some(pal.raised)
+        }));
+        assert_eq!(plain(reply).trim(), "The answer.");
+        assert_ne!(reply.last().unwrap().spans[0].style.bg, Some(pal.raised));
+    }
+
+    #[test]
+    fn consecutive_mode_changes_keep_the_endpoints_and_show_bypass() {
+        let pal = Palette::with_depth(&Theme::default(), Depth::True);
+        let cx = Ctx {
+            pal: &pal,
+            width: 80,
+            now_ms: 0,
+            spinner: "*",
+            focused: true,
+        };
+        let mode = |from, to| json!({"kind":"mode","provider":"claude","from":from,"to":to});
+        let log = [
+            mode("default", BYPASS),
+            mode(BYPASS, "acceptEdits"),
+            json!({"kind":"text","text":"Reply"}),
+            mode("acceptEdits", BYPASS),
+        ];
+        let out = plain(&render(&items(&log), None, &ChatUi::default(), &cx));
+        assert_eq!(out.matches("Mode changed").count(), 1, "{out}");
+        assert!(out.contains("Ask → Accept edits (via Bypass)"), "{out}");
+        assert!(out.contains("⚠ Bypass on"), "{out}");
+    }
+
+    #[test]
+    fn successful_tools_group_and_selected_tools_keep_their_output() {
+        let pal = Palette::with_depth(&Theme::default(), Depth::True);
+        let cx = Ctx {
+            pal: &pal,
+            width: 80,
+            now_ms: 0,
+            spinner: "*",
+            focused: true,
+        };
+        let mut log = vec![];
+        for (i, path) in ["one", "two", "three"].into_iter().enumerate() {
+            log.push(json!({"id":i+1,"kind":"tool_use","tool_use_id":path,"name":"Read","input":{"path":path}}));
+            log.push(json!({"kind":"tool_result","tool_use_id":path,"text":"content"}));
+        }
+        log.push(json!({"kind":"text","text":"Reply"}));
+        let built = items(&log);
+        let mut ui = ChatUi::default();
+        let out = plain(&render(&built, None, &ui, &cx));
+        assert!(
+            out.contains("3 tool calls") && out.contains("Reply"),
+            "{out}"
+        );
+        assert!(!out.contains("Read one"), "{out}");
+        ui.sel = Some(3);
+        ui.expanded.insert(3);
+        let expanded = plain(&render(&built, None, &ui, &cx));
+        assert!(expanded.contains("2 tool calls"), "{expanded}");
+        assert!(
+            expanded.contains("▸ ✓ Read three") && expanded.contains("content"),
+            "{expanded}"
+        );
+    }
+
+    #[test]
+    fn rejected_tools_merge_provider_warnings_and_decisions_but_keep_their_reason() {
+        let pal = Palette::with_depth(&Theme::default(), Depth::True);
+        let cx = Ctx {
+            pal: &pal,
+            width: 80,
+            now_ms: 0,
+            spinner: "*",
+            focused: true,
+        };
+        let log = [
+            json!({"id":1,"kind":"tool_use","tool_use_id":"a","name":"Bash","input":{"command":"write"}}),
+            json!({"id":2,"kind":"permission","request_id":"r","tool_use_id":"a","tool_name":"Bash"}),
+            json!({"id":3,"kind":"decision","request_id":"r","behavior":"deny"}),
+            json!({"id":4,"kind":"notice","tool_use_id":"a","tool_denied":true,"level":"warn","text":"Read-only policy"}),
+            json!({"id":5,"kind":"tool_result","tool_use_id":"a","is_error":true,"text":"Tool declined"}),
+            json!({"id":6,"kind":"notice","level":"warn","text":"Unrelated warning"}),
+            json!({"id":7,"kind":"tool_use","tool_use_id":"b","name":"Bash","input":{"command":"check"}}),
+            json!({"id":8,"kind":"tool_result","tool_use_id":"b","is_error":true,"text":"Check failed"}),
+        ];
+        let mut ui = ChatUi::default();
+        ui.expanded.insert(1);
+        let out = plain(&render(&items(&log), None, &ui, &cx));
+        assert_eq!(out.matches('✕').count(), 2, "{out}");
+        assert_eq!(out.matches("Read-only policy").count(), 1, "{out}");
+        assert!(!out.contains("Tool declined"), "{out}");
+        assert!(
+            out.contains("Ran write denied") && out.contains("Ran check failed"),
+            "{out}"
+        );
+        assert!(out.contains("Unrelated warning"), "{out}");
+
+        let replay = plain(&render(&items(&log[3..5]), None, &ui, &cx));
+        assert_eq!(replay, "! Read-only policy");
     }
 
     #[test]

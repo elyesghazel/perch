@@ -1,7 +1,7 @@
 ▌● parser fix · Claude · 1 agent ──────│ ○ ↳ Ada · Claude ─ ctx 21% · $0.31 · …
                                        │
    ✓ Read src/parse.rs                 │
-   ✓ Edited src/parse.rs +3 …          │
+   ✓ Edited src/parse.rs +3 -1         │
      - a                               │
      + b                               │
      + c                               │

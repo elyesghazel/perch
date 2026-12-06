@@ -9,7 +9,7 @@
  │ parse.rs │ guard  │                 │
                                        │
    ✓ Read src/parse.rs                 │
-   ✓ Edited src/parse.rs +3 …          │
+   ✓ Edited src/parse.rs +3 -1         │
      - a                               │
      + b                               │
      + c                               │
