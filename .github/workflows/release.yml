@@ -92,4 +92,9 @@ jobs:
       - name: Release
         env:
           GH_TOKEN: ${{ github.token }}
-        run: gh release create "$GITHUB_REF_NAME" perch-*.tar.gz* --repo "$GITHUB_REPOSITORY" --title "perch ${GITHUB_REF_NAME#v}" --generate-notes
+        # A tag with a `-` (v0.3.0-rc.1) is a pre-release: `releases/latest`,
+        # which get.sh downloads by default, skips it.
+        run: |
+          pre=
+          case "$GITHUB_REF_NAME" in *-*) pre=--prerelease ;; esac
+          gh release create "$GITHUB_REF_NAME" perch-*.tar.gz* --repo "$GITHUB_REPOSITORY" --title "perch ${GITHUB_REF_NAME#v}" --generate-notes $pre
