@@ -3,10 +3,12 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 
+import { Dismiss } from "./dismiss";
 import { type Profile, profilesOf } from "./mentions";
 import { emptyForm, fieldsFrom, fieldsOf, formOf, HANDLE, handleFrom, type ProfileForm } from "./profiles";
 import type { ReplyResult, Request } from "./protocol";
 import { Avatar } from "./rooms";
+import { Button, Checkbox, Input, Textarea } from "./ui";
 import { visible } from "./visible";
 
 type Ask = (req: Request) => Promise<ReplyResult>;
@@ -100,21 +102,21 @@ export function ProfilesSettings({
             </span>
             {removing?.handle === p.handle ? (
               <>
-                <button type="button" className="button" disabled={!live} onClick={() => void remove(removing)}>
+                <Button disabled={!live} onClick={() => void remove(removing)}>
                   Delete @{p.handle}
-                </button>
-                <button type="button" className="button quiet" onClick={() => setRemoving(null)}>
+                </Button>
+                <Button variant="quiet" onClick={() => setRemoving(null)}>
                   Keep
-                </button>
+                </Button>
               </>
             ) : (
               <>
-                <button type="button" className="button" disabled={!live} onClick={() => void edit(p.handle)}>
+                <Button disabled={!live} onClick={() => void edit(p.handle)}>
                   Edit
-                </button>
-                <button type="button" className="button quiet" disabled={!live} onClick={() => void confirmRemove(p.handle)}>
+                </Button>
+                <Button variant="quiet" disabled={!live} onClick={() => void confirmRemove(p.handle)}>
                   Delete
-                </button>
+                </Button>
               </>
             )}
           </div>
@@ -133,7 +135,13 @@ export function ProfilesSettings({
           onSave={async (form) => {
             const handle = form.handle;
             const failed = failure(
-              await asked.current({ op: "profile_save", handle, profile: fieldsOf(form), create: open.create, rev: open.create ? undefined : open.rev }),
+              await asked.current({
+                op: "profile_save",
+                handle,
+                profile: fieldsOf(form),
+                create: open.create,
+                rev: open.create ? undefined : open.rev,
+              }),
             );
             if (!failed) {
               setOpen(null);
@@ -145,15 +153,16 @@ export function ProfilesSettings({
         />
       ) : (
         <div>
-          <button type="button" className="button" disabled={!live} onClick={() => setOpen({ create: true, form: emptyForm })}>
+          <Button disabled={!live} onClick={() => setOpen({ create: true, form: emptyForm })}>
             New profile
-          </button>
+          </Button>
         </div>
       )}
       {error && (
-        <p className="remote-error" role="alert">
-          {visible(error)}
-        </p>
+        <div className="remote-error dismissable" role="alert">
+          <span>{visible(error)}</span>
+          <Dismiss onClick={() => setError(null)} />
+        </div>
       )}
     </div>
   );
@@ -208,7 +217,7 @@ function Editor({
       <div className="prov-form">
         <label>
           <span>Name</span>
-          <input
+          <Input
             ref={first}
             value={form.name}
             maxLength={80}
@@ -220,7 +229,7 @@ function Editor({
         </label>
         <label>
           <span>Handle</span>
-          <input
+          <Input
             className="mono"
             value={form.handle}
             maxLength={48}
@@ -236,7 +245,7 @@ function Editor({
         </label>
         <label>
           <span>Avatar</span>
-          <input
+          <Input
             value={form.avatar}
             maxLength={16}
             placeholder="a letter or emoji, optional"
@@ -245,7 +254,7 @@ function Editor({
         </label>
         <label>
           <span>Model</span>
-          <input
+          <Input
             className="mono"
             value={form.model}
             maxLength={100}
@@ -257,7 +266,7 @@ function Editor({
         </label>
         <label>
           <span>Instructions</span>
-          <textarea
+          <Textarea
             rows={5}
             value={form.instructions}
             placeholder="Who this agent is and how it works."
@@ -266,7 +275,7 @@ function Editor({
         </label>
         <label>
           <span>Memory</span>
-          <textarea
+          <Textarea
             rows={3}
             value={form.memory}
             placeholder="optional: facts it should always know"
@@ -275,14 +284,14 @@ function Editor({
         </label>
       </div>
       <label className="prov-toggle">
-        <input type="checkbox" checked={form.limit} onChange={(e) => set({ limit: e.target.checked })} />
+        <Checkbox checked={form.limit} onChange={(e) => set({ limit: e.target.checked })} />
         <span>Limit tools (no MCP servers then)</span>
       </label>
       {form.limit && (
         <div className="prov-form">
           <label>
             <span>Tools</span>
-            <input
+            <Input
               className="mono"
               value={form.tools}
               placeholder="Read, Grep, Glob (empty: none)"
@@ -299,20 +308,21 @@ function Editor({
         </p>
       )}
       <div className="mcp-actions">
-        <button type="submit" className="button primary" disabled={!live || !ready || busy}>
+        <Button type="submit" variant="primary" disabled={!live || !ready || busy}>
           {create ? "Create profile" : "Save"}
-        </button>
-        <button type="button" className="button quiet" onClick={onCancel}>
+        </Button>
+        <Button variant="quiet" onClick={onCancel}>
           Cancel
-        </button>
+        </Button>
       </div>
       {form.handle !== "" && !HANDLE.test(form.handle) && (
         <p className="remote-error">A handle starts with a letter and uses a-z, 0-9 and -.</p>
       )}
       {error && (
-        <p className="remote-error" role="alert">
-          {visible(error)}
-        </p>
+        <div className="remote-error dismissable" role="alert">
+          <span>{visible(error)}</span>
+          <Dismiss onClick={() => setError(null)} />
+        </div>
       )}
     </form>
   );

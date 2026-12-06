@@ -477,15 +477,16 @@ only that agent.
   - Editing (#120): `request{ProfileGet{handle}}`, `ProfileSave{handle, profile, create, rev}` and
     `ProfileDelete{handle}` are full scope and refused from inside a pane (Linux peer check, other
     environments' panes included), as writing a profile writes instructions and a tool list perch trusts.
-    On Linux `welcome.features` has `profile_edit`. An edit
-    sends back the `rev` that `ProfileGet` answered and is refused if the profile changed since. A save is checked like a load (plus the model name), written
-    `0600` beside the target and renamed over it, so a link there is replaced and never written through;
-    it drops a hand-written file's comments. `create` never replaces a file, and perch creates at most 64.
-    Open sessions take an edit at their next start; after a delete they do not start again. A session
-    keeps the tool list it started with (`agents.links.tool_limit`) as a ceiling: a later start, also of a
-    closed session or after a profile is deleted and made anew, runs with the intersection and says so, so
-    old history never resumes with tools it did not have. A session from before the limit was recorded
-    (`links.tool_limit_known`) that has a history does not start again. Room handoffs name the sender
+    On Linux `welcome.features` has `profile_edit`. An edit or delete sends back the file revision
+    that `ProfileGet` answered. Daemons sharing the directory take the same write lock before
+    checking the revision and changing the file. A save is checked like a load (plus the model name),
+    written `0600` beside the target and renamed over it. Saving drops a hand-written file's comments.
+    `create` never replaces a file, and perch creates at most 64. Open sessions take an edit at their
+    next start. After a delete they do not start again. On a restart, perch takes the intersection of
+    the current profile's tools and the last recorded tool list (`agents.links.tool_limit`) and saves
+    that limit before starting. The ceiling stays in effect if the profile is deleted and recreated.
+    A session with history from before the tool limit was recorded (`links.tool_limit_known`) does
+    not resume. Room handoffs name the sender
     by handle only, as a profile's name is free text. Off Linux, where perch cannot tell a pane from a
     client, the three requests are refused.
     The web edits them in Settings, Profiles. Rooms + with no profile opens the new-profile form, and the
