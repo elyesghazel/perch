@@ -1620,7 +1620,15 @@ export type Answer = (
   fullView?: boolean,
 ) => Promise<ReplyResult>;
 
-export type AnswerQuestion = (pending: PendingPermission, selections: number[][] | null) => Promise<ReplyResult>;
+export type AnswerQuestion = (
+  pending: PendingPermission,
+  selections: number[][] | null,
+  /** A typed "Other" answer per question. */
+  other?: (string | null)[],
+) => Promise<ReplyResult>;
+
+/** Bytes of a typed answer, as the daemon takes it. */
+const MAX_OTHER = 1024;
 
 export function QuestionAnswer({ pending, live, answer }: {
   pending: PendingPermission;
@@ -1630,11 +1638,24 @@ export function QuestionAnswer({ pending, live, answer }: {
   const questions = pending.questions ?? [];
   const group = useId();
   const [selected, setSelected] = useState<number[][]>(() => questions.map(() => []));
+  const [typed, setTyped] = useState<string[]>(() => questions.map(() => ""));
+  const [chosen, setChosen] = useState<boolean[]>(() => questions.map(() => false));
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const off = busy || !live;
+  const long = typed.some((text, index) => chosen[index] && new TextEncoder().encode(text.trim()).length > MAX_OTHER);
+  const ready = !long && questions.every((_, index) =>
+    chosen[index] ? typed[index].trim() !== "" : selected[index].length > 0);
+
+  function pickOther(question: number, on: boolean) {
+    setChosen((previous) => previous.map((value, index) => (index === question ? on : value)));
+    if (on && !questions[question].multiSelect) {
+      setSelected((previous) => previous.map((choices, index) => (index === question ? [] : choices)));
+    }
+  }
 
   function select(question: number, option: number) {
+    if (!questions[question].multiSelect) pickOther(question, false);
     setSelected((previous) => previous.map((choices, index) => {
       if (index !== question) return choices;
       if (!questions[index].multiSelect) return [option];
@@ -1645,7 +1666,10 @@ export function QuestionAnswer({ pending, live, answer }: {
   async function send(selections: number[][] | null) {
     setBusy(true);
     setError(null);
-    const failed = failure(await answer(pending, selections));
+    const other = selections && chosen.includes(true)
+      ? typed.map((text, index) => (chosen[index] ? text.trim() : null))
+      : undefined;
+    const failed = failure(await answer(pending, selections, other));
     setBusy(false);
     if (failed) setError(failed);
   }
@@ -1653,7 +1677,7 @@ export function QuestionAnswer({ pending, live, answer }: {
   return (
     <form className="agent-question-form permission-actions" onSubmit={(event) => {
       event.preventDefault();
-      if (!off && selected.every((options) => options.length > 0)) void send(selected);
+      if (!off && ready) void send(selected);
     }}>
       {questions.map((question, index) => (
         <fieldset key={index} disabled={off}>
@@ -1680,10 +1704,42 @@ export function QuestionAnswer({ pending, live, answer }: {
               </RadioCard>
             );
           })}
+          {question.multiSelect ? (
+            <label className={`set-opt${chosen[index] ? " is-on" : ""}${off ? " is-off" : ""}`}>
+              <Checkbox checked={chosen[index]} disabled={off} onChange={() => pickOther(index, !chosen[index])} />
+              <span><b>Other</b><span>Write your own answer</span></span>
+            </label>
+          ) : (
+            <RadioCard
+              name={`${group}-${index}`}
+              title="Other"
+              checked={chosen[index]}
+              disabled={off}
+              onSelect={() => pickOther(index, true)}
+            >
+              Write your own answer
+            </RadioCard>
+          )}
+          {chosen[index] && (
+            <input
+              className="question-other"
+              value={typed[index]}
+              maxLength={MAX_OTHER}
+              disabled={off}
+              placeholder="Your answer"
+              aria-label={`Other answer: ${visible(question.question)}`}
+              autoFocus
+              onChange={(event) => {
+                const text = event.target.value.replace(/\p{Cc}/gu, " ");
+                setTyped((previous) => previous.map((value, at) => (at === index ? text : value)));
+              }}
+            />
+          )}
         </fieldset>
       ))}
+      {long && <p className="muted">That answer is too long.</p>}
       <div className="row">
-        <Button type="submit" variant="primary" disabled={off || selected.some((options) => options.length === 0)}>
+        <Button type="submit" variant="primary" disabled={off || !ready}>
           Send answers
         </Button>
         <Button type="button" variant="quiet" disabled={off} onClick={() => void send(null)}>

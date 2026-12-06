@@ -789,7 +789,7 @@ function Session({ name, openHome, systemLight, onRetry, onPaired }: SessionProp
           message,
           full_view: fullView || undefined,
         }),
-      answerQuestion: (pane, agent) => (pending, selections) =>
+      answerQuestion: (pane, agent) => (pending, selections, other) =>
         command({
           op: "agent_question_answer",
           pane,
@@ -797,6 +797,7 @@ function Session({ name, openHome, systemLight, onRetry, onPaired }: SessionProp
           request_id: pending.request_id,
           event: pending.event,
           selections,
+          other,
         }),
       handoff: (pane, provider) => command({ op: "agent_handoff", pane, provider }),
       resume: (pane) => command({ op: "agent_resume", pane }),

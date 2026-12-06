@@ -382,7 +382,7 @@ export type Command =
   | { op: "agent_set_model"; pane: PaneId; model: string | null; effort: string | null }
   | { op: "agent_prompt"; pane: PaneId; text: string }
   | { op: "agent_interrupt"; pane: PaneId }
-  | { op: "agent_question_answer"; pane: PaneId; agent: string; request_id: string; event: number; selections: number[][] | null }
+  | { op: "agent_question_answer"; pane: PaneId; agent: string; request_id: string; event: number; selections: number[][] | null; other?: (string | null)[] }
   | ({ op: "agent_queue"; pane: PaneId } & QueueAction)
   | { op: "trust_folder"; pane: PaneId }
   | { op: "agent_handoff"; pane: PaneId; provider: string }
