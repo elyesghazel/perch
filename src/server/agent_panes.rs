@@ -3015,6 +3015,7 @@ pub(super) mod tests {
                 0,
                 Command::AgentSetMode {
                     pane,
+                    agent: None,
                     mode: "auto".into(),
                     confirm_bypass: false,
                 },
