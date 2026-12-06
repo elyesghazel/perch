@@ -18,7 +18,7 @@ import type {
 import { SuggestedProviders } from "./provider-install";
 import { Qr, RemoteSetup, useRemote } from "./remote";
 import { leaveRemoteWarning, pairOffer, shareablePairUrl, type RemoteChoice } from "./remote-pair";
-import { Button, Dialog, Pressable } from "./ui";
+import { Button, Dialog, Pressable, RadioCard } from "./ui";
 
 type Ask = (req: Request) => Promise<ReplyResult>;
 type Target = "claude" | "codex" | "tailscale";
@@ -306,23 +306,21 @@ function Memory({ request, live, onBack, onNext }: { request: Ask; live: boolean
       </p>
       <div className="set-g">
         {MEMORY_MODES.map((m) => (
-          <label key={m.key} className={`set-opt${mode === m.key ? " is-on" : ""}${!available ? " is-off" : ""}`}>
-            <input
-              type="radio"
-              name="memory-mode"
-              value={m.key}
-              checked={mode === m.key}
-              disabled={!available || !mode}
-              onChange={() => void pick(m.key)}
-            />
-            <span>
-              <b>
+          <RadioCard
+            key={m.key}
+            name="memory-mode"
+            title={
+              <>
                 {m.name}
                 {m.key === "off" && <span className="rec">default</span>}
-              </b>
-              <span>{m.text}</span>
-            </span>
-          </label>
+              </>
+            }
+            checked={mode === m.key}
+            disabled={!available || !mode}
+            onSelect={() => void pick(m.key)}
+          >
+            {m.text}
+          </RadioCard>
         ))}
       </div>
       {error && (

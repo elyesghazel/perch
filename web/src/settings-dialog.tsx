@@ -133,6 +133,19 @@ export function Settings({
     if (known) setPicked(known);
   }, [known]);
 
+  // On the document: a field that saves on leaving can disable what was
+  // focused, and Esc must still close.
+  const close = useRef(onClose);
+  close.current = onClose;
+  useEffect(() => {
+    const escape = (event: KeyboardEvent) => {
+      if (event.key !== "Escape" || event.defaultPrevented) return;
+      const at = event.target as Element;
+      if (at === document.body || at.closest(".app-settings")) close.current();
+    };
+    document.addEventListener("keydown", escape);
+    return () => document.removeEventListener("keydown", escape);
+  }, []);
   const view = useRef({ open, query });
   view.current = { open, query };
   const apply = useCallback(() => {
@@ -181,9 +194,6 @@ export function Settings({
       <div
         data-open={picked ?? ""}
         data-searching={query.trim() ? "" : undefined}
-        onKeyDown={(event) => {
-          if (event.key === "Escape" && !event.defaultPrevented) onClose();
-        }}
       >
         <div className="set-head">
           <IconButton className="set-back" label="All sections" onClick={() => setPicked(null)}>

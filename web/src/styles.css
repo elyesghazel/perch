@@ -4305,30 +4305,62 @@ button.search-hit:hover {
   font-size: 0.6875rem;
 }
 
-/* Settings (40): a section column beside the settings. */
+/* Settings (40, #109): a column of sections with a search, one section at a
+   time beside it. */
 .settings .set-head {
   display: flex;
   align-items: center;
-  justify-content: space-between;
+  gap: 0.5rem;
+  flex: none;
+  height: 3rem;
+  margin: -1rem -1.25rem 0;
+  padding: 0 0.75rem 0 1.25rem;
+  border-bottom: 1px solid var(--line);
+}
+.app-settings .set-head h2 {
+  flex: 1;
+  height: auto;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+.set-back,
+.set-title-one,
+.set-nav .set-go {
+  display: none;
 }
 .set-body {
   display: grid;
-  grid-template-columns: 9.5rem minmax(0, 1fr);
-  gap: 1rem;
-  margin-top: 0.5rem;
+  grid-template-columns: 11rem minmax(0, 1fr);
+  flex: 1;
+  min-height: 0;
+  margin: 0 -1.25rem -1rem;
+}
+.set-side {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+  min-height: 0;
+  padding: 0.75rem 0.5rem;
+  border-right: 1px solid var(--line);
+}
+.set-search {
+  flex: none;
+  width: 100%;
 }
 .set-nav {
   display: grid;
+  flex: 1;
   align-content: start;
   gap: 2px;
-  padding-right: 0.75rem;
-  border-right: 1px solid var(--line);
+  min-height: 0;
+  overflow-y: auto;
 }
 .set-nav button {
   display: flex;
   align-items: center;
   gap: 0.5rem;
-  height: 1.875rem;
+  min-height: 1.875rem;
   padding: 0 0.5rem;
   border-radius: var(--r);
   color: var(--text-2);
@@ -4338,44 +4370,117 @@ button.search-hit:hover {
   background: var(--hover);
   color: var(--text);
 }
+.set-nav button:active {
+  background: var(--sel);
+}
+.set-nav button[aria-current="page"] {
+  background: var(--sel);
+  color: var(--text);
+}
+.set-nav button > span {
+  flex: 1;
+}
 .set-nav .icon {
   width: 0.875rem;
   height: 0.875rem;
   color: var(--text-3);
 }
+.set-setup {
+  flex: none;
+}
+.set-main {
+  min-width: 0;
+  min-height: 0;
+  padding: 0.25rem 1.25rem 3rem;
+  overflow-y: auto;
+}
 .set-main h3 {
   margin: 0.75rem 0 0.25rem;
-  font-size: var(--fs);
+  font-size: var(--t-l);
   font-weight: 600;
 }
-.set-main h3:first-child {
-  margin-top: 0;
+.set-main .small {
+  margin: 0.5rem 0 0;
+}
+.set-main :is(.remote, .prov) .set-g:first-child {
+  border-top: 0;
+}
+[data-view="remote"] [data-part="devices"],
+[data-view="devices"] [data-part="remote"] {
+  display: none;
+}
+.app-settings [hidden] {
+  display: none !important;
 }
 .dialog.app-settings {
-  width: min(60rem, 100%);
+  width: min(56rem, 100%);
+  height: calc(80 * var(--vh1));
   max-height: calc(84 * var(--vh1));
 }
 .app-settings > div {
+  position: relative;
   display: flex;
+  flex: 1;
   flex-direction: column;
   min-height: 0;
   overflow: hidden;
 }
-.app-settings .set-head {
-  flex: none;
-}
-.app-settings .set-body {
-  min-height: 0;
-}
-.app-settings :is(.set-main, .set-nav) {
-  min-height: 0;
-  overflow-y: auto;
-}
-@media (max-width: 40rem) {
-  .set-body {
-    grid-template-columns: 1fr;
+/* Phones: the sections are a list, and each one opens as its own page. */
+@media (max-width: 720px), (pointer: coarse) and (max-height: 500px) {
+  .backdrop:has(> .app-settings) {
+    padding: 0;
   }
-  .set-nav {
+  .dialog.app-settings {
+    width: 100%;
+    height: 100%;
+    max-height: 100%;
+    border-radius: 0;
+  }
+  .set-body {
+    display: flex;
+    flex-direction: column;
+  }
+  .set-side {
+    flex: 1;
+    padding: 0.75rem 1rem;
+    border-right: 0;
+  }
+  .set-nav button {
+    min-height: 2.75rem;
+    border-bottom: 1px solid var(--line);
+    border-radius: 0;
+    color: var(--text);
+  }
+  .set-nav button[aria-current="page"] {
+    background: transparent;
+  }
+  .set-nav .set-go {
+    display: block;
+  }
+  .set-main {
+    flex: 1;
+    padding: 0.25rem 1rem 3rem;
+  }
+  [data-open=""]:not([data-searching]) > .set-body > .set-main,
+  [data-open]:not([data-open=""], [data-searching]) > .set-body > .set-side {
+    display: none;
+  }
+  [data-searching] > .set-body > .set-side {
+    flex: none;
+  }
+  [data-searching] > .set-body > .set-side > :not(.set-search) {
+    display: none;
+  }
+  [data-open]:not([data-open=""], [data-searching]) > .set-head > .set-back {
+    display: inline-grid;
+  }
+  [data-open]:not([data-open=""], [data-searching]) > .set-head .set-title-one {
+    display: inline;
+  }
+  [data-open]:not([data-open=""], [data-searching]) > .set-head .set-title-all {
+    display: none;
+  }
+  [data-open]:not([data-searching]) .set-main > section > h3 {
     display: none;
   }
 }
@@ -4617,38 +4722,6 @@ button.mode-chip[aria-expanded="true"] {
   width: 0.8125rem;
   height: 0.8125rem;
   margin-top: 1px;
-}
-.set-opt {
-  display: flex;
-  align-items: flex-start;
-  gap: 0.625rem;
-  padding: 0.625rem 0.75rem;
-  border-radius: var(--r);
-  box-shadow: inset 0 0 0 1px var(--line);
-  cursor: pointer;
-}
-.set-opt.is-on {
-  background: var(--sel);
-  box-shadow: inset 0 0 0 1px var(--line-2);
-}
-.set-opt.is-off {
-  cursor: default;
-}
-.set-opt input {
-  flex: none;
-  margin: 2px 0 0;
-  accent-color: var(--btn);
-}
-.set-opt > span {
-  display: grid;
-  gap: 2px;
-}
-.set-opt b {
-  font-weight: 500;
-}
-.set-opt > span > span {
-  color: var(--text-2);
-  font-size: var(--fs-s);
 }
 .set-opt code,
 .wzd-m code {
@@ -5151,44 +5224,6 @@ button.mode-chip[aria-expanded="true"] {
 .set-opts {
   display: grid;
   gap: 0.375rem;
-}
-.set-opt {
-  display: flex;
-  gap: 0.625rem;
-  padding: 0.625rem 0.75rem;
-  border-radius: var(--r);
-  box-shadow: inset 0 0 0 1px var(--line);
-}
-.set-opt.is-on {
-  background: var(--need-soft);
-  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--need) 55%, transparent);
-}
-.set-opt.is-off {
-  opacity: 0.55;
-}
-.set-opt > div {
-  display: grid;
-  gap: 0.25rem;
-  min-width: 0;
-}
-.set-opt span {
-  color: var(--text-2);
-  font-size: var(--fs-s);
-  overflow-wrap: anywhere;
-}
-.set-opt span.error {
-  color: var(--bad);
-}
-.set-opt .radio {
-  flex: none;
-  width: 0.875rem;
-  height: 0.875rem;
-  margin-top: 0.125rem;
-  border-radius: 50%;
-  box-shadow: inset 0 0 0 1.5px var(--text-3);
-}
-.set-opt.is-on .radio {
-  box-shadow: inset 0 0 0 4px var(--need);
 }
 .set-sub {
   display: flex;
@@ -6825,8 +6860,6 @@ input[type="radio"] {
 .set-opts {
   grid-template-columns: minmax(0, 1fr);
 }
-.set-opt,
-.set-opt > div,
 .set-sub {
   min-width: 0;
 }
@@ -6895,47 +6928,22 @@ input[type="radio"] {
   display: none;
 }
 
-.shortcut-settings {
-  padding-inline-end: 0.25rem;
-}
-.shortcut-heading,
-.shortcut-row,
-.shortcut-actions {
+.shortcut-heading {
   display: flex;
   align-items: center;
+  justify-content: space-between;
   gap: 0.5rem;
 }
-.shortcut-heading,
-.shortcut-row {
-  justify-content: space-between;
-}
-.shortcut-actions {
-  flex: none;
-}
-.shortcut-list {
-  margin: 0.5rem 0 1rem;
-  padding: 0;
-  list-style: none;
-}
-.shortcut-list > li {
-  padding: 0.25rem 0;
-  border-top: 1px solid var(--line);
-}
-.shortcut-list .button {
-  min-height: 2rem;
-  white-space: nowrap;
-}
-.shortcut-row > span {
-  min-width: 0;
-  overflow-wrap: anywhere;
-}
-.shortcut-error {
-  margin: 0.25rem 0;
-  color: var(--bad);
-  text-align: end;
-}
 @media (pointer: coarse) {
-  .shortcut-list .button {
+  .shortcut-settings .button {
     min-height: 2.75rem;
   }
+}
+
+/* Settings (#109): the ring stays inside the scrolling list. */
+.set-nav button:focus-visible {
+  outline-offset: -2px;
+}
+.app-settings .k-group > .k-status {
+  margin-top: var(--s-2);
 }

@@ -8,7 +8,7 @@ import { useCallback, useEffect, useState } from "react";
 import { Icon } from "./icons";
 import { pairOffer, shareablePairUrl, type RemoteChoice } from "./remote-pair";
 import type { PairCode, PairedDevice, RemoteMethod, RemoteStatus, ReplyResult, Request } from "./protocol";
-import { Button, Input, RowStatus, Segmented, Skeleton, SwitchRow } from "./ui";
+import { Button, Input, RadioCard, RowStatus, Segmented, Skeleton, SwitchRow } from "./ui";
 
 type Ask = (req: Request) => Promise<ReplyResult>;
 
@@ -132,7 +132,6 @@ const METHODS: { id: RemoteMethod; name: string; rec?: boolean; text(listen: str
 ];
 
 function Method({
-  id,
   name,
   rec,
   children,
@@ -140,7 +139,6 @@ function Method({
   disabled,
   onPick,
 }: {
-  id: string;
   name: string;
   rec?: boolean;
   children: React.ReactNode;
@@ -149,16 +147,20 @@ function Method({
   onPick(): void;
 }) {
   return (
-    <label className={`set-opt${on ? " is-on" : ""}${disabled ? " is-off" : ""}`}>
-      <input type="radio" name="remote-method" value={id} checked={on} disabled={disabled} onChange={onPick} />
-      <span>
-        <b>
+    <RadioCard
+      name="remote-method"
+      title={
+        <>
           {name}
           {rec && <span className="rec">recommended</span>}
-        </b>
-        <span>{children}</span>
-      </span>
-    </label>
+        </>
+      }
+      checked={on}
+      disabled={disabled}
+      onSelect={onPick}
+    >
+      {children}
+    </RadioCard>
   );
 }
 
@@ -224,7 +226,6 @@ export function RemoteSettings({ request, live, env }: { request: Ask; live: boo
         {METHODS.map((m) => (
           <Method
             key={m.id}
-            id={m.id}
             name={m.name}
             rec={m.rec}
             on={method === m.id}
@@ -415,7 +416,6 @@ export function RemoteSetup({
         {METHODS.map((m) => (
           <Method
             key={m.id}
-            id={m.id}
             name={m.name}
             rec={m.rec}
             on={choice === m.id}
@@ -432,7 +432,7 @@ export function RemoteSetup({
             )}
           </Method>
         ))}
-        <Method id="domain" name="Own domain" on={choice === "domain"} disabled={!control} onPick={() => setChoice("domain")}>
+        <Method name="Own domain" on={choice === "domain"} disabled={!control} onPick={() => setChoice("domain")}>
           Your reverse proxy serves perch over HTTPS on a domain you own and forwards to {status?.listen || "127.0.0.1"}.
         </Method>
         {choice === "domain" && (
@@ -450,7 +450,6 @@ export function RemoteSetup({
           </label>
         )}
         <Method
-          id="off"
           name="Only this machine"
           on={choice === "off"}
           disabled={!control}
