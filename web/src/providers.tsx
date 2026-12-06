@@ -13,7 +13,7 @@ import type {
   ReplyResult,
   Request,
 } from "./protocol";
-import { Button, IconButton, Input, Pressable, RowStatus, Skeleton, Toggle } from "./ui";
+import { Button, IconButton, Input, RowStatus, Skeleton, Toggle } from "./ui";
 
 type Ask = (req: Request) => Promise<ReplyResult>;
 
@@ -223,12 +223,16 @@ function Card({
         <summary>Details</summary>
         <form
           className="prov-form"
-          onSubmit={(e) => {
+          onSubmit={(e) => e.preventDefault()}
+          onKeyDown={(e) => {
+            if (e.key !== "Enter" || !(e.target instanceof HTMLInputElement)) return;
             e.preventDefault();
-            (document.activeElement as HTMLElement | null)?.blur();
+            e.target.blur();
           }}
           onBlur={() => {
-            // Leaving a field keeps it; only what changed is sent.
+            // Leaving a field keeps it, switching to another window doesn't;
+            // only what changed is sent.
+            if (!document.hasFocus()) return;
             const change: ProviderChange = {};
             if (program.trim() !== savedProgram) change.program = program.trim();
             if (words(args).join(" ") !== words(savedArgs).join(" ")) change.args = words(args);
@@ -273,7 +277,6 @@ function Card({
               spellCheck={false}
             />
           </label>
-          <Pressable type="submit" hidden />
         </form>
         <div
           className="prov-env"

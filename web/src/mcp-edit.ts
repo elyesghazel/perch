@@ -50,3 +50,14 @@ export function newServerChange(target: string, folders: string): McpChange {
   if (projects.length) change.projects = projects;
   return change;
 }
+
+/** Whether a new folder list makes a server load somewhere it didn't before
+    (an empty list is every folder). Such a change is never saved by itself. */
+export function widensFolders(saved: string[], next: string[]): boolean {
+  if (!saved.length) return false;
+  const inside = (folder: string, of: string) => {
+    const base = of.replace(/\/+$/, "");
+    return folder === of || folder === base || (folder.startsWith(`${base}/`) && !folder.split("/").includes(".."));
+  };
+  return !next.length || next.some((n) => !saved.some((s) => inside(n, s)));
+}

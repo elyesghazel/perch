@@ -4,6 +4,8 @@
 export interface SearchRow {
   text: string;
   group: string;
+  /** A problem or notice: it never hides while its section shows. */
+  status?: boolean;
 }
 
 export function words(query: string): string[] {
@@ -19,5 +21,6 @@ export function mentions(text: string, wanted: string[]): boolean {
 export function shownRows(section: string, rows: SearchRow[], query: string): boolean[] {
   const wanted = words(query);
   const whole = mentions(section, wanted);
-  return rows.map((r) => whole || mentions(`${section} ${r.group} ${r.text}`, wanted));
+  const shown = rows.map((r) => whole || mentions(`${section} ${r.group} ${r.text}`, wanted));
+  return shown.includes(true) ? shown.map((s, i) => s || !!rows[i].status) : shown;
 }

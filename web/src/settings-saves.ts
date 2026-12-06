@@ -7,8 +7,12 @@ const SAVES = new Set([
   "remote_set", "revoke", "dictation_remove",
 ]);
 
+/** Whether a request changes a setting. */
+export function isSave(req: Request): boolean {
+  return req.op === "memory" ? req.action !== "list" : SAVES.has(req.op);
+}
+
 export function savesSetting(req: Request, reply: ReplyResult): boolean {
-  const memory = req.op === "memory" && req.action !== "list";
-  if (!memory && !SAVES.has(req.op)) return false;
+  if (!isSave(req)) return false;
   return "Ok" in reply && (reply.Ok as { ok?: boolean } | null)?.ok === true;
 }

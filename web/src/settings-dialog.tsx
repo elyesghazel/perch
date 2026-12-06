@@ -17,7 +17,7 @@ import { type PrefsApi, ZOOM_MAX, ZOOM_MIN } from "./prefs";
 import type { ReplyResult, Request } from "./protocol";
 import { ProvidersSettings } from "./providers";
 import { RemoteSettings } from "./remote";
-import { savesSetting } from "./settings-saves";
+import { isSave, savesSetting } from "./settings-saves";
 import { shownRows } from "./settings-search";
 import type { SetupStep } from "./setup";
 import { ShortcutSettings } from "./shortcut-settings";
@@ -101,6 +101,7 @@ function applyView(root: HTMLElement, open: SectionId, query: string): number {
       rows.map((row) => ({
         text: row.textContent ?? "",
         group: row.closest<HTMLElement>("[data-group]")?.dataset.group ?? "",
+        status: row.classList.contains("k-status"),
       })),
       query,
     );
@@ -133,19 +134,6 @@ export function Settings({
     if (known) setPicked(known);
   }, [known]);
 
-  // On the document: a field that saves on leaving can disable what was
-  // focused, and Esc must still close.
-  const close = useRef(onClose);
-  close.current = onClose;
-  useEffect(() => {
-    const escape = (event: KeyboardEvent) => {
-      if (event.key !== "Escape" || event.defaultPrevented) return;
-      const at = event.target as Element;
-      if (at === document.body || at.closest(".app-settings")) close.current();
-    };
-    document.addEventListener("keydown", escape);
-    return () => document.removeEventListener("keydown", escape);
-  }, []);
   const view = useRef({ open, query });
   view.current = { open, query };
   const apply = useCallback(() => {
@@ -163,14 +151,68 @@ export function Settings({
   }, [open, query]);
 
   const note = useSavedNote();
+  const [stay, setStay] = useState("");
+  const asked = useRef(false);
+  // Saves on their way: whether each was kept. Closing waits for them.
+  const saving = useRef(new Set<Promise<boolean>>());
   const ask = useCallback(
     async (req: Request) => {
-      const reply = await request(req);
-      if (savesSetting(req, reply)) note.saved();
+      const sent = request(req);
+      if (isSave(req)) {
+        const kept = sent.then((reply) => savesSetting(req, reply), () => false);
+        saving.current.add(kept);
+        void kept.then(() => window.setTimeout(() => saving.current.delete(kept)));
+      }
+      const reply = await sent;
+      if (savesSetting(req, reply)) {
+        note.saved();
+        // What kept the dialog open is no longer what happened last.
+        setStay("");
+        asked.current = false;
+      }
       return reply;
     },
     [request, note.saved],
   );
+
+  // Closing keeps the field being edited. It stays open if that fails, or if
+  // something waits for Apply; closing again leaves it behind.
+  const leave = async () => {
+    // The field being edited saves as it is left, on every try.
+    (document.activeElement as HTMLElement | null)?.blur?.();
+    if (asked.current) return onClose();
+    asked.current = true;
+    const kept = await Promise.all(saving.current);
+    const why = kept.includes(false)
+      ? "Not saved. Close again to leave anyway."
+      : main.current?.querySelector("[data-unsaved]")
+        ? "A change waits for Apply. Close again to discard it."
+        : "";
+    if (!why) return onClose();
+    setStay(why);
+  };
+  useEffect(() => {
+    if (!stay) return;
+    const timer = window.setTimeout(() => {
+      setStay("");
+      asked.current = false;
+    }, 6000);
+    return () => window.clearTimeout(timer);
+  }, [stay]);
+
+  // On the document: a field that saves on leaving can disable what was
+  // focused, and Esc must still close.
+  const close = useRef(leave);
+  close.current = leave;
+  useEffect(() => {
+    const escape = (event: KeyboardEvent) => {
+      if (event.key !== "Escape" || event.defaultPrevented) return;
+      const at = event.target as Element;
+      if (at === document.body || at.closest(".app-settings")) void close.current();
+    };
+    document.addEventListener("keydown", escape);
+    return () => document.removeEventListener("keydown", escape);
+  }, []);
   const local = useMemo<PrefsApi>(() => {
     const then = <A extends unknown[]>(f: (...args: A) => void) => (...args: A) => {
       f(...args);
@@ -190,7 +232,7 @@ export function Settings({
   const head = (id: SectionId) => <h3 id={`set-${id}`}>{title(id)}</h3>;
 
   return (
-    <Dialog label="Settings" onClose={onClose} className="settings app-settings">
+    <Dialog label="Settings" onClose={() => void leave()} className="settings app-settings">
       <div
         data-open={picked ?? ""}
         data-searching={query.trim() ? "" : undefined}
@@ -203,7 +245,7 @@ export function Settings({
             <span className="set-title-all">Settings</span>
             <span className="set-title-one">{title(open)}</span>
           </h2>
-          <IconButton label="Close settings" onClick={onClose}>
+          <IconButton label="Close settings" onClick={() => void leave()}>
             <Icon name="x" />
           </IconButton>
         </div>
@@ -343,7 +385,7 @@ export function Settings({
             </div>
           </SavedContext.Provider>
         </div>
-        <Toast>{note.shown && "Saved"}</Toast>
+        <Toast tone={stay ? "bad" : undefined}>{stay || (note.shown && "Saved")}</Toast>
       </div>
     </Dialog>
   );

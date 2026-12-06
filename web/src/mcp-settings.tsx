@@ -6,7 +6,7 @@
 import { useCallback, useEffect, useState } from "react";
 
 import { Icon } from "./icons";
-import { isUrl, newServerChange, splitCommand, splitFolders } from "./mcp-edit";
+import { isUrl, newServerChange, splitCommand, splitFolders, widensFolders } from "./mcp-edit";
 import type {
   McpChange,
   McpServerCard,
@@ -14,7 +14,7 @@ import type {
   ReplyResult,
   Request,
 } from "./protocol";
-import { Button, IconButton, Input, Pressable, RowStatus, Skeleton, Textarea, Toggle } from "./ui";
+import { Button, IconButton, Input, RowStatus, Skeleton, Textarea, Toggle } from "./ui";
 
 type Ask = (req: Request) => Promise<ReplyResult>;
 type Save = (name: string, change: McpChange) => Promise<string | null>;
@@ -140,6 +140,19 @@ function ServerCard({
     return failed;
   };
   const secret = server.kind === "url" ? "Headers" : "Environment";
+  // A command or URL decides what runs and who gets the secrets, and a wider
+  // folder list where: neither is saved by only leaving a half-typed field.
+  const next = target.trim();
+  const retarget = !!next && next !== shown;
+  const listed = splitFolders(folders);
+  const relisted = listed.join("\n") !== savedFolders;
+  const wider = relisted && widensFolders(server.projects, listed);
+  const held = retarget || wider;
+  const apply = () => {
+    const change: McpChange = !retarget ? {} : isUrl(next) ? { url: next } : { url: "", command: splitCommand(next) };
+    if (relisted) change.projects = listed;
+    void run(() => onSave(server.name, change));
+  };
   const id = `mcp-${server.name}`;
   return (
     <section className="prov-card" aria-labelledby={id} data-row="">
@@ -176,23 +189,16 @@ function ServerCard({
         <summary>Details</summary>
         <form
           className="prov-form"
-          onSubmit={(e) => {
+          onSubmit={(e) => e.preventDefault()}
+          onKeyDown={(e) => {
+            if (e.key !== "Enter" || !(e.target instanceof HTMLInputElement)) return;
             e.preventDefault();
-            (document.activeElement as HTMLElement | null)?.blur();
+            if (held) apply();
+            else e.target.blur();
           }}
           onBlur={() => {
-            // Leaving a field keeps it. The URL comes back without its query
-            // (it may hold a key): left as shown, it stays as saved.
-            const next = target.trim();
-            const change: McpChange =
-              !next || next === shown
-                ? {}
-                : isUrl(next)
-                  ? { url: next }
-                  : { url: "", command: splitCommand(next) };
-            const listed = splitFolders(folders);
-            if (listed.join("\n") !== savedFolders) change.projects = listed;
-            if (Object.keys(change).length) void run(() => onSave(server.name, change));
+            // Leaving a field keeps it; switching to another window doesn't.
+            if (relisted && !held && document.hasFocus()) void run(() => onSave(server.name, { projects: listed }));
           }}
         >
           <label>
@@ -215,7 +221,33 @@ function ServerCard({
               spellCheck={false}
             />
           </label>
-          <Pressable type="submit" hidden />
+          {held && (
+            <div className="mcp-held" data-unsaved="">
+              <RowStatus
+                action={
+                  <>
+                    <Button size="small" disabled={busy} onClick={apply}>
+                      Apply
+                    </Button>
+                    <Button
+                      size="small"
+                      variant="quiet"
+                      onClick={() => {
+                        setTarget(shown);
+                        setFolders(savedFolders);
+                      }}
+                    >
+                      Revert
+                    </Button>
+                  </>
+                }
+              >
+                {retarget
+                  ? "Not saved yet: apply to change what this server runs or reaches."
+                  : "Not saved yet: the server would load in more folders."}
+              </RowStatus>
+            </div>
+          )}
           <div className="mcp-actions">
             <Button
               variant="quiet"
