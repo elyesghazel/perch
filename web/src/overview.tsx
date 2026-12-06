@@ -43,8 +43,9 @@ export function overviewCards(projects: ProjectView[]): Card[] {
         return w.agents.map(({ pane }) => {
           const parent = w.agents.find((a) => a.pane.id === pane.parent)?.pane.title ?? null;
           const where = project.key ? `${project.label} / ${w.label}` : w.label;
-          const others = w.agents.filter((a) => a.pane.id !== pane.id).map((a) => titles.get(a.pane.id) ?? "");
-          const split = others.length && map.length > 1 ? { map, others } : null;
+          // A pane that is no agent is a shell, which has no card of its own.
+          const others = map.filter((b) => b.pane !== pane.id).map((b) => titles.get(b.pane) ?? "a shell");
+          const split = others.length ? { map, others } : null;
           return { pane, activity: activity(pane), where, parent, split };
         });
       }),
