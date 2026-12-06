@@ -517,7 +517,11 @@ impl App {
     }
 
     pub(super) fn home_key(&mut self, k: KeyEvent) {
+        if self.home_command_key(&k) {
+            return;
+        }
         let h = &mut self.home;
+        let before = h.prompt.len();
         match k.code {
             KeyCode::Esc if !self.workspaces.is_empty() => self.home_shown = false,
             KeyCode::Tab => h.field = (h.field + 1) % 4,
@@ -559,11 +563,17 @@ impl App {
                 _ => {}
             },
         }
+        if self.home.prompt.len() != before {
+            self.home_prompt_edited();
+        }
     }
 
     pub(super) fn home_paste(&mut self, text: &str) {
         match self.home.field {
-            0 => self.home.prompt.push_str(&text.replace("\r\n", "\n")),
+            0 => {
+                self.home.prompt.push_str(&text.replace("\r\n", "\n"));
+                self.home_prompt_edited();
+            }
             1 => {
                 self.home.folder.push_str(&text.replace(['\n', '\r'], ""));
                 self.home.folder_changed();

@@ -2,6 +2,7 @@
 
 mod agent;
 mod compose;
+pub use compose::Completion;
 pub(crate) mod palette;
 mod sidebar;
 
@@ -275,6 +276,7 @@ pub struct App {
     /// The daemon's environment name, from its welcome.
     pub env: String,
     pub home: HomeDraft,
+    home_commands: compose::HomeCommands,
     /// The home prompt was opened over the open workspaces.
     pub home_shown: bool,
     /// Narrow terminal: the sidebar is hidden unless peeked at.
@@ -335,6 +337,7 @@ impl App {
             agent_refused: HashSet::new(),
             env: String::new(),
             home: HomeDraft::default(),
+            home_commands: compose::HomeCommands::default(),
             home_shown: false,
             narrow: false,
             sidebar_peek: false,
@@ -815,6 +818,7 @@ impl App {
             AppEvent::ServerReconnecting => {
                 // The status bar shows "reconnecting" until this clears.
                 self.connected = false;
+                self.home_commands = compose::HomeCommands::default();
                 let pending = self.pending_cmd.take().is_some();
                 self.deferred_input.clear();
                 for view in self.views.values_mut() {
@@ -846,6 +850,7 @@ impl App {
                 self.quit = true;
             }
         }
+        self.refresh_home_commands();
     }
 
     pub fn handle_message(&mut self, message: ServerMsg) {
@@ -962,6 +967,9 @@ impl App {
                 }
             }
             ServerMsg::Reply { id, result } => {
+                if self.home_commands_reply(id, &result) {
+                    return;
+                }
                 self.composer_reply(id, &result);
                 if let Err(error) = result {
                     self.flash(error, true);

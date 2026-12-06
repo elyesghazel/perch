@@ -104,12 +104,23 @@ pub(super) fn draw_palette(
 /// The popup above the input of agent pane `pane`, ending at row `bottom`.
 pub(super) fn draw_completions(f: &mut Frame, app: &App, pane: PaneId, column: Rect, bottom: u16) {
     let items = app.completions(pane);
+    let sel = app.completion_sel(items.len());
+    completion_menu(f, app, &items, sel, column, bottom);
+}
+
+pub(super) fn completion_menu(
+    f: &mut Frame,
+    app: &App,
+    items: &[crate::app::Completion],
+    sel: usize,
+    column: Rect,
+    bottom: u16,
+) {
     let room = bottom.saturating_sub(column.y);
     let h = (items.len() as u16).min(room);
     if h == 0 {
         return;
     }
-    let sel = app.completion_sel(items.len());
     let r = Rect {
         y: bottom - h,
         height: h,

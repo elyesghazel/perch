@@ -169,7 +169,164 @@ fn profiles_of(v: &Value) -> Vec<Profile> {
         .collect()
 }
 
+#[derive(Default)]
+pub(super) struct HomeCommands {
+    context: Option<Option<std::path::PathBuf>>,
+    pending: Option<(u64, Option<std::path::PathBuf>)>,
+    commands: Vec<SlashCommand>,
+    dismissed: bool,
+    sel: usize,
+}
+
+fn slash_items(all: &[SlashCommand], query: &str) -> Vec<Completion> {
+    let q = query.to_lowercase();
+    // The exact name first, so Enter on a typed-out name never picks
+    // a longer one.
+    let rank = |c: &SlashCommand| {
+        let n = c.name.to_lowercase();
+        if n == q {
+            Some(0)
+        } else if n.starts_with(&q) {
+            Some(1)
+        } else {
+            n.contains(&q).then_some(2)
+        }
+    };
+    let mut found: Vec<(u8, &SlashCommand)> =
+        all.iter().filter_map(|c| Some((rank(c)?, c))).collect();
+    found.sort_by_key(|f| f.0);
+    found
+        .into_iter()
+        .take(MENU)
+        .map(|(rank, c)| Completion {
+            label: format!("/{}", c.name),
+            detail: [c.hint.as_str(), c.description.as_str()]
+                .into_iter()
+                .filter(|s| !s.is_empty())
+                .collect::<Vec<_>>()
+                .join("  "),
+            insert: format!("/{} ", c.name),
+            start: 0,
+            typed: rank == 0,
+        })
+        .collect()
+}
+
 impl App {
+    fn home_command_context(&self) -> Option<Option<std::path::PathBuf>> {
+        if !self.connected()
+            || !self.has_feature("folder_commands")
+            || !self.home_open()
+            || self.home.provider != "claude"
+            || self.home.field != 0
+            || self.home.continue_from.is_some()
+            || slash_at(&self.home.prompt).is_none()
+        {
+            return None;
+        }
+        let folder = self.home.folder.trim();
+        Some((!folder.is_empty()).then(|| folder.into()))
+    }
+
+    pub(super) fn refresh_home_commands(&mut self) {
+        let context = self.home_command_context();
+        if self.home_commands.context != context {
+            self.home_commands.context = context.clone();
+            self.home_commands.commands.clear();
+            self.home_commands.dismissed = false;
+            self.home_commands.sel = 0;
+        } else {
+            return;
+        }
+        if let Some(cwd) = context
+            && self.home_commands.pending.is_none()
+        {
+            self.ask_home_commands(cwd);
+        }
+    }
+
+    fn ask_home_commands(&mut self, cwd: Option<std::path::PathBuf>) {
+        let id = self.next_id();
+        self.home_commands.pending = Some((id, cwd.clone()));
+        (self.send)(ClientMsg::Request {
+            id,
+            req: Request::FolderCommands {
+                provider: self.home.provider.clone(),
+                cwd,
+            },
+        });
+    }
+
+    pub(super) fn home_commands_reply(&mut self, id: u64, result: &Result<Value, String>) -> bool {
+        if !self
+            .home_commands
+            .pending
+            .as_ref()
+            .is_some_and(|(asked, _)| *asked == id)
+        {
+            return false;
+        }
+        let (_, cwd) = self.home_commands.pending.take().unwrap();
+        if let Some(current) = self.home_command_context() {
+            if current == cwd {
+                self.home_commands.commands =
+                    result.as_ref().ok().map_or_else(Vec::new, commands_of);
+            } else {
+                self.ask_home_commands(current);
+            }
+        }
+        true
+    }
+
+    pub fn home_completions(&self) -> Vec<Completion> {
+        if self.home_commands.dismissed || self.home_command_context() != self.home_commands.context
+        {
+            return vec![];
+        }
+        slash_at(&self.home.prompt).map_or_else(Vec::new, |query| {
+            slash_items(&self.home_commands.commands, query)
+        })
+    }
+
+    pub fn home_completion_sel(&self, n: usize) -> usize {
+        self.home_commands.sel.min(n.saturating_sub(1))
+    }
+
+    pub(super) fn home_command_key(&mut self, key: &KeyEvent) -> bool {
+        if !key.modifiers.is_empty() || self.home_command_context().is_none() {
+            return false;
+        }
+        let items = self.home_completions();
+        let n = items.len();
+        let sel = self.home_completion_sel(n);
+        match key.code {
+            KeyCode::Esc
+                if n > 0
+                    || (self.home_commands.pending.is_some() && !self.home_commands.dismissed) =>
+            {
+                self.home_commands.dismissed = true;
+            }
+            KeyCode::Up if n > 0 => self.home_commands.sel = (sel + n - 1) % n,
+            KeyCode::Down if n > 0 => self.home_commands.sel = (sel + 1) % n,
+            KeyCode::Tab | KeyCode::Enter if n > 0 => {
+                let item = &items[sel];
+                if key.code == KeyCode::Enter && item.typed {
+                    return false;
+                }
+                self.home.prompt.clone_from(&item.insert);
+            }
+            KeyCode::Enter
+                if self.home_commands.pending.is_some() && !self.home_commands.dismissed => {}
+            _ => return false,
+        }
+        true
+    }
+
+    pub(super) fn home_prompt_edited(&mut self) {
+        self.home_commands.dismissed = false;
+        self.home_commands.sel = 0;
+    }
+
     fn ask(&mut self, what: Asked, req: Request) {
         if !self.connected() {
             return;
@@ -286,39 +443,8 @@ impl App {
             return vec![];
         }
         if let Some(query) = slash_at(draft) {
-            let q = query.to_lowercase();
             let all = self.composer.commands.get(&pane);
-            let all = all.map(Vec::as_slice).unwrap_or(&[]);
-            // The exact name first, so Enter on a typed-out name never picks
-            // a longer one.
-            let rank = |c: &SlashCommand| {
-                let n = c.name.to_lowercase();
-                if n == q {
-                    Some(0)
-                } else if n.starts_with(&q) {
-                    Some(1)
-                } else {
-                    n.contains(&q).then_some(2)
-                }
-            };
-            let mut found: Vec<(u8, &SlashCommand)> =
-                all.iter().filter_map(|c| Some((rank(c)?, c))).collect();
-            found.sort_by_key(|f| f.0);
-            return found
-                .into_iter()
-                .take(MENU)
-                .map(|(rank, c)| Completion {
-                    label: format!("/{}", c.name),
-                    detail: [c.hint.as_str(), c.description.as_str()]
-                        .into_iter()
-                        .filter(|s| !s.is_empty())
-                        .collect::<Vec<_>>()
-                        .join("  "),
-                    insert: format!("/{} ", c.name),
-                    start: 0,
-                    typed: rank == 0,
-                })
-                .collect();
+            return slash_items(all.map(Vec::as_slice).unwrap_or(&[]), query);
         }
         let Some((start, word)) = at_word(draft) else {
             return vec![];

@@ -689,7 +689,14 @@ fn draw_home(f: &mut Frame, app: &App, area: Rect) {
         .count()
         .clamp(3, if h.continue_from.is_some() { 12 } else { 6 }) as u16;
     let sub_h: u16 = if h.was.is_some() { 4 } else { 2 };
-    let total = lines_n + 7 + sub_h;
+    let items = if app.side_sel.is_none() && matches!(app.overlay, Overlay::None) {
+        app.home_completions()
+    } else {
+        Vec::new()
+    };
+    let base = lines_n + 7 + sub_h;
+    let menu_h = area.height.saturating_sub(base).min(items.len() as u16);
+    let total = base + menu_h;
     let r = Rect {
         x: area.x + (area.width.saturating_sub(w)) / 2,
         y: area.y + area.height.saturating_sub(total) / 3,
@@ -818,6 +825,15 @@ fn draw_home(f: &mut Frame, app: &App, area: Rect) {
         }
     }
     y += lines_n + 2;
+    palette::completion_menu(
+        f,
+        app,
+        &items,
+        app.home_completion_sel(items.len()),
+        Rect { y, ..r },
+        y + menu_h,
+    );
+    y += menu_h;
     let chip = |n: usize, label: Span<'static>| -> Vec<Span<'static>> {
         let mark = if h.field == n { "▸" } else { " " };
         vec![
@@ -866,7 +882,14 @@ fn draw_home(f: &mut Frame, app: &App, area: Rect) {
         k(start),
         Span::styled(" start  ", muted),
         k("tab"),
-        Span::styled(" next field  ", muted),
+        Span::styled(
+            if menu_h > 0 {
+                " complete  "
+            } else {
+                " next field  "
+            },
+            muted,
+        ),
         k("shift+tab"),
         Span::styled(" mode  ", muted),
     ];
