@@ -486,6 +486,8 @@ fn draw_agent_pane(f: &mut Frame, app: &App, p: &PaneView, rect: Rect) {
     let events = app
         .logs
         .get(&p.meta.id)
+        // Event ids count per thread: never draw an old thread's cards as open.
+        .filter(|l| l.agent == meta.id)
         .map(|l| l.events.as_slice())
         .unwrap_or(&[]);
     let items = chat::items(events);
