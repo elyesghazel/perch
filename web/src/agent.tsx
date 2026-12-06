@@ -352,6 +352,13 @@ export function inputSummary(input: unknown, tool = ""): string {
     const more = changes.length - 1;
     return visible(more > 0 ? `edit ${first} (+${more} more file${more === 1 ? "" : "s"})` : `edit ${first}`);
   }
+  // Claude's questions: the first one, not their JSON.
+  const asked = tool === "AskUserQuestion" ? (input as { questions?: unknown } | null)?.questions : null;
+  if (Array.isArray(asked) && typeof asked[0]?.question === "string") {
+    const first = (asked[0].question as string).slice(0, 200);
+    const more = asked.length - 1;
+    return visible(more > 0 ? `${first} (+${more} more question${more === 1 ? "" : "s"})` : first);
+  }
   const main = mainText(input);
   if (main !== null) {
     const lines = main.split(/\r\n|\r|\n/);

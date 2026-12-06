@@ -1794,6 +1794,18 @@ pub fn summary(tool: &str, input: &Value) -> String {
             format!("edit {first}")
         };
     }
+    // Claude's questions: the first one, not their JSON.
+    if tool == "AskUserQuestion"
+        && let Some(questions) = input["questions"].as_array()
+        && let Some(first) = questions.first().and_then(|q| q["question"].as_str())
+    {
+        let first = visible(&clip(first, 200));
+        return match questions.len() - 1 {
+            0 => first,
+            1 => format!("{first} (+1 more question)"),
+            more => format!("{first} (+{more} more questions)"),
+        };
+    }
     for key in SUMMARY_KEYS {
         if let Some(s) = input.get(key).and_then(Value::as_str) {
             let mut lines = s.lines();
