@@ -93,14 +93,17 @@ pub enum Starter {
 }
 
 impl Starter {
-    /// systemd where there is a user manager, unless the config directory was
-    /// moved (the unit would not see that).
+    /// systemd where there is a user manager, unless the config directory or
+    /// the environment was changed (the unit would not see that).
     pub fn pick() -> Result<Self> {
         let logs = dirs::state_dir()
             .context("there is no state directory for the daemon's log")?
             .join("perch");
         let detached = Self::Detached { logs };
-        if std::env::var_os("PERCH_CONFIG_DIR").is_some() {
+        if ["PERCH_CONFIG_DIR", "PERCH_ENV", "AMUX_ENV"]
+            .iter()
+            .any(|name| std::env::var_os(name).is_some())
+        {
             return Ok(detached);
         }
         let Some(config) = dirs::config_dir() else {
@@ -214,7 +217,8 @@ fn write_unit(file: &Path, text: &str) -> Result<()> {
 
 fn spawn(perch: &Path, logs: &Path) -> Result<()> {
     let mut command = Command::new(perch);
-    command.args(["serve", "--env", "default", "--keep"]);
+    // The environment `perch pair` asks too: PERCH_ENV, else `default`.
+    command.args(["serve", "--keep"]);
     for name in PANE_VARS {
         command.env_remove(name);
     }
@@ -370,10 +374,7 @@ mod tests {
         let code = pair(&perch, Some(&Starter::Detached { logs: logs.clone() })).unwrap();
         assert_eq!(code.code, "ABCD-EFGH");
         let calls = calls(dir.path());
-        assert!(
-            calls.iter().any(|c| c == "serve --env default --keep"),
-            "{calls:?}"
-        );
+        assert!(calls.iter().any(|c| c == "serve --keep"), "{calls:?}");
         assert!(
             calls.iter().any(|c| c == "remote on --method local"),
             "{calls:?}"
