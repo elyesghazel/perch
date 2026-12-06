@@ -21,6 +21,9 @@ export interface ComposerSources {
   room?: RoomHost;
   /** The agent's slash commands, or null when the daemon didn't list them. */
   commands?: () => Promise<SlashCommand[] | null>;
+  /** What the commands belong to where it can change under the box (the
+   * start screen's provider and folder, #122). */
+  scope?: string;
   /** Files and folders in the agent's folder that fit a query. */
   files?: (query: string) => Promise<string[] | null>;
 }
@@ -54,6 +57,8 @@ export function useComposerMenu(
   const atOpen = at !== null;
   // Read again each time a word is started, so new profiles and commands
   // (a plugin installed meanwhile) show up.
+  const scope = sources.scope;
+  useEffect(() => setCommands([]), [scope]);
   useEffect(() => {
     if (!slashOpen) return;
     let current = true;
@@ -61,7 +66,7 @@ export function useComposerMenu(
     return () => {
       current = false;
     };
-  }, [slashOpen]);
+  }, [slashOpen, scope]);
   useEffect(() => {
     if (!atOpen) return;
     let current = true;

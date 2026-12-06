@@ -5,6 +5,8 @@
 // sent only when the person presses Send.
 
 import { Fragment, type KeyboardEvent, useEffect, useMemo, useRef, useState } from "react";
+import { ComposerMenu, useComposerMenu } from "./composer-menu";
+import type { SlashCommand } from "./completions";
 import { type HomeModeChoice, choiceAfterFolder, folderChoices, homeSendAction, homeStartError, modeForHome } from "./home-send";
 import { Icon, Logo, ProviderMark } from "./icons";
 import { appended, dictationPrefs } from "./dictation";
@@ -53,13 +55,16 @@ interface HomeProps {
   /** Continue a thread from its brief; the parent remounts Home per draft. */
   draft?: ContinueDraft | null;
   onDiscard?(): void;
-  /** Pending from Ctrl+N (open the folder list) or Ctrl+Shift+N (No
+  /** Pending from Ctrl+N (open the folder list) or Ctrl+Alt+N (No
    * folder); Home acts on it once, also right after mounting, then calls
    * `onPickDone`. */
   pickFolder?: { chat: boolean } | null;
   onPickDone?(): void;
   /** The daemon makes No folder chats (feature "chats"); older ones can't. */
   noFolder?: boolean;
+  /** The slash commands an agent started here would have (#122); undefined
+   * with a daemon that can't list them. */
+  commands?(provider: string, cwd: string | null): Promise<SlashCommand[] | null>;
 }
 
 const providers = [
@@ -82,7 +87,7 @@ function recentFolders(projects: ProjectView[]): Folder[] {
   return [...seen.values()].slice(0, 8);
 }
 
-export function Home({ projects, env, onStart, onOpen, draft, onDiscard, pickFolder: keyPick, onPickDone, noFolder = false }: HomeProps) {
+export function Home({ projects, env, onStart, onOpen, draft, onDiscard, pickFolder: keyPick, onPickDone, noFolder = false, commands }: HomeProps) {
   const folders = useMemo(() => recentFolders(projects), [projects]);
   // The brief goes in as the value of a textarea: text, never markup, with
   // invisible characters shown.
@@ -117,6 +122,21 @@ export function Home({ projects, env, onStart, onOpen, draft, onDiscard, pickFol
   // Bypass was picked before a folder: the folder list says why it opened.
   const [bypassWaits, setBypassWaits] = useState(false);
   const box = useRef<HTMLTextAreaElement>(null);
+  const [caret, setCaret] = useState(0);
+  // `/` lists the commands of the picked provider and folder (#122).
+  const slash = useComposerMenu(
+    { commands: commands && (() => commands(provider, cwd)), scope: `${provider}:${cwd ?? ""}` },
+    text,
+    caret,
+    (completed, at) => {
+      setText(completed);
+      setCaret(at);
+      requestAnimationFrame(() => {
+        box.current?.focus();
+        box.current?.setSelectionRange(at, at);
+      });
+    },
+  );
 
   // A brief can open by itself when it is ready: it takes no focus then, so
   // keys meant for something else don't land in it. On a touch screen the
@@ -138,7 +158,7 @@ export function Home({ projects, env, onStart, onOpen, draft, onDiscard, pickFol
   const sendAction = homeSendAction(text, cwd, busy || dictation.active, chat);
   const [active, setActive] = useState(0);
   const folderList = folderChoices(folders, typed, noFolder);
-  // Ctrl+N opens the folder list; Ctrl+Shift+N picks No folder (#111).
+  // Ctrl+N opens the folder list; Ctrl+Alt+N picks No folder (#111, #122).
   useEffect(() => {
     if (!keyPick) return;
     onPickDone?.();
@@ -209,7 +229,7 @@ export function Home({ projects, env, onStart, onOpen, draft, onDiscard, pickFol
   }
 
   function onKey(e: KeyboardEvent<HTMLTextAreaElement>) {
-    if (dictationKey(e)) return;
+    if (dictationKey(e) || slash.key(e)) return;
     // In a brief Enter is a new line; only Ctrl/Cmd+Enter or the button sends.
     const sends = draft ? e.ctrlKey || e.metaKey : !e.shiftKey;
     if (e.key === "Enter" && sends && !e.nativeEvent.isComposing) {
@@ -250,6 +270,7 @@ export function Home({ projects, env, onStart, onOpen, draft, onDiscard, pickFol
           </h1>
         )}
         <div className="cmp home-cmp">
+          {!dictation.active && <ComposerMenu menu={slash} />}
           {dictation.active && <DictationPanel dictation={dictation} />}
           <textarea
             hidden={dictation.active}
@@ -260,7 +281,11 @@ export function Home({ projects, env, onStart, onOpen, draft, onDiscard, pickFol
             rows={draft ? 14 : 4}
             placeholder="Describe the task. Shift+Enter for a new line."
             aria-label={draft ? "Handoff brief for the new thread" : "Task for the new agent"}
-            onChange={(e) => setText(e.target.value)}
+            onChange={(e) => {
+              setText(e.target.value);
+              setCaret(e.target.selectionStart);
+            }}
+            onSelect={(e) => setCaret(e.currentTarget.selectionStart)}
             onKeyDown={onKey}
           />
           {dictated && text !== "" && !dictation.active && (

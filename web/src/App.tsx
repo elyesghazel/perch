@@ -1394,6 +1394,13 @@ function Session({ name, openHome, systemLight, onRetry, onPaired }: SessionProp
   const canDiff = features.includes("diff") && !!workspace && !!(workspace.worktree || current?.project);
   const wsLabel = projects.flatMap((p) => p.workspaces).find((w) => w.ws.id === wsId)?.label;
 
+  /** Slash commands on the start screen (#122). */
+  const homeCommands = features.includes("folder_commands")
+    ? async (provider: string, cwd: string | null) => {
+        const result = await request({ op: "folder_commands", provider, cwd });
+        return "Ok" in result ? commandsOf(result.Ok) : null;
+      }
+    : undefined;
   const defaultPreset = presets?.default ?? "shell";
   const kb = (action: Action) => shortcutLabel(action, keyHost, keyMac, bindings);
   /** Keymap commands the palette has no other entry for (#111). */
@@ -1921,6 +1928,7 @@ function Session({ name, openHome, systemLight, onRetry, onPaired }: SessionProp
               pickFolder={homeKey}
               onPickDone={() => setHomeKey(null)}
               noFolder={features.includes("chats")}
+              commands={homeCommands}
             />
           }
           inbox={inbox}
@@ -2110,6 +2118,7 @@ function Session({ name, openHome, systemLight, onRetry, onPaired }: SessionProp
                 pickFolder={homeKey}
                 onPickDone={() => setHomeKey(null)}
                 noFolder={features.includes("chats")}
+                commands={homeCommands}
               />
             )}
           </section>
