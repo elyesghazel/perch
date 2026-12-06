@@ -1868,6 +1868,12 @@ function Session({ name, openHome, systemLight, onRetry, onPaired }: SessionProp
     onView: (view) => (view === "watchers" ? showWatchers(null) : show(view)),
     onSearch: () => setDialog("palette"),
     onNewTask: () => show("home"),
+    onNewChat: features.includes("chats")
+      ? () => {
+          show("home");
+          setHomeKey({ chat: true });
+        }
+      : undefined,
     memories,
     onMemory: () => {
       setSettingsAt("memory");

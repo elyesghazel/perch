@@ -12,6 +12,7 @@ import {
   type ProjectView,
   activity,
   activityLabel,
+  moreUrgent,
   parkedNote,
 } from "./model";
 import type { PaneId, PaneMeta } from "./protocol";
@@ -19,6 +20,7 @@ import { ContextHint } from "./meters";
 import { BypassBadge } from "./modes";
 import { PrBadge, type PrInfo } from "./ship";
 import type { RoomRow, WatchRow, WatchSelection } from "./side-rows";
+import { type GroupKey, groupOf, readClosed, toggleGroup } from "./side-groups";
 
 /** The last two folders of a path: "~/src/perch" stays, "/a/b/c/d" is "…/c/d". */
 export function shortPath(path: string): string {
@@ -77,6 +79,8 @@ export interface SidebarProps {
   onView(view: DeskView): void;
   onSearch(): void;
   onNewTask(): void;
+  /** A chat without a folder; absent when the daemon has none. */
+  onNewChat?(): void;
   /** How many memories are saved; null while unknown or not readable. */
   memories: number | null;
   onMemory(): void;
@@ -102,6 +106,7 @@ export function Sidebar(props: SidebarProps) {
     0,
   );
   const waiting = items.length + approvals.length;
+  const groups = useClosedGroups();
   return (
     <aside className="sidebar">
       {props.machines ?? (
@@ -171,78 +176,163 @@ export function Sidebar(props: SidebarProps) {
         ))}
       </section>
       <div className="side-scroll">
-        <SectionHead title="Workspaces" add="New task" onAdd={props.onNewTask} view="home" current={view === "home"} />
-        <AgentTree {...props} onHistory={() => props.onView("search")} />
-        {props.rooms && <Rooms rooms={props.rooms} focused={view === "panes" ? props.focused : null} onPane={props.onPane} onNew={props.onNewRoom} />}
+        <AgentTree
+          {...props}
+          groups={groups}
+          newTaskOpen={view === "home"}
+          onHistory={() => props.onView("search")}
+        />
+        {props.rooms && (
+          <Rooms
+            rooms={props.rooms}
+            focused={view === "panes" ? props.focused : null}
+            onPane={props.onPane}
+            onNew={props.onNewRoom}
+            groups={groups}
+          />
+        )}
       </div>
-      {props.watch && <WatchList watch={props.watch} open={view === "watchers"} />}
+      {props.watch && <WatchList watch={props.watch} open={view === "watchers"} groups={groups} />}
       <SideFoot {...props} />
     </aside>
   );
 }
 
-function SectionHead({ title, add, onAdd, view, current }: {
+const CLOSED_KEY = "perch.sidebar.closed";
+
+interface Groups {
+  closed: GroupKey[];
+  toggle(key: GroupKey): void;
+}
+
+/** Which groups are collapsed, kept in this browser. */
+function useClosedGroups(): Groups {
+  const [closed, setClosed] = useState<GroupKey[]>(() => {
+    try {
+      return readClosed(localStorage.getItem(CLOSED_KEY));
+    } catch {
+      return [];
+    }
+  });
+  useEffect(() => {
+    try {
+      localStorage.setItem(CLOSED_KEY, JSON.stringify(closed));
+    } catch {
+      // Not saved; the groups still collapse on this page.
+    }
+  }, [closed]);
+  return { closed, toggle: (key) => setClosed((list) => toggleGroup(list, key)) };
+}
+
+/** A group's heading, which collapses it. A closed group still says how much
+ * it holds and the most urgent state in it. */
+function SectionHead({ group, title, groups, count, state, add, onAdd, view, current }: {
+  group: GroupKey;
   title: string;
-  /** What the + button does. */
-  add: string;
-  onAdd(): void;
+  groups: Groups;
+  count: number;
+  state?: string;
+  /** What the + button does; no button without it. */
+  add?: string;
+  onAdd?(): void;
   view?: string;
   current?: boolean;
 }) {
+  const open = !groups.closed.includes(group);
   return (
     <div className="group-h">
-      <h2>{title}</h2>
-      <button
-        type="button"
-        className="icon-btn side-add"
-        aria-label={add}
-        title={add}
-        data-view={view}
-        aria-current={current ? "page" : undefined}
-        onClick={onAdd}
-      >
-        <Icon name="plus" />
-      </button>
+      <h2>
+        <button type="button" className="group-toggle" aria-expanded={open} onClick={() => groups.toggle(group)}>
+          <span>{title}</span>
+          <Icon name="chevDown" className="cv" />
+          {!open && count > 0 && <span className="faint num">{count}</span>}
+          {!open && state && state !== "idle" && state !== "exited" && (
+            <>
+              <span className={`sd ${state}`} aria-hidden="true" />
+              <span className="sr">{activityLabel[state as Activity]}</span>
+            </>
+          )}
+        </button>
+      </h2>
+      {onAdd && (
+        <button
+          type="button"
+          className="icon-btn side-add"
+          aria-label={add}
+          title={add}
+          data-view={view}
+          aria-current={current ? "page" : undefined}
+          onClick={onAdd}
+        >
+          <Icon name="plus" />
+        </button>
+      )}
     </div>
   );
 }
 
-function Rooms({ rooms, focused, onPane, onNew }: {
+function urgentOf(states: Activity[]): Activity | undefined {
+  return states.length ? states.reduce(moreUrgent) : undefined;
+}
+
+function Rooms({ rooms, focused, onPane, onNew, groups }: {
   rooms: RoomRow[];
   focused: PaneId | null;
   onPane(ws: number, pane: PaneId): void;
   onNew(): void;
+  groups: Groups;
 }) {
   return (
-    <section className="side-rooms" aria-label="Rooms">
-      <SectionHead title="Rooms" add="New room" onAdd={onNew} />
-      {rooms.length === 0 && <p className="side-none">No rooms yet</p>}
-      {rooms.map(({ pane, ws, members, activity: state }) => {
-        const names = members.map((m) => `@${visible(m.agent!.profile!.handle)}`).join(" ");
-        return (
-          <button
-            key={pane.id}
-            type="button"
-            className={`srow${pane.id === focused ? " selected" : ""}`}
-            onClick={() => onPane(ws, pane.id)}
-            title={`${visible(pane.title)}: ${names}`}
-          >
-            <span className={`sd ${state === "exited" ? "idle" : state}`} aria-hidden="true" />
-            <span className="srow-name">{visible(pane.title)}</span>
-            <span className="srow-meta">{names}</span>
-            <span className="sr">{activityLabel[state]}</span>
-          </button>
-        );
-      })}
+    <section className="side-group side-rooms" aria-label="Rooms">
+      <SectionHead
+        group="rooms"
+        title="Rooms"
+        groups={groups}
+        count={rooms.length}
+        state={urgentOf(rooms.map((room) => room.activity))}
+        add="New room"
+        onAdd={onNew}
+      />
+      {!groups.closed.includes("rooms") && (
+        <>
+          {rooms.length === 0 && <p className="side-none">No rooms yet</p>}
+          {rooms.map(({ pane, ws, members, activity: state }) => {
+            const names = members.map((m) => `@${visible(m.agent!.profile!.handle)}`).join(" ");
+            return (
+              <button
+                key={pane.id}
+                type="button"
+                className={`srow${pane.id === focused ? " selected" : ""}`}
+                onClick={() => onPane(ws, pane.id)}
+                title={`${visible(pane.title)}: ${names}`}
+              >
+                <span className={`sd ${state === "exited" ? "idle" : state}`} aria-hidden="true" />
+                <span className="srow-name">{visible(pane.title)}</span>
+                <span className="srow-meta">{names}</span>
+                <span className="sr">{activityLabel[state]}</span>
+              </button>
+            );
+          })}
+        </>
+      )}
     </section>
   );
 }
 
-function WatchList({ watch, open }: { watch: WatchSection; open: boolean }) {
+function WatchList({ watch, open, groups }: { watch: WatchSection; open: boolean; groups: Groups }) {
+  const shown = !groups.closed.includes("watchers");
   return (
-    <section className="side-watch" aria-label="Watchers">
-      <SectionHead title="Watchers" add="New watcher" onAdd={watch.onNew} />
-      <div className="side-watch-list">
+    <section className={`side-watch${shown ? "" : " is-closed"}`} aria-label="Watchers">
+      <SectionHead
+        group="watchers"
+        title="Watchers"
+        groups={groups}
+        count={watch.rows.length}
+        state={watch.rows.some((row) => row.dot === "needs") ? "needs" : undefined}
+        add="New watcher"
+        onAdd={watch.onNew}
+      />
+      {shown && <div className="side-watch-list">
         {watch.rows.map((row) => {
           const selected = open && watch.selected?.kind === row.kind && watch.selected.id === row.id;
           return (
@@ -268,7 +358,7 @@ function WatchList({ watch, open }: { watch: WatchSection; open: boolean }) {
           </button>
         )}
         {!watch.onDescribe && watch.rows.length === 0 && <p className="side-none">No watchers yet</p>}
-      </div>
+      </div>}
     </section>
   );
 }
@@ -328,6 +418,11 @@ interface TreeProps {
   /** History, offered under a folder's settled threads. */
   onHistory(): void;
   prs?: Record<number, PrInfo>;
+  groups: Groups;
+  onNewTask(): void;
+  /** The new task view is open. */
+  newTaskOpen: boolean;
+  onNewChat?(): void;
 }
 
 /** A workspace's agents split into the ones to list and the settled ones
@@ -378,15 +473,11 @@ function Archived({ threads, onRestore }: { threads: PaneMeta[]; onRestore(pane:
   );
 }
 
-export function AgentTree({ projects, selectedWs, focused, onWorkspace, onPane, onHistory, prs }: TreeProps) {
+/** Workspaces, Other and Chats. One tree: a helper shows under its parent
+ * even when the two are in different groups. */
+function AgentTree(props: TreeProps) {
+  const { projects, selectedWs, focused, onWorkspace, onPane, onHistory, prs, groups } = props;
   const [openSettled, setOpenSettled] = useState<Set<string>>(() => new Set());
-  if (projects.length === 0) {
-    return (
-      <nav className="tree">
-        <p className="side-none">No workspaces yet</p>
-      </nav>
-    );
-  }
   const workspaceByPane = new Map<PaneId, number>();
   const shownByWorkspace = new Map<number, AgentNode[]>();
   for (const project of projects) {
@@ -424,19 +515,19 @@ export function AgentTree({ projects, selectedWs, focused, onWorkspace, onPane, 
     }
     return result;
   };
-  return (
-    <nav className="tree" aria-label="Workspaces">
-      {projects.map((project) => {
+  const renderProject = (project: ProjectView) => {
         const parts = project.workspaces.map((w) => ({ w, ...splitSettled(w.agents) }));
         const settled = parts.flatMap(({ w, settled }) => settled.map((node) => ({ ws: w.ws.id, node })));
         const showSettled = openSettled.has(project.key);
         return (
         <section key={project.key} className="proj">
-          <h3 className="proj-h" title={project.title}>
-            <Icon name="folder" />
-            <span className="proj-name">{project.label}</span>
-            {/^[/~]/.test(project.title) && <span className="path">{shortPath(project.title)}</span>}
-          </h3>
+          {groupOf(project) === "workspaces" && (
+            <h3 className="proj-h" title={project.title}>
+              <Icon name="folder" />
+              <span className="proj-name">{project.label}</span>
+              {/^[/~]/.test(project.title) && <span className="path">{shortPath(project.title)}</span>}
+            </h3>
+          )}
           <ul>
             {parts.map(({ w, shown }) => {
               const selected = w.ws.id === selectedWs;
@@ -500,6 +591,11 @@ export function AgentTree({ projects, selectedWs, focused, onWorkspace, onPane, 
                               {note && <span className="sr">{activityLabel[state]}</span>}
                               <ContextHint meters={pane.agent?.meters} continueAt={pane.agent?.continue_at} />
                             </button>
+                            <SubAgents
+                              pane={pane}
+                              depth={depth + 1}
+                              onOpen={() => onPane(workspaceByPane.get(pane.id) ?? w.ws.id, pane.id)}
+                            />
                           </li>
                         );
                       })}
@@ -556,7 +652,67 @@ export function AgentTree({ projects, selectedWs, focused, onWorkspace, onPane, 
           )}
         </section>
         );
-      })}
+  };
+  const group = (key: "workspaces" | "other" | "chats", title: string) => {
+    const members = projects.filter((project) => groupOf(project) === key);
+    const add = key === "workspaces" ? props.onNewTask : key === "chats" ? props.onNewChat : undefined;
+    if (members.length === 0 && key !== "workspaces" && !add) return null;
+    const workspaces = members.flatMap((project) => project.workspaces);
+    return (
+      <section className="side-group" aria-label={title}>
+        <SectionHead
+          group={key}
+          title={title}
+          groups={groups}
+          count={workspaces.reduce((n, w) => n + w.agents.length, 0)}
+          state={urgentOf(workspaces.map((w) => w.activity))}
+          add={key === "chats" ? "New chat without a folder" : "New task"}
+          onAdd={add}
+          view={key === "workspaces" ? "home" : undefined}
+          current={key === "workspaces" && props.newTaskOpen}
+        />
+        {!groups.closed.includes(key) && (
+          <>
+            {members.length === 0 && (
+              <p className="side-none">{key === "chats" ? "No chats yet" : "No workspaces yet"}</p>
+            )}
+            {members.map(renderProject)}
+          </>
+        )}
+      </section>
+    );
+  };
+  return (
+    <nav className="tree" aria-label="Threads">
+      {group("workspaces", "Workspaces")}
+      {group("other", "Other")}
+      {group("chats", "Chats")}
     </nav>
+  );
+}
+
+/** The provider's own sub-agents of a thread (#121). They have no pane, so a
+ * row opens the thread they run in. */
+function SubAgents({ pane, depth, onOpen }: { pane: PaneMeta; depth: number; onOpen(): void }) {
+  const list = pane.agent?.subagents;
+  if (!list?.length) return null;
+  return (
+    <ul className="subagents" aria-label="Sub-agents">
+      {list.map((sub) => (
+        <li key={sub.id}>
+          <button
+            type="button"
+            className="ag sub native"
+            style={depth > 1 ? { paddingLeft: `${2.125 + depth * 1.125}rem` } : undefined}
+            onClick={onOpen}
+            title={visible(sub.title)}
+          >
+            <span className={`sd ${sub.state}`} aria-hidden="true" />
+            <span className="ag-name">{visible(sub.title)}</span>
+            <span className="ag-msg">{sub.state}</span>
+          </button>
+        </li>
+      ))}
+    </ul>
   );
 }

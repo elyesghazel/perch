@@ -116,6 +116,15 @@ export interface AgentMeta {
   /** Never archived automatically. */
   pinned?: boolean;
   memory_notice?: MemoryNotice;
+  /** Sub-agents the provider runs inside this thread (#121). */
+  subagents?: SubAgent[];
+}
+
+/** A provider's own sub-agent: no pane of its own, listed under its thread. */
+export interface SubAgent {
+  id: string;
+  title: string;
+  state: "working" | "done" | "failed";
 }
 
 /** A prompt waiting in an agent's queue (#80). */
