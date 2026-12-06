@@ -273,6 +273,7 @@ export type ServerMsg =
       version: string;
       env: string;
       client_id: number;
+      instance?: string;
       features?: string[];
       /** Where No folder chats live (#111); older daemons leave it out. */
       chats_dir?: string;
@@ -366,7 +367,8 @@ export type Command =
   | { op: "agent_brief"; pane: PaneId }
   | { op: "agent_rename"; pane: PaneId; agent: string; title: string }
   | { op: "agent_fork_latest"; pane: PaneId; agent: string }
-  | { op: "pane_folder_trust"; pane: PaneId; folder: string; trusted: boolean }
+  | { op: "pane_folder_trust"; pane: PaneId; folder: string; identity: string; instance: string; trusted: boolean }
+  | { op: "pane_context_close"; pane: PaneId; instance: string; agent: string | null }
   | { op: "agent_fork"; pane: PaneId; agent: string; event: number; replacement?: string }
   | { op: "agent_set_mode"; pane: PaneId; agent?: string; mode: string; confirm_bypass?: boolean }
   /** Switch model and effort from the next turn on (#77); null: the default. */
@@ -412,13 +414,14 @@ export type Request =
   | { op: "schedule_run"; id: number; rev?: number }
   | { op: "schedule_get"; id: number }
   | { op: "schedule_enable"; id: number; enabled: boolean; rev: number }
+  | { op: "pane_folder_trust_info"; pane: PaneId }
   | { op: "agent_reply"; pane: PaneId; agent: string }
   | { op: "watcher_get"; id: number }
   | { op: "watcher_item_get"; item: number }
   | { op: "watcher_save"; watcher: WatcherSpec; new_secret?: boolean }
   | { op: "watcher_enable"; id: number; enabled: boolean; rev: number }
   | { op: "watcher_delete"; id: number; rev: number }
-  | { op: "watcher_poll"; id: number }
+  | { op: "watcher_poll"; id: number; rev?: number }
   | { op: "watcher_decide"; item: number; status: "pending" | "review"; approve: boolean }
   | { op: "watcher_draft"; text: string; cwd?: string }
   | { op: "worktree_info"; pane: PaneId }

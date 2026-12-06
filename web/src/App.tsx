@@ -366,6 +366,7 @@ function Session({ name, openHome, systemLight, onRetry, onPaired }: SessionProp
     | { kind: "confirm"; title: string; message: string; run(): Promise<void>; danger?: boolean }
     | null
   >(null);
+  const daemonInstance = useRef<string | null>(null);
   const [contextTitle, setContextTitle] = useState("");
   const [contextError, setContextError] = useState("");
   const [contextBusy, setContextBusy] = useState(false);
@@ -521,6 +522,10 @@ function Session({ name, openHome, systemLight, onRetry, onPaired }: SessionProp
       message(message) {
         switch (message.t) {
           case "welcome":
+            if (daemonInstance.current !== (message.instance ?? null)) {
+              daemonInstance.current = message.instance ?? null;
+              setContextDialog(null);
+            }
             terms.setMe(message.client_id);
             setEnv(message.env);
             setFiles(message.features?.includes("files") === true);
@@ -1891,10 +1896,17 @@ function Session({ name, openHome, systemLight, onRetry, onPaired }: SessionProp
           } },
       );
     }
-    actions.push({ label: "Close", icon: "x", danger: true, disabled: !live, run: () => showContext({
-      kind: "confirm", title: "Close thread", message: `Close ${visible(meta.title)}?`, danger: true,
-      run: async () => { await contextCommand({ op: "close", pane: meta.id }); },
-    }) });
+    const instance = daemonInstance.current;
+    actions.push({ label: "Close", icon: "x", danger: true, disabled: !live || !contextCommands || !instance,
+      run: () => {
+        if (!instance || instance !== daemonInstance.current) return;
+        showContext({
+          kind: "confirm", title: "Close thread", message: `Close ${visible(meta.title)}?`, danger: true,
+          run: async () => {
+            await contextCommand({ op: "pane_context_close", pane: meta.id, instance, agent: agent?.id ?? null });
+          },
+        });
+      } });
     return actions;
   }
 
@@ -1914,14 +1926,30 @@ function Session({ name, openHome, systemLight, onRetry, onPaired }: SessionProp
       { label: "Reveal path (copy)", icon: "copy", disabled: !folder,
         run: () => copyContextText(folder ?? "") },
     ];
-    if (folder && contextCommands) {
+    const instance = daemonInstance.current;
+    if (contextCommands && instance) {
       for (const trusted of [true, false]) {
         const title = trusted ? "Trust folder" : "Untrust folder";
-        actions.push({ label: title, icon: "shield", disabled: !live, run: () => showContext({
-          kind: "confirm", title,
-          message: trusted ? `Allow project settings to load in ${visible(folder)}?` : `Block project settings for future starts in ${visible(folder)}?`,
-          run: async () => { await contextCommand({ op: "pane_folder_trust", pane: ws.focus, folder, trusted }); },
-        }) });
+        actions.push({ label: title, icon: "shield", disabled: !live, run: async () => {
+          if (instance !== daemonInstance.current) return;
+          const result = await request({ op: "pane_folder_trust_info", pane: ws.focus });
+          if (instance !== daemonInstance.current) return;
+          if ("Err" in result) throw new Error(result.Err);
+          const data = result.Ok as { folder?: string; identity?: string; error?: string } | null;
+          if (typeof data?.folder !== "string" || typeof data.identity !== "string") {
+            throw new Error(data?.error ?? "The folder could not be verified.");
+          }
+          const { folder, identity } = data;
+          const displayed = JSON.stringify(folder)
+            .replace(/[\s\p{Cc}\p{Cf}]/gu, (ch) => `\\u{${ch.codePointAt(0)!.toString(16)}}`);
+          showContext({
+            kind: "confirm", title,
+            message: trusted ? `Allow project settings to load in ${displayed}?` : `Block project settings for future starts in ${displayed}?`,
+            run: async () => {
+              await contextCommand({ op: "pane_folder_trust", pane: ws.focus, folder, identity, instance, trusted });
+            },
+          });
+        } });
       }
     }
     actions.push({ label: "Close workspace", icon: "x", danger: true, disabled: !live, run: () => {
@@ -2007,7 +2035,7 @@ function Session({ name, openHome, systemLight, onRetry, onPaired }: SessionProp
     }
     return watcherMenu(row, available, {
       edit: chooseEdit,
-      run: () => perform({ op: "watcher_poll", id }),
+      run: () => perform({ op: "watcher_poll", id, rev: row.rev }),
       enable: (enabled) => perform({ op: "watcher_enable", id, rev: row.rev, enabled }),
       remove: () => confirmDelete(row.name, () => perform({ op: "watcher_delete", id, rev: row.rev })),
     });

@@ -252,7 +252,15 @@ pub enum Command {
     PaneFolderTrust {
         pane: PaneId,
         folder: PathBuf,
+        identity: String,
+        instance: String,
         trusted: bool,
+    },
+    /// Close only the thread and daemon instance shown in the confirmation.
+    PaneContextClose {
+        pane: PaneId,
+        instance: String,
+        agent: Option<String>,
     },
     /// Stop the agent's current turn.
     AgentInterrupt {
@@ -1313,6 +1321,10 @@ pub enum Request {
     /// Watcher summaries, with the same scope as the watcher subscription.
     WatcherList,
     /// One watcher configuration, or the prompt and result of one item.
+    /// Resolve the pane's real folder for a folder-trust confirmation.
+    PaneFolderTrustInfo {
+        pane: PaneId,
+    },
     /// The completed reply for the specified thread, as in read --reply.
     AgentReply {
         pane: PaneId,
@@ -1345,6 +1357,8 @@ pub enum Request {
     /// Poll a watcher now.
     WatcherPoll {
         id: u64,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        rev: Option<u64>,
     },
     /// Approve or reject an item waiting in the inbox (to start, or to
     /// publish its result), as `status` says it was shown.
@@ -1740,6 +1754,7 @@ impl Request {
             Request::AgentsPurge { .. }
                 | Request::Search(_)
                 | Request::AgentReply { .. }
+                | Request::PaneFolderTrustInfo { .. }
                 | Request::SetupStatus
                 | Request::AppearanceSet { .. }
                 | Request::SetupDefaults { .. }

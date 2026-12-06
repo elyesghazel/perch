@@ -38,6 +38,7 @@ impl Server {
             | Request::RemoteSet { .. }
             | Request::AgentsPurge { .. }
             | Request::AgentReply { .. }
+            | Request::PaneFolderTrustInfo { .. }
             | Request::ScheduleList
             | Request::WatcherList
             | Request::WatcherGet { .. }
@@ -351,6 +352,12 @@ impl Server {
                     Err(e) => err(e),
                 }
             }
+            Request::PaneFolderTrustInfo { pane } => match self.pane_folder_identity(pane) {
+                Ok((folder, identity)) => {
+                    json!({ "ok": true, "folder": folder, "identity": identity })
+                }
+                Err(error) => err(error),
+            },
             Request::AgentReply { pane, agent } => {
                 let Some(session) = self.panes.get(&pane) else {
                     return err("the thread is closed");

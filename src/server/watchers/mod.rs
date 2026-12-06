@@ -500,7 +500,7 @@ impl Server {
                 self.watcher_enable(id, enabled, rev).map(|()| json!({}))
             }
             Request::WatcherDelete { id, rev } => self.watcher_delete(id, rev).map(|()| json!({})),
-            Request::WatcherPoll { id } => self.watcher_poll(id).map(|()| json!({})),
+            Request::WatcherPoll { id, rev } => self.watcher_poll(id, rev).map(|()| json!({})),
             Request::WatcherDecide {
                 item,
                 status,
@@ -812,10 +812,9 @@ impl Server {
         Ok(())
     }
 
-    fn watcher_poll(&mut self, id: u64) -> Result<(), String> {
-        let w = self
-            .watcher_mut(id)
-            .ok_or_else(|| format!("no watcher {id}"))?;
+    fn watcher_poll(&mut self, id: u64, rev: Option<u64>) -> Result<(), String> {
+        self.watcher_rev(id, rev)?;
+        let w = self.watcher_mut(id).expect("watcher revision checked");
         if !w.spec.enabled {
             return Err("the watcher is off".into());
         }

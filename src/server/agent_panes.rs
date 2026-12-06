@@ -1,7 +1,8 @@
 //! The daemon side of structured agent panes: spawning, events, prompts and
 //! per-client event delivery. The agent protocol itself is in `agent.rs`.
 
-use std::path::PathBuf;
+use std::os::unix::fs::MetadataExt;
+use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::time::{Instant, SystemTime, UNIX_EPOCH};
 
@@ -139,6 +140,10 @@ impl Server {
             .workdir()
             .ok_or("the agent has no folder")?;
         let dir = self.trust.trust(&dir)?;
+        self.apply_trusted_folder(pane, &dir)
+    }
+
+    fn apply_trusted_folder(&mut self, pane: PaneId, dir: &Path) -> Result<(), String> {
         let agent = self.agent_mut(pane)?;
         let restart = agent.running() && !agent.busy && agent.pending.is_empty();
         let text = if restart {
@@ -170,31 +175,53 @@ impl Server {
         Ok(())
     }
 
+    pub(super) fn pane_folder_identity(&self, pane: PaneId) -> Result<(PathBuf, String), String> {
+        let session = self.panes.get(&pane).ok_or("the pane is closed")?;
+        let source = match session.agent.as_ref() {
+            Some(agent) => agent.spec.workdir().ok_or("the agent has no folder")?,
+            // OSC 7 is pane output. Resolve the kernel's cwd link instead.
+            None => {
+                let pid = session.pid().ok_or("the terminal is closed")?;
+                PathBuf::from(format!("/proc/{pid}/cwd"))
+            }
+        };
+        let info = std::fs::metadata(&source).map_err(|_| "the folder could not be verified")?;
+        let dir = source
+            .canonicalize()
+            .map_err(|_| "the folder could not be resolved")?;
+        let resolved =
+            std::fs::symlink_metadata(&dir).map_err(|_| "the folder could not be verified")?;
+        if !info.is_dir()
+            || dir.to_str().is_none()
+            || (info.dev(), info.ino()) != (resolved.dev(), resolved.ino())
+        {
+            return Err("the folder could not be verified".into());
+        }
+        Ok((dir, format!("{}:{}", info.dev(), info.ino())))
+    }
+
     pub(super) fn pane_folder_trust(
         &mut self,
         pane: PaneId,
         expected: &Path,
+        expected_identity: &str,
         trusted: bool,
     ) -> Result<(), String> {
-        let session = self.panes.get(&pane).ok_or("the pane is closed")?;
-        let dir = match session.agent.as_ref() {
-            Some(agent) => agent.spec.workdir(),
-            None => session.cwd.clone(),
-        }
-        .ok_or("the pane has no folder")?;
-        if expected != dir {
+        let (dir, identity) = self.pane_folder_identity(pane)?;
+        if expected != dir || expected_identity != identity {
             return Err("the pane's folder has changed".into());
         }
         if trusted {
-            if dir.canonicalize().as_deref().ok() != Some(expected) {
-                return Err("the pane's folder no longer resolves to the same path".into());
+            let structured = self.panes[&pane].agent.is_some();
+            if structured {
+                self.active_agent_mut(pane)?;
             }
-            if session.agent.is_some() {
-                return self.trust_folder(pane);
+            self.trust.trust_resolved(&dir)?;
+            if structured {
+                return self.apply_trusted_folder(pane, &dir);
             }
-            self.trust.trust(&dir)?;
         } else {
-            self.trust.untrust(&dir)?;
+            self.trust.untrust_resolved(&dir)?;
         }
         self.publish_state();
         Ok(())
@@ -208,7 +235,7 @@ impl Server {
     ) -> Result<(), String> {
         let title = title.trim();
         if title.is_empty() || title.len() > 256 || title.chars().any(char::is_control) {
-            return Err("use a title of 1–256 bytes without control characters".into());
+            return Err("use a title between 1 and 256 bytes without control characters".into());
         }
         let agent = self.agent_mut(pane)?;
         if agent.id != expected {
@@ -2338,23 +2365,59 @@ pub(super) mod tests {
     fn context_trust_requires_the_expected_folder_and_an_outside_client() {
         let mut h = Harness::new("context-trust");
         let pane = h.new_agent();
-        let trust = |folder: PathBuf, trusted| Command::PaneFolderTrust {
+        let (folder, identity) = h.server.pane_folder_identity(pane).unwrap();
+        let instance = h.server.instance.clone();
+        let trust = |folder: &Path, identity: &str, trusted| Command::PaneFolderTrust {
             pane,
-            folder,
+            folder: folder.to_path_buf(),
+            identity: identity.into(),
+            instance: instance.clone(),
             trusted,
         };
         h.attach_as(7, true);
-        assert!(h.server.command(7, trust(h.dir.clone(), false)).is_err());
+        let info = Request::PaneFolderTrustInfo { pane };
+        assert!(info.refused_in_pane());
+        assert_eq!(h.server.request(info)["identity"], identity);
         assert!(
             h.server
-                .command(0, trust(h.dir.join("other"), false))
+                .command(7, trust(&folder, &identity, false))
                 .is_err()
         );
-        assert!(h.server.trust.contains(&h.dir));
-        h.server.command(0, trust(h.dir.clone(), false)).unwrap();
-        assert!(!h.server.trust.contains(&h.dir));
-        h.server.command(0, trust(h.dir.clone(), true)).unwrap();
-        assert!(h.server.trust.contains(&h.dir));
+        assert!(
+            h.server
+                .command(0, trust(&folder.join("other"), &identity, false))
+                .is_err()
+        );
+        assert!(h.server.command(0, trust(&folder, "stale", false)).is_err());
+        assert!(h.server.trust.contains(&folder));
+        h.server
+            .command(0, trust(&folder, &identity, false))
+            .unwrap();
+        assert!(!h.server.trust.contains(&folder));
+        h.server
+            .command(0, trust(&folder, &identity, true))
+            .unwrap();
+        assert!(h.server.trust.contains(&folder));
+    }
+
+    #[test]
+    fn context_close_checks_the_daemon_and_thread() {
+        let mut h = Harness::new("context-close");
+        let pane = h.new_agent();
+        let agent = h.server.agent_mut(pane).unwrap().id.clone();
+        let instance = h.server.instance.clone();
+        let close = |instance: &str, agent: &str| Command::PaneContextClose {
+            pane,
+            instance: instance.into(),
+            agent: Some(agent.into()),
+        };
+        h.attach_as(7, true);
+        assert!(h.server.command(7, close(&instance, &agent)).is_err());
+        assert!(h.server.command(0, close("stale", &agent)).is_err());
+        assert!(h.server.command(0, close(&instance, "other")).is_err());
+        assert!(h.server.panes.contains_key(&pane));
+        h.server.command(0, close(&instance, &agent)).unwrap();
+        assert!(!h.server.panes.contains_key(&pane));
     }
 
     #[test]

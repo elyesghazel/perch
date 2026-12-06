@@ -320,7 +320,7 @@ function WatcherCard({ watcher, disabled, act, edit, open, detail, context }: {
         <Button variant="quiet" disabled={disabled} onClick={edit}>Edit</Button>
         {"repo" in source || source.type === "mail" || source.type === "files" ? (
           <Button variant="quiet" disabled={disabled || !watcher.enabled}
-            onClick={() => void act({ op: "watcher_poll", id })}>Check now</Button>
+            onClick={() => void act({ op: "watcher_poll", id, rev })}>Check now</Button>
         ) : null}
         {confirm ? (
           <>

@@ -105,16 +105,21 @@ impl TrustedFolders {
     /// Trust `dir` and save the list. Returns the folder as stored.
     pub fn trust(&mut self, dir: &Path) -> Result<PathBuf, String> {
         let dir = canonical(dir).ok_or_else(|| format!("{} is not a folder", dir.display()))?;
-        if dir.parent().is_none() {
-            return Err("refusing to trust the root folder".into());
+        self.trust_resolved(&dir)?;
+        Ok(dir)
+    }
+
+    /// Save a key already resolved by the caller. Never follow it again.
+    pub(super) fn trust_resolved(&mut self, dir: &Path) -> Result<(), String> {
+        if !dir.is_absolute() || dir.parent().is_none() {
+            return Err("refusing to trust a relative or root folder".into());
         }
         self.reload();
-        if self.folders.len() >= MAX_FOLDERS {
+        if self.folders.len() >= MAX_FOLDERS && !self.folders.contains(dir) {
             return Err("too many trusted folders".into());
         }
-        self.folders.insert(dir.clone());
-        self.save()?;
-        Ok(dir)
+        self.folders.insert(dir.to_path_buf());
+        self.save()
     }
 
     fn save(&self) -> Result<(), String> {
@@ -143,11 +148,19 @@ impl TrustedFolders {
 
     /// Stop trusting `dir` (as stored, or as it resolves now) and save the list.
     pub fn untrust(&mut self, dir: &Path) -> Result<(), String> {
+        let resolved = canonical(dir);
+        self.remove_keys(std::iter::once(dir).chain(resolved.as_deref()))
+    }
+
+    /// Remove only the resolved key that the person saw.
+    pub(super) fn untrust_resolved(&mut self, dir: &Path) -> Result<(), String> {
+        self.remove_keys(std::iter::once(dir))
+    }
+
+    fn remove_keys<'a>(&mut self, names: impl Iterator<Item = &'a Path>) -> Result<(), String> {
         self.reload();
         let before = (self.folders.len(), self.worktrees.len());
-        let mut names = vec![dir.to_path_buf()];
-        names.extend(canonical(dir));
-        for name in &names {
+        for name in names {
             self.folders.remove(name);
             self.worktrees.remove(name);
         }
@@ -265,6 +278,24 @@ mod tests {
         // A broken file trusts nothing.
         std::fs::write(&path, "{not json").unwrap();
         assert!(!TrustedFolders::open(path).contains(&repo));
+        let _ = std::fs::remove_dir_all(dir);
+    }
+
+    #[test]
+    fn resolved_trust_operations_use_only_the_confirmed_key() {
+        let dir = super::super::agent_panes::tests::scratch("trust-confirmed");
+        let target = dir.join("target");
+        let confirmed = dir.join("confirmed");
+        std::fs::create_dir(&target).unwrap();
+        std::os::unix::fs::symlink(&target, &confirmed).unwrap();
+        let mut trust = TrustedFolders::default();
+        trust.trust_resolved(&confirmed).unwrap();
+        assert!(trust.folders_contain(&confirmed));
+        assert!(!trust.contains(&target));
+        trust.trust(&target).unwrap();
+        trust.untrust_resolved(&confirmed).unwrap();
+        assert!(!trust.folders_contain(&confirmed));
+        assert!(trust.contains(&target));
         let _ = std::fs::remove_dir_all(dir);
     }
 

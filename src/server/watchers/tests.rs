@@ -89,9 +89,28 @@ fn save(h: &mut Harness, spec: WatcherSpec) -> u64 {
     reply["watcher"]["id"].as_u64().unwrap()
 }
 
+#[test]
+fn polling_requires_the_selected_revision_when_supplied() {
+    let mut h = harness("watch-poll-rev", false);
+    let watcher = spec(&h.dir, issues(), "fix");
+    let id = save(&mut h, watcher);
+    let rev = h.server.watcher(id).unwrap().spec.rev;
+    h.server.watcher_enable(id, false, rev).unwrap();
+    h.server.watcher_enable(id, true, rev + 1).unwrap();
+    let current = h.server.watcher(id).unwrap().spec.rev;
+    assert_ne!(current, rev);
+    assert!(
+        h.server
+            .watcher_poll(id, Some(rev))
+            .unwrap_err()
+            .contains("changed")
+    );
+    h.server.watcher_poll(id, Some(current)).unwrap();
+}
+
 /// Poll watcher `id` now and take the answer.
 fn poll(h: &mut Harness, id: u64) {
-    h.server.watcher_poll(id).unwrap();
+    h.server.watcher_poll(id, None).unwrap();
     h.server.watcher_mut(id).unwrap().last_poll = None;
     h.server.watchers_due();
     h.pump("poll", |s| {
@@ -448,7 +467,7 @@ fn changes_are_refused_from_a_pane_and_to_view_devices() {
             rev: 1,
         },
         Request::WatcherDelete { id: 1, rev: None },
-        Request::WatcherPoll { id: 1 },
+        Request::WatcherPoll { id: 1, rev: None },
         Request::WatcherDecide {
             item: 1,
             status: ItemStatus::Pending,

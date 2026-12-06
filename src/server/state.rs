@@ -86,7 +86,7 @@ pub(super) struct Server {
     pending_output: HashMap<PaneId, Vec<u8>>,
     pub(super) socket: PathBuf,
     pub(super) env: String,
-    instance: String,
+    pub(super) instance: String,
     pub(super) last_info: Instant,
     pub(super) rev: u64,
     /// An agent's meters moved without anything else to publish: they go out
@@ -518,6 +518,7 @@ impl Server {
                 | Command::AgentForkLatest { .. }
                 | Command::AgentRename { .. }
                 | Command::PaneFolderTrust { .. }
+                | Command::PaneContextClose { .. }
                 | Command::UsageReset { .. }
                 | Command::SetupSignIn { .. }
                 | Command::AgentThread { .. }
@@ -605,6 +606,19 @@ impl Server {
                 self.spawned(id, wi, true, false);
             }
             Command::Close { pane } => self.close_pane(pane),
+            Command::PaneContextClose {
+                pane,
+                instance,
+                agent,
+            } => {
+                let session = self.panes.get(&pane).ok_or("the pane is closed")?;
+                if instance != self.instance
+                    || session.agent.as_ref().map(|a| &a.id) != agent.as_ref()
+                {
+                    return Err("the pane has changed".into());
+                }
+                self.close_pane(pane);
+            }
             Command::MovePane { pane, target, side } => {
                 self.move_pane(client, pane, target, side)?
             }
@@ -738,9 +752,14 @@ impl Server {
             Command::PaneFolderTrust {
                 pane,
                 folder,
+                identity,
+                instance,
                 trusted,
             } => {
-                self.pane_folder_trust(pane, &folder, trusted)?;
+                if instance != self.instance {
+                    return Err("the daemon has restarted".into());
+                }
+                self.pane_folder_trust(pane, &folder, &identity, trusted)?;
             }
             Command::AgentRename { pane, agent, title } => {
                 self.agent_rename(pane, &agent, &title)?
