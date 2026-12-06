@@ -96,8 +96,8 @@ const INSTALLED: [&str; 5] = [
     "root/bin/perch",
     "root/bin/perch-desktop",
     "root/share/applications/io.github.elyesghazel.perch.desktop",
-    "root/share/icons/hicolor/scalable/apps/perch.svg",
-    "root/share/icons/hicolor/192x192/apps/perch.png",
+    "root/share/icons/hicolor/scalable/apps/io.github.elyesghazel.perch.svg",
+    "root/share/icons/hicolor/192x192/apps/io.github.elyesghazel.perch.png",
 ];
 
 #[test]
@@ -114,7 +114,12 @@ fn it_installs_the_command_the_app_and_its_launcher_and_removes_them() {
         entry.contains(&format!("\nExec=\"{}\"\n", app.display())),
         "{entry}"
     );
-    assert!(entry.contains("\nIcon=perch\n"), "{entry}");
+    assert!(
+        entry.contains("\nIcon=io.github.elyesghazel.perch\n"),
+        "{entry}"
+    );
+    let logins = machine.path("root/share/io.github.elyesghazel.perch/origins");
+    std::fs::create_dir_all(&logins).unwrap();
 
     // The unit the app installed goes; the config stays.
     let unit = machine.path("config/systemd/user/perch.service");
@@ -127,6 +132,7 @@ fn it_installs_the_command_the_app_and_its_launcher_and_removes_them() {
         assert!(!machine.path(file).exists(), "{file}");
     }
     assert!(!unit.exists());
+    assert!(!logins.exists());
     assert!(machine.path("config/perch/config.toml").exists());
     let ctl = std::fs::read_to_string(machine.path("ctl")).unwrap();
     assert!(ctl.contains("--user disable perch.service"), "{ctl}");

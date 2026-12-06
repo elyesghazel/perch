@@ -42,12 +42,14 @@ done
 bin="$ROOT/bin/perch"
 app="$ROOT/bin/perch-desktop"
 entry="$DATA/applications/$APP_ID.desktop"
-icon_svg="$DATA/icons/hicolor/scalable/apps/perch.svg"
-icon_png="$DATA/icons/hicolor/192x192/apps/perch.png"
+icon_svg="$DATA/icons/hicolor/scalable/apps/$APP_ID.svg"
+icon_png="$DATA/icons/hicolor/192x192/apps/$APP_ID.png"
 unit="$CONFIG/systemd/user/perch.service"
 
 if [ "$action" = uninstall ]; then
     rm -f "$bin" "$app" "$entry" "$icon_svg" "$icon_png"
+    # The app's own data: its logins and web cache.
+    rm -rf "${DATA:?}/$APP_ID"
     # Only the service the desktop app installed; one you set up yourself stays.
     if [ -f "$unit" ] && head -n 1 "$unit" | grep -q '^# Installed by perch desktop'; then
         running=no
@@ -106,7 +108,7 @@ Type=Application
 Name=perch
 Comment=Run coding agents and steer them
 Exec="$app"
-Icon=perch
+Icon=$APP_ID
 Terminal=false
 Categories=Development;
 StartupWMClass=perch-desktop
