@@ -543,8 +543,8 @@ fn draw_agent_pane(f: &mut Frame, app: &App, p: &PaneView, rect: Rect) {
     }
 
     // The input box: a bar in the colour of its state, no frame.
-    let request = chat::open_request(meta).is_some();
-    let answering = request && !ui.typing;
+    let request = chat::open_request(meta);
+    let answering = request.is_some() && !ui.typing;
     let muted = Style::default().fg(pal.muted);
     let bar = if answering {
         pal.attention
@@ -627,24 +627,27 @@ fn draw_agent_pane(f: &mut Frame, app: &App, p: &PaneView, rect: Rect) {
     );
     if hint_h > 0 {
         let pre = describe(&app.cfg.prefix);
-        let mut keys: Vec<(String, &str)> = if answering {
-            vec![
-                ("y".into(), "allow"),
-                ("n".into(), "deny"),
-                ("v".into(), "full input"),
-                ("tab".into(), "write"),
-            ]
-        } else {
-            vec![
-                ("enter".into(), "send"),
-                ("shift+tab".into(), "mode"),
-                ("/".into(), "commands"),
-                ("@".into(), "files"),
-                ("↑".into(), "tools"),
-                (format!("{pre} m"), "modes"),
-                (format!("{pre} N"), "new thread"),
-            ]
-        };
+        let mut keys: Vec<(String, &str)> =
+            if answering && request.is_some_and(|request| !request.questions.is_empty()) {
+                vec![("tab".into(), "write")]
+            } else if answering {
+                vec![
+                    ("y".into(), "allow"),
+                    ("n".into(), "deny"),
+                    ("v".into(), "full input"),
+                    ("tab".into(), "write"),
+                ]
+            } else {
+                vec![
+                    ("enter".into(), "send"),
+                    ("shift+tab".into(), "mode"),
+                    ("/".into(), "commands"),
+                    ("@".into(), "files"),
+                    ("↑".into(), "tools"),
+                    (format!("{pre} m"), "modes"),
+                    (format!("{pre} N"), "new thread"),
+                ]
+            };
         if meta.busy && !answering {
             keys.insert(0, ("ctrl+c".into(), "stop"));
         }

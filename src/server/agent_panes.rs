@@ -3021,11 +3021,14 @@ pub(super) mod tests {
             .unwrap();
         let (request, _) = ask(&mut h, pane, "ask a question");
         assert!(
-            argv_lines(&h)
-                .iter()
-                .any(|args| args.contains(r#""--permission-mode", "auto""#))
+            std::fs::read_to_string(h.dir.join("fake.log"))
+                .unwrap()
+                .lines()
+                .any(|line| serde_json::from_str::<Value>(line)
+                    .is_ok_and(|entry| entry["set_mode"] == "auto"))
         );
         let agent = h.server.panes[&pane].agent.as_ref().unwrap();
+        assert_eq!(agent.spec.permission_mode, "auto");
         let question = &agent.pending[0].meta;
         let agent_id = agent.id.clone();
         let event = question.event;

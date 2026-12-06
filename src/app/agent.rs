@@ -397,7 +397,6 @@ impl App {
         self.composer_changed(pane, &before);
     }
 
-    /// Scrolling and the tool rows. True when the key was one of those.
     fn chat_question_key(
         &mut self,
         pane: PaneId,
@@ -461,6 +460,7 @@ impl App {
         });
     }
 
+    /// Scrolling and the tool rows. True when the key was one of those.
     fn chat_nav(&mut self, pane: PaneId, k: &KeyEvent) -> bool {
         let tools: Vec<u64> = self
             .logs
