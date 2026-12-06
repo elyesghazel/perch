@@ -5444,8 +5444,8 @@ button.mode-chip[aria-expanded="true"] {
 .brief-label {
   flex: none;
 }
-/* The slash menu (#122) opens under the start screen's box: above it would
- * cover the question, and on a short phone leave the screen. */
+/* The slash menu (#122) sits under the start screen's text: floating above
+ * the box it would cover the question, and on a short phone leave the screen. */
 .home-cmp .mention-menu {
   position: static;
   width: auto;

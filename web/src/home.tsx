@@ -270,7 +270,6 @@ export function Home({ projects, env, onStart, onOpen, draft, onDiscard, pickFol
           </h1>
         )}
         <div className="cmp home-cmp">
-          {!dictation.active && <ComposerMenu menu={slash} />}
           {dictation.active && <DictationPanel dictation={dictation} />}
           <textarea
             hidden={dictation.active}
@@ -288,6 +287,7 @@ export function Home({ projects, env, onStart, onOpen, draft, onDiscard, pickFol
             onSelect={(e) => setCaret(e.currentTarget.selectionStart)}
             onKeyDown={onKey}
           />
+          {!dictation.active && <ComposerMenu menu={slash} />}
           {dictated && text !== "" && !dictation.active && (
             <p className="dict-note faint">
               <Icon name="mic" />
