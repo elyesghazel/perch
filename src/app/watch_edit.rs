@@ -35,7 +35,9 @@ enum Field {
 
 type Source = WatcherSource;
 
-const SOURCES: &[(&str, fn() -> Source)] = &[
+type SourceChoice = (&'static str, fn() -> Source);
+
+const SOURCES: &[SourceChoice] = &[
     ("GitHub issues", || Source::GithubIssues {
         repo: String::new(),
     }),
