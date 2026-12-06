@@ -1,11 +1,11 @@
 //! The daemon on this computer, set up by the app itself (#119): started (and
 //! on a systemd machine installed and enabled) when it isn't running, given a
-//! loopback listener, and asked for a pairing code, so a first start needs no
+//! loopback listener, and paired, so a first start needs no
 //! terminal.
 //!
 //! Everything goes through the `perch` CLI, so the daemon's own checks apply:
-//! it refuses all of this from inside a pane, and a code is only ever used on
-//! the listener that daemon itself reports.
+//! it refuses all of this from inside a pane. Desktop logins are valid only
+//! on direct loopback connections owned by the daemon's Linux UID.
 
 use std::fs::OpenOptions;
 use std::io::Write;
@@ -18,7 +18,7 @@ use anyhow::{Context, Result, bail, ensure};
 use serde::Deserialize;
 use tauri::Url;
 
-use crate::local::{self, Code};
+use crate::local;
 use crate::target::{self, Catalog};
 
 const UNIT: &str = "perch.service";
@@ -356,19 +356,17 @@ fn spawn(perch: &Path, logs: &Path) -> Result<()> {
 #[derive(Debug, PartialEq, Eq)]
 enum Missing {
     Daemon,
-    Listener,
     /// A daemon a terminal started: it never opens a listener.
     AutoStarted,
     Other,
 }
 
 fn missing(error: &str) -> Missing {
-    if error.contains("started automatically") {
+    if error.contains("started automatically") || error.contains("started in socket-only mode") {
         Missing::AutoStarted
-    } else if error.contains("has no TCP listener") {
-        Missing::Listener
-    } else if error.contains("connecting ")
-        && (error.contains("No such file") || error.contains("Connection refused"))
+    } else if error.contains("no local daemon is accepting connections")
+        || (error.contains("connecting ")
+            && (error.contains("No such file") || error.contains("Connection refused")))
     {
         Missing::Daemon
     } else {
@@ -376,27 +374,26 @@ fn missing(error: &str) -> Missing {
     }
 }
 
-/// A fresh code from the daemon on this computer. With `start` a daemon that
-/// isn't running is started first; without it (something already answers on
-/// the port) nothing is started. A daemon without a listener gets a loopback
-/// one (`perch remote on --method local`).
-pub fn pair(perch: &Path, start: Option<&Starter>) -> Result<Code> {
-    let mut reply = local::issue_code(perch);
+/// Find the local listener, starting the daemon if allowed. On first setup a
+/// foreground daemon without a listener gets a loopback listener of its own.
+pub fn prepare(perch: &Path, start: Option<&Starter>) -> Result<Url> {
+    let mut reply = listening(perch);
     if let Err(e) = &reply
         && missing(&e.to_string()) == Missing::Daemon
         && let Some(starter) = start
     {
         starter.start(perch)?;
-        reply = wait_for(|| local::issue_code(perch))?;
+        reply = wait_for(|| listening(perch))?;
     }
-    match reply {
-        Err(e) if missing(&e.to_string()) == Missing::Listener => {
+    let addr = match reply.map_err(explain)? {
+        Some(addr) => addr,
+        None => {
             run(command(perch).args(["remote", "on", "--method", "local"]))
                 .context("perch remote on")?;
-            local::issue_code(perch)
+            listening(perch)?.context("the local listener did not start")?
         }
-        reply => reply.map_err(explain),
-    }
+    };
+    target::parse_url(&format!("http://{addr}"))
 }
 
 /// Where the daemon on this computer listens, as it says itself over its own
@@ -470,49 +467,86 @@ fn explain(error: anyhow::Error) -> anyhow::Error {
     error
 }
 
-/// Remember that the app has been paired with the daemon here.
-pub fn mark_paired(config_dir: &Path) {
-    if let Err(e) = std::fs::write(config_dir.join(PAIRED), "") {
-        eprintln!("perch-desktop: can't note the pairing: {e}");
-    }
+#[derive(Deserialize)]
+struct Login {
+    device: String,
+    token: String,
+    listen: String,
 }
 
-#[derive(Debug, Deserialize)]
-struct Device {
-    id: String,
-    label: String,
+/// Mint or renew this app's exact device. Retain the ID before using the
+/// credential so a revoked first login cannot turn back into a new pairing.
+pub fn login(perch: &Path, config_dir: &Path, url: &Url) -> Result<Option<String>> {
+    let marker = config_dir.join(PAIRED);
+    std::fs::create_dir_all(config_dir)?;
+    let guard = OpenOptions::new()
+        .read(true)
+        .write(true)
+        .create(true)
+        .truncate(false)
+        .open(config_dir.join("desktop-paired.lock"))?;
+    guard.lock()?;
+    let result = login_locked(perch, &marker, url);
+    guard.unlock()?;
+    result
 }
 
-fn own_devices(perch: &Path) -> Result<Vec<String>> {
-    let out = output(command(perch).args(["devices", "ls", "--json"]))?;
-    ensure!(out.status.success(), "perch devices ls failed");
-    let devices: Vec<Device> =
-        serde_json::from_slice(&out.stdout).context("reading the device list (update perch)")?;
-    Ok(devices
-        .into_iter()
-        .filter(|device| device.label == local::LABEL)
-        .map(|device| device.id)
-        .collect())
-}
-
-/// A code for an app that has no login. `None` when the app was paired before
-/// and no device of its own is left: it was revoked, and stays out. A login
-/// that only expired leaves its device behind, which the new one replaces.
-pub fn repair(perch: &Path, config_dir: &Path) -> Result<Option<Code>> {
-    let old = if config_dir.join(PAIRED).exists() {
-        let old = own_devices(perch)?;
-        if old.is_empty() {
-            return Ok(None);
-        }
-        old
-    } else {
-        Vec::new()
+fn login_locked(perch: &Path, marker: &Path, url: &Url) -> Result<Option<String>> {
+    let mut cmd = command(perch);
+    let addr = url.socket_addrs(|| None)?;
+    let [addr] = addr.as_slice() else {
+        bail!("expected one local listener address");
     };
-    let code = pair(perch, None)?;
-    for id in old {
-        run(command(perch).args(["devices", "revoke", &id])).context("perch devices revoke")?;
+    ensure!(addr.ip().is_loopback(), "expected a loopback listener");
+    cmd.arg("desktop-login").arg(addr.to_string());
+    let known = match std::fs::read_to_string(marker) {
+        Ok(id) => {
+            let id = id.trim().to_owned();
+            ensure!(opaque(&id, 22), "invalid desktop device ID");
+            cmd.arg(&id);
+            Some(id)
+        }
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => None,
+        Err(e) => return Err(e.into()),
+    };
+    let out = output(&mut cmd)?;
+    ensure!(
+        out.status.success(),
+        "perch desktop-login failed: {}",
+        String::from_utf8_lossy(&out.stderr).trim()
+    );
+    let reply: serde_json::Value = serde_json::from_slice(&out.stdout)?;
+    if reply.get("revoked").and_then(serde_json::Value::as_bool) == Some(true) {
+        return Ok(None);
     }
-    Ok(Some(code))
+    let login: Login = serde_json::from_value(reply)?;
+    let listen = target::parse_url(&login.listen)?;
+    ensure!(
+        target::same_origin(&listen, url),
+        "the local listener changed"
+    );
+    ensure!(
+        opaque(&login.device, 22) && opaque(&login.token, 43),
+        "invalid desktop login"
+    );
+    if let Some(id) = known {
+        ensure!(id == login.device, "the local device ID changed");
+    } else {
+        let mut file = OpenOptions::new()
+            .write(true)
+            .create_new(true)
+            .open(marker)?;
+        file.write_all(login.device.as_bytes())?;
+        file.sync_all()?;
+    }
+    Ok(Some(login.token))
+}
+
+fn opaque(value: &str, len: usize) -> bool {
+    value.len() == len
+        && value
+            .bytes()
+            .all(|c| c.is_ascii_alphanumeric() || matches!(c, b'_' | b'-'))
 }
 
 #[cfg(all(test, unix))]
@@ -528,8 +562,6 @@ mod tests {
         path
     }
 
-    const CODE: &str = r#"echo '{"code":"ABCD-EFGH","listen":"http://127.0.0.1:41234"}'"#;
-
     /// A `perch` whose daemon runs once `$d/up` exists and listens once
     /// `$d/listening` does; every call is logged.
     fn fake_perch(dir: &Path) -> PathBuf {
@@ -540,12 +572,11 @@ mod tests {
                 "d='{}'\necho \"$@\" >> $d/calls\n\
                  case \"$1\" in\n\
                  serve) touch $d/up; exit 0;;\n\
-                 remote) touch $d/listening; exit 0;;\n\
+                 remote) [ \"$2\" != on ] || {{ touch $d/listening; exit 0; }};;\n\
                  esac\n\
                  [ -e $d/auto ] && {{ echo 'this daemon was started automatically' >&2; exit 1; }}\n\
                  [ -e $d/up ] || {{ echo 'perch: connecting /x.sock: No such file or directory' >&2; exit 1; }}\n\
-                 [ -e $d/listening ] || {{ echo 'this daemon has no TCP listener: turn on' >&2; exit 1; }}\n\
-                 {CODE}",
+                 if [ -e $d/listening ]; then echo '  listen  127.0.0.1:41234'; fi",
                 dir.display()
             ),
         )
@@ -560,12 +591,12 @@ mod tests {
     }
 
     #[test]
-    fn a_missing_daemon_is_started_given_a_listener_and_asked_for_a_code() {
+    fn a_missing_daemon_is_started_and_given_a_listener() {
         let dir = tempfile::tempdir().unwrap();
         let perch = fake_perch(dir.path());
         let logs = dir.path().join("state/perch");
-        let code = pair(&perch, Some(&Starter::Detached { logs: logs.clone() })).unwrap();
-        assert_eq!(code.code, "ABCD-EFGH");
+        let url = prepare(&perch, Some(&Starter::Detached { logs: logs.clone() })).unwrap();
+        assert_eq!(url.as_str(), "http://127.0.0.1:41234/");
         let calls = calls(dir.path());
         assert!(calls.iter().any(|c| c == "serve --keep"), "{calls:?}");
         assert!(
@@ -581,7 +612,7 @@ mod tests {
     fn nothing_is_started_unless_asked() {
         let dir = tempfile::tempdir().unwrap();
         let perch = fake_perch(dir.path());
-        assert!(pair(&perch, None).is_err());
+        assert!(prepare(&perch, None).is_err());
         assert_eq!(calls(dir.path()).len(), 1);
     }
 
@@ -591,7 +622,7 @@ mod tests {
         let perch = fake_perch(dir.path());
         std::fs::write(dir.path().join("auto"), "").unwrap();
         let logs = dir.path().join("logs");
-        let e = pair(&perch, Some(&Starter::Detached { logs }))
+        let e = prepare(&perch, Some(&Starter::Detached { logs }))
             .unwrap_err()
             .to_string();
         assert!(e.contains("perch kill-server"), "{e}");
@@ -620,7 +651,7 @@ mod tests {
             systemctl,
             units: d.join("units"),
         };
-        pair(&perch, Some(&starter)).unwrap();
+        prepare(&perch, Some(&starter)).unwrap();
         let ctl = std::fs::read_to_string(d.join("ctl")).unwrap();
         assert_eq!(
             ctl.lines().collect::<Vec<_>>(),
@@ -641,7 +672,7 @@ mod tests {
         std::fs::write(d.join("units/perch.service"), "mine").unwrap();
         std::fs::remove_file(d.join("up")).unwrap();
         std::fs::remove_file(d.join("ctl")).unwrap();
-        pair(&perch, Some(&starter)).unwrap();
+        prepare(&perch, Some(&starter)).unwrap();
         let ctl = std::fs::read_to_string(d.join("ctl")).unwrap();
         assert_eq!(
             ctl.lines().collect::<Vec<_>>(),
@@ -771,39 +802,31 @@ mod tests {
     }
 
     #[test]
-    fn a_revoked_app_stays_out_and_an_expired_one_is_replaced() {
+    fn native_login_renews_only_the_recorded_device() {
         let dir = tempfile::tempdir().unwrap();
         let d = dir.path();
+        let device = "d".repeat(22);
+        let token = "t".repeat(43);
+        let url = target::parse_url("http://127.0.0.1:41234").unwrap();
+        let reply = serde_json::json!({"device": device, "token": token, "listen": url.as_str()});
         let perch = script(
             d,
             "perch",
             &format!(
-                "d='{}'\necho \"$@\" >> $d/calls\n\
-                 case \"$1 $2\" in\n\
-                 'devices ls') cat $d/devices;;\n\
-                 'devices revoke') ;;\n\
-                 *) {CODE};;\n\
-                 esac",
-                d.display()
+                "cd '{}'; echo \"$@\" >> calls; if [ -f revoked ]; then echo '{{\"revoked\":true}}'; else echo '{}'; fi",
+                d.display(),
+                reply
             ),
         );
-        let devices = |json: &str| std::fs::write(d.join("devices"), json).unwrap();
-        // Never paired.
-        assert!(repair(&perch, d).unwrap().is_some());
-        mark_paired(d);
-        devices(r#"[{"id":"p1","label":"phone"}]"#);
-        std::fs::remove_file(d.join("calls")).unwrap();
-        assert!(repair(&perch, d).unwrap().is_none());
-        assert_eq!(calls(d), ["devices ls --json"]);
-        devices(r#"[{"id":"p1","label":"phone"},{"id":"d1","label":"perch desktop"}]"#);
-        std::fs::remove_file(d.join("calls")).unwrap();
-        assert!(repair(&perch, d).unwrap().is_some());
+        assert_eq!(login(&perch, d, &url).unwrap(), Some(token));
+        assert_eq!(std::fs::read_to_string(d.join(PAIRED)).unwrap(), device);
+        std::fs::write(d.join("revoked"), "").unwrap();
+        assert_eq!(login(&perch, d, &url).unwrap(), None);
         assert_eq!(
             calls(d),
             [
-                "devices ls --json",
-                "pair --label perch desktop --scope full --json",
-                "devices revoke d1"
+                "desktop-login 127.0.0.1:41234",
+                &format!("desktop-login 127.0.0.1:41234 {device}")
             ]
         );
     }

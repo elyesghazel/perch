@@ -349,6 +349,65 @@ fn the_listener_never_binds_a_non_loopback_address() {
     }
 }
 
+#[cfg(target_os = "linux")]
+#[test]
+fn desktop_sessions_are_direct_loopback_cookies_for_a_revocable_device() {
+    let daemon = start(Some("127.0.0.1:0"));
+    let status = daemon.legacy(r#"{"op":"remote_status"}"#);
+    let addr = status["listen"].as_str().unwrap();
+    let login = |listen: &str, device: Option<&str>| {
+        daemon.legacy(&json!({"op":"desktop_login", "listen":listen, "device":device}).to_string())
+    };
+    assert_eq!(login("127.0.0.1:1", None)["ok"], false);
+    let reply = login(addr, None);
+    assert_eq!(reply["ok"], true);
+    let id = reply["device"].as_str().unwrap();
+    let token = reply["token"].as_str().unwrap();
+    let cookie = format!("Cookie: perch_token={token}\r\n");
+    assert_eq!(upgrade(addr, "/", addr, &cookie), 101);
+    assert_eq!(
+        upgrade(
+            addr,
+            "/",
+            addr,
+            &format!("{cookie}Forwarded: for=127.0.0.1\r\n")
+        ),
+        401
+    );
+    assert_eq!(
+        upgrade(
+            addr,
+            "/",
+            addr,
+            &format!("Authorization: Bearer {token}\r\n")
+        ),
+        401
+    );
+
+    let mut socket = attach_with(addr, addr, &pair_at(&daemon, addr, "full"), &[]);
+    let denied = request(
+        &mut socket,
+        1,
+        Request::DesktopLogin {
+            listen: addr.parse().unwrap(),
+            device: None,
+        },
+    );
+    assert_eq!(denied["ok"], false);
+
+    let renewed = login(addr, Some(id));
+    assert_eq!(renewed["device"], id);
+    assert_eq!(upgrade(addr, "/", addr, &cookie), 401);
+    let reply = daemon.legacy(&json!({"op":"revoke", "device":id}).to_string());
+    assert_eq!(reply["ok"], true);
+    assert_eq!(login(addr, Some(id))["revoked"], true);
+    let cookie = format!(
+        "Cookie: perch_token={}\r\n",
+        renewed["token"].as_str().unwrap()
+    );
+    assert_eq!(upgrade(addr, "/", addr, &cookie), 401);
+}
+
 #[test]
 fn remote_and_view_clients_may_not_change_it_or_pair() {
     let daemon = start(None);
@@ -501,7 +560,8 @@ fn panes_may_not_change_it_or_pair_over_the_socket_or_tcp() {
         &legacy,
         r#"import socket, sys
 with open(sys.argv[2], "w") as out:
-    for line in ['{"op":"remote_set","enabled":false}', '{"op":"remote_status"}']:
+    for line in ['{"op":"remote_set","enabled":false}', '{"op":"remote_status"}',
+                 '{"op":"desktop_login","listen":"127.0.0.1:1"}']:
         s = socket.socket(socket.AF_UNIX)
         s.connect(sys.argv[1])
         s.sendall(line.encode() + b"\n")
@@ -560,6 +620,13 @@ with open(sys.argv[2], "w") as out:
         local[0]
     );
     assert_eq!(local[1]["can_control"], false);
+    assert_eq!(local[2]["ok"], false);
+    assert!(
+        local[2]["error"]
+            .as_str()
+            .unwrap()
+            .contains("inside a perch pane")
+    );
     // Still on.
     assert_eq!(daemon.legacy(r#"{"op":"remote_status"}"#)["enabled"], true);
 }

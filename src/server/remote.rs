@@ -352,8 +352,10 @@ impl Remote {
             return None;
         }
         let origins = self.origins();
-        let device = self.devices().store.verify_local(token)?;
-        local_browser_request(head, origins.as_ref()?, ends).then_some(device)
+        if !local_browser_request(head, origins.as_ref()?, ends) {
+            return None;
+        }
+        self.devices().store.verify_local(token)
     }
 
     pub fn verify(&self, token: &str) -> Option<Device> {
@@ -394,6 +396,27 @@ impl Remote {
             "scope": scope,
             "expires_in": 300,
         }))
+    }
+
+    /// These cookies are only accepted on a direct socket owned by this UID.
+    /// No browser pairing endpoint issues them, and they never work as bearer
+    /// tokens or on a forwarded request.
+    pub fn desktop_login(&self, listen: SocketAddr, id: Option<&str>) -> Result<Value> {
+        ensure!(
+            cfg!(target_os = "linux"),
+            "desktop login needs Linux peer verification"
+        );
+        let origins = self.origins();
+        let current = origins.as_ref().context(NO_LISTENER)?;
+        ensure!(current.addr == listen, "the local listener changed");
+        let login = self.devices().store.desktop_login(id)?;
+        Ok(match login {
+            Some((token, device)) => json!({
+                "ok": true, "device": device.id, "token": token,
+                "listen": format!("http://{}", current.addr),
+            }),
+            None => json!({"ok": true, "revoked": true}),
+        })
     }
 
     /// Drop the outstanding pairing code (remote access was turned off).

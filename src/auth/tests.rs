@@ -198,6 +198,32 @@ fn local_browser_devices_are_ephemeral_and_never_accepted_as_persistent_tokens()
 }
 
 #[test]
+fn desktop_sessions_expire_and_renew_only_their_own_device() {
+    let (dir, _, mut store) = store();
+    let (phone_token, phone) = store.mint("perch desktop", Scope::Full).unwrap();
+    assert!(store.desktop_login(Some(&phone.id)).unwrap().is_none());
+
+    let (initial, desktop) = store.desktop_login(None).unwrap().unwrap();
+    assert!(store.verify(&initial).is_none());
+    assert!(!store.persistent_device(&desktop.id));
+    assert_eq!(store.verify_local(&initial).unwrap().id, desktop.id);
+    assert_eq!(store.list().count(), 2);
+
+    let path = dir.path().join("devices.toml");
+    let file = fs::read_to_string(&path).unwrap();
+    assert!(!file.contains(&hash_token(&initial)));
+    let mut store = PairingStore::open(path).unwrap();
+    assert!(store.verify_local(&initial).is_none());
+    let (renewed, same) = store.desktop_login(Some(&desktop.id)).unwrap().unwrap();
+    assert_eq!(same.id, desktop.id);
+    assert!(store.verify_local(&renewed).is_some());
+    assert!(store.revoke(&desktop.id).unwrap());
+    assert!(store.desktop_login(Some(&desktop.id)).unwrap().is_none());
+    assert!(store.verify_local(&renewed).is_none());
+    assert_eq!(store.verify(&phone_token).unwrap().id, phone.id);
+}
+
+#[test]
 fn revoke_by_label_and_id_persists_across_reopen() {
     let (dir, _clock, mut store) = store();
     let phone_code = store.issue(Scope::View).unwrap();

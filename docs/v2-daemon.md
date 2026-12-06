@@ -1566,6 +1566,14 @@ The TUI keeps working after each step.
    there). A `#pair=` code is dropped from later windows once a page has loaded with it.
    The configured daemons are trusted to the
    extent that any of them can move the window to another one.
+   Desktop first launch (#119): the app can start a Linux daemon and save its verified loopback
+   listener as the default environment. Unix IPC outside panes issues a native desktop session
+   tied to the exact device ID. Only the ID survives in the app config. The daemon stores a
+   revocable device record and keeps the session hash in memory until the listener stops.
+   The app sets an HttpOnly, SameSite=Strict cookie in a private webview before navigation.
+   The daemon accepts it only on a direct loopback connection with the daemon's Linux UID,
+   never through a proxy, as a bearer token, or from the WebSocket hello. Renewing a revoked
+   ID fails under the device-store lock. No pairing code goes through a process environment.
    Desktop updates (#25): after the usual static Host/Origin checks, the daemon advertises its wire
    version in the index response as `Perch-Protocol-Version`. The desktop's existing credential-free
    probe reads it from a successful response. A mismatch shows the app's own page with retry and

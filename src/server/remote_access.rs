@@ -503,10 +503,15 @@ impl RemoteAccess {
     pub fn devices(&self, caller: &Caller, req: crate::proto::Request) -> Value {
         use crate::proto::Request;
         let result = match req {
-            Request::Pair { .. } | Request::Revoke { .. } if caller.control.is_err() => {
+            Request::Pair { .. } | Request::DesktopLogin { .. } | Request::Revoke { .. }
+                if caller.control.is_err() =>
+            {
                 Err(anyhow::anyhow!(caller.control.err().unwrap_or(NOT_LOCAL)))
             }
             Request::Pair { label, scope } => self.remote.issue(scope, label),
+            Request::DesktopLogin { listen, device } if caller.device.is_none() => {
+                self.remote.desktop_login(listen, device.as_deref())
+            }
             Request::Devices => Ok(self.remote.list()),
             Request::Revoke { device } => {
                 self.remote.revoke(&device).map(|revoked| match revoked {

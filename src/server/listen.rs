@@ -1022,7 +1022,9 @@ fn legacy(mut stream: UnixStream, shared: &Shared) -> Result<()> {
         Ok(Request::HistoryExport(_)) if peer_in_pane(&stream, shared) => {
             json!({"ok": false, "error": super::history::OUTSIDE_PANES})
         }
-        Ok(Request::Pair { .. } | Request::Revoke { .. }) if peer_in_pane(&stream, shared) => {
+        Ok(Request::Pair { .. } | Request::DesktopLogin { .. } | Request::Revoke { .. })
+            if peer_in_pane(&stream, shared) =>
+        {
             json!({
                 "ok": false,
                 "error": "refused inside a perch pane: an agent must not mint or revoke device \
@@ -1043,6 +1045,7 @@ fn legacy(mut stream: UnixStream, shared: &Shared) -> Result<()> {
         }
         Ok(
             req @ (Request::Pair { .. }
+            | Request::DesktopLogin { .. }
             | Request::Devices
             | Request::Revoke { .. }
             | Request::RemoteStatus

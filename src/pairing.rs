@@ -147,6 +147,21 @@ pub fn pair(args: &[String]) -> Result<()> {
     Ok(())
 }
 
+/// Internal desktop protocol. The credential goes only to the parent's pipe.
+pub fn desktop_login(args: &[String]) -> Result<()> {
+    let (listen, device) = match args {
+        [listen] => (listen, None),
+        [listen, device] => (listen, Some(device.clone())),
+        _ => bail!("expected the loopback address and optional desktop device ID"),
+    };
+    let reply = ipc::request(&Request::DesktopLogin {
+        listen: listen.parse().context("invalid desktop listen address")?,
+        device,
+    })?;
+    println!("{reply}");
+    Ok(())
+}
+
 /// Whether `url`'s host is this machine only (loopback, localhost, unspecified).
 fn loopback_url(url: &str) -> bool {
     let rest = url.split_once("://").map_or(url, |(_, rest)| rest);

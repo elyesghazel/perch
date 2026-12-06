@@ -30,6 +30,7 @@ impl Server {
             | Request::AppearanceSet { .. }
             | Request::Presets
             | Request::Pair { .. }
+            | Request::DesktopLogin { .. }
             | Request::Devices
             | Request::Revoke { .. }
             | Request::Connector { .. }
@@ -116,6 +117,7 @@ impl Server {
         match req {
             Request::KillServer => err("use perch kill-server to stop the daemon"),
             Request::Pair { .. }
+            | Request::DesktopLogin { .. }
             | Request::Devices
             | Request::Revoke { .. }
             | Request::Connector { .. }

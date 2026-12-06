@@ -1,31 +1,19 @@
-//! A first start without environments (#100): offer the daemon on this
-//! computer, and add environments from the app's own page instead of editing
-//! `environments.toml` by hand.
-//!
-//! Only the page that says there are no environments ever looks for the local
-//! daemon, and only a click on it pairs: the app still never opens anything on
-//! its own in place of a configured environment.
+//! Add an environment without editing environments.toml and restart the app
+//! so its Tauri capabilities are granted to the saved origins.
 
 use std::io::Write;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 
-use anyhow::{Context, Result, bail, ensure};
+use crate::target::{self, Target};
+use anyhow::{Context, Result, ensure};
 use serde::Deserialize;
 use tauri::Url;
 
-use crate::setup;
-use crate::target::{self, Target};
-
 /// The name the local daemon gets in environments.toml.
 pub const LOCAL_ENV: &str = "this-computer";
-/// Hands a fresh pairing code to the relaunched app. Read and removed first
-/// thing in `main`; only a loopback start environment ever gets it.
-pub const PAIR_ENV: &str = "PERCH_DESKTOP_PAIR";
 /// The listener `perch serve` opens when config.toml names none.
 const DEFAULT_LISTEN: &str = "127.0.0.1:7878";
-/// The label the daemon gives the device.
-pub const LABEL: &str = "perch desktop";
 
 #[derive(Debug, Default, Deserialize)]
 struct Config {
@@ -69,28 +57,6 @@ pub fn offers_local(targets: &[Target]) -> bool {
     targets.is_empty()
 }
 
-#[derive(Debug, Deserialize)]
-struct Issued {
-    code: String,
-    /// The loopback listener the issuing daemon bound.
-    listen: String,
-}
-
-/// A code and the daemon that issued it.
-#[derive(Debug, PartialEq, Eq)]
-pub struct Code {
-    pub code: String,
-    /// Where that daemon listens: the probed port may belong to something
-    /// else, so only this address ever gets the code.
-    pub url: Url,
-}
-
-/// A pairing code only ever goes into a URL fragment; keep it to what the
-/// daemon issues.
-fn valid_code(code: &str) -> bool {
-    (4..=64).contains(&code.len()) && code.bytes().all(|c| c.is_ascii_alphanumeric() || c == b'-')
-}
-
 /// The `perch` next to this app, else the one on `PATH`.
 pub fn perch_binary() -> PathBuf {
     let name = if cfg!(windows) { "perch.exe" } else { "perch" };
@@ -99,37 +65,6 @@ pub fn perch_binary() -> PathBuf {
         .and_then(|exe| exe.parent().map(|dir| dir.join(name)))
         .filter(|path| path.is_file())
         .unwrap_or_else(|| PathBuf::from(name))
-}
-
-/// A fresh full-scope code from the local daemon, over its Unix socket like
-/// `perch pair` (the daemon checks it is the same user), and the loopback
-/// listener of that same daemon.
-pub fn issue_code(perch: &Path) -> Result<Code> {
-    let out = setup::output(
-        setup::command(perch).args(["pair", "--label", LABEL, "--scope", "full", "--json"]),
-    )
-    .with_context(|| format!("running {}", perch.display()))?;
-    if !out.status.success() {
-        let why = String::from_utf8_lossy(&out.stderr);
-        bail!("perch pair failed: {}", why.trim());
-    }
-    let text = String::from_utf8_lossy(&out.stdout);
-    let issued: Issued = text
-        .lines()
-        .rev()
-        .find(|line| line.trim_start().starts_with('{'))
-        .context("perch pair printed no code")
-        .and_then(|line| serde_json::from_str(line).context("reading perch pair's reply"))?;
-    ensure!(valid_code(&issued.code), "perch pair printed an odd code");
-    let url = target::parse_url(&issued.listen)
-        .ok()
-        .filter(|url| url.scheme() == "http" && target::is_loopback(url))
-        .filter(|url| url.path() == "/" && url.fragment().is_none())
-        .context("perch pair named no loopback listener (update perch)")?;
-    Ok(Code {
-        code: issued.code,
-        url,
-    })
 }
 
 /// Add `name = url` to environments.toml, as its `default` when it is the
@@ -212,7 +147,7 @@ fn write_new(tmp: &Path, replaces: &Path, bytes: &[u8]) -> Result<()> {
 
 /// Start this app again (it reads the new file) with `code` for its start
 /// environment, then let the caller exit.
-pub fn relaunch(code: Option<&str>) -> Result<()> {
+pub fn relaunch() -> Result<()> {
     let exe = std::env::current_exe()?;
     // An AppImage runs from a mount that goes away with this process. Its
     // variables are inherited by everything it starts, so only trust them
@@ -223,12 +158,7 @@ pub fn relaunch(code: Option<&str>) -> Result<()> {
         (Some(image), Some(dir)) if exe.starts_with(&dir) && image.is_file() => image,
         _ => exe,
     };
-    let mut command = Command::new(exe);
-    command.env_remove(PAIR_ENV);
-    if let Some(code) = code {
-        command.env(PAIR_ENV, code);
-    }
-    command
+    Command::new(exe)
         .stdin(Stdio::null())
         .spawn()
         .context("starting the app again")?;
@@ -364,49 +294,5 @@ mod tests {
             assert!(add_environment(dir.path(), name, url).is_err(), "{name}");
         }
         assert_eq!(read(dir.path()), before);
-    }
-
-    #[cfg(unix)]
-    fn fake_perch(dir: &Path, body: &str) -> PathBuf {
-        use std::os::unix::fs::PermissionsExt;
-        let path = dir.join("perch");
-        std::fs::write(&path, format!("#!/bin/sh\n{body}\n")).unwrap();
-        std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o755)).unwrap();
-        path
-    }
-
-    #[cfg(unix)]
-    #[test]
-    fn a_code_comes_from_perch_pair_json() {
-        let dir = tempfile::tempdir().unwrap();
-        let args = dir.path().join("args");
-        let perch = fake_perch(
-            dir.path(),
-            &format!(
-                "echo \"$@\" > {}\necho '{{\"code\":\"ABCD-EFGH\",\"listen\":\"http://127.0.0.1:41234\"}}'",
-                args.display()
-            ),
-        );
-        let code = issue_code(&perch).unwrap();
-        assert_eq!(code.code, "ABCD-EFGH");
-        assert_eq!(code.url.as_str(), "http://127.0.0.1:41234/");
-        assert_eq!(
-            std::fs::read_to_string(&args).unwrap().trim(),
-            "pair --label perch desktop --scope full --json"
-        );
-        for reply in [
-            r#"{"code":"AB#x?y","listen":"http://127.0.0.1:1"}"#,
-            r#"{"code":"ABCD-EFGH"}"#,
-            r#"{"code":"ABCD-EFGH","listen":"https://vps.example.net"}"#,
-            r#"{"code":"ABCD-EFGH","listen":"http://10.0.0.1:7878"}"#,
-            r#"{"code":"ABCD-EFGH","listen":"http://127.0.0.1:1/#pair=X"}"#,
-        ] {
-            let odd = fake_perch(dir.path(), &format!("echo '{reply}'"));
-            assert!(issue_code(&odd).is_err(), "{reply}");
-        }
-        let failing = fake_perch(dir.path(), "echo 'daemon not running' >&2; exit 1");
-        let e = issue_code(&failing).unwrap_err().to_string();
-        assert!(e.contains("daemon not running"), "{e}");
-        assert!(issue_code(&dir.path().join("missing")).is_err());
     }
 }

@@ -97,6 +97,8 @@ struct StoredDevice {
     #[serde(flatten)]
     device: Device,
     token_hash: String,
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    desktop: bool,
 }
 
 #[derive(Clone, Default, Serialize, Deserialize)]
@@ -118,6 +120,7 @@ pub struct PairingStore<C = SystemClock> {
     path: PathBuf,
     file: DeviceFile,
     local: Vec<StoredDevice>,
+    desktop_sessions: Vec<StoredDevice>,
     clock: C,
     pending: Option<Pairing>,
     failures: VecDeque<Instant>,
@@ -149,6 +152,7 @@ impl<C: Clock> PairingStore<C> {
             path,
             file,
             local: Vec::new(),
+            desktop_sessions: Vec::new(),
             clock,
             pending: None,
             failures: VecDeque::new(),
@@ -269,8 +273,39 @@ impl<C: Clock> PairingStore<C> {
                 last_used: None,
             },
             token_hash: hash_token(&token),
+            desktop: false,
         };
         Ok((token, stored))
+    }
+
+    /// Mint a desktop credential over the control socket. Only the exact
+    /// existing desktop device may renew, so deletion wins against renewal.
+    pub fn desktop_login(&mut self, id: Option<&str>) -> Result<Option<(String, Device)>> {
+        let (token, mut fresh) = self.new_device("perch desktop", Scope::Full)?;
+        if let Some(id) = id {
+            let Some(stored) = self
+                .file
+                .devices
+                .iter()
+                .find(|stored| stored.desktop && stored.device.id == id)
+            else {
+                return Ok(None);
+            };
+            fresh.device = stored.device.clone();
+        } else {
+            // Reserve the ID on disk without persisting the live credential.
+            // The authorized device can renew from Unix IPC after a restart.
+            let (_, mut record) = self.new_device("perch desktop", Scope::Full)?;
+            record.device = fresh.device.clone();
+            record.desktop = true;
+            let mut file = self.file.clone();
+            file.devices.push(record);
+            self.replace_file(file)?;
+        }
+        self.desktop_sessions
+            .retain(|stored| stored.device.id != fresh.device.id);
+        self.desktop_sessions.push(fresh.clone());
+        Ok(Some((token, fresh.device)))
     }
 
     /// This lookup is separate from bearer and public browser authentication.
@@ -280,7 +315,7 @@ impl<C: Clock> PairingStore<C> {
         }
         let hash = hash_token(token);
         let mut matched = None;
-        for stored in &mut self.local {
+        for stored in self.local.iter_mut().chain(&mut self.desktop_sessions) {
             if bool::from(hash.as_bytes().ct_eq(stored.token_hash.as_bytes())) {
                 matched = Some(&mut stored.device);
             }
@@ -294,11 +329,12 @@ impl<C: Clock> PairingStore<C> {
         self.file
             .devices
             .iter()
-            .any(|stored| stored.device.id == id)
+            .any(|stored| !stored.desktop && stored.device.id == id)
     }
 
     pub fn clear_local(&mut self) {
         self.local.clear();
+        self.desktop_sessions.clear();
     }
 
     pub fn redeem_device(&mut self, code: &str, label: &str) -> Result<(String, Device)> {
@@ -316,7 +352,7 @@ impl<C: Clock> PairingStore<C> {
         let hash = hash_token(token);
         let mut matched = None;
         for (index, stored) in self.file.devices.iter().enumerate() {
-            if bool::from(hash.as_bytes().ct_eq(stored.token_hash.as_bytes())) {
+            if !stored.desktop && bool::from(hash.as_bytes().ct_eq(stored.token_hash.as_bytes())) {
                 matched = Some(index);
             }
         }
@@ -367,8 +403,12 @@ impl<C: Clock> PairingStore<C> {
             return Ok(true);
         }
         let mut file = self.file.clone();
-        file.devices.remove(index);
+        let removed = file.devices.remove(index);
         self.replace_file(file)?;
+        if removed.desktop {
+            self.desktop_sessions
+                .retain(|entry| entry.device.id != removed.device.id);
+        }
         Ok(true)
     }
 }

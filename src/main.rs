@@ -291,6 +291,10 @@ fn real_main() -> Result<()> {
         Some("envs") => return environments::list(&args[1..]),
         Some("env") => return environments::list(&args[1..]),
         Some("notify") => return notify_cmd(&args[1..]),
+        Some("desktop-login") => {
+            attach_only("desktop-login")?;
+            return pairing::desktop_login(&args[1..]);
+        }
         Some("pair") => {
             attach_only("pair")?;
             return pairing::pair(&args[1..]);

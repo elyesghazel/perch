@@ -19,7 +19,9 @@ use anyhow::{Result, anyhow};
 use serde::Serialize;
 use tauri::http::{Request, Response, StatusCode, header};
 use tauri::ipc::CapabilityBuilder;
-use tauri::webview::{NewWindowResponse, PageLoadEvent, PermissionKind, PermissionResponse};
+use tauri::webview::{
+    Cookie, NewWindowResponse, PageLoadEvent, PermissionKind, PermissionResponse,
+};
 use tauri::{AppHandle, Manager, Url, WebviewUrl, WebviewWindow, WebviewWindowBuilder};
 
 use crate::protocol_version::PROTOCOL_VERSION;
@@ -127,10 +129,8 @@ struct State {
     /// `perch` to ask about it. Its page is only loaded while that daemon
     /// itself holds the address.
     here: Option<(usize, PathBuf)>,
-    /// Its login was looked at: once a run.
-    login_seen: bool,
-    /// A code for the next window of that environment.
-    pair_next: Option<(usize, String)>,
+    /// The credential issued over the Unix socket for the next local window.
+    login_next: Option<(usize, String)>,
 }
 
 /// Who asked for a switch.
@@ -329,82 +329,6 @@ pub fn start(
     Ok(())
 }
 
-/// The page of this computer's daemon loaded. With a login in its cookie store
-/// there is nothing to do; without one, fetch a code from that daemon and open
-/// the page again with it, unless the app's device was revoked.
-fn pair_if_unpaired(window: WebviewWindow, at: usize, url: Url) {
-    let app = window.app_handle().clone();
-    let Some(shell) = app.try_state::<Shell>() else {
-        return;
-    };
-    let perch = {
-        let mut state = shell.state();
-        match &state.here {
-            Some((n, perch)) if *n == at && !state.login_seen => {
-                let perch = perch.clone();
-                state.login_seen = true;
-                perch
-            }
-            _ => return,
-        }
-    };
-    let config_dir = shell.config_dir.clone();
-    // Off the main thread: reading cookies waits for it.
-    thread::spawn(move || {
-        let code = match window.cookies_for_url(url.clone()) {
-            Ok(cookies) if logged_in(cookies.iter().map(|c| c.name())) => {
-                // Noted only once a login is really there: a code that was
-                // never redeemed must not look like a revoked device later.
-                setup::mark_paired(&config_dir);
-                return;
-            }
-            Ok(_) => setup::repair(&perch, &config_dir),
-            Err(e) => Err(e.into()),
-        };
-        let code = match code {
-            Ok(Some(code)) if target::same_origin(&code.url, &url) => code.code,
-            Ok(Some(code)) => {
-                eprintln!(
-                    "perch-desktop: the daemon on this computer listens on {}, not {url}",
-                    code.url
-                );
-                return;
-            }
-            // Revoked: the page asks for a code, as it should.
-            Ok(None) => return,
-            Err(e) => {
-                eprintln!("perch-desktop: can't pair with this computer: {e:#}");
-                return;
-            }
-        };
-        let label = window.label().to_owned();
-        let handle = app.clone();
-        let done = app.run_on_main_thread(move || {
-            {
-                let shell = handle.state::<Shell>();
-                let mut state = shell.state();
-                // Not over a switch the user started meanwhile.
-                let shown = matches!(&state.window, Some((l, _)) if *l == label);
-                if !shown || state.user_pending {
-                    return;
-                }
-                state.pair_next = Some((at, code));
-            }
-            if let Err(e) = open(&handle, Content::Daemon(at), By::Page, false) {
-                eprintln!("perch-desktop: can't open a window: {e:#}");
-            }
-        });
-        if let Err(e) = done {
-            eprintln!("perch-desktop: can't reach the window thread: {e}");
-        }
-    });
-}
-
-/// Whether a daemon's cookie store holds a login.
-fn logged_in<'a>(mut names: impl Iterator<Item = &'a str>) -> bool {
-    names.any(|name| matches!(name, "perch_token" | "__Host-perch_token"))
-}
-
 /// With no environments at all, offer the daemon on this computer: at once if
 /// the app can start it, else only when one answers (it names its protocol).
 fn look_for_local(app: &AppHandle) {
@@ -468,8 +392,8 @@ fn begin_adding(app: &AppHandle, label: &str) -> bool {
 }
 
 /// The new environment is in the file: start the app again on it.
-fn restart(app: &AppHandle, code: Option<&str>) -> Result<()> {
-    local::relaunch(code)?;
+fn restart(app: &AppHandle) -> Result<()> {
+    local::relaunch()?;
     app.exit(0);
     Ok(())
 }
@@ -496,34 +420,28 @@ fn use_local(app: &AppHandle, label: &str) {
     set_up_local(app, setup::possible().unwrap_or_else(local::perch_binary));
 }
 
-/// A code from the daemon on this computer (started first if the app can and
-/// nothing answers), the environment in the file as `default`, and the app
-/// again, pairing itself.
+/// Start the local listener, record its actual URL, and restart on it.
 fn set_up_local(app: &AppHandle, perch: PathBuf) {
     let config_dir = app.state::<Shell>().config_dir.clone();
     let app = app.clone();
     thread::spawn(move || {
-        let result = local_code(&config_dir, &perch).and_then(|code| {
-            // The probe only decided what to start: the code goes to the
-            // listener of the daemon that issued it, which may be elsewhere.
-            local::add_environment(&config_dir, local::LOCAL_ENV, code.url.as_str())?;
-            Ok(code.code)
-        });
+        let result = local_listener(&config_dir, &perch)
+            .and_then(|url| local::add_environment(&config_dir, local::LOCAL_ENV, url.as_str()));
         let handle = app.clone();
         let _ = app.run_on_main_thread(move || {
-            if let Err(e) = result.and_then(|code| restart(&handle, Some(&code))) {
+            if let Err(e) = result.and_then(|()| restart(&handle)) {
                 failed(&handle, &e);
             }
         });
     });
 }
 
-fn local_code(config_dir: &Path, perch: &Path) -> Result<local::Code> {
+fn local_listener(config_dir: &Path, perch: &Path) -> Result<Url> {
     let silent = local::local_url(config_dir).is_some_and(|url| health::probe(&url).is_err());
     let starter = (silent && setup::possible().is_some())
         .then(setup::Starter::pick)
         .transpose()?;
-    setup::pair(perch, starter.as_ref())
+    setup::prepare(perch, starter.as_ref())
 }
 
 /// The form on the page: add a remote environment by name and URL.
@@ -532,8 +450,8 @@ fn add_remote(app: &AppHandle, label: &str, name: &str, url: &str) {
         return;
     }
     let config_dir = app.state::<Shell>().config_dir.clone();
-    let result = local::add_environment(&config_dir, name.trim(), url.trim())
-        .and_then(|()| restart(app, None));
+    let result =
+        local::add_environment(&config_dir, name.trim(), url.trim()).and_then(|()| restart(app));
     if let Err(e) = result {
         failed(app, &e);
     }
@@ -579,11 +497,21 @@ fn connect(app: &AppHandle, at: usize, by: By, pair_on_launch: bool) -> Result<(
         .clone()
         .filter(|(n, _)| *n == at)
         .map(|(_, perch)| perch);
+    let config_dir = shell.config_dir.clone();
     let app = app.clone();
     thread::spawn(move || {
-        let result = match here {
-            Some(perch) => probe_here(&perch, &url, by),
+        let result = match &here {
+            Some(perch) => probe_here(perch, &url, by),
             None => health::probe(&url),
+        };
+        let (result, login) = match (result, here) {
+            (Ok(probe), Some(perch)) if probe.protocol == Some(PROTOCOL_VERSION) => {
+                match setup::login(&perch, &config_dir, &url) {
+                    Ok(login) => (Ok(probe), login),
+                    Err(e) => (Err(format!("{e:#}")), None),
+                }
+            }
+            (result, _) => (result, None),
         };
         let handle = app.clone();
         let done = app.run_on_main_thread(move || {
@@ -599,6 +527,7 @@ fn connect(app: &AppHandle, at: usize, by: By, pair_on_launch: bool) -> Result<(
                     return;
                 }
                 state.user_pending = false;
+                state.login_next = login.map(|login| (at, login));
             }
             let content = Content::after_probe(at, result);
             if let Err(e) = open(&handle, content, by, pair_on_launch) {
@@ -755,6 +684,7 @@ fn build(
     focus: bool,
     pair_on_launch: bool,
 ) -> Result<WebviewWindow> {
+    let mut native_login = None;
     let builder = match content {
         Content::Daemon(at) => {
             let target = &shell.targets[*at];
@@ -763,18 +693,34 @@ fn build(
             if shell.used.lock().unwrap_or_else(|e| e.into_inner())[*at] {
                 url.set_fragment(None);
             }
-            let own = shell.state().pair_next.take_if(|(n, _)| n == at);
-            let pair_on_launch = pair_on_launch || own.is_some();
-            if let Some((_, code)) = own {
-                url.set_fragment(Some(&format!("pair={code}")));
-            }
+            let (managed, login) = {
+                let mut state = shell.state();
+                (
+                    state.here.as_ref().is_some_and(|(n, _)| n == at),
+                    state.login_next.take_if(|(n, _)| n == at),
+                )
+            };
+            let initial = if let Some((_, token)) = login {
+                let domain = url
+                    .host_str()
+                    .ok_or_else(|| anyhow!("no local cookie host"))?;
+                let cookie = Cookie::parse(format!(
+                    "perch_token={token}; Domain={domain}; Path=/; HttpOnly; SameSite=Strict"
+                ))
+                .map_err(|_| anyhow!("invalid local login cookie"))?
+                .into_owned();
+                native_login = Some((url.clone(), cookie));
+                Url::parse("about:blank")?
+            } else {
+                url.clone()
+            };
             let loaded = *at;
-            let page = daemon.clone();
             let popup_daemon = daemon.clone();
             let daemon_url = daemon.clone();
             let limit = BrowserLimit::new(Duration::from_secs(1));
             let script = marker(offer, pair_on_launch.then_some(&url));
-            let mut builder = WebviewWindowBuilder::new(app, label, WebviewUrl::External(url))
+            let mut builder = WebviewWindowBuilder::new(app, label, WebviewUrl::External(initial))
+                .incognito(managed)
                 .title(format!("perch - {}", target.name))
                 .initialization_script(script)
                 // The page drags threads onto panes itself (#123) and takes
@@ -786,10 +732,11 @@ fn build(
                         && let Some(shell) = window.try_state::<Shell>()
                     {
                         shell.used.lock().unwrap_or_else(|e| e.into_inner())[loaded] = true;
-                        pair_if_unpaired(window, loaded, page.clone());
                     }
                 })
-                .on_navigation(move |url| target::may_navigate(&daemon, url))
+                .on_navigation(move |url| {
+                    (managed && url.as_str() == "about:blank") || target::may_navigate(&daemon, url)
+                })
                 // `target=_blank` and `window.open` never get a Tauri window.
                 .on_new_window(move |url, _| {
                     if limit.opens(&popup_daemon, &url, Instant::now()) {
@@ -869,6 +816,14 @@ fn build(
         .build()?;
     if matches!(content, Content::Daemon(_)) {
         enable_microphone(&window)?;
+    }
+    if let Some((url, cookie)) = native_login {
+        let view = window.clone();
+        thread::spawn(move || {
+            if let Err(e) = view.set_cookie(cookie).and_then(|()| view.navigate(url)) {
+                eprintln!("perch-desktop: could not open the local session: {e}");
+            }
+        });
     }
     Ok(window)
 }

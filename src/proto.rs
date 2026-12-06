@@ -1217,6 +1217,12 @@ pub enum Request {
         #[serde(default = "full_scope")]
         scope: Scope,
     },
+    /// Mint or renew a same-UID cookie. Unix control socket outside panes only.
+    DesktopLogin {
+        listen: std::net::SocketAddr,
+        #[serde(default)]
+        device: Option<String>,
+    },
     /// List paired devices. Local socket only.
     Devices,
     /// Revoke a device by id or label and drop its connections. Local socket only.
