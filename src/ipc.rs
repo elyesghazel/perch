@@ -216,7 +216,7 @@ pub fn connect_or_start(env: &str) -> Result<UnixStream> {
     }
 }
 
-fn request_path() -> Result<PathBuf> {
+pub(crate) fn request_path() -> Result<PathBuf> {
     if ENV_OVERRIDE.get().is_none()
         && let Some(path) = crate::compat::env_var_os("SOCKET")
     {

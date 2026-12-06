@@ -13,7 +13,8 @@
 //! `https://` / `wss://` URLs attach over TLS (e.g. behind `tailscale serve`);
 //! plain `http://` / `ws://` is accepted for loopback hosts only. The local daemon (the Unix socket) is the implicit environment `local`. A
 //! selected environment that is unknown or unreachable is an error; the client
-//! never falls back to another environment or to the local daemon.
+//! never falls back after a connection failure. The TUI resolves a default
+//! matching the locally configured listener to the Unix socket before connecting.
 
 use std::collections::BTreeMap;
 use std::fs::{self, OpenOptions};
@@ -74,6 +75,22 @@ impl Environments {
         Self::load_from(&path())
     }
 
+    /// For TUI attach only, a default that names our configured plain
+    /// listener is a local session. Explicit selections still allow tunnels.
+    pub fn resolve_for_attach(
+        &self,
+        explicit: Option<&str>,
+        listen: Option<&str>,
+    ) -> Result<Target> {
+        let target = self.resolve(explicit)?;
+        if let (None, Some(listen), Target::Remote { url, .. }) = (explicit, listen, &target)
+            && matches_local_listener(url, listen)
+        {
+            return Ok(Target::Local);
+        }
+        Ok(target)
+    }
+
     /// The environment an invocation attaches to. `explicit` is `-e NAME` or
     /// `perch connect NAME`; without it the file's `default` applies, and
     /// without that the local daemon.
@@ -102,6 +119,31 @@ impl Environments {
                 )
             }
         }
+    }
+}
+
+fn matches_local_listener(url: &str, listen: &str) -> bool {
+    let Ok(addr) = listen.trim().parse::<std::net::SocketAddr>() else {
+        return false;
+    };
+    if !addr.ip().is_loopback() || addr.port() == 0 {
+        return false;
+    }
+    // RemoteUrl intentionally ignores paths. Opt into the local socket only
+    // for a root URL naming the very same IP and port.
+    let url = url.trim().trim_end_matches('/');
+    if !url
+        .split_once("://")
+        .is_some_and(|(_, authority)| !authority.contains('/'))
+    {
+        return false;
+    }
+    match (
+        RemoteUrl::parse(url),
+        RemoteUrl::parse(&format!("http://{addr}")),
+    ) {
+        (Ok(url), Ok(local)) => url == local,
+        _ => false,
     }
 }
 
@@ -233,6 +275,35 @@ url = "http://127.0.0.1:7979/"
         );
         let no_default = Environments::parse("[vps]\nurl = \"ws://127.0.0.1:1\"\n").unwrap();
         assert_eq!(no_default.resolve(None).unwrap(), Target::Local);
+    }
+
+    #[test]
+    fn only_a_matching_plain_default_uses_the_local_listener() {
+        for (url, listen, local) in [
+            ("http://127.0.0.1:7878", Some("127.0.0.1:7878"), true),
+            ("ws://[::1]:7878/", Some("[::1]:7878"), true),
+            ("ws://127.0.0.1:7878", None, false),
+            ("ws://127.0.0.1:7878", Some("127.0.0.1:7979"), false),
+            ("ws://127.0.0.1:7878", Some("[::1]:7878"), false),
+            ("http://localhost:7878", Some("127.0.0.1:7878"), false),
+            ("https://127.0.0.1:7878", Some("127.0.0.1:7878"), false),
+            ("ws://127.0.0.1:7878/proxy", Some("127.0.0.1:7878"), false),
+        ] {
+            let envs =
+                Environments::parse(&format!("default = 'saved'\n[saved]\nurl = '{url}'")).unwrap();
+            let remote = Target::Remote {
+                name: "saved".into(),
+                url: url.into(),
+            };
+            assert_eq!(
+                envs.resolve_for_attach(Some("saved"), listen).unwrap(),
+                remote
+            );
+            assert_eq!(
+                envs.resolve_for_attach(None, listen).unwrap(),
+                if local { Target::Local } else { remote }
+            );
+        }
     }
 
     #[test]

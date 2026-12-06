@@ -76,9 +76,39 @@ pub fn pair(args: &[String]) -> Result<()> {
         Some(other) => bail!("unknown scope '{other}' (full or view)\n{USAGE}"),
     };
     let label = label.context(USAGE)?;
-    let reply = ipc::request(&Request::Pair {
-        label: Some(label.clone()),
-        scope,
+    let env = ipc::selected_env()?;
+    let path = ipc::request_path()?;
+    let reply = ipc::request_at(
+        &path,
+        &Request::Pair {
+            label: Some(label.clone()),
+            scope,
+        },
+    )
+    .map_err(|error| {
+        if path != ipc::socket_path(&env) {
+            return error;
+        }
+        if error.to_string() == crate::server::AUTO_STARTED {
+            return anyhow::anyhow!(
+                "this daemon started in socket-only mode. Save your work and close your panes. \
+                 In a separate shell, run `perch -L {env} kill-server` (closes any remaining \
+                 panes), wait for it to stop, then run `perch -L {env} serve` with \
+                 [server] listen configured. Retry pairing from another shell"
+            );
+        }
+        if error.downcast_ref::<std::io::Error>().is_some_and(|error| {
+            matches!(
+                error.kind(),
+                ErrorKind::NotFound | ErrorKind::ConnectionRefused
+            )
+        }) {
+            return error.context(format!(
+                "no local daemon is accepting connections. Run `perch -L {env} serve` with \
+                 [server] listen configured, then retry pairing from another shell"
+            ));
+        }
+        error
     })?;
     let code = reply["code"].as_str().context("daemon sent no code")?;
     if args.iter().any(|arg| arg == "--json") {
@@ -105,6 +135,11 @@ pub fn pair(args: &[String]) -> Result<()> {
     println!("pairing code for '{label}' ({scope}): {code}");
     println!("single use, expires in 5 minutes");
     println!("  open {pair_url}");
+    if let Some(listen) = reply["listen"].as_str()
+        && listen != url
+    {
+        println!("  on this machine: {listen}/#pair={code}");
+    }
     println!("  or run: perch pair --redeem {code} --url {url}");
     Ok(())
 }

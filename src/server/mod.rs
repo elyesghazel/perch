@@ -32,6 +32,7 @@ mod queue;
 mod reaper;
 mod remote;
 mod remote_access;
+pub(crate) use remote_access::AUTO_STARTED;
 mod resume;
 mod rooms;
 mod schedules;
@@ -200,7 +201,17 @@ fn serve_at(
         _ => None,
     };
     ipc::ensure_socket_dir(&socket)?;
-    let lifetime_lock = ipc::lock(&socket.with_extension("serve.lock"), true)?;
+    let lifetime_lock = ipc::lock(&socket.with_extension("serve.lock"), true).map_err(|error| {
+        if error.downcast_ref::<std::io::Error>().is_some_and(|error| {
+            error.kind() == std::io::ErrorKind::WouldBlock
+        }) {
+            return error.context(format!(
+                "a daemon for '{env}' is already running or starting; attach with `perch -L {env}`. \
+                 To change how it starts, save your work and shut it down first"
+            ));
+        }
+        error
+    })?;
     // Persona files of a daemon that was killed (#34); the lock makes this
     // the only daemon on the socket.
     let _ = std::fs::remove_dir_all(profiles::prompt_dir(&socket));

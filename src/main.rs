@@ -388,11 +388,12 @@ fn real_main() -> Result<()> {
             url,
         },
         (None, true) => environments::Target::Local,
-        (None, false) => environments::Environments::load()?.resolve(named.as_deref())?,
+        (None, false) => environments::Environments::load()?
+            .resolve_for_attach(named.as_deref(), cfg.server.listen.as_deref())?,
     };
     let (send, messages) = match target {
         environments::Target::Remote { name, url } => {
-            // Never fall back to another environment or the local daemon.
+            // A failed remote connection never changes where we attach.
             let what = if name == url {
                 url.clone()
             } else {
