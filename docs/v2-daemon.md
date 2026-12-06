@@ -474,6 +474,13 @@ only that agent.
     reject on restore. Perch chooses a new Claude session UUID or resumes the bound ID. It refuses
     preset session-selection flags and stops the process if Claude reports the wrong ID.
     Profile panes accept prompts from full-scope clients outside panes on every input path.
+  - Editing (#120): `request{ProfileGet{handle}}`, `ProfileSave{handle, profile, create}` and
+    `ProfileDelete{handle}` are full scope and refused from inside a pane (Linux peer check, other
+    environments' panes included), as writing a profile writes instructions and a tool list perch trusts.
+    `welcome.features` has `profile_edit`. A save is checked like a load (plus the model name), written
+    `0600` beside the target and renamed over it, so a link there is replaced and never written through;
+    it drops a hand-written file's comments. `create` never replaces a file, and perch creates at most 64.
+    Open sessions take an edit at their next start; after a delete they do not start again.
   - "Continue in new thread" from a profile session starts a plain agent, as the person picks it.
     User-level Claude settings (hooks, plugins) still load.
 - Rooms (#36): a thread and the profile sessions mentioned in it. `request{RoomSay{thread, handles, text}}`

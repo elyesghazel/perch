@@ -717,6 +717,23 @@ pub enum MemoryRequest {
 
 /// A handoff brief (#57). `waiting`: asked for during a turn, sent when the
 /// agent is idle; `writing`: the agent's brief turn runs; `ready`: written.
+/// A profile as it is edited (#120): the fields of its TOML file.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct ProfileFields {
+    pub name: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub avatar: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub model: Option<String>,
+    pub instructions: String,
+    /// Claude built-in tools the profile is limited to; absent: no limit.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub tools: Option<Vec<String>>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub memory: Option<String>,
+}
+
 /// Display information for a named profile. Instructions and memory stay server-side.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct AgentProfileMeta {
@@ -1551,6 +1568,23 @@ pub enum Request {
     },
     /// The profiles that can be mentioned: handle, name and avatar only.
     Profiles,
+    /// Everything profile `handle` holds, to edit it (#120). Instructions and
+    /// memory are private: full scope, refused inside a pane.
+    ProfileGet {
+        handle: String,
+    },
+    /// Write `profiles/<handle>.toml` as a `0600` file (#120). With `create`
+    /// the handle must be free, without it the profile must exist.
+    ProfileSave {
+        handle: String,
+        profile: ProfileFields,
+        #[serde(default)]
+        create: bool,
+    },
+    /// Delete profile `handle`'s file (#120).
+    ProfileDelete {
+        handle: String,
+    },
     /// The TCP ports a pane's processes listen on and the pane's preview
     /// base path (#47). The path is the preview's only credential.
     PanePorts {
@@ -1698,6 +1732,9 @@ impl Request {
                 | Request::ProfileMention { .. }
                 | Request::RoomSay { .. }
                 | Request::Profiles
+                | Request::ProfileGet { .. }
+                | Request::ProfileSave { .. }
+                | Request::ProfileDelete { .. }
                 | Request::PanePorts { .. }
                 | Request::AgentCommands { .. }
                 | Request::AgentFiles { .. }

@@ -17,13 +17,11 @@ use crate::layout::PaneId;
 use crate::proto::AgentProfileMeta;
 
 use super::agent::{self, MAX_PROMPT};
-use super::profiles::Profile;
+use super::profiles::{MAX_PROFILES, Profile};
 use super::state::Server;
 
 /// Most profiles one message names.
 const MAX_ADDRESSED: usize = 4;
-/// Most profiles listed for the composer.
-const MAX_LISTED: usize = 64;
 /// The most `[agents] room_turns` counts.
 const MAX_TURNS: u8 = 20;
 
@@ -457,7 +455,7 @@ impl Server {
                 let profile = Profile::load(&self.profile_dir, &handle).ok()?;
                 Some(profile.listed(&handle))
             })
-            .take(MAX_LISTED)
+            .take(MAX_PROFILES)
             .collect()
     }
 }

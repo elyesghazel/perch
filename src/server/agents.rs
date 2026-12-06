@@ -93,6 +93,9 @@ impl Server {
             | Request::Memory(_)
             | Request::RoomSay { .. }
             | Request::Profiles
+            | Request::ProfileGet { .. }
+            | Request::ProfileSave { .. }
+            | Request::ProfileDelete { .. }
             | Request::PanePorts { .. }
             | Request::AgentCommands { .. }
             | Request::AgentFiles { .. }
@@ -242,6 +245,22 @@ impl Server {
                 Err(error) => err(error),
             },
             Request::Profiles => json!({ "ok": true, "profiles": self.profile_list() }),
+            Request::ProfileGet { handle } => match self.profile_get(&handle) {
+                Ok(profile) => json!({ "ok": true, "profile": profile }),
+                Err(error) => err(error),
+            },
+            Request::ProfileSave {
+                handle,
+                profile,
+                create,
+            } => match self.profile_save(&handle, profile, create) {
+                Ok(()) => json!({ "ok": true }),
+                Err(error) => err(error),
+            },
+            Request::ProfileDelete { handle } => match self.profile_delete(&handle) {
+                Ok(()) => json!({ "ok": true }),
+                Err(error) => err(error),
+            },
             Request::SetupStatus => err("setup requires an attached client"),
             Request::SetupDefaults {
                 preset,

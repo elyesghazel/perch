@@ -133,7 +133,7 @@ pub fn stricter_mode(provider: &str, mode: &str) -> String {
 /// The agent providers perch can drive.
 pub const PROVIDERS: &[&str] = &["claude", "codex", "acp"];
 
-fn validate_model(model: Option<&str>) -> Result<(), String> {
+pub(super) fn validate_model(model: Option<&str>) -> Result<(), String> {
     if let Some(model) = model
         && (model.is_empty()
             || model.len() > 100

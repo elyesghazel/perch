@@ -803,6 +803,7 @@ impl Server {
                     "diff".into(),
                     "usage".into(),
                     "rooms".into(),
+                    "profile_edit".into(),
                     "threads".into(),
                     "thread_forks".into(),
                     "composer".into(),
