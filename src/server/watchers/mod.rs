@@ -483,6 +483,7 @@ impl Server {
     /// changes, that it comes from outside every pane.
     pub(super) fn watcher_request(&mut self, req: Request) -> Value {
         let result = match req {
+            Request::WatcherList => Ok(json!({"watchers": self.watcher_metas()})),
             Request::WatcherGet { id } => self
                 .watcher(id)
                 .map(|w| json!({"watcher": w.spec}))

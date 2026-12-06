@@ -752,6 +752,91 @@ fn at_time(spec: &str, days: &str) -> Result<String> {
     Ok(format!("{m} {h} * * {days}"))
 }
 
+const WATCH_USAGE: &str = r#"usage: perch watch ls
+       perch watch show ID
+       perch watch add FILE|-
+       perch watch edit ID FILE|-
+
+Writes JSON. Use 'show ID' to get the full spec with its revision before editing.
+New spec example:
+  {"name":"Review issues","source":{"type":"github_issues","repo":"owner/repo"},
+   "filter":{"authors":["maintainer"],"labels":["review"]},
+   "action":{"preset":"claude-agent","cwd":"/path/to/repo","prompt":"Review {{title}}"}}
+A newly issued webhook secret is included in the add/edit reply. Keep it private."#;
+
+pub fn watch(args: &[String]) -> Result<()> {
+    use crate::proto::WatcherSpec;
+
+    let parse_id = |id: &str| id.parse::<u64>().context("watcher id must be a number");
+    let (request, field) = match args {
+        [cmd] if cmd == "ls" => (Request::WatcherList, Some("watchers")),
+        [cmd, id] if cmd == "show" => (Request::WatcherGet { id: parse_id(id)? }, Some("watcher")),
+        [cmd, file] if cmd == "add" => {
+            let watcher: WatcherSpec = read_watch_spec(file)?;
+            anyhow::ensure!(
+                watcher.id.is_none() && watcher.rev == 0,
+                "a new watcher needs no id or revision"
+            );
+            (
+                Request::WatcherSave {
+                    watcher: Box::new(watcher),
+                    new_secret: false,
+                },
+                None,
+            )
+        }
+        [cmd, id, file] if cmd == "edit" => {
+            let id = parse_id(id)?;
+            let watcher: WatcherSpec = read_watch_spec(file)?;
+            anyhow::ensure!(
+                watcher.id == Some(id) && watcher.rev > 0,
+                "use the id and revision from 'perch watch show {id}'"
+            );
+            (
+                Request::WatcherSave {
+                    watcher: Box::new(watcher),
+                    new_secret: false,
+                },
+                None,
+            )
+        }
+        [cmd] if matches!(cmd.as_str(), "-h" | "--help" | "help") => {
+            println!("{WATCH_USAGE}");
+            return Ok(());
+        }
+        _ => bail!(WATCH_USAGE),
+    };
+    let reply = ipc::request(&request)
+        .map_err(|error| anyhow::anyhow!("{}", crate::markdown::clean(&error.to_string())))?;
+    let output = field.map_or(&reply, |field| &reply[field]);
+    println!("{}", serde_json::to_string_pretty(output)?);
+    Ok(())
+}
+
+fn read_watch_spec(file: &str) -> Result<crate::proto::WatcherSpec> {
+    use std::io::{self, Read};
+
+    const LIMIT: u64 = 128 * 1024;
+    let input: Box<dyn Read> = if file == "-" {
+        Box::new(io::stdin().lock())
+    } else {
+        Box::new(std::fs::File::open(file).context("open watcher file")?)
+    };
+    let mut bytes = Vec::new();
+    input
+        .take(LIMIT + 1)
+        .read_to_end(&mut bytes)
+        .context("read watcher JSON")?;
+    anyhow::ensure!(bytes.len() as u64 <= LIMIT, "watcher JSON exceeds 128 KiB");
+    serde_json::from_slice(&bytes).map_err(|error| {
+        anyhow::anyhow!(
+            "invalid watcher JSON at line {}, column {}",
+            error.line(),
+            error.column()
+        )
+    })
+}
+
 const SCHEDULE_USAGE: &str = "usage: perch schedule ls [--json]
        perch schedule add -n NAME (--cron 'M H D M W' | --daily HH:MM | --weekdays HH:MM | --hourly)
                           -p PRESET --cwd DIR [--disabled] PROMPT...

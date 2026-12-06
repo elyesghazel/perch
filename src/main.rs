@@ -131,6 +131,7 @@ agents:
   perch agents purge ID|--all
                              delete an agent pane's stored history (events
                              and screen), or every agent's; from outside perch
+  perch watch ls|show|add|edit  list, create or edit watchers (JSON on stdin or from a file)
   perch schedule ls|add|rm|run-now
                              agents started on a cron schedule, with run
                              history (perch schedule for the options)
@@ -311,6 +312,10 @@ fn real_main() -> Result<()> {
         Some("agents") => {
             attach_only("agents")?;
             return cli::agents(&args[1..]);
+        }
+        Some("watch") => {
+            attach_only("watch")?;
+            return cli::watch(&args[1..]);
         }
         Some("schedule") => {
             attach_only("schedule")?;

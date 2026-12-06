@@ -37,6 +37,7 @@ impl Server {
             | Request::RemoteSet { .. }
             | Request::AgentsPurge { .. }
             | Request::ScheduleList
+            | Request::WatcherList
             | Request::WatcherGet { .. }
             | Request::WatcherItemGet { .. }
             | Request::WatcherSave { .. }
@@ -123,7 +124,8 @@ impl Server {
                 self.notify(m);
                 json!({ "ok": true })
             }
-            req @ (Request::WatcherGet { .. }
+            req @ (Request::WatcherList
+            | Request::WatcherGet { .. }
             | Request::WatcherItemGet { .. }
             | Request::WatcherSave { .. }
             | Request::WatcherEnable { .. }

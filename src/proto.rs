@@ -1260,6 +1260,8 @@ pub enum Request {
         enabled: bool,
         rev: u64,
     },
+    /// Watcher summaries, with the same scope as the watcher subscription.
+    WatcherList,
     /// One watcher configuration, or the prompt and result of one item.
     WatcherGet {
         id: u64,
@@ -1696,6 +1698,7 @@ impl Request {
                 | Request::ScheduleDelete { .. }
                 | Request::ScheduleRun { .. }
                 | Request::ScheduleEnable { .. }
+                | Request::WatcherList
                 | Request::WatcherGet { .. }
                 | Request::WatcherItemGet { .. }
                 | Request::WatcherSave { .. }
