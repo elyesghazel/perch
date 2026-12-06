@@ -105,8 +105,8 @@ pub struct ChatUi {
 pub const ARM_MS: u64 = 400;
 
 #[derive(Debug, Clone)]
-pub enum Item {
-    User(String),
+pub enum Item<'a> {
+    User(&'a str),
     Text(String),
     Reasoning(String),
     Tool {
@@ -142,17 +142,32 @@ fn s<'a>(v: &'a Value, k: &str) -> &'a str {
     v[k].as_str().unwrap_or("")
 }
 
+fn tool_key(event: &Value) -> (&str, &str) {
+    (s(event, "provider"), s(event, "tool_use_id"))
+}
+
 /// Pairs tool calls with their results and requests with their answers.
-pub fn items(events: &[Value]) -> Vec<Item> {
-    let mut out: Vec<Item> = vec![];
+pub fn items(events: &[Value]) -> Vec<Item<'_>> {
+    let mut out: Vec<Item<'_>> = vec![];
     // tool_use_id -> index of its tool row; request_id -> its permission.
-    let mut tools = std::collections::HashMap::<String, usize>::new();
+    let mut tools = std::collections::HashMap::new();
+    // A warning may arrive before or after a result. Never replace a
+    // recorded success with a contradictory approval decision or warning.
+    let succeeded: HashSet<_> = events
+        .iter()
+        .filter(|e| {
+            s(e, "kind") == "tool_result"
+                && e["is_error"] != true
+                && !s(e, "tool_use_id").is_empty()
+        })
+        .map(tool_key)
+        .collect();
     let mut reported_denials = HashSet::new();
     let mut asks = std::collections::HashMap::<String, usize>::new();
     for e in events {
         let id = e["id"].as_u64().unwrap_or(0);
         match s(e, "kind") {
-            "user" | "room_user" => out.push(Item::User(s(e, "text").into())),
+            "user" | "room_user" => out.push(Item::User(s(e, "text"))),
             // A mentioned profile's reply (#36).
             "room_reply" => out.push(Item::Text(format!(
                 "**@{}**\n\n{}",
@@ -163,7 +178,7 @@ pub fn items(events: &[Value]) -> Vec<Item> {
             "reasoning" => out.push(Item::Reasoning(s(e, "text").into())),
             "tool_use" => {
                 if !s(e, "tool_use_id").is_empty() {
-                    tools.insert(s(e, "tool_use_id").into(), out.len());
+                    tools.insert(tool_key(e), out.len());
                 }
                 out.push(Item::Tool {
                     id,
@@ -175,11 +190,11 @@ pub fn items(events: &[Value]) -> Vec<Item> {
             }
             "tool_result" => {
                 let result = (s(e, "text").to_string(), e["is_error"] == true);
-                match tools.get(s(e, "tool_use_id")).map(|&i| &mut out[i]) {
+                match tools.get(&tool_key(e)).map(|&i| &mut out[i]) {
                     Some(Item::Tool { result: r, .. }) => *r = Some(result),
                     // A replay can start after the call, but still include its
                     // denial notice followed by the provider's error result.
-                    _ if result.1 && reported_denials.contains(s(e, "tool_use_id")) => {}
+                    _ if result.1 && reported_denials.contains(&tool_key(e)) => {}
                     _ => out.push(Item::Notice {
                         level: if result.1 { "error" } else { "info" }.into(),
                         text: result.0,
@@ -208,7 +223,10 @@ pub fn items(events: &[Value]) -> Vec<Item> {
                 };
                 let behavior = s(e, "behavior");
                 *decision = Some(behavior.into());
-                let Some(&tool) = tools.get(s(event, "tool_use_id")) else {
+                if succeeded.contains(&tool_key(event)) {
+                    continue;
+                }
+                let Some(&tool) = tools.get(&tool_key(event)) else {
                     continue;
                 };
                 *shown_on_tool = matches!(behavior, "deny" | "lost");
@@ -221,11 +239,16 @@ pub fn items(events: &[Value]) -> Vec<Item> {
                 }
             }
             "notice" if e["tool_denied"] == true && !s(e, "tool_use_id").is_empty() => {
-                let key = s(e, "tool_use_id");
+                let key = tool_key(e);
+                if !reported_denials.insert(key) {
+                    continue;
+                }
                 let text = hide_ids(s(e, "text"));
-                if let Some(Item::Tool { stop, .. }) = tools.get(key).map(|&i| &mut out[i]) {
+                if !succeeded.contains(&key)
+                    && let Some(Item::Tool { stop, .. }) = tools.get(&key).map(|&i| &mut out[i])
+                {
                     *stop = Some(ToolStop::Denied(Some(text)));
-                } else if reported_denials.insert(key) {
+                } else {
                     out.push(Item::Notice {
                         text,
                         level: s(e, "level").into(),
@@ -581,9 +604,14 @@ pub struct Ctx<'a> {
     pub focused: bool,
 }
 
+// Keep lengthy pasted prompts from expanding into thousands of rows per redraw.
+// This is a display limit. The saved event keeps the original prompt.
+const USER_PREVIEW_BYTES: usize = 4096;
+const USER_PREVIEW_ROWS: usize = 32;
+
 /// The whole chat as lines, oldest first.
 pub fn render(
-    items: &[Item],
+    items: &[Item<'_>],
     meta: Option<&AgentMeta>,
     ui: &ChatUi,
     cx: &Ctx,
@@ -628,21 +656,37 @@ pub fn render(
         match item {
             Item::User(t) => {
                 gap(&mut out);
-                let body = text.bg(pal.raised).add_modifier(Modifier::BOLD);
-                let gutter = vec![Span::styled("│ ", text.bg(pal.raised))];
-                for l in clean_lines(t) {
-                    for mut line in wrap(
-                        vec![Span::styled(l, body)],
+                let surface = Style::default().bg(pal.raised);
+                let body = text.add_modifier(Modifier::BOLD);
+                let gutter = vec![Span::styled("│ ", text)];
+                let mut end = t.len().min(USER_PREVIEW_BYTES);
+                while !t.is_char_boundary(end) {
+                    end -= 1;
+                }
+                let mut rows = t[..end].split('\n').flat_map(|l| {
+                    wrap(
+                        vec![Span::styled(clean(l), body)],
                         w,
                         gutter.clone(),
                         gutter.clone(),
-                    ) {
-                        line.spans.push(Span::styled(
-                            " ".repeat(w.saturating_sub(line.width())),
-                            body,
-                        ));
-                        out.push(line);
-                    }
+                    )
+                });
+                out.extend(
+                    rows.by_ref()
+                        .take(USER_PREVIEW_ROWS)
+                        .map(|line| line.style(surface)),
+                );
+                if end < t.len() || rows.next().is_some() {
+                    out.push(
+                        Line::from(vec![
+                            gutter[0].clone(),
+                            Span::styled(
+                                crate::ui::trunc("… prompt preview", w.saturating_sub(2)),
+                                muted,
+                            ),
+                        ])
+                        .style(surface),
+                    );
                 }
                 out.push(Line::default());
             }
@@ -1031,7 +1075,7 @@ fn card(event: &Value, meta: Option<&AgentMeta>, ui: &ChatUi, cx: &Ctx) -> Vec<L
 }
 
 // Keep inline diffs and rows under inspection visible.
-fn groupable_tool(item: &Item, ui: &ChatUi) -> bool {
+fn groupable_tool(item: &Item<'_>, ui: &ChatUi) -> bool {
     matches!(
         item,
         Item::Tool { id, name, input, result: Some((_, false)), stop: None }
@@ -1317,7 +1361,8 @@ mod tests {
     #[test]
     fn folds_and_renders_without_session_ids_or_cost() {
         let pal = Palette::with_depth(&Theme::default(), Depth::True);
-        let it = items(&recorded());
+        let log = recorded();
+        let it = items(&log);
         let cx = Ctx {
             pal: &pal,
             width: 60,
@@ -1351,12 +1396,59 @@ mod tests {
         let lines = render(&items(&log), None, &ChatUi::default(), &cx);
         let (prompt, reply) = lines.split_at(4);
         assert!(prompt.iter().all(|l| {
-            l.width() == cx.width
-                && l.spans[0].content == "│ "
-                && l.spans[0].style.bg == Some(pal.raised)
+            l.width() <= cx.width && l.spans[0].content == "│ " && l.style.bg == Some(pal.raised)
         }));
         assert_eq!(plain(reply).trim(), "The answer.");
         assert_ne!(reply.last().unwrap().spans[0].style.bg, Some(pal.raised));
+    }
+
+    #[test]
+    fn large_prompts_have_a_bounded_preview() {
+        let pal = Palette::with_depth(&Theme::default(), Depth::True);
+        let cx = Ctx {
+            pal: &pal,
+            width: 80,
+            now_ms: 0,
+            spinner: "*",
+            focused: true,
+        };
+        let prompt = format!("start{}end", "\n".repeat(64 * 1024));
+        let input = Item::User(&prompt);
+        let lines = render(&[input], None, &ChatUi::default(), &cx);
+        assert_eq!(lines.len(), USER_PREVIEW_ROWS + 1);
+        assert!(plain(&lines).ends_with("│ … prompt preview"));
+        assert!(lines.iter().all(|l| l.width() < cx.width));
+
+        let prompt = format!("{}語", "a".repeat(USER_PREVIEW_BYTES - 1));
+        let lines = render(&[Item::User(&prompt)], None, &ChatUi::default(), &cx);
+        assert!(plain(&lines).ends_with("│ … prompt preview"));
+    }
+
+    #[test]
+    fn a_contradictory_warning_keeps_the_successful_tool_result() {
+        let pal = Palette::with_depth(&Theme::default(), Depth::True);
+        let cx = Ctx {
+            pal: &pal,
+            width: 80,
+            now_ms: 0,
+            spinner: "*",
+            focused: true,
+        };
+        let call = json!({"id":1,"kind":"tool_use","tool_use_id":"a","name":"Bash","input":{"command":"write"}});
+        let warning = json!({"kind":"notice","tool_use_id":"a","tool_denied":true,"level":"warn","text":"Read-only policy"});
+        let success =
+            json!({"kind":"tool_result","tool_use_id":"a","is_error":false,"text":"Wrote file"});
+        let mut ui = ChatUi::default();
+        ui.expanded.insert(1);
+        for tail in [[&warning, &success], [&success, &warning]] {
+            let log = [&call, tail[0], tail[1]].map(Value::clone);
+            let out = plain(&render(&items(&log), None, &ui, &cx));
+            assert!(
+                out.contains("✓ Ran write ok") && out.contains("Wrote file"),
+                "{out}"
+            );
+            assert!(out.contains("! Read-only policy"), "{out}");
+        }
     }
 
     #[test]

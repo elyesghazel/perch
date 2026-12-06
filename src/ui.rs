@@ -517,7 +517,14 @@ fn draw_agent_pane(f: &mut Frame, app: &App, p: &PaneView, rect: Rect) {
             },
         );
     } else {
-        // A short conversation starts at the top.
+        // Fill only the visible rows. Their Line styles carry the background
+        // without allocating a row of spaces for each line in scrollback.
+        for (row, line) in shown.iter().enumerate() {
+            if let Some(bg) = line.style.bg {
+                let area = Rect::new(chat_area.x, chat_area.y + row as u16, cx.width as u16, 1);
+                f.buffer_mut().set_style(area, Style::default().bg(bg));
+            }
+        }
         f.render_widget(Paragraph::new(shown), chat_area);
     }
     if scroll > 0 {

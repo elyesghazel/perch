@@ -267,6 +267,12 @@ fn agent_working_screens() {
     let t = text(&big);
     assert!(t.contains("⠋ Working · 12s · Ran cargo test parser"), "{t}");
     assert!(!t.contains("s-123"), "{t}");
+    let prompt_x = (0..116)
+        .find(|&x| big[(x, 1)].symbol() == "│" && big[(x + 2, 1)].symbol() == "F")
+        .unwrap();
+    assert_eq!(big[(prompt_x + 2, 1)].bg, a.pal.raised);
+    assert_eq!(big[(prompt_x + 35, 1)].bg, a.pal.raised);
+    assert_ne!(big[(prompt_x + 35, 2)].bg, a.pal.raised);
     // Zoomed, the header has room for the meter.
     a.run(crate::app::Action::Zoom);
     let t = text(&render(&mut a, 120, 40));
