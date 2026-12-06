@@ -66,6 +66,14 @@ impl Machine {
     }
 
     fn get(&self, args: &[&str]) -> String {
+        let (ok, text) = self.run(args, &[]);
+        assert!(ok, "{text}");
+        text
+    }
+
+    /// `env` is set last; an empty value there unsets nothing but reads as
+    /// unset to the script.
+    fn run(&self, args: &[&str], env: &[(&str, &str)]) -> (bool, String) {
         let path = format!(
             "{}:{}",
             self.path("fake").display(),
@@ -81,6 +89,8 @@ impl Machine {
             .env("XDG_DATA_HOME", self.path("desktop-data"))
             .env("PERCH_URL", &self.cli)
             .env("PERCH_DESKTOP_URL", &self.desktop)
+            .env_remove("PERCH_VERSION")
+            .envs(env.iter().copied())
             .output()
             .unwrap();
         let text = format!(
@@ -88,8 +98,22 @@ impl Machine {
             String::from_utf8_lossy(&out.stdout),
             String::from_utf8_lossy(&out.stderr)
         );
-        assert!(out.status.success(), "{text}");
-        text
+        (out.status.success(), text)
+    }
+
+    /// A `curl` that serves the release by file name and notes each address.
+    fn fake_curl(&self) {
+        script(
+            &self.path("fake/curl"),
+            &format!(
+                "echo \"$2\" >> '{root}/urls'\ncp \"{root}/release/${{2##*/}}\" \"$4\"",
+                root = self.dir.path().display()
+            ),
+        );
+    }
+
+    fn read(&self, relative: &str) -> String {
+        std::fs::read_to_string(self.path(relative)).unwrap_or_default()
     }
 }
 
@@ -174,4 +198,98 @@ fn a_release_without_a_desktop_build_still_installs_perch() {
     assert!(text.contains("no desktop app"), "{text}");
     assert!(machine.path(INSTALLED[0]).is_file());
     assert!(!machine.path(INSTALLED[1]).exists());
+}
+
+#[test]
+fn the_command_and_the_app_come_from_the_pinned_release_else_the_latest() {
+    let arch = std::env::consts::ARCH;
+    let releases = "https://github.com/elyesghazel/perch/releases";
+    for (version, base) in [
+        ("v0.3.0-rc.1", "download/v0.3.0-rc.1"),
+        ("", "latest/download"),
+    ] {
+        let machine = Machine::new(true);
+        machine.fake_curl();
+        let (ok, text) = machine.run(
+            &[],
+            &[
+                ("PERCH_VERSION", version),
+                ("PERCH_URL", ""),
+                ("PERCH_DESKTOP_URL", ""),
+            ],
+        );
+        assert!(ok, "{text}");
+        let urls = machine.read("urls");
+        let wanted: Vec<String> = ["perch", "perch-desktop"]
+            .iter()
+            .flat_map(|name| {
+                let url = format!("{releases}/{base}/{name}-{arch}-linux.tar.gz");
+                [url.clone(), format!("{url}.sha256")]
+            })
+            .collect();
+        assert_eq!(urls.lines().collect::<Vec<_>>(), wanted, "{text}");
+        for file in INSTALLED {
+            assert!(machine.path(file).is_file(), "{file}\n{text}");
+        }
+    }
+}
+
+#[test]
+fn a_pinned_source_build_clones_that_tag_and_a_bad_tag_is_refused() {
+    let machine = Machine::new(true);
+    for tool in ["git", "cargo"] {
+        script(
+            &machine.path(&format!("fake/{tool}")),
+            &format!(
+                "echo \"$@\" >> '{}/{tool}'\nexit 1",
+                machine.dir.path().display()
+            ),
+        );
+    }
+    let (ok, text) = machine.run(&["--source"], &[("PERCH_VERSION", "v0.3.0")]);
+    assert!(!ok, "{text}");
+    let git = machine.read("git");
+    assert!(git.contains("--branch v0.3.0 https://"), "{git}\n{text}");
+
+    for bad in ["../main", "v1/../../x", "--upload-pack=x", "v1 v2"] {
+        let (ok, text) = machine.run(&[], &[("PERCH_VERSION", bad)]);
+        assert!(!ok && text.contains("release tag"), "{bad}\n{text}");
+        assert!(!machine.path(INSTALLED[0]).exists());
+    }
+}
+
+#[test]
+fn a_tag_with_a_dash_is_released_as_a_pre_release() {
+    let workflow = include_str!("../.github/workflows/release.yml");
+    let step = workflow
+        .split_once("      - name: Release\n")
+        .and_then(|(_, step)| step.split_once("        run: |\n"))
+        .expect("the release step")
+        .1;
+    for (tag, pre) in [("v0.3.0-rc.1", true), ("v0.3.0", false)] {
+        let dir = tempfile::tempdir().unwrap();
+        script(&dir.path().join("gh"), "echo \"$@\" > args");
+        let status = Command::new("sh")
+            .args(["-ec", step])
+            .current_dir(dir.path())
+            .env(
+                "PATH",
+                format!(
+                    "{}:{}",
+                    dir.path().display(),
+                    std::env::var("PATH").unwrap()
+                ),
+            )
+            .env("GITHUB_REF_NAME", tag)
+            .env("GITHUB_REPOSITORY", "owner/repo")
+            .status()
+            .unwrap();
+        assert!(status.success());
+        let args = std::fs::read_to_string(dir.path().join("args")).unwrap();
+        assert!(
+            args.starts_with(&format!("release create {tag} ")),
+            "{args}"
+        );
+        assert_eq!(args.contains("--prerelease"), pre, "{args}");
+    }
 }

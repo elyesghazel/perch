@@ -11,6 +11,10 @@
 #   … | sh -s -- --uninstall      remove perch (your config stays)
 #   … | sh -s -- --source         build from source instead of downloading
 #   … | sh -s -- --no-desktop     only the perch command (a server)
+#
+# PERCH_VERSION installs one release instead of the latest, e.g. a pre-release:
+#
+#   curl -fsSL https://raw.githubusercontent.com/elyesghazel/perch/main/get.sh | PERCH_VERSION=v0.3.0-rc.1 sh
 set -eu
 
 REPO="elyesghazel/perch"
@@ -23,6 +27,7 @@ else
 fi
 CONFIG="${XDG_CONFIG_HOME:-$HOME/.config}"
 APP_ID="io.github.elyesghazel.perch"
+VERSION="${PERCH_VERSION:-}"
 
 say() { printf '\033[1;38;2;137;180;250m❯\033[0m %s\n' "$*"; }
 die() { printf '\033[38;2;243;139;168m✗\033[0m %s\n' "$*" >&2; exit 1; }
@@ -69,6 +74,10 @@ if [ "$action" = uninstall ]; then
 fi
 
 [ "$(uname -s)" = Linux ] || die "perch is for Linux (macOS: build it with cargo, untested)"
+# A tag, and nothing that could change the address or pass for an option.
+case "$VERSION" in
+    -* | .* | *[!A-Za-z0-9._+-]*) die "PERCH_VERSION is a release tag like v0.3.0" ;;
+esac
 mkdir -p "$ROOT/bin"
 tmp=$(mktemp -d)
 trap 'rm -rf "$tmp"' EXIT
@@ -130,8 +139,12 @@ install_app() {
 
 got=no
 if [ "$source" = no ] && [ -n "$arch" ] && has curl; then
-    say "downloading perch ($arch)"
-    base="https://github.com/$REPO/releases/latest/download"
+    say "downloading perch ${VERSION:+$VERSION }($arch)"
+    if [ -n "$VERSION" ]; then
+        base="https://github.com/$REPO/releases/download/$VERSION"
+    else
+        base="https://github.com/$REPO/releases/latest/download"
+    fi
     if fetch perch "${PERCH_URL:-$base/perch-$arch-linux.tar.gz}"; then
         if "$tmp/perch-$arch-linux/perch" --version >/dev/null 2>&1; then
             put "$tmp/perch-$arch-linux/perch" "$bin" 755
@@ -154,7 +167,8 @@ if [ "$got" = no ]; then
     has cargo || die "building perch needs Rust: https://rustup.rs, then run this again"
     has git || die "building perch needs git"
     say "building perch with cargo (takes a minute)"
-    git clone -q --depth 1 "https://github.com/$REPO" "$tmp/src"
+    # A pinned version is built from its own tag, never from main.
+    git clone -q --depth 1 ${VERSION:+--branch "$VERSION"} "https://github.com/$REPO" "$tmp/src"
     if [ "$desktop" = yes ]; then
         if ! has pkg-config || ! pkg-config --exists webkit2gtk-4.1; then
             say "skipped the desktop app: building it needs the WebKitGTK 4.1 development files"
