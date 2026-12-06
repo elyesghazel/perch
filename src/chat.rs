@@ -93,12 +93,40 @@ pub struct ChatUi {
     pub typing: bool,
     /// The request whose card is up, and since when (ms): answer keys wait a
     /// moment so a key meant for the composer or a held key can't answer it.
-    pub armed: Option<(String, u64)>,
+    pub armed: Option<(u64, u64)>,
     /// The request the last answer key went to, and when: a repeat soon
     /// after does nothing (a refused answer can be given again).
-    pub answered: Option<(String, u64)>,
+    pub answered: Option<(u64, u64)>,
     /// When the composer last took a key (ms).
     pub last_typed: u64,
+    pub question: Option<QuestionForm>,
+}
+
+pub struct QuestionForm {
+    pub event: u64,
+    pub index: usize,
+    pub selections: Vec<Vec<usize>>,
+}
+
+impl QuestionForm {
+    pub fn new(request: &PendingPermission) -> Self {
+        Self {
+            event: request.event,
+            index: 0,
+            selections: vec![Vec::new(); request.questions.len()],
+        }
+    }
+
+    pub fn select(&mut self, option: usize, multi: bool) {
+        let options = &mut self.selections[self.index];
+        if !multi {
+            *options = vec![option];
+        } else if let Some(index) = options.iter().position(|&selected| selected == option) {
+            options.remove(index);
+        } else {
+            options.push(option);
+        }
+    }
 }
 
 /// How long a card is up before its answer keys work.
@@ -626,8 +654,8 @@ pub fn render(
             out.push(Line::default());
         }
     };
-    let open: HashSet<&str> = meta
-        .map(|m| m.pending.iter().map(|p| p.request_id.as_str()).collect())
+    let open: HashSet<u64> = meta
+        .map(|m| m.pending.iter().map(|p| p.event).collect())
         .unwrap_or_default();
     let mut rest = items;
     while let Some((item, remaining)) = rest.split_first() {
@@ -802,9 +830,9 @@ pub fn render(
                 decision,
                 shown_on_tool,
             } => {
-                let rid = s(event, "request_id");
+                let id = event["id"].as_u64().unwrap_or(0);
                 let tool = clean(s(event, "tool_name"));
-                if open.contains(rid) {
+                if open.contains(&id) {
                     gap(&mut out);
                     out.extend(card(event, meta, ui, cx));
                     out.push(Line::default());
@@ -982,6 +1010,16 @@ fn key(k: &str, pal: &Palette) -> Span<'static> {
 
 /// An open permission request (screens 09/10): what, the input, the keys.
 fn card(event: &Value, meta: Option<&AgentMeta>, ui: &ChatUi, cx: &Ctx) -> Vec<Line<'static>> {
+    if let Some(meta) = meta
+        && let Some(request) = meta
+            .pending
+            .iter()
+            .find(|p| Some(p.event) == event["id"].as_u64())
+        && !request.questions.is_empty()
+    {
+        let answering = open_request(meta).is_some_and(|p| p.event == request.event);
+        return question_card(request, ui, cx, answering);
+    }
     let pal = cx.pal;
     let muted = Style::default().fg(pal.muted);
     let text = Style::default().fg(pal.text);
@@ -1072,6 +1110,65 @@ fn card(event: &Value, meta: Option<&AgentMeta>, ui: &ChatUi, cx: &Ctx) -> Vec<L
         st.add_modifier(Modifier::BOLD),
     )];
     boxed(title, body, st, cx.width)
+}
+
+fn question_card(
+    request: &PendingPermission,
+    ui: &ChatUi,
+    cx: &Ctx,
+    answering: bool,
+) -> Vec<Line<'static>> {
+    let pal = cx.pal;
+    let border = Style::default().fg(pal.attention);
+    let text = Style::default().fg(pal.text);
+    let muted = Style::default().fg(pal.text2);
+    let form = ui
+        .question
+        .as_ref()
+        .filter(|form| form.event == request.event);
+    let index = form.map_or(0, |form| form.index);
+    let question = &request.questions[index];
+    let mut body = vec![Line::from(Span::styled(
+        clean(&question.question),
+        text.add_modifier(Modifier::BOLD),
+    ))];
+    if question.multi_select {
+        body.push(Line::from(Span::styled("Select all that apply.", muted)));
+    }
+    for (i, option) in question.options.iter().enumerate() {
+        let selected = form.is_some_and(|form| form.selections[index].contains(&i));
+        let mark = if selected { "✓" } else { " " };
+        body.push(Line::from(vec![
+            Span::styled(format!("{mark} {}. ", i + 1), border),
+            Span::styled(clean(&option.label), text),
+        ]));
+        if !option.description.is_empty() {
+            body.push(Line::from(Span::styled(
+                format!("   {}", clean(&option.description)),
+                muted,
+            )));
+        }
+    }
+    if answering && cx.focused {
+        let help = if ui.typing {
+            "tab back to the question".to_string()
+        } else {
+            let enter = if index + 1 == request.questions.len() {
+                "send"
+            } else {
+                "next"
+            };
+            let back = if index > 0 { " · backspace back" } else { "" };
+            format!(
+                "1–{} select · enter {enter}{back} · n skip",
+                question.options.len()
+            )
+        };
+        body.push(Line::default());
+        body.push(Line::from(Span::styled(help, muted)));
+    }
+    let title = format!("Question {}/{}", index + 1, request.questions.len());
+    boxed(vec![Span::styled(title, border)], body, border, cx.width)
 }
 
 // Keep inline diffs and rows under inspection visible.

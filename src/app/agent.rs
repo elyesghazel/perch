@@ -3,13 +3,13 @@
 //! the home prompt and continuing a thread. The daemon checks every command
 //! (scope, in-pane refusals, `confirm_bypass`); nothing here relaxes them.
 
-use crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
+use crossterm::event::{KeyCode, KeyEvent, KeyEventKind, KeyModifiers};
 use serde_json::Value;
 
 use super::{App, Overlay};
 use crate::chat::{self, BYPASS};
 use crate::layout::PaneId;
-use crate::proto::{AgentCursor, AgentDecision, ClientMsg, Command, PaneMeta};
+use crate::proto::{AgentCursor, AgentDecision, ClientMsg, Command, PaneMeta, PendingPermission};
 
 /// Who a mode pick is for.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -213,24 +213,24 @@ impl App {
     /// composer: Tab switches to the card.
     pub(super) fn arm_cards(&mut self) {
         let now = self.clock_ms();
-        let panes: Vec<(PaneId, String, u64)> = self
+        let panes: Vec<(PaneId, u64)> = self
             .views
             .values()
             .filter_map(|p| {
                 let req = chat::open_request(p.meta.agent.as_ref()?)?;
-                Some((p.meta.id, req.request_id.clone(), req.event))
+                Some((p.meta.id, req.event))
             })
             .collect();
-        for (pane, request_id, event) in panes {
+        for (pane, event) in panes {
             let shown = self
                 .logs
                 .get(&pane)
                 .is_some_and(|l| l.events.iter().any(|e| e["id"].as_u64() == Some(event)));
             let ui = self.chats.entry(pane).or_default();
-            if !shown || ui.armed.as_ref().is_some_and(|(id, _)| *id == request_id) {
+            if !shown || ui.armed.is_some_and(|(id, _)| id == event) {
                 continue;
             }
-            ui.armed = Some((request_id, now));
+            ui.armed = Some((event, now));
             if !ui.draft.is_empty() || now.saturating_sub(ui.last_typed) < 1000 {
                 ui.typing = true;
             }
@@ -252,6 +252,7 @@ impl App {
         let ui = self.chats.entry(pane).or_default();
         if request.is_none() {
             ui.typing = false;
+            ui.question = None;
         }
         // The open request's card has the keys until Tab switches to typing.
         if let Some(req) = &request
@@ -271,11 +272,16 @@ impl App {
             // for a moment, and once per request.
             let ready = event.is_some()
                 && ui.armed.as_ref().is_some_and(|(id, since)| {
-                    *id == req.request_id && now.saturating_sub(*since) >= chat::ARM_MS
+                    *id == req.event && now.saturating_sub(*since) >= chat::ARM_MS
                 })
-                && !ui.answered.as_ref().is_some_and(|(id, at)| {
-                    *id == req.request_id && now.saturating_sub(*at) < 1500
-                });
+                && !ui
+                    .answered
+                    .as_ref()
+                    .is_some_and(|(id, at)| *id == req.event && now.saturating_sub(*at) < 1500);
+            if !req.questions.is_empty() {
+                self.chat_question_key(pane, &meta.id, req, &k, ready);
+                return;
+            }
             if !ready && matches!(k.code, KeyCode::Char('y' | 'a' | 'n')) && !ctrl {
                 return;
             }
@@ -307,7 +313,7 @@ impl App {
                 // Only a card that showed the whole input may say so; the
                 // daemon refuses to allow a `needs_review` request without it.
                 let full_view = chat::shows_all(req, event.as_ref(), ui);
-                ui.answered = Some((req.request_id.clone(), now));
+                ui.answered = Some((req.event, now));
                 self.agent_cmd(Command::AgentAnswer {
                     pane,
                     request_id: req.request_id.clone(),
@@ -386,6 +392,69 @@ impl App {
     }
 
     /// Scrolling and the tool rows. True when the key was one of those.
+    fn chat_question_key(
+        &mut self,
+        pane: PaneId,
+        agent: &str,
+        request: &PendingPermission,
+        key: &KeyEvent,
+        ready: bool,
+    ) {
+        let now = self.clock_ms();
+        let ui = self.chats.entry(pane).or_default();
+        if key.code == KeyCode::Tab {
+            ui.typing = true;
+            return;
+        }
+        if !ready || key.kind == KeyEventKind::Repeat || !key.modifiers.is_empty() {
+            return;
+        }
+        if ui
+            .question
+            .as_ref()
+            .is_none_or(|form| form.event != request.event)
+        {
+            ui.question = Some(chat::QuestionForm::new(request));
+        }
+        let form = ui.question.as_mut().unwrap();
+        let question = &request.questions[form.index];
+        let selections = match key.code {
+            KeyCode::Char(digit @ '1'..='4') => {
+                let option = digit as usize - '1' as usize;
+                if option < question.options.len() {
+                    form.select(option, question.multi_select);
+                }
+                return;
+            }
+            KeyCode::Backspace => {
+                form.index = form.index.saturating_sub(1);
+                ui.scroll = 0;
+                return;
+            }
+            KeyCode::Enter if !form.selections[form.index].is_empty() => {
+                if form.index + 1 < request.questions.len() {
+                    form.index += 1;
+                    ui.scroll = 0;
+                    return;
+                }
+                Some(form.selections.clone())
+            }
+            KeyCode::Char('n') => None,
+            _ => {
+                self.chat_nav(pane, key);
+                return;
+            }
+        };
+        ui.answered = Some((request.event, now));
+        self.agent_cmd(Command::AgentQuestionAnswer {
+            pane,
+            agent: agent.to_string(),
+            request_id: request.request_id.clone(),
+            event: request.event,
+            selections,
+        });
+    }
+
     fn chat_nav(&mut self, pane: PaneId, k: &KeyEvent) -> bool {
         let tools: Vec<u64> = self
             .logs

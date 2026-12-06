@@ -309,6 +309,71 @@ fn permission_card_screens_and_keys() {
     assert_eq!(commands(&sent).len(), cmds.len());
 }
 
+#[test]
+fn claude_questions_show_options_and_send_one_answer_per_question() {
+    let (mut a, sent) = app(Depth::True);
+    let (mut pending, mut event) = permission_event(1);
+    let questions = json!([
+        {"question": "How detailed?", "multiSelect": false, "options": [
+            {"label": "Summary", "description": "A short overview"},
+            {"label": "Detailed", "description": "A full explanation"}
+        ]},
+        {"question": "Which sections?", "multiSelect": true, "options": [
+            {"label": "Results", "description": "What happened"},
+            {"label": "Next steps", "description": "Recommendations"}
+        ]}
+    ]);
+    for value in [&mut pending, &mut event] {
+        value["tool_name"] = json!("AskUserQuestion");
+        value["questions"] = questions.clone();
+    }
+    let mut p = pane(
+        1,
+        "parser fix",
+        Some(agent_meta(json!({"pending": [pending], "last_event": 10}))),
+    );
+    p.state = crate::proto::AgentState::NeedsInput;
+    state(&mut a, vec![p]);
+    events(&mut a, 1, vec![event]);
+    let first = text(&render(&mut a, 80, 24));
+    assert!(
+        first.contains("How detailed?") && first.contains("2. Detailed"),
+        "{first}"
+    );
+    assert!(!first.contains("y allow"), "{first}");
+
+    key(&mut a, &sent, KeyCode::Char('n'), KeyModifiers::NONE);
+    later(&mut a, 500);
+    key(&mut a, &sent, KeyCode::Char('y'), KeyModifiers::NONE);
+    key(&mut a, &sent, KeyCode::Enter, KeyModifiers::NONE);
+    assert!(commands(&sent).is_empty());
+    key(&mut a, &sent, KeyCode::Char('2'), KeyModifiers::NONE);
+    key(&mut a, &sent, KeyCode::Enter, KeyModifiers::NONE);
+    let second = text(&render(&mut a, 80, 24));
+    assert!(
+        second.contains("Which sections?") && second.contains("Select all that apply."),
+        "{second}"
+    );
+    assert!(commands(&sent).is_empty());
+    for code in [
+        KeyCode::Char('1'),
+        KeyCode::Char('2'),
+        KeyCode::Enter,
+        KeyCode::Enter,
+    ] {
+        key(&mut a, &sent, code, KeyModifiers::NONE);
+    }
+    let sent = commands(&sent);
+    assert!(
+        matches!(
+            sent.as_slice(),
+            [Command::AgentQuestionAnswer { pane: 1, agent, request_id, event: 10, selections: Some(options) }]
+                if agent == "ag-1" && request_id == "r1" && options == &vec![vec![1], vec![0, 1]]
+        ),
+        "{sent:?}"
+    );
+}
+
 fn later(a: &mut App, ms: u64) {
     a.now_ms = Some(a.now_ms.unwrap() + ms);
 }
