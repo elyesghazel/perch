@@ -77,6 +77,11 @@ fn pane(id: u32, title: &str, agent: Option<Value>) -> PaneMeta {
 }
 
 fn state(app: &mut App, panes: Vec<PaneMeta>) {
+    state_at(app, 1, panes);
+}
+
+/// A later state needs a higher revision.
+fn state_at(app: &mut App, rev: u64, panes: Vec<PaneMeta>) {
     let ids: Vec<u32> = panes.iter().map(|p| p.id).collect();
     let root = ids[1..]
         .iter()
@@ -94,7 +99,7 @@ fn state(app: &mut App, panes: Vec<PaneMeta>) {
         worktree: None,
     };
     app.handle_message(ServerMsg::State {
-        rev: 1,
+        rev,
         workspaces: vec![ws],
         panes,
         usage: Vec::new(),
@@ -379,6 +384,61 @@ fn claude_questions_show_options_and_send_one_answer_per_question() {
         ),
         "{sent:?}"
     );
+}
+
+#[test]
+fn writing_an_other_answer_never_answers_the_card_that_replaces_it() {
+    let (mut a, sent) = app(Depth::True);
+    let ask = |event_id: u64, request: &str| {
+        let (mut pending, mut event) = permission_event(1);
+        for value in [&mut pending, &mut event] {
+            value["tool_name"] = json!("AskUserQuestion");
+            value["request_id"] = json!(request);
+            value["questions"] = json!([{"question": "How?", "options": [
+                {"label": "A"}, {"label": "B"}
+            ]}]);
+        }
+        pending["event"] = json!(event_id);
+        event["id"] = json!(event_id);
+        let mut p = pane(
+            1,
+            "parser fix",
+            Some(agent_meta(
+                json!({"pending": [pending], "last_event": event_id}),
+            )),
+        );
+        p.state = crate::proto::AgentState::NeedsInput;
+        (p, event)
+    };
+    let (p, event) = ask(10, "r1");
+    state(&mut a, vec![p]);
+    events(&mut a, 1, vec![event]);
+    render(&mut a, 80, 24);
+    later(&mut a, 500);
+    key(&mut a, &sent, KeyCode::Char('3'), KeyModifiers::NONE);
+    key(&mut a, &sent, KeyCode::Char('x'), KeyModifiers::NONE);
+
+    // Replaced after a pause in typing.
+    later(&mut a, 5000);
+    let (p, event) = ask(11, "r2");
+    state_at(&mut a, 2, vec![p]);
+    events(&mut a, 1, vec![event]);
+    render(&mut a, 80, 24);
+    later(&mut a, 500);
+    for code in [KeyCode::Char('n'), KeyCode::Char('1'), KeyCode::Enter] {
+        key(&mut a, &sent, code, KeyModifiers::NONE);
+    }
+    assert!(commands(&sent).is_empty(), "{:?}", commands(&sent));
+    key(&mut a, &sent, KeyCode::Esc, KeyModifiers::NONE);
+    key(&mut a, &sent, KeyCode::Char('n'), KeyModifiers::NONE);
+    assert!(matches!(
+        commands(&sent).as_slice(),
+        [Command::AgentQuestionAnswer {
+            event: 11,
+            selections: None,
+            ..
+        }]
+    ));
 }
 
 fn later(a: &mut App, ms: u64) {

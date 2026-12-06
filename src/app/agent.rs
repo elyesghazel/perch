@@ -263,6 +263,20 @@ impl App {
         if let Some(req) = &request
             && !ui.typing
         {
+            // Someone still writing an "Other" answer to a card that is gone
+            // must not answer the one in its place.
+            if ui
+                .question
+                .as_ref()
+                .is_some_and(|form| form.writing && form.event != req.event)
+            {
+                match k.code {
+                    KeyCode::Esc => ui.question = None,
+                    KeyCode::Tab => ui.typing = true,
+                    _ => self.flash("that question closed · esc for the new request", true),
+                }
+                return;
+            }
             let event = self
                 .logs
                 .get(&pane)
@@ -418,6 +432,8 @@ impl App {
             && form.event == request.event
             && form.writing
         {
+            // A card that arrives now leaves the keys with the composer.
+            ui.last_typed = now;
             match key.code {
                 KeyCode::Enter if key.kind != KeyEventKind::Repeat => form.stop_writing(true),
                 KeyCode::Esc => form.stop_writing(false),
@@ -534,6 +550,7 @@ impl App {
             .agent_meta(pane)
             .and_then(chat::open_request)
             .map(|request| request.event);
+        let now = self.clock_ms();
         let ui = self.chats.entry(pane).or_default();
         // A pasted "Other" answer goes where the typed one does.
         if !ui.typing
@@ -542,6 +559,7 @@ impl App {
             && Some(form.event) == open
         {
             form.write(text.trim_end_matches(['\r', '\n']));
+            ui.last_typed = now;
             return;
         }
         let before = ui.draft.clone();
