@@ -353,6 +353,8 @@ fn pair_if_unpaired(window: WebviewWindow, at: usize, url: Url) {
     thread::spawn(move || {
         let code = match window.cookies_for_url(url.clone()) {
             Ok(cookies) if logged_in(cookies.iter().map(|c| c.name())) => {
+                // Noted only once a login is really there: a code that was
+                // never redeemed must not look like a revoked device later.
                 setup::mark_paired(&config_dir);
                 return;
             }
@@ -375,7 +377,6 @@ fn pair_if_unpaired(window: WebviewWindow, at: usize, url: Url) {
                 return;
             }
         };
-        setup::mark_paired(&config_dir);
         let label = window.label().to_owned();
         let handle = app.clone();
         let done = app.run_on_main_thread(move || {
@@ -506,7 +507,6 @@ fn set_up_local(app: &AppHandle, perch: PathBuf) {
             // The probe only decided what to start: the code goes to the
             // listener of the daemon that issued it, which may be elsewhere.
             local::add_environment(&config_dir, local::LOCAL_ENV, code.url.as_str())?;
-            setup::mark_paired(&config_dir);
             Ok(code.code)
         });
         let handle = app.clone();
