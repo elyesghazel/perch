@@ -2382,6 +2382,8 @@ code {
   background: var(--raised);
 }
 .tool {
+  /* A clipped row in the log's column would otherwise shrink to nothing. */
+  flex-shrink: 0;
   overflow: hidden;
 }
 .tool summary {
