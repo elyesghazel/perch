@@ -28,7 +28,7 @@
                   │                                                                                  │
                   │                                                                                  │
                   │                                                                                  │
-                  │ ↑↓ choose  enter open its pane  esc close  approve and edit in the web client    │
+                  │ ↑↓ choose  enter open its pane  esc close  e edit                                │
                   ╰──────────────────────────────────────────────────────────────────────────────────╯
                              │ ╰───────────────────────────────────────╯  │
                              │                                            │

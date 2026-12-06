@@ -873,27 +873,30 @@ fn draw_home(f: &mut Frame, app: &App, area: Rect) {
     put(f, y, 1, Paragraph::new(Line::from(chips)));
     y += 2;
     let k = |s: &str| Span::styled(s.to_string(), Style::default().fg(pal.accent));
-    let start = if h.continue_from.is_some() {
-        "ctrl+s"
+    let mut hint = if menu_h > 0 {
+        vec![
+            k("↑↓"),
+            Span::styled(" choose  ", muted),
+            k("tab"),
+            Span::styled(" complete  ", muted),
+            k("esc"),
+            Span::styled(" dismiss", muted),
+        ]
     } else {
-        "enter"
-    };
-    let mut hint = vec![
-        k(start),
-        Span::styled(" start  ", muted),
-        k("tab"),
-        Span::styled(
-            if menu_h > 0 {
-                " complete  "
+        vec![
+            k(if h.continue_from.is_some() {
+                "ctrl+s"
             } else {
-                " next field  "
-            },
-            muted,
-        ),
-        k("shift+tab"),
-        Span::styled(" mode  ", muted),
-    ];
-    if !app.workspaces.is_empty() {
+                "enter"
+            }),
+            Span::styled(" start  ", muted),
+            k("tab"),
+            Span::styled(" next field  ", muted),
+            k("shift+tab"),
+            Span::styled(" mode  ", muted),
+        ]
+    };
+    if menu_h == 0 && !app.workspaces.is_empty() {
         hint.extend([k("esc"), Span::styled(" close", muted)]);
     }
     put(f, y, 1, Paragraph::new(Line::from(hint)));
@@ -1369,6 +1372,7 @@ fn draw_overlay(f: &mut Frame, app: &App) {
                 r,
             );
         }
+        Overlay::WatchEdit(edit) => sidebar::draw_watch_edit(f, app, edit),
         Overlay::Watch { watch, sel } => sidebar::draw_watch(f, app, *watch, *sel),
         Overlay::Settings { sel, edit, dirty } => {
             let items = settings::flat();

@@ -435,6 +435,7 @@ fn changes_are_refused_from_a_pane_and_to_view_devices() {
     use crate::auth::Scope;
     let spec = spec(Path::new("/"), issues(), "x");
     for req in [
+        Request::WatcherList,
         Request::WatcherGet { id: 1 },
         Request::WatcherItemGet { item: 1 },
         Request::WatcherSave {

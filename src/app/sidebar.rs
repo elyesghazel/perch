@@ -549,11 +549,16 @@ impl App {
         }
     }
 
-    /// Keys in a watcher's or schedule's detail. It only reads: approving and
-    /// editing stay in the web and desktop clients.
+    /// Keys in a watcher's or schedule's detail.
     pub(super) fn watch_key(&mut self, k: KeyEvent, watch: Watch, sel: usize) -> Overlay {
         let panes = self.watch_panes(watch);
         let n = panes.len().max(1);
+        if let Watch::Watcher(id) = watch
+            && k.code == KeyCode::Char('e')
+            && k.modifiers.is_empty()
+        {
+            return self.edit_watcher(id);
+        }
         match k.code {
             KeyCode::Down | KeyCode::Char('j') => Overlay::Watch {
                 watch,

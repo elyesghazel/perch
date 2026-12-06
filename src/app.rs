@@ -5,6 +5,8 @@ mod compose;
 pub use compose::Completion;
 pub(crate) mod palette;
 mod sidebar;
+mod watch_edit;
+pub use watch_edit::WatchEdit;
 
 use std::collections::{HashMap, HashSet, VecDeque};
 use std::sync::mpsc::Receiver;
@@ -213,6 +215,7 @@ pub enum Overlay {
         target: ModeTarget,
     },
     /// A watcher's or schedule's detail (#98).
+    WatchEdit(WatchEdit),
     Watch {
         watch: Watch,
         sel: usize,
@@ -819,6 +822,7 @@ impl App {
                 // The status bar shows "reconnecting" until this clears.
                 self.connected = false;
                 self.home_commands = compose::HomeCommands::default();
+                self.watcher_edit_disconnected();
                 let pending = self.pending_cmd.take().is_some();
                 self.deferred_input.clear();
                 for view in self.views.values_mut() {
@@ -967,7 +971,7 @@ impl App {
                 }
             }
             ServerMsg::Reply { id, result } => {
-                if self.home_commands_reply(id, &result) {
+                if self.home_commands_reply(id, &result) || self.watcher_edit_reply(id, &result) {
                     return;
                 }
                 self.composer_reply(id, &result);
@@ -1161,6 +1165,7 @@ impl App {
             Event::Key(k) if k.kind != KeyEventKind::Release => self.key(k),
             Event::Mouse(m) => self.mouse(m),
             Event::Paste(text) => {
+                self.watcher_edit_paste(&text);
                 if !matches!(self.overlay, Overlay::None) {
                     if let Overlay::Rename { buf }
                     | Overlay::Settings {
@@ -1626,6 +1631,7 @@ impl App {
             Overlay::Settings { sel, edit, dirty } => self.settings_key(k, sel, edit, dirty),
             Overlay::Mode { target, sel } => self.mode_key(k, target, sel),
             Overlay::Bypass { target } => self.bypass_key(k, target),
+            Overlay::WatchEdit(edit) => self.watcher_edit_key(k, edit),
             Overlay::Watch { watch, sel } => self.watch_key(k, watch, sel),
             Overlay::Palette { query, sel, picked } => self.palette_key(k, query, sel, picked),
         };

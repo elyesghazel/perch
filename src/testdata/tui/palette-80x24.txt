@@ -6,18 +6,18 @@
     │ command   New Claude agent                                           │
     │ command   New Codex agent                                            │
     │ command   New workspace                                        C-b c │
-   ✓│ command   Launch a preset                                      C-b a │
-    │ command   Continue in a new thread                             C-b N │
- ╭─ │ command   Permission mode                                      C-b m │
- │ e│ command   Split right                                          C-b | │
- │ t│ command   Split down                                           C-b - │
- │ m│ command   Zoom pane                                            C-b z │
- │  │ command   Focus pane to the left                            C-b left │
- │ y│ command   Focus pane to the right                          C-b right │
- │ B│ command   Close pane                                           C-b x │
- │ t│ command   Rename workspace                                     C-b r │
- ╰──│ command   Close workspace                                            │
-    │ command   Next workspace                                       C-b n │
+   ✓│ command   New watcher                                                │
+    │ command   Launch a preset                                      C-b a │
+ ╭─ │ command   Continue in a new thread                             C-b N │
+ │ e│ command   Permission mode                                      C-b m │
+ │ t│ command   Split right                                          C-b | │
+ │ m│ command   Split down                                           C-b - │
+ │  │ command   Zoom pane                                            C-b z │
+ │ y│ command   Focus pane to the left                            C-b left │
+ │ B│ command   Focus pane to the right                          C-b right │
+ │ t│ command   Close pane                                           C-b x │
+ ╰──│ command   Rename workspace                                     C-b r │
+    │ command   Close workspace                                            │
  ┃ A╰──────────────────────────────────────────────────────────────────────╯
  ┃ sonnet · high  Ask                  │ ┃ default model  Ask
   y allow  n deny  v full input        │  enter send  shift+tab mode

@@ -15,6 +15,7 @@ pub enum Pick {
     /// The home prompt for a new agent of this provider.
     NewAgent(&'static str),
     CloseWorkspace,
+    NewWatcher,
     Workspace(usize),
     Pane(PaneId),
     Watch(Watch),
@@ -71,6 +72,9 @@ impl App {
             out.push(item("New Codex agent", Pick::NewAgent("codex")));
         }
         out.push(item("New workspace", Pick::Run(NewWorkspace)));
+        if self.has_feature("watchers") {
+            out.push(item("New watcher", Pick::NewWatcher));
+        }
         out.push(item("Launch a preset", Pick::Run(Launcher)));
         let focused = self.focused();
         if focused.is_some_and(|id| self.agent_meta(id).is_some()) {
@@ -238,6 +242,7 @@ impl App {
                 self.home.field = 0;
                 self.home_shown = true;
             }
+            Pick::NewWatcher => self.new_watcher(),
             Pick::CloseWorkspace => {
                 if let Some(ws) = self.ws().map(|w| w.id) {
                     self.overlay = Overlay::Confirm(Confirm::CloseWorkspace(ws));

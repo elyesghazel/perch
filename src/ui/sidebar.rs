@@ -482,10 +482,98 @@ pub(super) fn draw_watch(f: &mut Frame, app: &App, watch: Watch, sel: usize) {
         Span::styled(" open its pane  ", muted),
         key("esc"),
         Span::styled(" close  ", muted),
-        Span::styled("approve and edit in the web client", muted),
+        if matches!(watch, Watch::Watcher(_)) {
+            key("e")
+        } else {
+            Span::raw("")
+        },
+        Span::styled(
+            if matches!(watch, Watch::Watcher(_)) {
+                " edit"
+            } else {
+                ""
+            },
+            muted,
+        ),
     ]));
     let title = format!("{title} · {}", trunc(&app.watch_name(watch), width));
     f.render_widget(Paragraph::new(lines).block(frame_block(app, &title)), r);
+}
+
+pub(super) fn draw_watch_edit(f: &mut Frame, app: &App, edit: &crate::app::WatchEdit) {
+    use crate::app::WatchEdit;
+    let muted = Style::default().fg(app.pal.muted);
+    match edit {
+        WatchEdit::Loading { .. } | WatchEdit::Message { .. } => {
+            let (title, text) = match edit {
+                WatchEdit::Message { title, text } => (*title, text.as_str()),
+                _ => ("Edit watcher", "Loading watcher…"),
+            };
+            let r = popup(f.area(), 74, 9);
+            f.render_widget(Clear, r);
+            let mut lines: Vec<Line> = crate::markdown::clean_lines(text)
+                .into_iter()
+                .map(Line::from)
+                .collect();
+            lines.push(Line::from(""));
+            lines.push(Line::from(Span::styled("Esc close", muted)));
+            f.render_widget(
+                Paragraph::new(lines)
+                    .block(frame_block(app, title))
+                    .wrap(ratatui::widgets::Wrap { trim: false }),
+                r,
+            );
+        }
+        WatchEdit::Form(form) => {
+            let rows = form.rows();
+            let r = popup(f.area(), 82, rows.len() as u16 + 6);
+            f.render_widget(Clear, r);
+            let label_width = 15;
+            let value_width = (r.width as usize).saturating_sub(label_width + 3);
+            let space = (r.height as usize).saturating_sub(6);
+            let from = (form.selected + 1).saturating_sub(space);
+            let mut lines = Vec::new();
+            for (index, (label, value)) in rows.into_iter().enumerate().skip(from).take(space) {
+                let active = form.selected == index;
+                let value = chat_clean(&value.replace('\n', " ↵ "));
+                let value = if active {
+                    super::tail_of(&value, value_width)
+                } else {
+                    trunc(&value, value_width)
+                };
+                let line = Line::from(vec![
+                    Span::styled(format!(" {label:<14}"), muted),
+                    Span::raw(value),
+                ]);
+                lines.push(if active {
+                    line.patch_style(app.pal.selected())
+                } else {
+                    line
+                });
+            }
+            lines.push(Line::default());
+            if let Some(error) = &form.error {
+                lines.push(Line::from(Span::styled(
+                    trunc(error, r.width.saturating_sub(2) as usize),
+                    Style::default().fg(app.pal.error),
+                )));
+            } else {
+                lines.push(Line::from(Span::styled(form.hint(), muted)));
+            }
+            let keys = if form.pending.is_some() {
+                "Saving…"
+            } else {
+                "↑/↓ or Tab next field · Ctrl+S save · Esc cancel"
+            };
+            lines.push(Line::from(Span::styled(keys, muted)));
+            let title = if form.editing() {
+                "Edit watcher"
+            } else {
+                "New watcher"
+            };
+            f.render_widget(Paragraph::new(lines).block(frame_block(app, title)), r);
+        }
+    }
 }
 
 /// An item or run status as a short word.

@@ -10,18 +10,18 @@
  ▾ app                  │ command   New Claude agent                                           │
 ▌  ● app           fix-t│ command   New Codex agent                                            │
      Bash wants to run  │ command   New workspace                                        C-b c │
-   ● parser fix         │ command   Launch a preset                                      C-b a │
-     ↳ ○ Ada            │ command   Continue in a new thread                             C-b N │
-                        │ command   Permission mode                                      C-b m │
- Rooms                  │ command   Split right                                          C-b | │
-   ● parser fix         │ command   Split down                                           C-b - │
-                        │ command   Zoom pane                                            C-b z │
-                        │ command   Focus pane to the left                            C-b left │ude to start.
+   ● parser fix         │ command   New watcher                                                │
+     ↳ ○ Ada            │ command   Launch a preset                                      C-b a │
+                        │ command   Continue in a new thread                             C-b N │
+ Rooms                  │ command   Permission mode                                      C-b m │
+   ● parser fix         │ command   Split right                                          C-b | │
+                        │ command   Split down                                           C-b - │
+                        │ command   Zoom pane                                            C-b z │ude to start.
+                        │ command   Focus pane to the left                            C-b left │
                         │ command   Focus pane to the right                          C-b right │
                         │ command   Close pane                                           C-b x │
                         │ command   Rename workspace                                     C-b r │
                         │ command   Close workspace                                            │
-                        │ command   Next workspace                                       C-b n │
                         ╰──────────────────────────────────────────────────────────────────────╯
                              │ ╭─ [1] Bash wants to run ───────────────╮  │
                              │ │ echo step 0                           │  │

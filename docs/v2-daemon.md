@@ -1141,6 +1141,13 @@ a cron expression and changed files. What a watcher reads is written by other pe
   Git does not rewrite.
 - Maildir folders are opened without following links and read through held directory descriptors.
 
+The TUI opens a new watcher from the command palette and edits an existing one with `e` in its
+detail. The editor loads the full spec with `watcher_get`, keeps advanced settings when editing,
+and saves with the loaded revision. On the local CLI, `perch watch ls` uses the full-scope,
+outside-pane `watcher_list` request for the same summaries as the subscription. `watch show ID`
+prints the full JSON spec for `watch edit ID FILE|-`. `watch add FILE|-` takes a new spec without an
+ID or revision. New webhook secrets appear only in the save reply.
+
 ### Remote MCP connector (#39)
 
 Claude web or ChatGPT hand tasks to perch and ask how they are doing through an MCP server over HTTP

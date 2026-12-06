@@ -38,9 +38,16 @@ fn app(depth: Depth) -> (App, Sent) {
         env: "devbox".into(),
         client_id: 1,
         instance: "i".into(),
-        features: ["agents", "rooms", "watchers", "schedules", "composer"]
-            .map(String::from)
-            .to_vec(),
+        features: [
+            "agents",
+            "rooms",
+            "watchers",
+            "schedules",
+            "composer",
+            "folder_commands",
+        ]
+        .map(String::from)
+        .to_vec(),
         chats_dir: None,
     });
     (app, sent)
@@ -1051,4 +1058,139 @@ fn attaching_takes_the_welcome_before_the_state() {
             .iter()
             .any(|m| matches!(m, ClientMsg::WatcherSubscribe))
     );
+}
+
+#[test]
+fn home_slash_menu_tracks_the_folder_and_never_starts_on_completion() {
+    let (mut app, sent) = app(Depth::True);
+    key(&mut app, &sent, KeyCode::Char('/'), KeyModifiers::NONE);
+    let initial = sent
+        .borrow()
+        .iter()
+        .find_map(|msg| match msg {
+            ClientMsg::Request {
+                id,
+                req: Request::FolderCommands { provider, cwd },
+            } => {
+                assert_eq!(provider, "claude");
+                assert_eq!(cwd.as_deref(), Some(std::path::Path::new("/srv/app")));
+                Some(*id)
+            }
+            _ => None,
+        })
+        .expect("start prompt requests folder commands");
+    key(&mut app, &sent, KeyCode::Enter, KeyModifiers::NONE);
+    assert!(commands(&sent).is_empty());
+
+    app.home.folder.clear();
+    app.handle(AppEvent::Server(ServerMsg::Reply {
+        id: initial,
+        result: Ok(json!({"ok":true,"commands":[{"name":"old"}]})),
+    }));
+    assert!(app.home_completions().is_empty());
+    let latest = sent
+        .borrow()
+        .iter()
+        .find_map(|msg| match msg {
+            ClientMsg::Request {
+                id,
+                req: Request::FolderCommands { cwd: None, .. },
+            } => Some(*id),
+            _ => None,
+        })
+        .expect("new request for the no-folder prompt");
+    app.handle(AppEvent::Server(ServerMsg::Reply {
+        id: latest,
+        result: Ok(json!({"ok":true,"commands":[
+            {"name":"review","description":"Review the current changes"},
+            {"name":"help","description":"Show available commands"},
+        ]})),
+    }));
+
+    snapshot("home-completions-80x24", &render(&mut app, 80, 24));
+    key(&mut app, &sent, KeyCode::Down, KeyModifiers::NONE);
+    key(&mut app, &sent, KeyCode::Tab, KeyModifiers::NONE);
+    assert_eq!(app.home.prompt, "/help ");
+    assert_eq!(app.home.field, 0);
+    assert!(commands(&sent).is_empty());
+    key(&mut app, &sent, KeyCode::Enter, KeyModifiers::NONE);
+    assert!(commands(&sent).iter().any(|cmd| matches!(
+        cmd,
+        Command::NewAgent { cwd: None, prompt: Some(prompt), .. } if prompt == "/help"
+    )));
+}
+
+#[test]
+fn watcher_editor_loads_full_spec_and_keeps_stale_save_visible() {
+    use crate::app::Watch;
+    use crate::proto::WatcherSpec;
+
+    let (mut app, sent) = app(Depth::True);
+    key(&mut app, &sent, KeyCode::Char('k'), KeyModifiers::CONTROL);
+    for c in "new watcher".chars() {
+        key(&mut app, &sent, KeyCode::Char(c), KeyModifiers::NONE);
+    }
+    key(&mut app, &sent, KeyCode::Enter, KeyModifiers::NONE);
+    app.handle(AppEvent::Input(Event::Paste("Review issues".into())));
+    snapshot("watcher-create-80x24", &render(&mut app, 80, 24));
+    key(&mut app, &sent, KeyCode::Esc, KeyModifiers::NONE);
+
+    app.overlay = Overlay::Watch {
+        watch: Watch::Watcher(4),
+        sel: 0,
+    };
+    key(&mut app, &sent, KeyCode::Char('e'), KeyModifiers::NONE);
+    let load = sent
+        .borrow()
+        .iter()
+        .find_map(|msg| match msg {
+            ClientMsg::Request {
+                id,
+                req: Request::WatcherGet { id: 4 },
+            } => Some(*id),
+            _ => None,
+        })
+        .expect("editor requests full watcher spec");
+    let prompt = format!("{}\nReview {{title}}", "Read the code. ".repeat(30));
+    let spec: WatcherSpec = serde_json::from_value(json!({
+        "id":4, "rev":7, "name":"Review issues", "source":{"type":"github_issues","repo":"owner/repo"},
+        "filter":{"authors":["maintainer"], "labels":["review"]},
+        "action":{"preset":"claude-agent","cwd":"/srv/app","prompt":prompt,"worktree":true},
+        "limits":{"max_concurrent":2},
+        "result":{"kind":"pr","review":true},
+        "interval_secs":180, "enabled":false
+    })).unwrap();
+    app.handle(AppEvent::Server(ServerMsg::Reply {
+        id: load,
+        result: Ok(json!({"ok":true,"watcher":spec})),
+    }));
+    key(&mut app, &sent, KeyCode::Char('!'), KeyModifiers::SHIFT);
+    key(&mut app, &sent, KeyCode::Char('s'), KeyModifiers::CONTROL);
+    let mut expected = spec;
+    expected.name.push('!');
+    let save = sent
+        .borrow()
+        .iter()
+        .find_map(|msg| match msg {
+            ClientMsg::Request {
+                id,
+                req:
+                    Request::WatcherSave {
+                        watcher,
+                        new_secret: false,
+                    },
+            } => {
+                assert_eq!(watcher.as_ref(), &expected);
+                Some(*id)
+            }
+            _ => None,
+        })
+        .expect("revisioned save keeps the complete original configuration");
+    app.handle(AppEvent::Server(ServerMsg::Reply {
+        id: save,
+        result: Ok(json!({"ok":false,"error":"watcher changed since it was loaded"})),
+    }));
+    let screen = text(&render(&mut app, 80, 24));
+    assert!(screen.contains("watcher changed since it was loaded"));
+    assert!(screen.contains("Review issues!"));
 }

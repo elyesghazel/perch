@@ -28,6 +28,7 @@ pub(super) const SECTIONS: &[Section] = &[
         &[
             ("up / down, j / k", "pick an item or run"),
             ("enter", "jump to its pane"),
+            ("e", "edit a watcher"),
             ("any other key", "close"),
         ],
     ),
@@ -35,6 +36,7 @@ pub(super) const SECTIONS: &[Section] = &[
         "command palette:",
         &[
             ("type", "search; > commands only, @ agents only"),
+            ("new watcher", "open the watcher form"),
             ("up / down, ^p / ^n", "move"),
             ("tab / shift+tab", "move"),
             ("enter", "run or open"),

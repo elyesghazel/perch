@@ -1,0 +1,24 @@
+
+
+
+  What should an agent work on?
+  It starts in the folder below. You can close the terminal, it keeps running
+  on devbox.
+
+  ┃
+  ┃ /
+  ┃
+  ┃
+  ┃
+   /review  Review the current changes
+   /help  Show available commands
+   ⌂ Pick a folder   Claude default model    Ask
+
+  ↑↓ choose  tab complete  esc dismiss
+
+
+
+
+
+
+ ● devbox   C-k palette  C-b ? keys               ○ 0  ● 0 need you  ✓ 0  12:00
