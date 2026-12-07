@@ -13,7 +13,7 @@ use crate::config::{SmallModelConfig, SmallModelProvider};
 use crate::layout::PaneId;
 use crate::proto::SmallModelTask;
 
-use super::{Server, ServerEvent};
+use super::{Server, ServerEvent, titles};
 
 const MAX_INPUT: usize = 8192;
 const MAX_RESPONSE: u64 = 65_536;
@@ -340,11 +340,20 @@ impl Server {
             "model": cfg.model, "thread_titles": cfg.thread_titles})
     }
 
+    /// Name a new thread from its first message (#150): with the
+    /// `[small_model]` endpoint when thread titles are on there, else with
+    /// the Claude CLI (`[agents] auto_title`); the first words of the message
+    /// when neither answers. Never for a renamed, delegated or profile thread.
     pub(super) fn start_thread_title(&mut self, pane: PaneId, text: &str) {
-        let cfg = &self.cfg.small_model;
-        if !cfg.thread_titles || endpoint(cfg).is_err() {
+        let http = {
+            let cfg = &self.cfg.small_model;
+            cfg.thread_titles && endpoint(cfg).is_ok()
+        };
+        let auto = self.cfg.agents.auto_title;
+        if !http && !auto {
             return;
         }
+        let cli = if http { None } else { self.title_program(pane) };
         let Some(agent) = self
             .panes
             .get_mut(&pane)
@@ -354,6 +363,8 @@ impl Server {
         };
         if agent.profile.is_some()
             || agent.links.title.is_some()
+            || agent.links.custom_title.is_some()
+            || agent.links.delegation.is_some()
             || agent.in_memory(0, usize::MAX).is_none_or(|events| {
                 events.iter().any(|(_, event)| {
                     serde_json::from_str::<Value>(event).is_ok_and(|event| event["kind"] == "user")
@@ -362,17 +373,50 @@ impl Server {
         {
             return;
         }
-        let Ok(slot) = Slot::take() else { return };
-        let cfg = cfg.clone();
         let text: String = text.chars().take(MAX_INPUT).collect();
+        let fallback = if auto { titles::fallback(&text) } else { None };
         agent.pending_title = true;
         let agent = agent.id.clone();
+        // At most a few at once; a busy daemon names the thread right away.
+        let slot: Option<Box<dyn Send>> = match http {
+            true => Slot::take().ok().map(|s| Box::new(s) as Box<dyn Send>),
+            false => titles::Slot::take().map(|s| Box::new(s) as Box<dyn Send>),
+        };
+        let Some(slot) = slot else {
+            self.thread_title_done(pane, &agent, fallback);
+            return;
+        };
+        let cfg = self.cfg.small_model.clone();
         let events = self.events.clone();
         std::thread::spawn(move || {
-            let title = generate(&cfg, SmallModelTask::Title, &text);
+            let title = if http {
+                generate(&cfg, SmallModelTask::Title, &text)
+                    .ok()
+                    .and_then(|title| titles::tidy(&title))
+            } else {
+                cli.and_then(|(program, env)| {
+                    titles::from_cli(&program, &env, &text, titles::TIMEOUT).ok()
+                })
+            };
             drop(slot);
-            let _ = events.send(ServerEvent::ThreadTitle(pane, agent, title.ok()));
+            let _ = events.send(ServerEvent::ThreadTitle(pane, agent, title.or(fallback)));
         });
+    }
+
+    /// The `claude` to ask for a title, with its preset's environment: the
+    /// pane's own for a Claude thread, else the first Claude preset's.
+    fn title_program(&self, pane: PaneId) -> Option<(String, Vec<(String, String)>)> {
+        let spec = &self.panes.get(&pane)?.agent.as_deref()?.spec;
+        if spec.provider == "claude" {
+            return Some((spec.program.first()?.clone(), spec.env.clone()));
+        }
+        let preset = self
+            .cfg
+            .presets
+            .iter()
+            .find(|p| !p.disabled && p.agent.as_deref() == Some("claude"))?;
+        let program = preset.command.first().map_or("claude", String::as_str);
+        Some((program.to_owned(), preset.env.clone().into_iter().collect()))
     }
 
     pub(super) fn thread_title_done(&mut self, pane: PaneId, id: &str, title: Option<String>) {
@@ -383,7 +427,12 @@ impl Server {
         else {
             return;
         };
-        if agent.id == id && std::mem::take(&mut agent.pending_title) && title.is_some() {
+        // A rename while the title was on its way wins.
+        if agent.id == id
+            && std::mem::take(&mut agent.pending_title)
+            && title.is_some()
+            && agent.links.custom_title.is_none()
+        {
             agent.links.title = title;
             self.save_links(pane);
             self.publish_state();

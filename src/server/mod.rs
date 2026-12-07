@@ -44,6 +44,7 @@ mod state;
 mod store;
 mod tailscale;
 mod threads;
+mod titles;
 mod trust;
 mod usage;
 mod watchers;

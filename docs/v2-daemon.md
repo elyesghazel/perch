@@ -1637,6 +1637,11 @@ when requested and fill editable fields. With `thread_titles = true`, the
 first user prompt of a thread is also sent to this endpoint to generate its
 title. A diff comment sends only the author's words for the title. Choose an
 endpoint permitted to receive that text. This title setting defaults to off.
+Without it, `[agents] auto_title` (default on, #150) names the thread with a
+one-shot `claude -p --model haiku --no-session-persistence --tools ""
+--setting-sources "" --strict-mcp-config` in the temp folder, falling back to
+the message's first six words; that title is stored with the thread's links and
+survives a restart.
 Generated titles stay in the client display and are removed by history purge. Model responses are text only, and the worktree and shipping
 commands still apply their usual validation and confirmation.
 

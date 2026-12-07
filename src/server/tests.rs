@@ -69,7 +69,9 @@ impl TestDaemon {
         let dir = PathBuf::from(format!("/tmp/perch-test-{}-{stamp}", std::process::id()));
         let socket = dir.join("test.sock");
         let path = socket.clone();
-        let cfg = configure(&dir);
+        let mut cfg = configure(&dir);
+        // No test daemon asks a model for thread titles.
+        cfg.agents.auto_title = false;
         let store = store(&dir);
         let daemon = Self {
             socket,
