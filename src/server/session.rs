@@ -26,6 +26,8 @@ pub struct Callbacks {
     synchronized: bool,
     /// (title, body) from OSC 9 / 99 / 777
     pub notes: Vec<(String, String)>,
+    /// Answers to device queries (DA, DSR), written back to the PTY (#129).
+    replies: Vec<u8>,
 }
 
 fn s(b: &[u8]) -> String {
@@ -66,7 +68,7 @@ impl vt100::Callbacks for Callbacks {
 
     fn unhandled_csi(
         &mut self,
-        _: &mut vt100::Screen,
+        screen: &mut vt100::Screen,
         first: Option<u8>,
         second: Option<u8>,
         params: &[&[u16]],
@@ -74,12 +76,30 @@ impl vt100::Callbacks for Callbacks {
     ) {
         // vt100's escape parser handles sequences split across PTY reads and
         // distinguishes DEC mode changes from bytes inside control strings.
-        if first == Some(b'?')
-            && second.is_none()
-            && matches!(action, 'h' | 'l')
-            && params.contains(&&[2026][..])
-        {
-            self.synchronized = action == 'h';
+        if second.is_some() {
+            return;
+        }
+        let param = params.first().and_then(|p| p.first()).copied().unwrap_or(0);
+        // The daemon answers queries itself, so a pane without a web client
+        // gets a reply too; the web client leaves these to it.
+        match (first, action, param) {
+            (Some(b'?'), 'h' | 'l', _) if params.contains(&&[2026][..]) => {
+                self.synchronized = action == 'h';
+            }
+            // DA1, the same answer xterm.js gives.
+            (None, 'c', 0) => self.replies.extend_from_slice(b"\x1b[?1;2c"),
+            // DA2
+            (Some(b'>'), 'c', 0) => self.replies.extend_from_slice(b"\x1b[>0;276;0c"),
+            // DSR: status
+            (None, 'n', 5) => self.replies.extend_from_slice(b"\x1b[0n"),
+            // DSR: cursor position (CPR, and DECXCPR with '?')
+            (None | Some(b'?'), 'n', 6) => {
+                let (row, col) = screen.cursor_position();
+                let mark = if first.is_some() { "?" } else { "" };
+                self.replies
+                    .extend(format!("\x1b[{mark}{};{}R", row + 1, col + 1).bytes());
+            }
+            _ => {}
         }
     }
 
@@ -367,6 +387,10 @@ impl Session {
     /// Feed output into the screen. Returns notifications and whether the title or directory changed.
     pub fn process(&mut self, bytes: &[u8]) -> (bool, Vec<(String, String)>, bool) {
         self.parser.process(bytes);
+        let replies = std::mem::take(&mut self.parser.callbacks_mut().replies);
+        if !replies.is_empty() {
+            self.write(&replies);
+        }
         self.offset += bytes.len() as u64;
         if self.replay.capacity() == 0 {
             self.replay = VecDeque::with_capacity(REPLAY_BYTES);

@@ -128,6 +128,17 @@ export class PaneTerminal {
     host.dataset.fontSize = String(fontSize);
     if (webgl) this.loadWebgl();
     else this.host.dataset.renderer = "dom";
+    // The daemon answers DA1, DA2 and DSR itself (#129): swallow them here,
+    // or the pane gets a second reply (and one more per snapshot replay).
+    const answered: [{ prefix?: string; final: string }, number[]][] = [
+      [{ final: "c" }, [0]],
+      [{ prefix: ">", final: "c" }, [0]],
+      [{ final: "n" }, [5, 6]],
+      [{ prefix: "?", final: "n" }, [6]],
+    ];
+    for (const [id, params] of answered) {
+      this.term.parser.registerCsiHandler(id, (p) => params.includes(Number(p[0] ?? 0)));
+    }
     this.term.onData((data) => this.events.input(this.pane, data));
     this.term.onBinary((data) => {
       const bytes = Uint8Array.from(data, (c) => c.charCodeAt(0) & 0xff);
