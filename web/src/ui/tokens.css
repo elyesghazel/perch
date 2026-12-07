@@ -44,6 +44,15 @@
   --shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.2); /* a raised segment */
   --bad-ink: #ffffff; /* text on a solid --bad button */
   --scrim: rgba(0, 0, 0, 0.42);
+  /* Syntax colours for code in chat (#152): quiet tints on the grey ramp. */
+  --hl-comment: #7a7a82;
+  --hl-keyword: #dfa0c6;
+  --hl-string: #9ccc9c;
+  --hl-number: #e3b77a;
+  --hl-type: #8fb6e6;
+  --hl-fn: #c6b4f0;
+  --hl-prop: #86c4d2;
+  --hl-var: #e6a27c;
   /* The logo is monochrome: colour is for state only. */
   --logo-dot: var(--text);
 
@@ -112,6 +121,14 @@
   --shadow: 0 12px 32px var(--shadow-c), 0 0 0 1px var(--float-line);
   --shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.1);
   --scrim: rgba(0, 0, 0, 0.18);
+  --hl-comment: #707078;
+  --hl-keyword: #a2336a;
+  --hl-string: #2b7539;
+  --hl-number: #925600;
+  --hl-type: #2a5ca6;
+  --hl-fn: #6942b4;
+  --hl-prop: #0f6b7a;
+  --hl-var: #ab4511;
   color-scheme: light;
 }
 

@@ -4,6 +4,7 @@
 // opener or a referrer.
 
 import { type ReactNode, memo } from "react";
+import { highlight } from "./highlight";
 import { type Block, type Inline, parse } from "./markdown";
 import { WidgetView } from "./widget-view";
 import { WIDGET_LANG, parseWidget } from "./widgets";
@@ -48,7 +49,7 @@ function blocks(nodes: Block[]): ReactNode[] {
           <div key={i} className="md-code">
             {b.lang && <span className="md-lang">{b.lang}</span>}
             <pre>
-              <code>{b.v}</code>
+              <code>{highlight(b.lang, b.v).map((t, j) => (t.k ? <span key={j} className={`hl-${t.k}`}>{t.v}</span> : t.v))}</code>
             </pre>
             {parsed && "error" in parsed && <span className="md-note faint">Widget not shown: {parsed.error}</span>}
           </div>
