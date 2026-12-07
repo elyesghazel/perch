@@ -1,11 +1,12 @@
 // Every agent that is blocked on you, with what it asked, answerable in place.
 // Agent panes show each open tool permission request with Allow / Deny /
-// Always allow; terminal panes get a reply box and Approve / Deny, which send
-// the keys a Claude Code prompt expects.
+// Always allow; terminal panes get a reply box, plus Approve / Deny (the keys
+// a Claude Code prompt expects) only while an agent CLI there is asking.
 
 import { Avatar } from "./sidebar";
 import { Children, type FormEvent, type ReactNode, useEffect, useState } from "react";
 import { type Answer, type AnswerQuestion, PermissionAnswer, PermissionCard, QuestionAnswer, pendingEvent, providerName, resetsAt, visible } from "./agent";
+import { terminalApproves } from "./approve";
 import { type InboxItem } from "./model";
 import type { PaneId, ReplyResult, Request } from "./protocol";
 import { Button } from "./ui";
@@ -230,22 +231,26 @@ function TerminalAsk({ item, live, actions }: { item: InboxItem; live: boolean; 
         </Button>
       </form>
       <div className="actions">
-        <Button
-          variant="primary"
-          disabled={!live}
-          title="Press Enter in the pane: accepts the highlighted option"
-          onClick={() => key("\r")}
-        >
-          Approve
-        </Button>
-        <Button
-          variant="deny"
-          disabled={!live}
-          title="Press Esc in the pane: declines and stops the agent"
-          onClick={() => key("\x1b")}
-        >
-          Deny
-        </Button>
+        {terminalApproves(pane) && (
+          <>
+            <Button
+              variant="primary"
+              disabled={!live}
+              title="Press Enter in the pane: accepts the highlighted option"
+              onClick={() => key("\r")}
+            >
+              Approve
+            </Button>
+            <Button
+              variant="deny"
+              disabled={!live}
+              title="Press Esc in the pane: declines and stops the agent"
+              onClick={() => key("\x1b")}
+            >
+              Deny
+            </Button>
+          </>
+        )}
         <Button variant="quiet" onClick={() => actions.open(pane.id)}>
           Open
         </Button>

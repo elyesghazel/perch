@@ -8,6 +8,7 @@ import { Icon } from "./icons";
 import { Avatar } from "./sidebar";
 import { BypassBadge } from "./modes";
 import { inputSummary, quickAllow, visible } from "./agent";
+import { terminalApproves } from "./approve";
 import { type InboxActions } from "./inbox";
 import { Meters } from "./meters";
 import { type MapBox, layoutMap } from "./splits";
@@ -149,22 +150,26 @@ function AgentCard({ card, live, actions, context }: { card: Card; live: boolean
       )}
       {card.activity === "needs" && !pane.agent && (
         <div className="actions">
-          <Button
-            variant="primary"
-            disabled={!live}
-            title="Press Enter in the pane: accepts the highlighted option"
-            onClick={() => key("\r")}
-          >
-            Approve
-          </Button>
-          <Button
-            variant="deny"
-            disabled={!live}
-            title="Press Esc in the pane: declines and stops the agent"
-            onClick={() => key("\x1b")}
-          >
-            Deny
-          </Button>
+          {terminalApproves(pane) && (
+            <>
+              <Button
+                variant="primary"
+                disabled={!live}
+                title="Press Enter in the pane: accepts the highlighted option"
+                onClick={() => key("\r")}
+              >
+                Approve
+              </Button>
+              <Button
+                variant="deny"
+                disabled={!live}
+                title="Press Esc in the pane: declines and stops the agent"
+                onClick={() => key("\x1b")}
+              >
+                Deny
+              </Button>
+            </>
+          )}
           <Button variant="quiet" onClick={() => actions.open(pane.id)}>
             Open
           </Button>

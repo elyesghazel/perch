@@ -12,7 +12,7 @@ use ratatui::layout::Rect;
 use crate::config::{Config, Preset};
 use crate::layout::{Dir, Node, PaneId, inner, workspace_name};
 use crate::proto::{
-    AgentState, Command, NotifyMsg, PROTOCOL_VERSION, ResizeReport, RingKind, ServerMsg,
+    AgentState, Command, NotifyMsg, PROTOCOL_VERSION, PaneMeta, ResizeReport, RingKind, ServerMsg,
     Subscription, WorkspaceId, WorkspaceMeta, WorktreeMeta,
 };
 use crate::transport;
@@ -1057,7 +1057,14 @@ impl Server {
                     worktree: ws.worktree.clone(),
                 })
                 .collect(),
-            panes: self.panes.values().map(Session::meta).collect(),
+            panes: self
+                .panes
+                .values()
+                .map(|p| PaneMeta {
+                    asking: p.asking(&self.cfg.rings.agents),
+                    ..p.meta()
+                })
+                .collect(),
             usage: self.usage_list(),
             clients: self.attached_clients(),
             appearance: self.appearance.current,
@@ -1810,7 +1817,7 @@ mod tests {
 
     use super::super::client::Packet;
     use super::*;
-    use crate::proto::{Area, ClientMsg, PaneMeta, PaneSize, Subscription};
+    use crate::proto::{Area, ClientMsg, PaneSize, Subscription};
     use std::sync::atomic::Ordering;
 
     const A: ClientId = 1;
@@ -2219,6 +2226,53 @@ mod tests {
                 .project
                 .is_none()
         );
+    }
+
+    /// Clients offer Approve (Enter) / Deny (Esc) on a terminal pane only
+    /// when an agent CLI is asking; on a plain shell Enter would run the
+    /// half-typed line (#132).
+    #[test]
+    fn only_a_ringing_agent_cli_counts_as_asking() {
+        let mut f = fixture();
+        let asking = |f: &Fixture| {
+            let ServerMsg::State { panes, .. } = f.server.state_message() else {
+                unreachable!()
+            };
+            panes.iter().find(|p| p.id == f.pane).unwrap().asking
+        };
+        let set = |f: &mut Fixture, fg: &str, ring: Option<RingKind>| {
+            let p = f.server.panes.get_mut(&f.pane).unwrap();
+            p.fg = fg.into();
+            p.ring = None;
+            if let Some(kind) = ring {
+                p.set_ring(kind, "needs you".into());
+            }
+        };
+        assert!(f.server.cfg.rings.agents.iter().any(|a| a == "claude"));
+
+        // A shell rang (bell, OSC 9, `perch notify`): no Approve.
+        for shell in ["bash", "zsh", "fish", "sleep", ""] {
+            set(&mut f, shell, Some(RingKind::Attention));
+            assert!(!asking(&f), "{shell}");
+        }
+        // Claude Code in the foreground and asking.
+        set(&mut f, "claude", Some(RingKind::Attention));
+        assert!(asking(&f));
+        // The agent finished, or nothing rang: nothing to approve.
+        set(&mut f, "claude", Some(RingKind::Done));
+        assert!(!asking(&f));
+        set(&mut f, "claude", None);
+        assert!(!asking(&f));
+        // The agent exited back to the shell with the ring still up.
+        set(&mut f, "claude", Some(RingKind::Attention));
+        f.server.panes.get_mut(&f.pane).unwrap().fg = "bash".into();
+        assert!(!asking(&f));
+
+        // On the wire the field is left out unless set, and older daemons
+        // that never send it parse as not asking.
+        let meta = serde_json::to_value(f.server.panes[&f.pane].meta()).unwrap();
+        assert!(meta.get("asking").is_none());
+        assert!(!serde_json::from_value::<PaneMeta>(meta).unwrap().asking);
     }
 
     #[test]

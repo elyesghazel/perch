@@ -1051,6 +1051,11 @@ pub struct PaneMeta {
     pub state: AgentState,
     pub size: (u16, u16),
     pub scrollback: usize,
+    /// A terminal pane that rang for attention with an agent CLI in the
+    /// foreground, so its prompt takes Enter / Esc. A plain shell that rang
+    /// leaves it false: clients must not offer Approve there (#132).
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub asking: bool,
     /// Set for structured agent panes; terminal panes leave it out.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub agent: Option<AgentMeta>,

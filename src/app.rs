@@ -1936,6 +1936,7 @@ mod tests {
                 state: AgentState::Starting,
                 size: (12, 24),
                 scrollback: 20,
+                asking: false,
                 agent: None,
             })
             .collect();
