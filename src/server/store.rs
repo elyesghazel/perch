@@ -90,7 +90,7 @@ const BUSY: std::time::Duration = std::time::Duration::from_secs(5);
 /// (#45), 7 `agents.links` (#57), 8 `agents.profile` (#34), 9 `agents.plan`
 /// (#46), 10 `agents.queue` (#80), 11 the history export feed (#114).
 /// Version 12 adds the native Codex fork boundary (#81).
-const VERSION: i64 = 12;
+const VERSION: i64 = 13;
 /// Pre-profile daemons reject this provider instead of resuming the session
 /// with the ordinary Claude preset. Current readers require its binding.
 const PROFILE_PROVIDER: &str = "claude-profile";
@@ -267,6 +267,13 @@ impl Store {
             if !has_fork {
                 tx.execute_batch("ALTER TABLE agents ADD COLUMN codex_fork TEXT;")?;
             }
+            // Version 13 (#133): the reasoning effort picked in a client.
+            let has_effort = tx
+                .prepare("SELECT 1 FROM pragma_table_info('agents') WHERE name = 'effort'")?
+                .exists([])?;
+            if !has_effort {
+                tx.execute_batch("ALTER TABLE agents ADD COLUMN effort TEXT;")?;
+            }
             tx.pragma_update(None, "user_version", VERSION)?;
             tx.commit().context("upgrading the agent store")?;
         }
@@ -330,8 +337,8 @@ impl Store {
         self.db.execute(
             "INSERT OR REPLACE INTO agents
              (id, label, provider, program, cwd, model, permission_mode, session_id, created_ms,
-              profile, links)
-             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, NULL, ?8, ?9, ?10)",
+              profile, links, effort)
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, NULL, ?8, ?9, ?10, ?11)",
             params![
                 id,
                 label,
@@ -343,6 +350,7 @@ impl Store {
                 now_ms as i64,
                 profile,
                 links,
+                spec.effort,
             ],
         )
     }
@@ -441,7 +449,7 @@ impl Store {
         let session = session.filter(|s| valid_session_id(s));
         let result = self.db.execute(
             "UPDATE agents SET provider = ?2, program = ?3, model = ?4, permission_mode = ?5,
-                 session_id = ?6, legs = ?7, parked_limit = NULL WHERE id = ?1",
+                 session_id = ?6, legs = ?7, parked_limit = NULL, effort = ?8 WHERE id = ?1",
             params![
                 agent,
                 spec.provider,
@@ -449,7 +457,8 @@ impl Store {
                 spec.model,
                 spec.permission_mode,
                 session,
-                legs
+                legs,
+                spec.effort
             ],
         );
         self.check("saving a handoff", result);
@@ -508,10 +517,10 @@ impl Store {
         self.check("saving a permission mode", result);
     }
 
-    pub fn set_model(&mut self, agent: &str, model: Option<&str>) {
+    pub fn set_model(&mut self, agent: &str, model: Option<&str>, effort: Option<&str>) {
         let result = self.db.execute(
-            "UPDATE agents SET model = ?2 WHERE id = ?1",
-            params![agent, model],
+            "UPDATE agents SET model = ?2, effort = ?3 WHERE id = ?1",
+            params![agent, model, effort],
         );
         self.check("saving a model", result);
     }
@@ -790,7 +799,7 @@ impl Store {
                         (SELECT MAX(id) FROM events WHERE agent = agents.id), legs, parked_limit, meters,
                         links, profile, plan, queue, COALESCE(
                             (SELECT ts FROM events WHERE agent = agents.id AND kind IN ('user', 'turn_end')
-                             ORDER BY id DESC LIMIT 1), created_ms), codex_fork
+                             ORDER BY id DESC LIMIT 1), created_ms), codex_fork, effort
                  FROM agents WHERE {filter}",
             ))?;
             let agents = query
@@ -803,6 +812,10 @@ impl Store {
                     } else {
                         provider
                     };
+                    // A level the provider doesn't take (any more) is its default.
+                    let effort = row
+                        .get::<_, Option<String>>(18)?
+                        .filter(|e| super::agent::validate_effort(&provider, Some(e)).is_ok());
                     Ok(StoredAgent {
                         id: row.get(0)?,
                         label: row.get(1)?,
@@ -812,7 +825,7 @@ impl Store {
                             cwd: row.get::<_, Option<String>>(4)?.map(PathBuf::from),
                             env: Vec::new(),
                             model: row.get(5)?,
-                            effort: None,
+                            effort,
                             permission_mode: row.get(6)?,
                             chosen_mode: false,
                             project_settings: false,
@@ -1094,6 +1107,50 @@ mod tests {
         assert_eq!(verified.session_id.as_deref(), Some("new-native-thread"));
         assert!(verified.codex_fork.is_some());
         assert_eq!(verified.last_id, 1);
+        drop(store);
+        std::fs::remove_dir_all(dir).unwrap();
+    }
+
+    #[test]
+    fn model_and_effort_survive_reopen_and_upgrade() {
+        let dir = super::super::agent_panes::tests::scratch("store-effort");
+        let path = Store::path(&dir, "test");
+        let mut store = Store::open(&path).unwrap();
+        store.add_agent("a1", "claude-agent", &spec(), 1);
+        store.set_model("a1", Some("haiku"), Some("low"));
+        let picked = AgentSpec {
+            effort: Some("max".into()),
+            ..spec()
+        };
+        store.add_agent("a2", "claude-agent", &picked, 2);
+        drop(store);
+        let mut store = Store::open(&path).unwrap();
+        let efforts: Vec<_> = store
+            .open_agents()
+            .into_iter()
+            .map(|a| (a.id, a.spec.model, a.spec.effort))
+            .collect();
+        assert_eq!(
+            efforts,
+            [
+                ("a1".into(), Some("haiku".into()), Some("low".into())),
+                ("a2".into(), Some("haiku".into()), Some("max".into())),
+            ]
+        );
+        // A level the provider doesn't take comes back as its default.
+        store.set_model("a1", Some("haiku"), Some("minimal"));
+        assert_eq!(store.open_agents()[0].spec.effort, None);
+        drop(store);
+
+        // A store from before efforts were kept (version 12) gains the column.
+        let old = Connection::open(&path).unwrap();
+        old.execute_batch("ALTER TABLE agents DROP COLUMN effort; PRAGMA user_version = 12;")
+            .unwrap();
+        drop(old);
+        let mut store = Store::open(&path).unwrap();
+        assert_eq!(store.open_agents()[1].spec.effort, None);
+        store.set_model("a2", Some("opus"), Some("high"));
+        assert_eq!(store.open_agents()[1].spec.effort.as_deref(), Some("high"));
         drop(store);
         std::fs::remove_dir_all(dir).unwrap();
     }

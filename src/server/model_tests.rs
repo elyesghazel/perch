@@ -160,6 +160,30 @@ fn switching_a_busy_claude_agent_waits_for_the_turn_to_end() {
 }
 
 #[test]
+fn model_and_effort_survive_a_daemon_restart() {
+    let mut h = Harness::with_store("model-restart");
+    h.attach(8);
+    let pane = h.new_agent();
+    h.pump("init", |s| {
+        s.panes[&pane].agent.as_ref().unwrap().session_id.is_some()
+    });
+    h.server
+        .command(8, set_model(pane, Some("haiku"), Some("low")))
+        .unwrap();
+    wait_argvs(&h, 2);
+
+    let mut h = h.restart();
+    let (&pane, p) = h.server.panes.iter().next().expect("agent pane restored");
+    let meta = p.agent.as_ref().unwrap().meta();
+    assert_eq!(meta.picked_model.as_deref(), Some("haiku"));
+    assert_eq!(meta.effort.as_deref(), Some("low"));
+    h.server.agent_prompt(pane, "hi").unwrap();
+    let argv = wait_argvs(&h, 3);
+    assert_eq!(flag(&argv, "--model").as_deref(), Some("haiku"));
+    assert_eq!(flag(&argv, "--effort").as_deref(), Some("low"));
+}
+
+#[test]
 fn codex_takes_the_model_and_effort_with_the_next_turn() {
     let mut h = Harness::new("model-codex");
     h.attach(8);

@@ -285,7 +285,7 @@ mod tests {
                 json!({"kind": "text", "text": "reply"}),
             );
         }
-        store.set_model("claude", Some("new model"));
+        store.set_model("claude", Some("new model"), None);
         let mut req = HistoryExportReq {
             since_ms: Some(100),
             ..Default::default()
