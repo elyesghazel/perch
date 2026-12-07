@@ -1,0 +1,85 @@
+/* Continuous (Apple-style, G2) corners (#141).
+
+   An iOS corner of radius R is, within 0.12px, a CSS corner of radius 1.18R
+   drawn with `corner-shape: superellipse(1.3)`. The radius tokens hold R.
+   Engines that draw corner shapes get 1.18R and that curve on every box.
+
+   WebKit without corner-shape (WebKitGTK 2.54 in the Linux app, Safari on
+   iOS 26) masks the large surfaces with the same curve instead: a 9-slice
+   mask for the fill and one for the hairline, so the corners stay the same
+   size whatever the box. Small controls keep plain round corners there.
+   Both parts switch themselves off once the engine draws corner shapes.
+
+   Circles stay circles: a rule with `border-radius: 50%` also says
+   `corner-shape: round` (test/kit-lint.test.ts checks it). */
+
+@supports (corner-shape: superellipse(1.3)) {
+  :root {
+    --r-xs: 5px;
+    --r-sm: 7px;
+    --r: 9px;
+    --r-lg: 14px;
+    --r-xl: 19px;
+  }
+  *,
+  ::before,
+  ::after {
+    corner-shape: superellipse(1.3);
+  }
+}
+
+@supports (not (corner-shape: superellipse(1.3))) and (-webkit-mask-box-image: none) {
+  /* The curve |x|^p + |y|^p = 1 with p = 2^1.3: the fill for any size, and
+     a 1px hairline for each surface radius (1.18 x 8, 12 and 16). */
+  :root {
+  --sq-fill: url("data:image/svg+xml,%3Csvg xmlns%3D'http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg' width%3D'100' height%3D'100'%3E%3Cpath d%3D'M50 0L54.92 0.07L59.87 0.38L64.85 1.04L69.82 2.15L74.7 3.78L79.39 6.01L83.78 8.84L87.73 12.27L91.16 16.22L93.99 20.61L96.22 25.3L97.85 30.18L98.96 35.15L99.62 40.13L99.93 45.08L100 50L100 50L99.93 54.92L99.62 59.87L98.96 64.85L97.85 69.82L96.22 74.7L93.99 79.39L91.16 83.78L87.73 87.73L83.78 91.16L79.39 93.99L74.7 96.22L69.82 97.85L64.85 98.96L59.87 99.62L54.92 99.93L50 100L50 100L45.08 99.93L40.13 99.62L35.15 98.96L30.18 97.85L25.3 96.22L20.61 93.99L16.22 91.16L12.27 87.73L8.84 83.78L6.01 79.39L3.78 74.7L2.15 69.82L1.04 64.85L0.38 59.87L0.07 54.92L0 50L0 50L0.07 45.08L0.38 40.13L1.04 35.15L2.15 30.18L3.78 25.3L6.01 20.61L8.84 16.22L12.27 12.27L16.22 8.84L20.61 6.01L25.3 3.78L30.18 2.15L35.15 1.04L40.13 0.38L45.08 0.07L50 0Z'%2F%3E%3C%2Fsvg%3E");
+  --sq-ring-9: url("data:image/svg+xml,%3Csvg xmlns%3D'http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg' width%3D'18' height%3D'18'%3E%3Cpath d%3D'M9 0.5L9.84 0.51L10.68 0.56L11.52 0.68L12.37 0.87L13.2 1.14L14 1.52L14.74 2L15.41 2.59L16 3.26L16.48 4L16.86 4.8L17.13 5.63L17.32 6.48L17.44 7.32L17.49 8.16L17.5 9L17.5 9L17.49 9.84L17.44 10.68L17.32 11.52L17.13 12.37L16.86 13.2L16.48 14L16 14.74L15.41 15.41L14.74 16L14 16.48L13.2 16.86L12.37 17.13L11.52 17.32L10.68 17.44L9.84 17.49L9 17.5L9 17.5L8.16 17.49L7.32 17.44L6.48 17.32L5.63 17.13L4.8 16.86L4 16.48L3.26 16L2.59 15.41L2 14.74L1.52 14L1.14 13.2L0.87 12.37L0.68 11.52L0.56 10.68L0.51 9.84L0.5 9L0.5 9L0.51 8.16L0.56 7.32L0.68 6.48L0.87 5.63L1.14 4.8L1.52 4L2 3.26L2.59 2.59L3.26 2L4 1.52L4.8 1.14L5.63 0.87L6.48 0.68L7.32 0.56L8.16 0.51L9 0.5Z' fill%3D'none' stroke%3D'black'%2F%3E%3C%2Fsvg%3E");
+  --sq-ring-14: url("data:image/svg+xml,%3Csvg xmlns%3D'http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg' width%3D'28' height%3D'28'%3E%3Cpath d%3D'M14 0.5L15.33 0.52L16.67 0.6L18.01 0.78L19.35 1.08L20.67 1.52L21.94 2.12L23.12 2.89L24.19 3.81L25.11 4.88L25.88 6.06L26.48 7.33L26.92 8.65L27.22 9.99L27.4 11.33L27.48 12.67L27.5 14L27.5 14L27.48 15.33L27.4 16.67L27.22 18.01L26.92 19.35L26.48 20.67L25.88 21.94L25.11 23.12L24.19 24.19L23.12 25.11L21.94 25.88L20.67 26.48L19.35 26.92L18.01 27.22L16.67 27.4L15.33 27.48L14 27.5L14 27.5L12.67 27.48L11.33 27.4L9.99 27.22L8.65 26.92L7.33 26.48L6.06 25.88L4.88 25.11L3.81 24.19L2.89 23.12L2.12 21.94L1.52 20.67L1.08 19.35L0.78 18.01L0.6 16.67L0.52 15.33L0.5 14L0.5 14L0.52 12.67L0.6 11.33L0.78 9.99L1.08 8.65L1.52 7.33L2.12 6.06L2.89 4.88L3.81 3.81L4.88 2.89L6.06 2.12L7.33 1.52L8.65 1.08L9.99 0.78L11.33 0.6L12.67 0.52L14 0.5Z' fill%3D'none' stroke%3D'black'%2F%3E%3C%2Fsvg%3E");
+  --sq-ring-19: url("data:image/svg+xml,%3Csvg xmlns%3D'http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg' width%3D'38' height%3D'38'%3E%3Cpath d%3D'M19 0.5L20.82 0.52L22.65 0.64L24.5 0.88L26.33 1.29L28.14 1.9L29.88 2.72L31.5 3.77L32.96 5.04L34.23 6.5L35.28 8.12L36.1 9.86L36.71 11.67L37.12 13.5L37.36 15.35L37.48 17.18L37.5 19L37.5 19L37.48 20.82L37.36 22.65L37.12 24.5L36.71 26.33L36.1 28.14L35.28 29.88L34.23 31.5L32.96 32.96L31.5 34.23L29.88 35.28L28.14 36.1L26.33 36.71L24.5 37.12L22.65 37.36L20.82 37.48L19 37.5L19 37.5L17.18 37.48L15.35 37.36L13.5 37.12L11.67 36.71L9.86 36.1L8.12 35.28L6.5 34.23L5.04 32.96L3.77 31.5L2.72 29.88L1.9 28.14L1.29 26.33L0.88 24.5L0.64 22.65L0.52 20.82L0.5 19L0.5 19L0.52 17.18L0.64 15.35L0.88 13.5L1.29 11.67L1.9 9.86L2.72 8.12L3.77 6.5L5.04 5.04L6.5 3.77L8.12 2.72L9.86 1.9L11.67 1.29L13.5 0.88L15.35 0.64L17.18 0.52L19 0.5Z' fill%3D'none' stroke%3D'black'%2F%3E%3C%2Fsvg%3E");
+  }
+
+  /* Floats: the fill and the hairline are two masked layers behind the
+     content, so the drop shadow on the box follows the curve. */
+  .dialog,
+  .pop {
+    --sq: 14px;
+    --sq-ring: var(--sq-ring-14) 14;
+    --sq-bg: var(--float);
+    --sq-line: var(--float-line);
+    background: transparent;
+    box-shadow: none;
+    filter: drop-shadow(0 12px 16px var(--shadow-c));
+  }
+  .dialog {
+    --sq: 19px;
+    --sq-ring: var(--sq-ring-19) 19;
+    position: relative;
+  }
+  .dialog::before,
+  .pop::before,
+  .dialog::after,
+  .pop::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    z-index: -1;
+    pointer-events: none;
+  }
+  .dialog::before,
+  .pop::before {
+    background: var(--sq-bg);
+    -webkit-mask-box-image: var(--sq-fill) 50 fill / var(--sq) stretch;
+  }
+  .dialog::after,
+  .pop::after {
+    background: var(--sq-line);
+    -webkit-mask-box-image: var(--sq-ring) / var(--sq) stretch;
+  }
+
+  /* Surfaces in the page: the box itself is masked, so hover and state
+     colours work as they are. */
+  .k-card {
+    border-radius: 0;
+    -webkit-mask-box-image: var(--sq-fill) 50 fill / 14px stretch;
+  }
+}

@@ -34,6 +34,7 @@ kbd {
   width: var(--av);
   height: var(--av);
   border-radius: 50%;
+  corner-shape: round;
   background: var(--raised-2);
   color: var(--text-2);
   transition: outline-color 200ms var(--ease);
@@ -52,6 +53,7 @@ kbd {
   position: absolute;
   inset: -3.5px;
   border-radius: 50%;
+  corner-shape: round;
   border: 1.75px solid var(--ring, transparent);
   pointer-events: none;
 }
@@ -74,6 +76,7 @@ kbd {
   position: absolute;
   inset: -3.5px;
   border-radius: 50%;
+  corner-shape: round;
   border: 1.75px solid var(--work);
   border-left-color: transparent;
   animation: spin 1.6s linear infinite;
@@ -242,7 +245,7 @@ button.mode-chip:disabled {
 .segmented .button.primary {
   background: var(--raised-2);
   color: var(--text);
-  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.2);
+  box-shadow: var(--shadow-sm);
   opacity: 1;
 }
 .a-switch {
@@ -253,7 +256,8 @@ button.mode-chip:disabled {
   width: 30px;
   height: 18px;
   margin: 0;
-  border-radius: 9px;
+  border-radius: var(--r-pill);
+  corner-shape: round;
   background: var(--raised-2);
   box-shadow: inset 0 0 0 1px var(--line-2);
   cursor: pointer;
@@ -267,6 +271,7 @@ button.mode-chip:disabled {
   width: 12px;
   height: 12px;
   border-radius: 50%;
+  corner-shape: round;
   background: var(--text-3);
   transition: transform 160ms ease, background-color 140ms ease;
 }
@@ -302,7 +307,7 @@ button.mode-chip:disabled {
   max-height: calc(70 * var(--vh1));
   display: flex;
   flex-direction: column;
-  border-radius: 8px;
+  border-radius: var(--r-xl);
   background: var(--float);
   box-shadow: var(--shadow);
   overflow: hidden;
@@ -448,6 +453,7 @@ button.is-loading::after {
   border: 1.5px solid currentColor;
   border-left-color: transparent;
   border-radius: 50%;
+  corner-shape: round;
   animation: spin 900ms linear infinite;
 }
 
@@ -520,6 +526,7 @@ button.is-loading::after {
   width: 0.375rem;
   height: 0.375rem;
   border-radius: 50%;
+  corner-shape: round;
   background: var(--ok);
 }
 .k-toast.bad::before {
@@ -560,6 +567,7 @@ button.is-loading::after {
   height: 1.125rem;
   padding: 0 var(--s-2);
   border-radius: var(--r-pill);
+  corner-shape: round;
   background: var(--raised-2);
   color: var(--text-2);
   font-size: var(--t-xs);
@@ -716,6 +724,7 @@ button.is-loading::after {
   width: 0.375rem;
   height: 0.375rem;
   border-radius: 50%;
+  corner-shape: round;
   background: var(--need);
 }
 .k-status.bad .k-status-dot {
