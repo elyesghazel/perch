@@ -500,6 +500,9 @@ pub struct AgentPane {
     pub saved_plan: Option<AgentPlan>,
     /// The provider's own sub-agents (#121), see `subagents.rs`.
     pub subagents: subagents::SubAgents,
+    /// Claude: background commands, monitors and sub-agents still running
+    /// (#134). Their output only reaches this process.
+    pub background_tasks: usize,
     /// Prompts waiting for the running turn to end (#80), next first.
     pub queue: Vec<crate::proto::QueuedPrompt>,
     pub next_queued: u64,
@@ -577,6 +580,7 @@ impl AgentPane {
             plan: None,
             saved_plan: None,
             subagents: Default::default(),
+            background_tasks: 0,
             queue: Vec::new(),
             next_queued: 1,
             queue_held: false,
@@ -1216,6 +1220,10 @@ impl AgentPane {
                     out.push(self.meters.compacted(trigger, pre, post));
                 }
                 Some("task_notification") => self.subagents.claude_notification(&message),
+                // Claude Code 2.1 lists every background task still running.
+                Some("background_tasks_changed") => {
+                    self.background_tasks = message["tasks"].as_array().map_or(0, Vec::len);
+                }
                 Some("permission_denied") => out.push(json!({
                     "kind": "notice",
                     "level": "warn",
@@ -1514,7 +1522,13 @@ impl AgentPane {
         self.room = None;
         if let Some(mut proc) = self.proc.take() {
             let pid = proc.child.id() as libc::pid_t;
+            // Its background commands left its group (#134): they go too,
+            // instead of running on unseen with nobody to report to.
+            let detached = super::reaper::detached_sessions(pid as u32);
             unsafe { libc::killpg(pid, libc::SIGTERM) };
+            for session in detached {
+                unsafe { libc::killpg(session as libc::pid_t, libc::SIGTERM) };
+            }
             let _ = proc.child.kill();
             thread::spawn(move || {
                 let _ = proc.child.wait();
@@ -1522,6 +1536,13 @@ impl AgentPane {
         }
         self.busy = false;
         self.subagents.clear();
+        self.background_tasks = 0;
+    }
+
+    /// Nothing a restart would cut short: no turn, open request or
+    /// background task (#134).
+    pub fn can_restart(&self) -> bool {
+        !self.busy && self.pending.is_empty() && self.background_tasks == 0
     }
 
     /// Keep an event (already numbered) in the memory tail.
