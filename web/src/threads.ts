@@ -48,3 +48,29 @@ export function workspaceThreads(pane: PaneMeta, panes: Iterable<PaneMeta>): Pan
     : [];
   return [pane, ...mates].sort((a, b) => a.id - b.id);
 }
+
+export interface CloseChoice {
+  action: "settle" | "archive";
+  label: string;
+  note: string;
+  disabled: boolean;
+}
+
+/** What closing a thread's tab offers (#149): Settle when it is finished,
+ * Archive to hide it. Both only while nothing goes on in the thread; a
+ * settled thread can only be archived. */
+export function closeChoices(agent: AgentMeta): CloseChoice[] {
+  if (agent.archived) return [];
+  const disabled = !canPutAside(agent);
+  const settle: CloseChoice = { action: "settle", label: "Settle", note: "if it is finished: it folds under Settled", disabled };
+  const archive: CloseChoice = { action: "archive", label: "Archive", note: "hides it; restore it from Archived", disabled };
+  return agent.settled ? [archive] : [settle, archive];
+}
+
+/** The tab to show after closing `closed` in a pane head: the next one, else
+ * the one before; null when it was the last. */
+export function nextTab(tabs: { id: number }[], closed: number): number | null {
+  const at = tabs.findIndex((t) => t.id === closed);
+  if (at < 0) return null;
+  return (tabs[at + 1] ?? tabs[at - 1])?.id ?? null;
+}

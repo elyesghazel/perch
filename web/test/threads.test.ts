@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import type { AgentMeta, PaneMeta } from "../src/protocol.ts";
-import { archivedThreads, threadChoices } from "../src/threads.ts";
+import { archivedThreads, closeChoices, nextTab, threadChoices } from "../src/threads.ts";
 
 const agent = (over: Partial<AgentMeta> = {}): AgentMeta => ({
   id: "a",
@@ -34,4 +34,30 @@ test("only archived threads are listed as archived", () => {
   const pane = (id: number, a?: AgentMeta) => ({ id, agent: a }) as PaneMeta;
   const list = archivedThreads([pane(1, agent({ archived: true })), pane(2, agent()), pane(3), pane(4, agent({ archived: true }))]);
   assert.deepEqual(list.map((p) => p.id), [4, 1]);
+});
+
+const closing = (a: AgentMeta) => closeChoices(a).map((c) => `${c.action}${c.disabled ? "!" : ""}`);
+
+test("closing a tab asks to settle or archive the thread (#149)", () => {
+  assert.deepEqual(closing(agent()), ["settle", "archive"]);
+  assert.deepEqual(closeChoices(agent()).map((c) => c.label), ["Settle", "Archive"]);
+});
+
+test("a busy thread's tab offers both, but neither can be pressed yet", () => {
+  assert.deepEqual(closing(agent({ busy: true })), ["settle!", "archive!"]);
+  assert.deepEqual(closing(agent({ brief: { state: "writing" } as AgentMeta["brief"] })), ["settle!", "archive!"]);
+});
+
+test("a settled thread's tab can only be archived, an archived one has no ×", () => {
+  assert.deepEqual(closing(agent({ settled: true })), ["archive"]);
+  assert.deepEqual(closing(agent({ archived: true })), []);
+});
+
+test("closing the tab on show moves to the next tab, else the one before", () => {
+  const tabs = [{ id: 1 }, { id: 4 }, { id: 9 }];
+  assert.equal(nextTab(tabs, 4), 9);
+  assert.equal(nextTab(tabs, 9), 4);
+  assert.equal(nextTab(tabs, 1), 4);
+  assert.equal(nextTab([{ id: 3 }], 3), null);
+  assert.equal(nextTab(tabs, 7), null);
 });
