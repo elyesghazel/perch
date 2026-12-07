@@ -2099,6 +2099,8 @@ pub(super) mod tests {
         cfg.presets.retain(|p| p.agent.is_none());
         cfg.presets.push(fake_preset(&dir.join("fake.log")));
         cfg.presets.push(fake_codex_preset(&dir.join("fake.log")));
+        // Tests that want generated titles turn them on.
+        cfg.agents.auto_title = false;
         cfg
     }
 
@@ -2283,6 +2285,9 @@ pub(super) mod tests {
                     }
                     Ok(ServerEvent::Output(pane, bytes)) => self.server.output(pane, bytes),
                     Ok(ServerEvent::Watcher(job)) => self.server.watcher_done(*job),
+                    Ok(ServerEvent::ThreadTitle(pane, agent, title)) => {
+                        self.server.thread_title_done(pane, &agent, title)
+                    }
                     _ => {}
                 }
             }

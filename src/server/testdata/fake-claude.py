@@ -10,7 +10,8 @@
 # shapes of Claude Code 2.1's SDK; perch's handoff brief prompt gets a brief
 # (FAKE_BRIEF=tool asks for a tool first, =html writes markup and a bidi
 # override, =empty writes nothing, =limit hits a usage limit; FAKE_BRIEF_DELAY waits that many seconds
-# before answering); anything else is echoed.
+# before answering); anything else is echoed. A title request (#150) gets
+# FAKE_TITLE back.
 import json, os, re, subprocess, sys, time, uuid
 
 args = sys.argv[1:]
@@ -29,6 +30,18 @@ def record(entry):
             f.write(json.dumps(entry) + "\n")
 
 record({"argv": args})
+# A one-shot title request (#150): FAKE_TITLE is the answer, "fail" fails
+# the way a usage limit does and "hang" never answers.
+if "--no-session-persistence" in args and "--input-format" not in args:
+    record({"title_stdin": sys.stdin.read()})
+    title = os.environ.get("FAKE_TITLE", '"Explain traefik setup."')
+    if title == "hang":
+        time.sleep(60)
+    if title == "fail":
+        print(json.dumps({"type": "result", "is_error": True, "result": "usage limit reached"}))
+        sys.exit(1)
+    print(json.dumps({"type": "result", "subtype": "success", "is_error": False, "result": title}))
+    sys.exit(0)
 prompt_file = arg("--append-system-prompt-file")
 if prompt_file:
     with open(prompt_file) as f:

@@ -422,6 +422,10 @@ pub struct AgentsConfig {
     /// Turns mentioned profiles may start for each other before the room
     /// waits for you (#36). 0: only you bring agents in; at most 20.
     pub room_turns: u8,
+    /// Name a new thread from its first message (#150): with `[small_model]`
+    /// when its `thread_titles` is on, else with a one-shot `claude -p` on
+    /// the user's login; the message's first words when that fails.
+    pub auto_title: bool,
 }
 
 impl AgentsConfig {
@@ -448,6 +452,7 @@ impl Default for AgentsConfig {
             settle_after_days: 0,
             archive_after_days: 0,
             room_turns: 4,
+            auto_title: true,
         }
     }
 }
