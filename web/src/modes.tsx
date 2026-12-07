@@ -234,7 +234,7 @@ export function BypassConfirm({
 }) {
   const name = provider === "codex" ? "Codex" : provider;
   return (
-    <Dialog label="Turn on Bypass" onClose={onCancel} className="bypass-dlg">
+    <Dialog label="Turn on Bypass" size="small" onClose={onCancel}>
       <div
         className="dlg-warn"
         onKeyDown={(e) => {

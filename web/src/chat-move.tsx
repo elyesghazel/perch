@@ -2,7 +2,7 @@
 // chats dir, then start a new thread there with the same provider.
 import { useState } from "react";
 import { basename } from "./model";
-import { Button, Dialog } from "./ui";
+import { Button, Dialog, Field, Input } from "./ui";
 
 export function ChatMove({
   cwd,
@@ -29,26 +29,28 @@ export function ChatMove({
     setBusy(false);
   }
   return (
-    <Dialog label="Turn this chat into a workspace" className="settings wt-dialog" onClose={onClose}>
+    <Dialog label="Turn this chat into a workspace" title="Turn this chat into a workspace" size="small" onClose={onClose}>
       <form
+        className="dialog-stack"
         onKeyDown={(e) => e.key === "Escape" && onClose()}
         onSubmit={(e) => {
           e.preventDefault();
           void submit();
         }}
       >
-        <h2>Turn this chat into a workspace</h2>
-        <p className="muted small">
+        <p className="muted">
           Moves the folder out of Chats to the path below. The chat's thread closes first (its history stays in
           Search); a new thread then starts in the moved folder. The folder stays untrusted.
         </p>
-        <input
-          value={dest}
-          onChange={(e) => setDest(e.target.value)}
-          aria-label="New folder path"
-          spellCheck={false}
-          autoFocus
-        />
+        <Field label="New folder path">
+          <Input
+            className="mono"
+            value={dest}
+            onChange={(e) => setDest(e.target.value)}
+            spellCheck={false}
+            autoFocus
+          />
+        </Field>
         {error && <p className="error small" role="alert">{error}</p>}
         <div className="dialog-actions">
           <Button variant="quiet" onClick={onClose}>
