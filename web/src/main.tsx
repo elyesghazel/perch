@@ -4,6 +4,7 @@ import "@xterm/xterm/css/xterm.css";
 import "./ui/tokens.css";
 import "./ui/ui.css";
 import "./styles.css";
+import "./ui/squircle.css";
 import { App } from "./App";
 import { ContextMenus } from "./context-menu";
 import { guardDrops } from "./files";

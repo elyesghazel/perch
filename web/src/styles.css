@@ -213,6 +213,7 @@ code {
   width: 0.5rem;
   height: 0.5rem;
   border-radius: 50%;
+  corner-shape: round;
   background: var(--text-3);
 }
 .needs .sd,
@@ -266,6 +267,7 @@ code {
   height: 0.375rem;
   margin-right: 0.5rem;
   border-radius: 50%;
+  corner-shape: round;
   background: var(--ok);
   vertical-align: middle;
 }
@@ -302,7 +304,7 @@ code {
   width: min(25rem, calc(100% - 2rem));
   margin: max(calc(12 * var(--vh1)), env(safe-area-inset-top)) auto 2rem;
   padding: 1.5rem;
-  border-radius: 10px;
+  border-radius: var(--r-lg);
   background: var(--chrome);
   box-shadow: var(--shadow);
   overflow-wrap: anywhere;
@@ -509,7 +511,7 @@ code {
 .seg button[aria-pressed="true"] {
   background: var(--raised-2);
   color: var(--text);
-  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.2);
+  box-shadow: var(--shadow-sm);
 }
 
 .zoom {
@@ -1122,7 +1124,8 @@ code {
   position: relative;
   width: 4rem;
   height: 0.3125rem;
-  border-radius: 1rem;
+  border-radius: var(--r-pill);
+  corner-shape: round;
   background: var(--line-2);
 }
 .m-card .m-bar {
@@ -1131,7 +1134,8 @@ code {
 .m-fill {
   position: absolute;
   inset: 0 auto 0 0;
-  border-radius: 1rem;
+  border-radius: var(--r-pill);
+  corner-shape: round;
   background: var(--text-2);
   transition: width 240ms var(--ease);
 }
@@ -1944,7 +1948,8 @@ code {
   height: 2px;
   margin: 0.125rem 0 0.5rem;
   background: var(--line);
-  border-radius: 1px;
+  border-radius: var(--r-pill);
+  corner-shape: round;
   overflow: hidden;
 }
 .plan-progress > span {
@@ -1974,6 +1979,7 @@ code {
   margin-top: 0.125rem;
   border: 1.5px solid var(--text-3);
   border-radius: 50%;
+  corner-shape: round;
   display: flex;
   align-items: center;
   justify-content: center;
@@ -2366,6 +2372,7 @@ code {
   width: 0.375rem;
   height: 0.375rem;
   border-radius: 50%;
+  corner-shape: round;
   background: var(--text-3);
 }
 .port-dot.on {
@@ -2502,6 +2509,7 @@ code {
   width: 0.5rem;
   height: 0.5rem;
   border-radius: 50%;
+  corner-shape: round;
   background: var(--need);
 }
 .permission.open .tool-name {
@@ -2680,7 +2688,7 @@ code {
   display: grid;
   gap: 0.375rem;
   padding: 0.75rem;
-  border-radius: 8px;
+  border-radius: var(--r-lg);
   background: var(--raised);
   font-size: 0.75rem;
 }
@@ -3045,17 +3053,17 @@ code {
 }
 .phone .ask {
   padding: 0.875rem;
-  border-radius: 14px;
+  border-radius: var(--r-xl);
 }
 .phone .reply input {
   height: 2.5rem;
-  border-radius: 10px;
+  border-radius: var(--r-lg);
   font-size: 16px; /* no iOS zoom on focus */
 }
 .phone .button {
   min-height: 2.5rem;
   padding: 0 0.875rem;
-  border-radius: 10px;
+  border-radius: var(--r-lg);
   font-size: 0.875rem;
 }
 .phone .button:not(.primary):not(.quiet):not(.deny) {
@@ -3080,7 +3088,7 @@ code {
 }
 .phone .agent-card {
   padding: 0.875rem;
-  border-radius: 14px;
+  border-radius: var(--r-xl);
 }
 .phone-agents {
   flex: 1;
@@ -3146,7 +3154,7 @@ code {
   min-width: 0;
   height: 2.25rem;
   padding: 0;
-  border-radius: 8px;
+  border-radius: var(--r);
   background: var(--raised-2);
   box-shadow: inset 0 -1px 0 var(--line-2);
   color: var(--text);
@@ -3549,7 +3557,7 @@ button.search-hit:hover {
   overflow-wrap: anywhere;
 }
 .search-snippet mark {
-  border-radius: 2px;
+  border-radius: var(--r-xs);
   background: var(--need-soft);
   color: var(--text);
   box-shadow: 0 0 0 1px color-mix(in srgb, var(--need) 45%, transparent);
@@ -3626,7 +3634,7 @@ button.search-hit:hover {
 }
 .cmp {
   position: relative;
-  border-radius: 0.625rem;
+  border-radius: var(--r-lg);
   background: var(--raised);
   box-shadow: inset 0 0 0 1px var(--line);
   transition: box-shadow 140ms var(--ease);
@@ -3672,6 +3680,7 @@ button.search-hit:hover {
   width: 2rem;
   height: 2rem;
   border-radius: 50%;
+  corner-shape: round;
   background: var(--btn);
   color: var(--btn-ink);
   transition: opacity 140ms var(--ease);
@@ -3692,7 +3701,7 @@ button.search-hit:hover {
   width: 22rem;
   max-width: calc(100% - 0.75rem);
   padding: 0.25rem;
-  border-radius: 0.625rem;
+  border-radius: var(--r-lg);
   background: var(--float);
   box-shadow: var(--shadow);
 }
@@ -3946,6 +3955,7 @@ button.search-hit:hover {
   height: 0.875rem;
   flex: none;
   border-radius: 50%;
+  corner-shape: round;
   border: 1.75px solid var(--work);
   border-left-color: transparent;
   animation: spin 1.1s linear infinite;
@@ -3963,13 +3973,13 @@ button.search-hit:hover {
 .working-esc kbd {
   font: 0.625rem var(--f-ui);
   padding: 0 0.25rem;
-  border-radius: 3px;
+  border-radius: var(--r-xs);
   box-shadow: inset 0 0 0 1px var(--line-2);
 }
 
 /* Composer (24): one rounded box like the home prompt. */
 .composer {
-  border-radius: 0.625rem;
+  border-radius: var(--r-lg);
   background: var(--raised);
   box-shadow: inset 0 0 0 1px var(--line);
 }
@@ -4034,7 +4044,7 @@ button.search-hit:hover {
   gap: 0.375rem;
   height: 1.875rem;
   padding: 0 0.625rem;
-  border-radius: 0.5625rem;
+  border-radius: var(--r);
   box-shadow: inset 0 0 0 1px var(--line);
   color: var(--text-2);
   font-size: 0.75rem;
@@ -4068,7 +4078,7 @@ button.search-hit:hover {
 }
 .needs-list .ag.needs {
   padding-left: 0.5rem;
-  border-radius: 0.5625rem;
+  border-radius: var(--r);
   background: var(--need-soft);
 }
 .needs-list .ag.needs .ag-msg {
@@ -4087,7 +4097,8 @@ button.search-hit:hover {
   height: 1.75rem;
   padding: 0 0.6875rem 0 0.375rem;
   margin-right: 0.25rem;
-  border-radius: 0.875rem;
+  border-radius: var(--r-pill);
+  corner-shape: round;
   background: var(--raised);
   color: var(--text-2);
   font-size: 0.78125rem;
@@ -4132,7 +4143,7 @@ button.search-hit:hover {
   max-height: calc(100 * var(--vh1) - 5rem);
   overflow-y: auto;
   padding: 0.375rem;
-  border-radius: 0.75rem;
+  border-radius: var(--r-lg);
   background: var(--float);
   box-shadow: var(--shadow);
   color: var(--text);
@@ -4159,7 +4170,7 @@ button.search-hit:hover {
   align-items: center;
   column-gap: 0.75rem;
   padding: 0.625rem;
-  border-radius: 0.5625rem;
+  border-radius: var(--r);
 }
 .u-p + .u-p {
   margin-top: 2px;
@@ -4229,7 +4240,7 @@ button.search-hit:hover {
 .u-conf {
   margin: 0.5rem 0.25rem 0.25rem;
   padding: 0.75rem;
-  border-radius: 0.625rem;
+  border-radius: var(--r);
   box-shadow: inset 0 0 0 1px var(--line-2);
   color: var(--text-2);
   font-size: 0.75rem;
@@ -4672,6 +4683,7 @@ button.mode-chip[aria-expanded="true"] {
   width: 2.25rem;
   height: 2.25rem;
   border-radius: 50%;
+  corner-shape: round;
   background: var(--bad-soft);
   color: var(--bad);
 }
@@ -4693,7 +4705,7 @@ button.mode-chip[aria-expanded="true"] {
 .bypass-dlg .button.danger,
 .phone .bypass-dlg .button.danger:not(.primary):not(.quiet) {
   background: var(--bad);
-  color: #fff;
+  color: var(--bad-ink);
 }
 .bypass-dlg .button.danger:hover {
   opacity: 0.9;
@@ -4779,7 +4791,8 @@ button.mode-chip[aria-expanded="true"] {
 .rec {
   margin-left: 0.5rem;
   padding: 1px 6px;
-  border-radius: 999px;
+  border-radius: var(--r-pill);
+  corner-shape: round;
   background: var(--raised-2);
   color: var(--text-2);
   font-size: 0.6875rem;
@@ -4920,6 +4933,7 @@ button.mode-chip[aria-expanded="true"] {
   width: 18px;
   height: 18px;
   border-radius: 50%;
+  corner-shape: round;
   box-shadow: inset 0 0 0 1.5px var(--text-3);
   font-size: 10px;
 }
@@ -5187,6 +5201,7 @@ button.mode-chip[aria-expanded="true"] {
   width: 0.625rem;
   height: 0.625rem;
   border-radius: 50%;
+  corner-shape: round;
   background: var(--need);
   box-shadow: 0 0 0 4px var(--need-soft);
   margin: 0 0.25rem;
@@ -5247,7 +5262,8 @@ button.mode-chip[aria-expanded="true"] {
   flex: 1;
   min-width: 1px;
   max-width: 4px;
-  border-radius: 2px;
+  border-radius: var(--r-pill);
+  corner-shape: round;
   background: var(--need);
   opacity: 0.85;
 }
@@ -5465,7 +5481,7 @@ button.mode-chip[aria-expanded="true"] {
   color: var(--text);
   background: var(--raised);
   border: 1px solid var(--line);
-  border-radius: 6px;
+  border-radius: var(--r);
   padding: 8px;
   font: inherit;
 }
@@ -5531,9 +5547,7 @@ button.mode-chip[aria-expanded="true"] {
   list-style: none;
   border-radius: var(--r);
   background: var(--raised);
-  box-shadow:
-    inset 0 0 0 1px var(--line-2),
-    0 0.5rem 1.5rem rgba(0, 0, 0, 0.28);
+  box-shadow: var(--shadow);
 }
 .mention-menu button {
   display: flex;
@@ -5542,7 +5556,7 @@ button.mode-chip[aria-expanded="true"] {
   width: 100%;
   padding: 0.4rem 0.5rem;
   border: 0;
-  border-radius: 0.375rem;
+  border-radius: var(--r-sm);
   background: transparent;
   color: inherit;
   font: inherit;
@@ -5566,7 +5580,8 @@ button.mode-chip[aria-expanded="true"] {
   min-width: 1.5rem;
   height: 1.5rem;
   padding: 0 0.25rem;
-  border-radius: 999px;
+  border-radius: var(--r-pill);
+  corner-shape: round;
   background: var(--raised-2);
   box-shadow: inset 0 0 0 1px var(--line-2);
   font-size: 0.75rem;
@@ -5613,7 +5628,8 @@ button.mode-chip[aria-expanded="true"] {
   max-width: 100%;
   padding: 0.25rem 0.625rem;
   border: 0;
-  border-radius: 999px;
+  border-radius: var(--r-pill);
+  corner-shape: round;
   background: var(--raised);
   box-shadow: inset 0 0 0 1px var(--line);
   color: inherit;
@@ -5624,7 +5640,8 @@ button.mode-chip[aria-expanded="true"] {
 .room-member .sd {
   width: 0.5rem;
   height: 0.5rem;
-  border-radius: 999px;
+  border-radius: var(--r-pill);
+  corner-shape: round;
 }
 
 /* ------------------------------------------------- composer alignment (#69) */
@@ -6512,6 +6529,7 @@ input[type="radio"] {
   width: 0.4375rem;
   height: 0.4375rem;
   border-radius: 50%;
+  corner-shape: round;
   background: var(--text-3);
 }
 .pr-badge.pass .pr-dot {
@@ -7084,7 +7102,7 @@ input[type="radio"] {
 .context-scrim {
   position: fixed;
   inset: 0;
-  background: var(--scrim, #0008);
+  background: var(--scrim);
   z-index: 300;
 }
 
@@ -7093,7 +7111,7 @@ input[type="radio"] {
   width: auto;
   max-width: none;
   max-height: 65dvh;
-  border-radius: 12px 12px 0 0;
+  border-radius: var(--r-xl) var(--r-xl) 0 0;
   padding-bottom: max(8px, env(safe-area-inset-bottom));
 }
 
@@ -7107,7 +7125,7 @@ input[type="radio"] {
   bottom: 12px;
   z-index: 302;
   border: 1px solid var(--line);
-  border-radius: 8px;
+  border-radius: var(--r);
   background: var(--panel);
   padding: 8px 12px;
 }

@@ -37,13 +37,15 @@
   --bad: #ef6b63;
   --bad-soft: rgba(239, 107, 99, 0.12);
   --paper: #ffffff; /* QR codes stay black on white in both themes */
-  --shadow: 0 12px 32px rgba(0, 0, 0, 0.5), 0 0 0 1px rgba(255, 255, 255, 0.07);
+  /* A float's shadow is a drop plus a hairline; squircle.css draws them apart. */
+  --shadow-c: rgba(0, 0, 0, 0.5);
+  --float-line: rgba(255, 255, 255, 0.07);
+  --shadow: 0 12px 32px var(--shadow-c), 0 0 0 1px var(--float-line);
+  --shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.2); /* a raised segment */
+  --bad-ink: #ffffff; /* text on a solid --bad button */
   --scrim: rgba(0, 0, 0, 0.42);
   /* The logo is monochrome: colour is for state only. */
   --logo-dot: var(--text);
-
-  --r: 6px;
-  --r-sm: 4px;
 
   /* UI zoom and density (settings); 1 and comfortable by default. */
   --zoom: 1;
@@ -105,7 +107,10 @@
   --ok-soft: rgba(30, 122, 68, 0.09);
   --bad: #c4281f;
   --bad-soft: rgba(196, 40, 31, 0.08);
-  --shadow: 0 12px 32px rgba(0, 0, 0, 0.12), 0 0 0 1px rgba(0, 0, 0, 0.08);
+  --shadow-c: rgba(0, 0, 0, 0.12);
+  --float-line: rgba(0, 0, 0, 0.08);
+  --shadow: 0 12px 32px var(--shadow-c), 0 0 0 1px var(--float-line);
+  --shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.1);
   --scrim: rgba(0, 0, 0, 0.18);
   color-scheme: light;
 }
@@ -153,8 +158,20 @@
   --s-5: 1.25rem;
   --s-6: 1.5rem;
   --s-8: 2rem;
-  --r-lg: 8px;
+  /* Corner radii as an iOS designer means them; squircle.css turns them into
+     continuous (G2) corners where the engine can draw them. */
+  --r-xs: 4px; /* code, kbd, tags */
+  --r-sm: 6px; /* menu rows, small chips */
+  --r: 8px; /* buttons, fields, chips */
+  --r-lg: 12px; /* cards, menus, popovers, the composer */
+  --r-xl: 16px; /* dialogs and sheets */
   --r-pill: 999px;
+  /* Control heights: one per size, everywhere. */
+  --h-xs: 1.25rem;
+  --h-sm: 1.5rem;
+  --h: 1.75rem;
+  --h-lg: 2.25rem;
+  --h-touch: 2.75rem;
   --fast: 140ms;
   --med: 180ms;
   --z-sticky: 2;
