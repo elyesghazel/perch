@@ -26,6 +26,7 @@ import { PrBadge, type PrInfo } from "./ship";
 import type { RoomRow, WatchRow, WatchSelection } from "./side-rows";
 import { type GroupKey, groupOf, readClosed, toggleGroup } from "./side-groups";
 import { workspaceRow } from "./side-tree";
+import { useThreadTitle } from "./thread-titles";
 import { IconButton, Pressable } from "./ui";
 
 /** The last two folders of a path: "~/src/perch" stays, "/a/b/c/d" is "…/c/d". */
@@ -118,6 +119,7 @@ export function Sidebar(props: SidebarProps) {
   );
   const waiting = items.length + approvals.length;
   const groups = useClosedGroups();
+  const titleOf = useThreadTitle();
   return (
     <aside className="sidebar">
       {props.machines ?? (
@@ -161,10 +163,10 @@ export function Sidebar(props: SidebarProps) {
             className="ag flat needs"
             ref={contextTarget(() => props.threadContext(pane))}
             onClick={() => props.onPane(ws.id, pane.id)}
-            title={visible(pane.ring?.message || pane.last_message || pane.title)}
+            title={visible(pane.ring?.message || pane.last_message || "") || titleOf(pane)}
           >
             <Avatar pane={pane} state="needs" />
-            <span className="ag-name">{visible(pane.title)}</span>
+            <span className="ag-name">{titleOf(pane)}</span>
             <BypassBadge mode={pane.agent?.permission_mode} />
             <span className="ag-msg">{visible(pane.ring?.message || pane.last_message || "needs you")}</span>
           </Pressable>
@@ -473,6 +475,7 @@ export function splitSettled(agents: AgentNode[]): { shown: AgentNode[]; settled
 
 /** Archived threads (#32): in no workspace until restored. */
 function Archived({ threads, onRestore, context }: { threads: PaneMeta[]; onRestore(pane: PaneMeta): void; context: SidebarProps["threadContext"] }) {
+  const titleOf = useThreadTitle();
   return (
     <div className="side-archived" aria-label="Archived threads">
       <ul className="agents settled-list">
@@ -482,10 +485,10 @@ function Archived({ threads, onRestore, context }: { threads: PaneMeta[]; onRest
               className="ag flat is-settled"
               ref={contextTarget(() => context(pane))}
               onClick={() => onRestore(pane)}
-              title={`Restore ${visible(pane.title)}`}
+              title={`Restore ${titleOf(pane)}`}
             >
               <Avatar pane={pane} />
-              <span className="ag-name">{visible(pane.title)}</span>
+              <span className="ag-name">{titleOf(pane)}</span>
               <span className="ag-msg">{visible(pane.last_message || "") || "archived"}</span>
               <span className="ag-act">
                 <Icon name="refresh" />
@@ -504,6 +507,7 @@ function Archived({ threads, onRestore, context }: { threads: PaneMeta[]; onRest
 function AgentTree(props: TreeProps) {
   const { projects, selectedWs, focused, onWorkspace, onPane, onHistory, prs, groups, dragThreads } = props;
   const [openSettled, setOpenSettled] = useState<Set<string>>(() => new Set());
+  const titleOf = useThreadTitle();
   const workspaceByPane = new Map<PaneId, number>();
   const shownByWorkspace = new Map<number, AgentNode[]>();
   for (const project of projects) {
@@ -549,7 +553,7 @@ function AgentTree(props: TreeProps) {
         const parts = project.workspaces.map((w) => {
           const { shown, settled } = splitSettled(w.agents);
           const rows = nested(shown);
-          const titles = rows.filter((row) => row.depth === 0).map(({ pane }) => visible(pane.title));
+          const titles = rows.filter((row) => row.depth === 0).map(({ pane }) => titleOf(pane));
           return { w, shown, settled, rows, own: workspaceRow(w, headed ? project.label : null, titles, kind === "chats") };
         });
         const settled = parts.flatMap(({ w, settled }) => settled.map((node) => ({ ws: w.ws.id, node })));
@@ -621,11 +625,11 @@ function AgentTree(props: TreeProps) {
                               ref={contextTarget(() => props.threadContext(pane))}
                               style={depth > 1 ? { paddingLeft: `${2.125 + depth * 1.125}rem` } : undefined}
                               onClick={() => onPane(workspaceByPane.get(pane.id) ?? w.ws.id, pane.id)}
-                              title={note || visible(pane.title)}
+                              title={note || titleOf(pane)}
                               {...(dragThreads ? dragRow(pane.id) : undefined)}
                             >
                               <Avatar pane={pane} state={state} />
-                              <span className="ag-name">{visible(pane.title)}</span>
+                              <span className="ag-name">{titleOf(pane)}</span>
                               <BypassBadge mode={pane.agent?.permission_mode} />
                               {helpers > 0 && <span className="ag-ctx">+{helpers} {helpers === 1 ? "helper" : "helpers"}</span>}
                               <span className="ag-msg">{note || activityLabel[state]}</span>
@@ -672,10 +676,10 @@ function AgentTree(props: TreeProps) {
                         className={`ag sub is-settled${ws === selectedWs && pane.id === focused ? " selected" : ""}`}
                         ref={contextTarget(() => props.threadContext(pane))}
                         onClick={() => onPane(ws, pane.id)}
-                        title={pane.agent?.continued_to ? `Continued in ${visible(pane.agent.continued_to.title)}` : visible(pane.title)}
+                        title={pane.agent?.continued_to ? `Continued in ${visible(pane.agent.continued_to.title)}` : titleOf(pane)}
                       >
                         <Avatar pane={pane} />
-                        <span className="ag-name">{visible(pane.title)}</span>
+                        <span className="ag-name">{titleOf(pane)}</span>
                         <span className="ag-msg">{visible(pane.last_message || "") || "settled"}</span>
                       </Pressable>
                     </li>

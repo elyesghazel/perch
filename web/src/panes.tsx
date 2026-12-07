@@ -25,6 +25,7 @@ import { Avatar } from "./sidebar";
 import type { Node, PaneId, PaneMeta, Split, ThreadAction } from "./protocol";
 import { SplitButton } from "./split-button";
 import { TabClose } from "./tab-close";
+import { useThreadTitle } from "./thread-titles";
 import { PANE_DRAG, type Side, draggedPane, dragged, sideAt } from "./splits";
 import { PaneTerminal, type SizeInfo, type TermEvents, type Terminals } from "./terminal";
 
@@ -176,6 +177,7 @@ function ThreadTabs({ pane, state, threads, open, live, onAction }: {
   onAction?: (meta: PaneMeta, action: ThreadAction) => void;
 }) {
   const [closing, setClosing] = useState<PaneMeta | null>(null);
+  const titleOf = useThreadTitle();
   const cancel = useCallback(() => setClosing(null), []);
   function pick(meta: PaneMeta, action: ThreadAction) {
     setClosing(null);
@@ -188,7 +190,7 @@ function ThreadTabs({ pane, state, threads, open, live, onAction }: {
     <nav className="pane-tabs" aria-label="Threads in this folder">
       {threads.map((t) => {
         const on = t.id === pane;
-        const title = visible(t.title);
+        const title = titleOf(t);
         const close = onAction && t.agent && closeChoices(t.agent).length > 0 && (
           <IconButton size="small" className="pane-tab-x" label={`Close ${title}`}
             disabled={!live} onClick={() => setClosing(t)}>

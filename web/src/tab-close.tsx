@@ -4,7 +4,7 @@
 import { useEffect } from "react";
 import type { PaneMeta, ThreadAction } from "./protocol";
 import { closeChoices } from "./threads";
-import { visible } from "./visible";
+import { useThreadTitle } from "./thread-titles";
 import { Button, Dialog } from "./ui";
 
 export function TabClose({ meta, live, onPick, onCancel }: {
@@ -13,7 +13,7 @@ export function TabClose({ meta, live, onPick, onCancel }: {
   onPick(action: ThreadAction): void;
   onCancel(): void;
 }) {
-  const title = visible(meta.title);
+  const title = useThreadTitle()(meta);
   const choices = meta.agent ? closeChoices(meta.agent) : [];
   const ready = choices.some((c) => !c.disabled);
   // Esc closes this and nothing behind it (an open chat stops its turn on Esc).

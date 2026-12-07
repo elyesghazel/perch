@@ -7,6 +7,7 @@ import { activity, activityLabel } from "./model";
 import { PaneBox, type PaneHost } from "./panes";
 import type { PaneId, PaneMeta } from "./protocol";
 import { BypassBadge } from "./modes";
+import { useThreadTitle } from "./thread-titles";
 import { IconButton, Pressable } from "./ui";
 
 export type PhoneView = "home" | "inbox" | "overview" | "watchers" | "agents" | "search" | "term";
@@ -60,6 +61,7 @@ const keys: { key: Key; label: string; aria: string }[] = [
 const keepFocus = (event: ReactPointerEvent) => event.preventDefault();
 
 export function Phone(props: PhoneProps) {
+  const titleOf = useThreadTitle();
   const { view, current } = props;
   const tabs: { id: PhoneView; label: string; icon: IconName; count?: number }[] = [
     { id: "inbox", label: "Inbox", icon: "inbox", count: props.inboxCount },
@@ -94,7 +96,7 @@ export function Phone(props: PhoneProps) {
           </IconButton>
           <div className="ph-title-s">
             <b>
-              {current.title} <BypassBadge mode={current.agent?.permission_mode} />
+              {titleOf(current)} <BypassBadge mode={current.agent?.permission_mode} />
             </b>
             <span>{[props.wsLabel, current.branch].filter(Boolean).join(" / ") || current.cwd || ""}</span>
           </div>
