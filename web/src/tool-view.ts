@@ -1,0 +1,133 @@
+// How a tool call reads in the chat: an icon, a past-tense label and the one
+// thing it acted on, instead of the tool's raw name and its JSON input.
+import type { IconName } from "./icons.tsx";
+
+export interface ToolView {
+  icon: IconName;
+  /** "Read", "Searched the web"; the tool's own name when it is not known. */
+  label: string;
+  /** What it acted on, in one line. */
+  what: string;
+  /** A helper agent the call started (Claude's Task/Agent tool). */
+  helper?: { title: string; kind: string };
+}
+
+const field = (input: unknown, ...keys: string[]): string => {
+  if (!input || typeof input !== "object") return "";
+  const o = input as Record<string, unknown>;
+  for (const k of keys) if (typeof o[k] === "string" && o[k]) return o[k] as string;
+  return "";
+};
+
+/** The last few parts of a path, so the file name always shows. */
+export function shortPath(path: string, parts = 3): string {
+  const bits = path.split("/").filter(Boolean);
+  return bits.length > parts ? `…/${bits.slice(-parts).join("/")}` : path;
+}
+
+/** A URL without its scheme and a trailing slash. */
+function shortUrl(url: string): string {
+  return url.replace(/^https?:\/\//, "").replace(/\/$/, "");
+}
+
+/** `mcp__server__tool` as "server: tool". */
+function mcpName(name: string): string | null {
+  const m = /^mcp__(.+?)__(.+)$/.exec(name);
+  if (!m) return null;
+  const server = m[1].replace(/^claude_ai_/, "").replaceAll("_", " ");
+  return `${server}: ${m[2].replaceAll("_", " ")}`;
+}
+
+/** `summary` is the input's one-line summary, used when nothing better fits. */
+export function toolView(name: string, input: unknown, summary: string): ToolView {
+  const key = name.toLowerCase();
+  switch (key) {
+    case "bash":
+    case "shell":
+    case "exec_command":
+    case "local_shell":
+      return { icon: "term", label: "Ran", what: summary };
+    case "read":
+    case "read_file":
+    case "view": {
+      const path = field(input, "file_path", "path");
+      return { icon: "file", label: "Read", what: path ? shortPath(path) : summary };
+    }
+    case "write":
+    case "create_file": {
+      const path = field(input, "file_path", "path");
+      return { icon: "pencil", label: "Wrote", what: path ? shortPath(path) : summary };
+    }
+    case "edit":
+    case "multiedit":
+    case "notebookedit":
+    case "apply_patch":
+    case "str_replace":
+    case "file_change": {
+      const path = field(input, "file_path", "notebook_path", "path");
+      return { icon: "pencil", label: "Edited", what: path ? shortPath(path) : summary.replace(/^edit /, "") };
+    }
+    case "grep":
+    case "glob":
+    case "search":
+    case "find": {
+      const pattern = field(input, "pattern", "query");
+      const where = field(input, "path");
+      return { icon: "search", label: "Searched", what: pattern ? (where ? `${pattern} in ${shortPath(where, 2)}` : pattern) : summary };
+    }
+    case "websearch":
+    case "web_search":
+      return { icon: "globe", label: "Searched the web", what: field(input, "query", "q") || summary };
+    case "webfetch":
+    case "web_fetch":
+    case "fetch": {
+      const url = field(input, "url");
+      return { icon: "link", label: "Opened", what: url ? shortUrl(url) : summary };
+    }
+    case "todowrite":
+    case "update_plan":
+      return { icon: "listCheck", label: "Updated the plan", what: "" };
+    case "askuserquestion":
+      return { icon: "chat", label: "Asked", what: summary };
+    case "subagenthandback": {
+      const message = field(input, "message", "result", "summary");
+      return { icon: "users", label: "Handed back", what: message ? thoughtLine(message) : "" };
+    }
+    case "task":
+    case "agent": {
+      const title = field(input, "description") || "Helper agent";
+      const kind = field(input, "subagent_type");
+      return { icon: "users", label: title, what: "", helper: { title, kind: kind === "general-purpose" ? "" : kind } };
+    }
+  }
+  const mcp = mcpName(name);
+  if (mcp) return { icon: "bolt", label: mcp, what: summary === "{}" ? "" : summary };
+  return { icon: "bolt", label: name || "Tool", what: summary === "{}" ? "" : summary };
+}
+
+/** A thought's first line, without markdown emphasis, for its collapsed row. */
+export function thoughtLine(text: string): string {
+  const line = text.split(/\r?\n/).map((l) => l.trim()).find(Boolean) ?? "";
+  return line.replace(/^#+\s*/, "").replace(/\*\*|__|`/g, "");
+}
+
+const RUN_NOUN: Record<string, [string, string]> = {
+  Ran: ["command", "commands"],
+  Read: ["file", "files"],
+  Edited: ["file", "files"],
+  Wrote: ["file", "files"],
+  Opened: ["page", "pages"],
+  Searched: ["search", "searches"],
+  "Searched the web": ["web search", "web searches"],
+};
+
+/** A folded run of tool calls: "Ran 8 commands", or "Used 5 tools" when they differ. */
+export function runTitle(labels: string[]): string {
+  const first = labels[0] ?? "";
+  const noun = RUN_NOUN[first];
+  if (noun && labels.every((l) => l === first)) {
+    const verb = first.startsWith("Searched") ? "Ran" : first;
+    return `${verb} ${labels.length} ${noun[1]}`;
+  }
+  return `Used ${labels.length} tools`;
+}

@@ -5,6 +5,7 @@
 import type { ReactNode } from "react";
 import { Icon } from "../icons.tsx";
 import {
+  ActivityRow,
   Badge, Button, ButtonLink, Card, Checkbox, Chip, Count, Dialog, EmptyState, IconButton, Input, Kbd, ListRow, Menu,
   MenuItem, MenuSeparator, Popover, Pressable, RadioCard, RingAvatar, RowStatus, Segmented, Select, SettingRow,
   SettingsGroup, Skeleton, SwitchRow, Tabs, Textarea, Toast, Toggle, Tooltip,
@@ -138,6 +139,20 @@ function Components({ id }: { id: string }) {
           <RadioCard name={`${id}-radio`} title="Not selected" checked={false} onSelect={noop}>One sentence about this one.</RadioCard>
           <RadioCard name={`${id}-radio`} title="Disabled" checked={false} disabled>Not available yet.</RadioCard>
         </div>
+      </Section>
+      <Section title="Activity rows">
+        <ActivityRow quiet icon={<Icon name="brain" />} title="I need to check the page, so I'll send the web-fetch agent to look at it. The repo is new.">
+          <div className="act-prose">The full thought opens here.</div>
+        </ActivityRow>
+        <ActivityRow icon={<Icon name="globe" />} title="Searched the web" detail="stealth-model Qwen4 hugging face" meta="1.8s">
+          <pre>{'{ "query": "stealth-model Qwen4 hugging face" }'}</pre>
+        </ActivityRow>
+        <ActivityRow icon={<Icon name="file" />} title="Read" detail="…/web/src/agent.tsx" meta="0.1s" />
+        <ActivityRow icon={<Icon name="term" />} title="Ran" detail="npm test" state="running" />
+        <ActivityRow icon={<Icon name="term" />} title="Ran" detail="cargo build" state="failed" meta="12.4s">
+          <pre>error[E0308]: mismatched types</pre>
+        </ActivityRow>
+        <ActivityRow icon={<Icon name="users" />} title="Inspect Hugging Face repo page" sub="Running · web-fetch" state="running" meta="2s" />
       </Section>
       <Section title="Tabs, popover, menu, tooltip">
         <Tabs label="Views" value="a" tabs={[{ value: "a", label: "Thread" }, { value: "b", label: "Changes" }]} onChange={noop} />

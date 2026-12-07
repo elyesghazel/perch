@@ -84,13 +84,15 @@
   --bad: #ef6b63;
   --bad-soft: rgba(239, 107, 99, 0.12);
   --paper: #ffffff; /* QR codes stay black on white in both themes */
-  --shadow: 0 12px 32px rgba(0, 0, 0, 0.5), 0 0 0 1px rgba(255, 255, 255, 0.07);
+  /* A float's shadow is a drop plus a hairline; squircle.css draws them apart. */
+  --shadow-c: rgba(0, 0, 0, 0.5);
+  --float-line: rgba(255, 255, 255, 0.07);
+  --shadow: 0 12px 32px var(--shadow-c), 0 0 0 1px var(--float-line);
+  --shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.2); /* a raised segment */
+  --bad-ink: #ffffff; /* text on a solid --bad button */
   --scrim: rgba(0, 0, 0, 0.42);
   /* The logo is monochrome: colour is for state only. */
   --logo-dot: var(--text);
-
-  --r: 6px;
-  --r-sm: 4px;
 
   /* UI zoom and density (settings); 1 and comfortable by default. */
   --zoom: 1;
@@ -152,7 +154,10 @@
   --ok-soft: rgba(30, 122, 68, 0.09);
   --bad: #c4281f;
   --bad-soft: rgba(196, 40, 31, 0.08);
-  --shadow: 0 12px 32px rgba(0, 0, 0, 0.12), 0 0 0 1px rgba(0, 0, 0, 0.08);
+  --shadow-c: rgba(0, 0, 0, 0.12);
+  --float-line: rgba(0, 0, 0, 0.08);
+  --shadow: 0 12px 32px var(--shadow-c), 0 0 0 1px var(--float-line);
+  --shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.1);
   --scrim: rgba(0, 0, 0, 0.18);
   color-scheme: light;
 }
@@ -188,11 +193,18 @@
    phone  (max-width: 720px), (pointer: coarse) and (max-height: 500px)
    narrow (max-width: 40rem) */
 :root {
+  --t-2xs: 0.625rem; /* step numbers, tiny badges */
   --t-xs: 0.6875rem;
   --t-s: 0.75rem;
   --t-m: 0.8125rem;
   --t-l: 0.9375rem;
+  --t-h: 1.0625rem; /* headings in dialogs and rendered markdown */
   --t-xl: 1.25rem;
+  --t-2xl: 1.375rem; /* the phone's page title */
+  --t-code: 0.92em; /* inline code, relative to its text */
+  /* Text fields on a phone: below 16px iOS zooms the page on focus. */
+  --t-input: 16px;
+  --t-root: 16px; /* 1rem before the UI zoom */
   --s-1: 0.25rem;
   --s-2: 0.5rem;
   --s-3: 0.75rem;
@@ -200,8 +212,20 @@
   --s-5: 1.25rem;
   --s-6: 1.5rem;
   --s-8: 2rem;
-  --r-lg: 8px;
+  /* Corner radii as an iOS designer means them; squircle.css turns them into
+     continuous (G2) corners where the engine can draw them. */
+  --r-xs: 4px; /* code, kbd, tags */
+  --r-sm: 6px; /* menu rows, small chips */
+  --r: 8px; /* buttons, fields, chips */
+  --r-lg: 12px; /* cards, menus, popovers, the composer */
+  --r-xl: 16px; /* dialogs and sheets */
   --r-pill: 999px;
+  /* Control heights: one per size, everywhere. */
+  --h-xs: 1.25rem;
+  --h-sm: 1.5rem;
+  --h: 1.75rem;
+  --h-lg: 2.25rem;
+  --h-touch: 2.75rem;
   --fast: 140ms;
   --med: 180ms;
   --z-sticky: 2;
@@ -247,6 +271,7 @@ kbd {
   width: var(--av);
   height: var(--av);
   border-radius: 50%;
+  corner-shape: round;
   background: var(--raised-2);
   color: var(--text-2);
   transition: outline-color 200ms var(--ease);
@@ -265,6 +290,7 @@ kbd {
   position: absolute;
   inset: -3.5px;
   border-radius: 50%;
+  corner-shape: round;
   border: 1.75px solid var(--ring, transparent);
   pointer-events: none;
 }
@@ -287,6 +313,7 @@ kbd {
   position: absolute;
   inset: -3.5px;
   border-radius: 50%;
+  corner-shape: round;
   border: 1.75px solid var(--work);
   border-left-color: transparent;
   animation: spin 1.6s linear infinite;
@@ -309,7 +336,7 @@ kbd {
   border-radius: var(--r-sm);
   background: var(--need-soft);
   color: var(--need);
-  font-size: 0.6875rem;
+  font-size: var(--t-xs);
   font-weight: 500;
   line-height: 1;
   font-variant-numeric: tabular-nums;
@@ -320,21 +347,22 @@ kbd {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  gap: 0.5rem;
-  height: 1.75rem;
-  padding: 0 0.75rem;
+  gap: var(--s-2);
+  height: var(--h);
+  padding: 0 var(--s-3);
   border: 1px solid var(--btn-2-line);
   border-radius: var(--r);
   background: var(--btn-2);
   color: var(--text);
   font-size: var(--fs);
   font-weight: 500;
+  text-decoration: none;
   white-space: nowrap;
   cursor: pointer;
   transition:
-    background-color 140ms var(--ease),
-    opacity 140ms var(--ease),
-    transform 140ms var(--ease);
+    background-color var(--fast) var(--ease),
+    opacity var(--fast) var(--ease),
+    transform var(--fast) var(--ease);
 }
 .button:hover {
   background: color-mix(in srgb, var(--btn-2) 88%, var(--text));
@@ -361,6 +389,11 @@ kbd {
   background: var(--hover);
   color: var(--text);
 }
+/* A quiet button that toggles a view shows that it is on. */
+.button.quiet[aria-pressed="true"] {
+  background: var(--sel);
+  color: var(--text);
+}
 .button.deny {
   border-color: transparent;
   background: transparent;
@@ -369,22 +402,35 @@ kbd {
 .button.deny:hover {
   background: var(--bad-soft);
 }
-.button:disabled {
+.button:disabled,
+.icon-btn:disabled,
+.chip:disabled,
+.pop-o:disabled,
+.a-switch:disabled,
+.k-input:disabled {
   opacity: 0.5;
-  cursor: default;
   transform: none;
 }
 
 .icon-btn {
   display: inline-grid;
   place-items: center;
-  width: 1.75rem;
-  height: 1.75rem;
+  width: var(--h);
+  height: var(--h);
   border-radius: var(--r);
   color: var(--text-2);
   transition:
-    background-color 140ms var(--ease),
-    color 140ms var(--ease);
+    background-color var(--fast) var(--ease),
+    color var(--fast) var(--ease);
+}
+.icon-btn.is-small {
+  width: var(--h-sm);
+  height: var(--h-sm);
+  border-radius: var(--r-sm);
+}
+.icon-btn.is-large {
+  width: var(--h-lg);
+  height: var(--h-lg);
 }
 .icon-btn:hover {
   background: var(--hover);
@@ -395,24 +441,18 @@ kbd {
   display: inline-flex;
   align-items: center;
   gap: 0.375rem;
-  height: 1.625rem;
-  padding: 0 0.5rem;
+  height: var(--h);
+  padding: 0 var(--s-2);
   border-radius: var(--r-sm);
   color: var(--text-2);
-  font-size: 0.75rem;
+  font-size: var(--t-s);
   white-space: nowrap;
-  transition: background-color 140ms var(--ease);
+  transition: background-color var(--fast) var(--ease);
 }
 .chip:not(.is-static):not(:disabled):hover,
 .chip[aria-expanded="true"] {
   background: var(--hover);
   color: var(--text);
-}
-/* A chip that can't be used yet looks it; its title says why (#105). */
-.chip:disabled,
-button.mode-chip:disabled {
-  opacity: 0.45;
-  cursor: not-allowed;
 }
 .chip .icon {
   width: 0.875rem;
@@ -431,6 +471,35 @@ button.mode-chip:disabled {
   width: 0.75rem;
   height: 0.75rem;
 }
+/* The small chip is the mode badge of a pane header. */
+.chip.is-small {
+  gap: var(--s-1);
+  height: var(--h-xs);
+  padding: 0 0.375rem 0 0.3125rem;
+  background: var(--raised-2);
+  font-size: var(--t-xs);
+  font-weight: 500;
+}
+.chip.is-small .icon {
+  width: 0.75rem;
+  height: 0.75rem;
+  color: inherit;
+}
+.chip.is-small .cv {
+  width: 0.625rem;
+  height: 0.625rem;
+  opacity: 0.7;
+}
+/* A chip in a state that needs care, e.g. Bypass. */
+.chip.is-bad,
+.chip.is-bad:not(:disabled):hover,
+.chip.is-bad .icon {
+  background: var(--bad-soft);
+  color: var(--bad);
+}
+.chip.is-small.is-bad {
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--bad) 45%, transparent);
+}
 .segmented {
   display: inline-flex;
   align-items: center;
@@ -440,7 +509,7 @@ button.mode-chip:disabled {
   background: var(--raised);
 }
 .segmented .button {
-  height: 1.5rem;
+  height: var(--h-sm);
   padding: 0 0.625rem;
   border: 0;
   border-radius: var(--r-sm);
@@ -455,7 +524,7 @@ button.mode-chip:disabled {
 .segmented .button.primary {
   background: var(--raised-2);
   color: var(--text);
-  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.2);
+  box-shadow: var(--shadow-sm);
   opacity: 1;
 }
 .a-switch {
@@ -466,7 +535,8 @@ button.mode-chip:disabled {
   width: 30px;
   height: 18px;
   margin: 0;
-  border-radius: 9px;
+  border-radius: var(--r-pill);
+  corner-shape: round;
   background: var(--raised-2);
   box-shadow: inset 0 0 0 1px var(--line-2);
   cursor: pointer;
@@ -480,6 +550,7 @@ button.mode-chip:disabled {
   width: 12px;
   height: 12px;
   border-radius: 50%;
+  corner-shape: round;
   background: var(--text-3);
   transition: transform 160ms ease, background-color 140ms ease;
 }
@@ -490,14 +561,6 @@ button.mode-chip:disabled {
 .a-switch:checked::after {
   transform: translateX(12px);
   background: var(--btn-ink);
-}
-.a-switch:disabled {
-  opacity: 0.5;
-  cursor: not-allowed;
-}
-.a-switch:focus-visible {
-  outline: 2px solid var(--focus);
-  outline-offset: 2px;
 }
 .backdrop {
   position: fixed;
@@ -515,17 +578,51 @@ button.mode-chip:disabled {
   max-height: calc(70 * var(--vh1));
   display: flex;
   flex-direction: column;
-  border-radius: 8px;
+  border-radius: var(--r-xl);
   background: var(--float);
   box-shadow: var(--shadow);
   overflow: hidden;
-  animation: rise 180ms var(--ease);
+  animation: rise var(--med) var(--ease);
+}
+.dialog.is-small {
+  width: min(27.5rem, 100%);
+}
+.dialog.is-large {
+  width: min(56rem, 100%);
+  height: calc(80 * var(--vh1));
+  max-height: calc(84 * var(--vh1));
+}
+/* A dialog with a kit title: the heading, then the body, padded as one. */
+.dialog-body {
+  display: grid;
+  gap: var(--s-2);
+  min-height: 0;
+  padding: var(--s-3) var(--s-4) var(--s-4);
+  overflow-y: auto;
+}
+.dialog-body p {
+  margin: 0;
+}
+.dialog-h {
+  display: flex;
+  align-items: center;
+  min-height: var(--h);
+  margin: 0;
+  font-size: var(--t-l);
+  font-weight: 500;
+}
+.dialog-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: var(--s-2);
+  margin-top: var(--s-3);
 }
 
 /* ---------------------------------------------------------------- fields */
 
 .k-input {
-  height: 2rem;
+  height: var(--h);
   min-width: 0;
   padding: 0 0.625rem;
   border: 0;
@@ -546,7 +643,6 @@ button.mode-chip:disabled {
     0 0 0 3px var(--hover);
 }
 .k-input:disabled {
-  opacity: 0.5;
   cursor: not-allowed;
 }
 .k-input[aria-invalid="true"] {
@@ -559,8 +655,18 @@ button.mode-chip:disabled {
   line-height: 1.45;
   resize: vertical;
 }
+/* Drawn by perch, not the platform: a native select clips its value in
+   WebKitGTK (#125). The text sits on a line as tall as the box. */
 .k-select {
-  padding-right: 0.375rem;
+  appearance: none;
+  -webkit-appearance: none;
+  max-width: 100%;
+  padding: 0 1.625rem 0 0.625rem;
+  background: var(--inset)
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 24 24' fill='none' stroke='%23888' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E")
+    no-repeat right 0.375rem center / 0.875rem;
+  line-height: var(--h);
+  text-overflow: ellipsis;
   cursor: pointer;
 }
 .k-select option {
@@ -627,28 +733,30 @@ button:disabled {
   cursor: default;
 }
 .button[title]:disabled,
-.icon-btn[title]:disabled {
+.icon-btn[title]:disabled,
+.chip[title]:disabled {
   cursor: not-allowed;
-}
-.icon-btn:disabled {
-  opacity: 0.4;
-  transform: none;
 }
 .icon-btn:disabled:hover {
   background: transparent;
 }
 .button.danger {
   border-color: var(--bad);
-  background: transparent;
-  color: var(--bad);
+  background: var(--bad);
+  color: var(--bad-ink);
 }
 .button.danger:hover {
-  background: var(--bad-soft);
+  opacity: 0.9;
 }
-.button.small-btn {
-  height: 1.5rem;
-  padding: 0 0.5rem;
+.button.is-small {
+  gap: var(--s-1);
+  height: var(--h-sm);
+  padding: 0 var(--s-2);
   font-size: var(--fs-s);
+}
+.button.is-large {
+  height: var(--h-lg);
+  padding: 0 var(--s-4);
 }
 button.is-loading {
   cursor: progress;
@@ -661,6 +769,7 @@ button.is-loading::after {
   border: 1.5px solid currentColor;
   border-left-color: transparent;
   border-radius: 50%;
+  corner-shape: round;
   animation: spin 900ms linear infinite;
 }
 
@@ -684,8 +793,96 @@ button.is-loading::after {
 
 /* ---------------------------------------------------------------- menus, tabs, toast, tooltip */
 
+/* Popovers and menus. A screen places them (position, width); the kit
+   draws them. */
+.pop {
+  padding: var(--s-1);
+  border-radius: var(--r-lg);
+  background: var(--float);
+  box-shadow: var(--shadow);
+  color: var(--text);
+  font-size: var(--fs);
+  text-align: left;
+  white-space: normal;
+}
+.k-menu {
+  max-height: calc(100 * var(--vh1) - var(--s-4));
+  overflow-y: auto;
+}
+.pop-h {
+  padding: 0.375rem var(--s-2) 0.125rem;
+  color: var(--text-3);
+  font-size: var(--t-xs);
+  font-weight: 500;
+}
+.pop-o {
+  display: flex;
+  align-items: center;
+  gap: var(--s-2);
+  width: 100%;
+  height: var(--h);
+  padding: 0 var(--s-2);
+  border-radius: var(--r-sm);
+  text-align: left;
+  white-space: nowrap;
+}
+.pop-o:hover,
+.pop-o[aria-selected="true"],
 .k-menu .pop-o:focus-visible {
   background: var(--hover);
+}
+.pop-o:disabled:hover {
+  background: transparent;
+}
+.pop-o .icon,
+.pop-o .pmark {
+  width: 0.875rem;
+  height: 0.875rem;
+  flex: none;
+  color: var(--text-3);
+}
+.pop-o .r {
+  margin-left: auto;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  font-size: var(--t-xs);
+}
+.pop-o .ok {
+  color: var(--ok);
+}
+/* A row with a second line of help. */
+.pop-o.tall {
+  align-items: flex-start;
+  height: auto;
+  min-height: var(--h);
+  padding: 0.4375rem var(--s-2);
+  white-space: normal;
+}
+.pop-o.tall > .icon:first-child {
+  margin-top: 0.125rem;
+}
+.pop-t {
+  display: grid;
+  flex: 1;
+  gap: 1px;
+  line-height: 1.35;
+  color: var(--text);
+}
+.pop-t .faint {
+  font-size: var(--t-xs);
+}
+.pop-o.is-danger,
+.pop-o.is-danger .pop-t,
+.pop-o.is-danger > .icon:first-child {
+  color: var(--bad);
+}
+.pop-o.is-danger .pop-t .faint {
+  color: color-mix(in srgb, var(--bad) 70%, var(--text-3));
+}
+.pop-sep {
+  height: 1px;
+  margin: var(--s-1) 0;
+  background: var(--line);
 }
 .k-tabs {
   display: flex;
@@ -693,7 +890,7 @@ button.is-loading::after {
   border-bottom: 1px solid var(--line);
 }
 .k-tab {
-  height: 2rem;
+  height: var(--h-lg);
   padding: 0 var(--s-3);
   border-bottom: 2px solid transparent;
   color: var(--text-2);
@@ -733,6 +930,7 @@ button.is-loading::after {
   width: 0.375rem;
   height: 0.375rem;
   border-radius: 50%;
+  corner-shape: round;
   background: var(--ok);
 }
 .k-toast.bad::before {
@@ -770,9 +968,10 @@ button.is-loading::after {
 .k-badge {
   display: inline-flex;
   align-items: center;
-  height: 1.125rem;
+  height: var(--h-xs);
   padding: 0 var(--s-2);
   border-radius: var(--r-pill);
+  corner-shape: round;
   background: var(--raised-2);
   color: var(--text-2);
   font-size: var(--t-xs);
@@ -798,7 +997,7 @@ button.is-loading::after {
   display: flex;
   align-items: center;
   gap: var(--s-3);
-  min-height: 2.5rem;
+  min-height: var(--h-lg);
   padding: var(--s-1) var(--s-2);
   border-radius: var(--r);
 }
@@ -929,6 +1128,7 @@ button.is-loading::after {
   width: 0.375rem;
   height: 0.375rem;
   border-radius: 50%;
+  corner-shape: round;
   background: var(--need);
 }
 .k-status.bad .k-status-dot {
@@ -941,21 +1141,31 @@ button.is-loading::after {
   background: var(--text-3);
 }
 
-/* ---------------------------------------------------------------- phone sizes */
+/* ---------------------------------------------------------------- touch sizes */
 
-@media (max-width: 720px), (pointer: coarse) and (max-height: 500px) {
+/* The phone layout and touch screens: every control is a touch target. */
+@media (max-width: 720px), (pointer: coarse) {
   .button,
+  .icon-btn,
   .k-input,
-  .k-tab {
-    min-height: 2.5rem;
-  }
-  .button.small-btn,
-  .segmented .button {
-    min-height: 2rem;
+  .k-tab,
+  .pop-o {
+    min-height: var(--h-touch);
   }
   .icon-btn {
-    min-width: 2.5rem;
-    min-height: 2.5rem;
+    min-width: var(--h-touch);
+  }
+  .button.is-small,
+  .icon-btn.is-small,
+  .segmented .button,
+  .chip:not(.is-small) {
+    min-height: var(--h-lg);
+  }
+  .icon-btn.is-small {
+    min-width: var(--h-lg);
+  }
+  .k-select {
+    line-height: var(--h-touch);
   }
   .k-textarea {
     min-height: 5rem;
@@ -967,6 +1177,183 @@ button.is-loading::after {
   .k-set-row {
     min-height: 3.5rem;
   }
+}
+/* On a phone the large dialog is a sheet over the whole screen. */
+@media (max-width: 720px), (pointer: coarse) and (max-height: 500px) {
+  .backdrop:has(> .dialog.is-large) {
+    padding: 0;
+  }
+  .dialog.is-large {
+    width: 100%;
+    height: 100%;
+    max-height: 100%;
+    border-radius: 0;
+  }
+}
+
+/* Activity rows: what an agent did, one quiet 28px line each. */
+.act {
+  flex-shrink: 0;
+  min-width: 0;
+  border-radius: var(--r-sm);
+}
+.act-head {
+  display: flex;
+  align-items: center;
+  gap: var(--s-2);
+  min-height: var(--h-sm);
+  padding: 0 var(--s-2);
+  border-radius: var(--r-sm);
+  color: var(--text-2);
+  font-size: var(--fs-s);
+  list-style: none;
+  min-width: 0;
+}
+.act-head::-webkit-details-marker {
+  display: none;
+}
+summary.act-head {
+  cursor: pointer;
+  transition: background var(--fast) var(--ease);
+}
+summary.act-head:hover {
+  background: var(--hover);
+}
+summary.act-head:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: -2px;
+}
+.act-icon {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 1rem;
+  height: 1rem;
+  color: var(--text-3);
+}
+.act-icon > .icon {
+  width: 1rem;
+  height: 1rem;
+}
+.act-text {
+  display: grid;
+  flex: 1;
+  min-width: 0;
+}
+.act-line {
+  display: flex;
+  align-items: baseline;
+  gap: var(--s-2);
+  min-width: 0;
+}
+.act-title {
+  flex: none;
+  color: var(--text);
+  white-space: nowrap;
+}
+.act-detail {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--text-3);
+  font-family: var(--f-mono);
+  font-size: var(--t-xs);
+}
+.act-sub {
+  color: var(--text-3);
+  font-size: var(--t-xs);
+}
+.act.quiet .act-title {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  color: var(--text-2);
+}
+.act.tall > .act-head {
+  min-height: var(--h-lg);
+  padding-block: var(--s-1);
+}
+.act.tall .act-title {
+  font-weight: var(--w-h);
+}
+.act.tall .act-icon {
+  width: 1.5rem;
+  height: 1.5rem;
+}
+.act-meta {
+  flex: none;
+  color: var(--text-3);
+  font-size: var(--t-xs);
+  font-variant-numeric: tabular-nums;
+}
+.act-spin {
+  flex: none;
+  width: 0.75rem;
+  height: 0.75rem;
+  border-radius: 50%;
+  corner-shape: round;
+  border: 1.5px solid var(--work);
+  border-left-color: transparent;
+  animation: spin 1.1s linear infinite;
+}
+.act-chev {
+  flex: none;
+  width: 0.875rem;
+  height: 0.875rem;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  color: var(--text-3);
+  opacity: 0;
+  transition: transform var(--fast) var(--ease), opacity var(--fast) var(--ease);
+}
+summary.act-head:hover > .act-chev,
+summary.act-head:focus-visible > .act-chev,
+.act[open] > .act-head > .act-chev {
+  opacity: 1;
+}
+.act[open] > .act-head > .act-chev {
+  transform: rotate(90deg);
+}
+.act.failed .act-icon,
+.act.failed .act-meta {
+  color: var(--bad);
+}
+.act-body {
+  margin: var(--s-1) 0 var(--s-2) calc(var(--s-2) + 0.5rem);
+  padding-left: var(--s-3);
+  border-left: 1px solid var(--line);
+  min-width: 0;
+}
+.act-body > pre {
+  margin: 0;
+  border: 0;
+  padding: var(--s-2) var(--s-3);
+  border-radius: var(--r-sm);
+  background: var(--inset);
+  font: var(--t-xs) / 1.5 var(--f-mono);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  max-height: 18rem;
+  overflow: auto;
+}
+.act-body > pre + pre {
+  margin-top: var(--s-1);
+}
+.act.failed .act-body > pre:last-child {
+  color: var(--bad);
+}
+.act-body > .act-prose {
+  color: var(--text-2);
+  font-size: var(--fs-s);
+  line-height: 1.55;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
 }
 
 * {
@@ -1027,7 +1414,7 @@ pre,
   letter-spacing: 0;
 }
 code {
-  font-size: 0.9em;
+  font-size: var(--t-code);
   padding: 0 0.25rem;
   border-radius: var(--r-sm);
   background: var(--raised-2);
@@ -1076,10 +1463,6 @@ code {
   left: 0.375rem;
   width: 22rem;
   max-width: calc(100% - 0.75rem);
-  padding: 0.25rem;
-  border-radius: 0.625rem;
-  background: var(--float);
-  box-shadow: var(--shadow);
 }
 .pop.model {
   left: 8rem;
@@ -1107,43 +1490,6 @@ code {
   outline: 0;
   background: transparent;
 }
-.pop-h {
-  padding: 0.375rem 0.5rem 0.125rem;
-  color: var(--text-3);
-  font-size: 0.6875rem;
-  font-weight: 500;
-}
-.pop-o {
-  display: flex;
-  align-items: center;
-  gap: 0.5rem;
-  width: 100%;
-  height: 2rem;
-  padding: 0 0.5rem;
-  border-radius: var(--r);
-  text-align: left;
-  white-space: nowrap;
-}
-.pop-o:hover,
-.pop-o[aria-selected="true"] {
-  background: var(--hover);
-}
-.pop-o .icon,
-.pop-o .pmark {
-  width: 0.875rem;
-  height: 0.875rem;
-  flex: none;
-  color: var(--text-3);
-}
-.pop-o .r {
-  margin-left: auto;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  font-size: 0.6875rem;
-}
-.pop-o .ok {
-  color: var(--ok);
-}
 .pop.mode-pop {
   top: calc(100% + 0.375rem);
   left: 0;
@@ -1156,62 +1502,26 @@ code {
   bottom: calc(100% + 0.375rem);
   left: auto;
 }
-.pop-o.tall {
-  align-items: flex-start;
-  height: auto;
-  padding: 0.4375rem 0.5rem;
-  white-space: normal;
-}
-.pop-o.tall > .icon:first-child {
-  margin-top: 0.125rem;
-}
-.pop-t {
-  display: grid;
-  flex: 1;
-  gap: 1px;
-  line-height: 1.35;
-  color: var(--text);
-}
-.pop-t .faint {
-  font-size: 0.71875rem;
-}
-.pop-o.is-danger,
-.pop-o.is-danger .pop-t,
-.pop-o.is-danger > .icon:first-child {
-  color: var(--bad);
-}
-.pop-o.is-danger .pop-t .faint {
-  color: color-mix(in srgb, var(--bad) 70%, var(--text-3));
-}
-.pop-sep {
-  height: 1px;
-  margin: 0.25rem 0;
-  background: var(--line);
-}
 .pop-f {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
   gap: 0.25rem;
   padding: 0.375rem 0.5rem 0.25rem;
-  font-size: 0.6875rem;
+  font-size: var(--t-xs);
 }
 .pop-f kbd {
-  font-size: 0.625rem;
+  font-size: var(--t-2xs);
 }
 .rec {
   margin-left: 0.5rem;
   padding: 1px 6px;
-  border-radius: 999px;
+  border-radius: var(--r-pill);
+  corner-shape: round;
   background: var(--raised-2);
   color: var(--text-2);
-  font-size: 0.6875rem;
+  font-size: var(--t-xs);
   font-weight: 400;
-}
-.link-btn {
-  padding: 0;
-  text-decoration: underline;
-  text-underline-offset: 3px;
 }
 .set-opts {
   display: grid;
@@ -1221,8 +1531,6 @@ code {
   top: auto;
   width: 20rem;
   max-width: calc(100vw - 1rem);
-  font-size: var(--fs);
-  color: var(--text);
 }
 .pop.thread-pop {
   top: calc(100% + 0.375rem);
@@ -1230,11 +1538,6 @@ code {
   left: auto;
   width: 17rem;
   max-width: calc(100vw - 1rem);
-  text-align: left;
-}
-.pop-o:disabled {
-  opacity: 0.5;
-  cursor: default;
 }
 .pop.mode-pop.model-pop {
   width: min(20.625rem, calc(100vw - 5rem));
@@ -1265,6 +1568,6 @@ body { margin: 0; }
 .kit-stage { position: relative; height: 9rem; transform: translateZ(0); overflow: hidden; border-radius: var(--r-lg); }
 .kit-stage .backdrop { position: absolute; padding-top: var(--s-6); }
 .kit-toasts { position: relative; height: 3rem; }
-</style><div class="kit-cols"><div class="kit-col" data-color-scheme="dark"><h2>perch kit - dark</h2><section class="kit-s"><h3>Colour</h3><div class="kit-grid"><div class="kit-swatch"><i style="background:var(--canvas)"></i><code>--canvas</code></div><div class="kit-swatch"><i style="background:var(--chrome)"></i><code>--chrome</code></div><div class="kit-swatch"><i style="background:var(--raised)"></i><code>--raised</code></div><div class="kit-swatch"><i style="background:var(--raised-2)"></i><code>--raised-2</code></div><div class="kit-swatch"><i style="background:var(--float)"></i><code>--float</code></div><div class="kit-swatch"><i style="background:var(--inset)"></i><code>--inset</code></div><div class="kit-swatch"><i style="background:var(--hover)"></i><code>--hover</code></div><div class="kit-swatch"><i style="background:var(--sel)"></i><code>--sel</code></div><div class="kit-swatch"><i style="background:var(--line)"></i><code>--line</code></div><div class="kit-swatch"><i style="background:var(--line-2)"></i><code>--line-2</code></div><div class="kit-swatch"><i style="background:var(--text)"></i><code>--text</code></div><div class="kit-swatch"><i style="background:var(--text-2)"></i><code>--text-2</code></div><div class="kit-swatch"><i style="background:var(--text-3)"></i><code>--text-3</code></div><div class="kit-swatch"><i style="background:var(--focus)"></i><code>--focus</code></div><div class="kit-swatch"><i style="background:var(--btn)"></i><code>--btn</code></div><div class="kit-swatch"><i style="background:var(--btn-ink)"></i><code>--btn-ink</code></div><div class="kit-swatch"><i style="background:var(--btn-2)"></i><code>--btn-2</code></div><div class="kit-swatch"><i style="background:var(--need)"></i><code>--need</code></div><div class="kit-swatch"><i style="background:var(--need-soft)"></i><code>--need-soft</code></div><div class="kit-swatch"><i style="background:var(--need-ink)"></i><code>--need-ink</code></div><div class="kit-swatch"><i style="background:var(--work)"></i><code>--work</code></div><div class="kit-swatch"><i style="background:var(--work-soft)"></i><code>--work-soft</code></div><div class="kit-swatch"><i style="background:var(--ok)"></i><code>--ok</code></div><div class="kit-swatch"><i style="background:var(--ok-soft)"></i><code>--ok-soft</code></div><div class="kit-swatch"><i style="background:var(--bad)"></i><code>--bad</code></div><div class="kit-swatch"><i style="background:var(--bad-soft)"></i><code>--bad-soft</code></div><div class="kit-swatch"><i style="background:var(--paper)"></i><code>--paper</code></div><div class="kit-swatch"><i style="background:var(--scrim)"></i><code>--scrim</code></div></div></section><section class="kit-s"><h3>Type, spacing, radii, shadows, motion, layers</h3><div class="kit-grid wide"><div class="kit-token"><code>--f-ui</code><span class="faint">-apple-system, BlinkMacSystemFont, &quot;Segoe UI Variable Text&quot;, &quot;Segoe UI&quot;, &quot;Inter&quot;, system-ui, sans-serif</span></div><div class="kit-token"><code>--f-mono</code><span class="faint">&quot;JetBrains Mono&quot;, ui-monospace, &quot;SF Mono&quot;, Menlo, Consolas, &quot;DejaVu Sans Mono&quot;, monospace</span></div><div class="kit-token"><code>--ease</code><span class="faint">cubic-bezier(0.22, 1, 0.36, 1)</span></div><div class="kit-token"><code>--btn-2-line</code><span class="faint">transparent</span></div><div class="kit-token"><code>--shadow</code><span class="faint">0 12px 32px rgba(0, 0, 0, 0.5), 0 0 0 1px rgba(255, 255, 255, 0.07)</span></div><div class="kit-token"><code>--logo-dot</code><span class="faint">var(--text)</span></div><div class="kit-token"><code>--r</code><span class="faint">6px</span></div><div class="kit-token"><code>--r-sm</code><span class="faint">4px</span></div><div class="kit-token"><code>--zoom</code><span class="faint">1</span></div><div class="kit-token"><code>--row</code><span class="faint">1.75rem</span></div><div class="kit-token"><code>--fs</code><span class="faint">0.8125rem</span></div><div class="kit-token"><code>--fs-s</code><span class="faint">0.75rem</span></div><div class="kit-token"><code>--chat-font-size</code><span class="faint">var(--fs)</span></div><div class="kit-token"><code>--track</code><span class="faint">-0.003em</span></div><div class="kit-token"><code>--track-h</code><span class="faint">-0.014em</span></div><div class="kit-token"><code>--w-h</code><span class="faint">600</span></div><div class="kit-token"><code>--pad</code><span class="faint">0.75rem</span></div><div class="kit-token"><code>--gap</code><span class="faint">0.5rem</span></div><div class="kit-token"><code>--av</code><span class="faint">1.125rem</span></div><div class="kit-token"><code>--card-min</code><span class="faint">15.75rem</span></div><div class="kit-token"><code>--vh1</code><span class="faint">calc(var(--vvh, 100dvh) / 100)</span></div><div class="kit-token"><code>--t-xs</code><span class="faint">0.6875rem</span></div><div class="kit-token"><code>--t-s</code><span class="faint">0.75rem</span></div><div class="kit-token"><code>--t-m</code><span class="faint">0.8125rem</span></div><div class="kit-token"><code>--t-l</code><span class="faint">0.9375rem</span></div><div class="kit-token"><code>--t-xl</code><span class="faint">1.25rem</span></div><div class="kit-token"><code>--s-1</code><span class="faint">0.25rem</span></div><div class="kit-token"><code>--s-2</code><span class="faint">0.5rem</span></div><div class="kit-token"><code>--s-3</code><span class="faint">0.75rem</span></div><div class="kit-token"><code>--s-4</code><span class="faint">1rem</span></div><div class="kit-token"><code>--s-5</code><span class="faint">1.25rem</span></div><div class="kit-token"><code>--s-6</code><span class="faint">1.5rem</span></div><div class="kit-token"><code>--s-8</code><span class="faint">2rem</span></div><div class="kit-token"><code>--r-lg</code><span class="faint">8px</span></div><div class="kit-token"><code>--r-pill</code><span class="faint">999px</span></div><div class="kit-token"><code>--fast</code><span class="faint">140ms</span></div><div class="kit-token"><code>--med</code><span class="faint">180ms</span></div><div class="kit-token"><code>--z-sticky</code><span class="faint">2</span></div><div class="kit-token"><code>--z-backdrop</code><span class="faint">10</span></div><div class="kit-token"><code>--z-float</code><span class="faint">30</span></div><div class="kit-token"><code>--z-toast</code><span class="faint">50</span></div><div class="kit-token"><code>--z-tooltip</code><span class="faint">60</span></div></div></section><section class="kit-s"><h3>Button</h3><div class="kit-line"><span class="faint">primary</span><button type="button" class="button primary">Save</button><button type="button" class="button primary small-btn">Small</button><button type="button" class="button primary" disabled="" title="Needs full access">Disabled</button><button type="button" class="button primary is-loading" disabled="" aria-busy="true">Loading</button></div><div class="kit-line"><span class="faint">secondary</span><button type="button" class="button">Save</button><button type="button" class="button small-btn">Small</button><button type="button" class="button" disabled="" title="Needs full access">Disabled</button><button type="button" class="button is-loading" disabled="" aria-busy="true">Loading</button></div><div class="kit-line"><span class="faint">quiet (ghost)</span><button type="button" class="button quiet">Save</button><button type="button" class="button quiet small-btn">Small</button><button type="button" class="button quiet" disabled="" title="Needs full access">Disabled</button><button type="button" class="button quiet is-loading" disabled="" aria-busy="true">Loading</button></div><div class="kit-line"><span class="faint">deny</span><button type="button" class="button deny">Save</button><button type="button" class="button deny small-btn">Small</button><button type="button" class="button deny" disabled="" title="Needs full access">Disabled</button><button type="button" class="button deny is-loading" disabled="" aria-busy="true">Loading</button></div><div class="kit-line"><span class="faint">danger</span><button type="button" class="button danger">Save</button><button type="button" class="button danger small-btn">Small</button><button type="button" class="button danger" disabled="" title="Needs full access">Disabled</button><button type="button" class="button danger is-loading" disabled="" aria-busy="true">Loading</button></div><div class="kit-line"><span class="faint">link</span><a href="#kit" class="button">Download</a></div><div class="kit-line"><span class="faint">bare</span><button type="button" class="link-btn">Pressable</button></div></section><section class="kit-s"><h3>Icon button and chip</h3><div class="kit-line"><span class="faint">icon button</span><button aria-label="Search" type="button" class="icon-btn" title="Search"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="8"></circle><path d="m21 21-4.3-4.3"></path></svg></button><button aria-label="Search" type="button" class="icon-btn" disabled="" title="Nothing to search"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="8"></circle><path d="m21 21-4.3-4.3"></path></svg></button><button aria-label="Search" type="button" class="icon-btn is-loading" disabled="" title="Search" aria-busy="true"></button></div><div class="kit-line"><span class="faint">chip / picker</span><button aria-expanded="false" type="button" class="chip"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M20 20a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.9a2 2 0 0 1-1.69-.9L9.6 3.9A2 2 0 0 0 7.93 3H4a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2Z"></path></svg><b>Folder</b></button><button aria-expanded="true" type="button" class="chip">Open</button><button type="button" class="chip" disabled="" title="Pick a folder first">Disabled</button><button type="button" class="chip is-loading" disabled="" aria-busy="true">Loading</button></div></section><section class="kit-s"><h3>Fields</h3><div class="kit-line"><span class="faint">input</span><input aria-label="Name" placeholder="Name" class="k-input"/><input aria-label="Invalid" aria-invalid="true" class="k-input" value="Not a path"/><input aria-label="Disabled" disabled="" title="Needs full access" placeholder="Disabled" class="k-input"/><input aria-label="Loading" aria-busy="true" readOnly="" class="k-input" value="Loading"/></div><div class="kit-line"><span class="faint">textarea</span><textarea aria-label="Notes" placeholder="Notes" class="k-input k-textarea"></textarea><textarea aria-label="Disabled notes" disabled="" title="Needs full access" placeholder="Disabled" class="k-input k-textarea"></textarea></div><div class="kit-line"><span class="faint">select</span><select aria-label="Size" class="k-input k-select"><option>Default</option></select><select aria-label="Disabled size" disabled="" title="Needs full access" class="k-input k-select"><option>Disabled</option></select><select aria-label="Loading size" aria-busy="true" class="k-input k-select"><option>Loading</option></select></div><div class="kit-line"><span class="faint">toggle</span><input aria-label="On" type="checkbox" role="switch" class="a-switch" checked=""/><input aria-label="Off" type="checkbox" role="switch" class="a-switch"/><input aria-label="Disabled" disabled="" title="Needs full access" type="checkbox" role="switch" class="a-switch"/><input aria-label="Loading" aria-busy="true" type="checkbox" role="switch" class="a-switch"/></div><div class="kit-line"><span class="faint">checkbox</span><input aria-label="On" type="checkbox" class="k-check" checked=""/><input aria-label="Off" type="checkbox" class="k-check"/><input aria-label="Disabled" disabled="" title="Needs full access" type="checkbox" class="k-check"/></div><div class="kit-line"><span class="faint">segmented</span><div class="segmented" role="group" aria-label="Density"><button aria-pressed="true" type="button" class="button primary">Comfortable</button><button aria-pressed="false" type="button" class="button">Compact</button></div><div class="segmented" role="group" aria-label="Disabled"><button aria-pressed="true" type="button" class="button primary" disabled="">Full</button><button aria-pressed="false" type="button" class="button" disabled="">View</button></div></div><div class="set-opts"><label class="set-opt is-on"><input type="radio" name="dark-radio" checked=""/><span><b>Selected</b><span>One sentence about this choice.</span></span></label><label class="set-opt"><input type="radio" name="dark-radio"/><span><b>Not selected</b><span>One sentence about this one.</span></span></label><label class="set-opt is-off"><input type="radio" disabled="" readOnly="" name="dark-radio"/><span><b>Disabled</b><span>Not available yet.</span></span></label></div></section><section class="kit-s"><h3>Tabs, popover, menu, tooltip</h3><div class="k-tabs" role="tablist" aria-label="Views"><button role="tab" aria-selected="true" type="button" class="k-tab">Thread</button><button role="tab" aria-selected="false" type="button" class="k-tab">Changes</button></div><div class="kit-float"><div role="menu" aria-label="Thread actions" class="pop k-menu"><button role="menuitem" type="button" class="pop-o"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="8"></circle><path d="m21 21-4.3-4.3"></path></svg>Find</button><button role="menuitem" type="button" class="pop-o" disabled="" title="Nothing to copy">Copy</button><div class="pop-sep" role="separator"></div><button role="menuitem" type="button" class="pop-o is-danger">Delete</button></div><div class="pop"><div class="pop-h">Popover</div><button role="menuitem" type="button" class="pop-o is-loading" disabled="" aria-busy="true">Loading</button></div></div><div class="kit-line"><span class="faint">tooltip (hover or focus)</span><span class="k-tip" data-tip="Opens the palette"><button type="button" class="button">Hover me</button></span></div></section><section class="kit-s"><h3>Dialog / sheet and toast</h3><div class="kit-stage"><div class="backdrop"><div class="dialog" role="dialog" aria-modal="true" aria-label="Example dialog dark"><section class="k-card">A dialog; on a phone the same panel is a sheet.</section></div></div></div><div class="kit-toasts"><div class="k-toast-region" role="status" aria-live="polite"><div class="k-toast ok">Saved</div></div></div><div class="kit-toasts"><div class="k-toast-region" role="status" aria-live="polite"><div class="k-toast bad">Could not save</div></div></div></section><section class="kit-s"><h3>Badge, count, avatar, keys</h3><div class="kit-line"><span class="faint">badge</span><span class="k-badge">plain</span><span class="k-badge need">needs you</span><span class="k-badge work">working</span><span class="k-badge ok">done</span><span class="k-badge bad">failed</span><span class="count" aria-label="3 waiting">3</span></div><div class="kit-line"><span class="faint">avatar ring</span><span title="needs" class="av needs" aria-hidden="true"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 14a1 1 0 0 1-.78-1.63l9.9-10.2a.5.5 0 0 1 .86.46l-1.92 6.02A1 1 0 0 0 13 10h7a1 1 0 0 1 .78 1.63l-9.9 10.2a.5.5 0 0 1-.86-.46l1.92-6.02A1 1 0 0 0 11 14z"></path></svg></span><span title="parked" class="av parked" aria-hidden="true"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 14a1 1 0 0 1-.78-1.63l9.9-10.2a.5.5 0 0 1 .86.46l-1.92 6.02A1 1 0 0 0 13 10h7a1 1 0 0 1 .78 1.63l-9.9 10.2a.5.5 0 0 1-.86-.46l1.92-6.02A1 1 0 0 0 11 14z"></path></svg></span><span title="working" class="av working" aria-hidden="true"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 14a1 1 0 0 1-.78-1.63l9.9-10.2a.5.5 0 0 1 .86.46l-1.92 6.02A1 1 0 0 0 13 10h7a1 1 0 0 1 .78 1.63l-9.9 10.2a.5.5 0 0 1-.86-.46l1.92-6.02A1 1 0 0 0 11 14z"></path></svg></span><span title="done" class="av done" aria-hidden="true"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 14a1 1 0 0 1-.78-1.63l9.9-10.2a.5.5 0 0 1 .86.46l-1.92 6.02A1 1 0 0 0 13 10h7a1 1 0 0 1 .78 1.63l-9.9 10.2a.5.5 0 0 1-.86-.46l1.92-6.02A1 1 0 0 0 11 14z"></path></svg></span><span title="idle" class="av idle" aria-hidden="true"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 14a1 1 0 0 1-.78-1.63l9.9-10.2a.5.5 0 0 1 .86.46l-1.92 6.02A1 1 0 0 0 13 10h7a1 1 0 0 1 .78 1.63l-9.9 10.2a.5.5 0 0 1-.86-.46l1.92-6.02A1 1 0 0 0 11 14z"></path></svg></span><span title="exited" class="av exited" aria-hidden="true"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 14a1 1 0 0 1-.78-1.63l9.9-10.2a.5.5 0 0 1 .86.46l-1.92 6.02A1 1 0 0 0 13 10h7a1 1 0 0 1 .78 1.63l-9.9 10.2a.5.5 0 0 1-.86-.46l1.92-6.02A1 1 0 0 0 11 14z"></path></svg></span><span title="failed" class="av exited err" aria-hidden="true"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 14a1 1 0 0 1-.78-1.63l9.9-10.2a.5.5 0 0 1 .86.46l-1.92 6.02A1 1 0 0 0 13 10h7a1 1 0 0 1 .78 1.63l-9.9 10.2a.5.5 0 0 1-.86-.46l1.92-6.02A1 1 0 0 0 11 14z"></path></svg></span></div><div class="kit-line"><span class="faint">keys</span><kbd>Ctrl</kbd><kbd>K</kbd></div></section><section class="kit-s"><h3>List row, card, empty state, skeleton</h3><div class="k-row"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M20 20a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.9a2 2 0 0 1-1.69-.9L9.6 3.9A2 2 0 0 0 7.93 3H4a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2Z"></path></svg><span class="k-row-text">A folder<span class="faint">two agents</span></span><span class="k-row-end"><button type="button" class="button small-btn">Open</button></span></div><section class="k-card">A card groups what belongs together.</section><div class="k-empty"><b>Nothing here yet</b><p>Say what would fill it.</p><button type="button" class="button">New task</button></div><div class="k-skeleton" role="status" aria-label="Loading"><span></span><span></span><span></span></div></section><section class="kit-s"><h3>Settings rows and statuses</h3><div class="k-group" role="group" aria-labelledby="_R_2hm_" data-group="Group"><h4 class="k-group-t" id="_R_2hm_">Group</h4><p class="k-group-note">A short note under the heading.</p><div class="k-set-row" data-row=""><div class="k-set-text"><span>Row</span><span class="k-set-help">one line of help</span></div><div class="k-set-control"><button type="button" class="button small-btn">Control</button></div></div><div class="k-set-row" data-row=""><div class="k-set-text"><label for="_R_2uhm_">Switch row</label><span class="k-set-help">the whole text flips it</span></div><div class="k-set-control"><input id="_R_2uhm_" aria-label="Switch row" type="checkbox" role="switch" class="a-switch" checked=""/></div></div><div class="k-set-row" data-row=""><div class="k-set-text"><label for="_R_3uhm_">Disabled switch row</label></div><div class="k-set-control"><input id="_R_3uhm_" aria-label="Disabled switch row" disabled="" type="checkbox" role="switch" class="a-switch"/></div></div><div class="k-status need" role="status" data-row=""><span class="k-status-dot" aria-hidden="true"></span><span>Something is missing.</span><button type="button" class="button small-btn">Install</button></div><div class="k-status bad" role="alert" data-row=""><span class="k-status-dot" aria-hidden="true"></span><span>Something failed.</span></div><div class="k-status ok" role="status" data-row=""><span class="k-status-dot" aria-hidden="true"></span><span>Ready.</span></div><div class="k-status info" role="status" data-row=""><span class="k-status-dot" aria-hidden="true"></span><span>For your information.</span></div></div></section></div><div class="kit-col" data-color-scheme="light"><h2>perch kit - light</h2><section class="kit-s"><h3>Colour</h3><div class="kit-grid"><div class="kit-swatch"><i style="background:var(--canvas)"></i><code>--canvas</code></div><div class="kit-swatch"><i style="background:var(--chrome)"></i><code>--chrome</code></div><div class="kit-swatch"><i style="background:var(--raised)"></i><code>--raised</code></div><div class="kit-swatch"><i style="background:var(--raised-2)"></i><code>--raised-2</code></div><div class="kit-swatch"><i style="background:var(--float)"></i><code>--float</code></div><div class="kit-swatch"><i style="background:var(--inset)"></i><code>--inset</code></div><div class="kit-swatch"><i style="background:var(--hover)"></i><code>--hover</code></div><div class="kit-swatch"><i style="background:var(--sel)"></i><code>--sel</code></div><div class="kit-swatch"><i style="background:var(--line)"></i><code>--line</code></div><div class="kit-swatch"><i style="background:var(--line-2)"></i><code>--line-2</code></div><div class="kit-swatch"><i style="background:var(--text)"></i><code>--text</code></div><div class="kit-swatch"><i style="background:var(--text-2)"></i><code>--text-2</code></div><div class="kit-swatch"><i style="background:var(--text-3)"></i><code>--text-3</code></div><div class="kit-swatch"><i style="background:var(--focus)"></i><code>--focus</code></div><div class="kit-swatch"><i style="background:var(--btn)"></i><code>--btn</code></div><div class="kit-swatch"><i style="background:var(--btn-ink)"></i><code>--btn-ink</code></div><div class="kit-swatch"><i style="background:var(--btn-2)"></i><code>--btn-2</code></div><div class="kit-swatch"><i style="background:var(--need)"></i><code>--need</code></div><div class="kit-swatch"><i style="background:var(--need-soft)"></i><code>--need-soft</code></div><div class="kit-swatch"><i style="background:var(--need-ink)"></i><code>--need-ink</code></div><div class="kit-swatch"><i style="background:var(--work)"></i><code>--work</code></div><div class="kit-swatch"><i style="background:var(--work-soft)"></i><code>--work-soft</code></div><div class="kit-swatch"><i style="background:var(--ok)"></i><code>--ok</code></div><div class="kit-swatch"><i style="background:var(--ok-soft)"></i><code>--ok-soft</code></div><div class="kit-swatch"><i style="background:var(--bad)"></i><code>--bad</code></div><div class="kit-swatch"><i style="background:var(--bad-soft)"></i><code>--bad-soft</code></div><div class="kit-swatch"><i style="background:var(--paper)"></i><code>--paper</code></div><div class="kit-swatch"><i style="background:var(--scrim)"></i><code>--scrim</code></div></div></section><section class="kit-s"><h3>Type, spacing, radii, shadows, motion, layers</h3><div class="kit-grid wide"><div class="kit-token"><code>--f-ui</code><span class="faint">-apple-system, BlinkMacSystemFont, &quot;Segoe UI Variable Text&quot;, &quot;Segoe UI&quot;, &quot;Inter&quot;, system-ui, sans-serif</span></div><div class="kit-token"><code>--f-mono</code><span class="faint">&quot;JetBrains Mono&quot;, ui-monospace, &quot;SF Mono&quot;, Menlo, Consolas, &quot;DejaVu Sans Mono&quot;, monospace</span></div><div class="kit-token"><code>--ease</code><span class="faint">cubic-bezier(0.22, 1, 0.36, 1)</span></div><div class="kit-token"><code>--btn-2-line</code><span class="faint">transparent</span></div><div class="kit-token"><code>--shadow</code><span class="faint">0 12px 32px rgba(0, 0, 0, 0.5), 0 0 0 1px rgba(255, 255, 255, 0.07)</span></div><div class="kit-token"><code>--logo-dot</code><span class="faint">var(--text)</span></div><div class="kit-token"><code>--r</code><span class="faint">6px</span></div><div class="kit-token"><code>--r-sm</code><span class="faint">4px</span></div><div class="kit-token"><code>--zoom</code><span class="faint">1</span></div><div class="kit-token"><code>--row</code><span class="faint">1.75rem</span></div><div class="kit-token"><code>--fs</code><span class="faint">0.8125rem</span></div><div class="kit-token"><code>--fs-s</code><span class="faint">0.75rem</span></div><div class="kit-token"><code>--chat-font-size</code><span class="faint">var(--fs)</span></div><div class="kit-token"><code>--track</code><span class="faint">-0.003em</span></div><div class="kit-token"><code>--track-h</code><span class="faint">-0.014em</span></div><div class="kit-token"><code>--w-h</code><span class="faint">600</span></div><div class="kit-token"><code>--pad</code><span class="faint">0.75rem</span></div><div class="kit-token"><code>--gap</code><span class="faint">0.5rem</span></div><div class="kit-token"><code>--av</code><span class="faint">1.125rem</span></div><div class="kit-token"><code>--card-min</code><span class="faint">15.75rem</span></div><div class="kit-token"><code>--vh1</code><span class="faint">calc(var(--vvh, 100dvh) / 100)</span></div><div class="kit-token"><code>--t-xs</code><span class="faint">0.6875rem</span></div><div class="kit-token"><code>--t-s</code><span class="faint">0.75rem</span></div><div class="kit-token"><code>--t-m</code><span class="faint">0.8125rem</span></div><div class="kit-token"><code>--t-l</code><span class="faint">0.9375rem</span></div><div class="kit-token"><code>--t-xl</code><span class="faint">1.25rem</span></div><div class="kit-token"><code>--s-1</code><span class="faint">0.25rem</span></div><div class="kit-token"><code>--s-2</code><span class="faint">0.5rem</span></div><div class="kit-token"><code>--s-3</code><span class="faint">0.75rem</span></div><div class="kit-token"><code>--s-4</code><span class="faint">1rem</span></div><div class="kit-token"><code>--s-5</code><span class="faint">1.25rem</span></div><div class="kit-token"><code>--s-6</code><span class="faint">1.5rem</span></div><div class="kit-token"><code>--s-8</code><span class="faint">2rem</span></div><div class="kit-token"><code>--r-lg</code><span class="faint">8px</span></div><div class="kit-token"><code>--r-pill</code><span class="faint">999px</span></div><div class="kit-token"><code>--fast</code><span class="faint">140ms</span></div><div class="kit-token"><code>--med</code><span class="faint">180ms</span></div><div class="kit-token"><code>--z-sticky</code><span class="faint">2</span></div><div class="kit-token"><code>--z-backdrop</code><span class="faint">10</span></div><div class="kit-token"><code>--z-float</code><span class="faint">30</span></div><div class="kit-token"><code>--z-toast</code><span class="faint">50</span></div><div class="kit-token"><code>--z-tooltip</code><span class="faint">60</span></div></div></section><section class="kit-s"><h3>Button</h3><div class="kit-line"><span class="faint">primary</span><button type="button" class="button primary">Save</button><button type="button" class="button primary small-btn">Small</button><button type="button" class="button primary" disabled="" title="Needs full access">Disabled</button><button type="button" class="button primary is-loading" disabled="" aria-busy="true">Loading</button></div><div class="kit-line"><span class="faint">secondary</span><button type="button" class="button">Save</button><button type="button" class="button small-btn">Small</button><button type="button" class="button" disabled="" title="Needs full access">Disabled</button><button type="button" class="button is-loading" disabled="" aria-busy="true">Loading</button></div><div class="kit-line"><span class="faint">quiet (ghost)</span><button type="button" class="button quiet">Save</button><button type="button" class="button quiet small-btn">Small</button><button type="button" class="button quiet" disabled="" title="Needs full access">Disabled</button><button type="button" class="button quiet is-loading" disabled="" aria-busy="true">Loading</button></div><div class="kit-line"><span class="faint">deny</span><button type="button" class="button deny">Save</button><button type="button" class="button deny small-btn">Small</button><button type="button" class="button deny" disabled="" title="Needs full access">Disabled</button><button type="button" class="button deny is-loading" disabled="" aria-busy="true">Loading</button></div><div class="kit-line"><span class="faint">danger</span><button type="button" class="button danger">Save</button><button type="button" class="button danger small-btn">Small</button><button type="button" class="button danger" disabled="" title="Needs full access">Disabled</button><button type="button" class="button danger is-loading" disabled="" aria-busy="true">Loading</button></div><div class="kit-line"><span class="faint">link</span><a href="#kit" class="button">Download</a></div><div class="kit-line"><span class="faint">bare</span><button type="button" class="link-btn">Pressable</button></div></section><section class="kit-s"><h3>Icon button and chip</h3><div class="kit-line"><span class="faint">icon button</span><button aria-label="Search" type="button" class="icon-btn" title="Search"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="8"></circle><path d="m21 21-4.3-4.3"></path></svg></button><button aria-label="Search" type="button" class="icon-btn" disabled="" title="Nothing to search"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="8"></circle><path d="m21 21-4.3-4.3"></path></svg></button><button aria-label="Search" type="button" class="icon-btn is-loading" disabled="" title="Search" aria-busy="true"></button></div><div class="kit-line"><span class="faint">chip / picker</span><button aria-expanded="false" type="button" class="chip"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M20 20a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.9a2 2 0 0 1-1.69-.9L9.6 3.9A2 2 0 0 0 7.93 3H4a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2Z"></path></svg><b>Folder</b></button><button aria-expanded="true" type="button" class="chip">Open</button><button type="button" class="chip" disabled="" title="Pick a folder first">Disabled</button><button type="button" class="chip is-loading" disabled="" aria-busy="true">Loading</button></div></section><section class="kit-s"><h3>Fields</h3><div class="kit-line"><span class="faint">input</span><input aria-label="Name" placeholder="Name" class="k-input"/><input aria-label="Invalid" aria-invalid="true" class="k-input" value="Not a path"/><input aria-label="Disabled" disabled="" title="Needs full access" placeholder="Disabled" class="k-input"/><input aria-label="Loading" aria-busy="true" readOnly="" class="k-input" value="Loading"/></div><div class="kit-line"><span class="faint">textarea</span><textarea aria-label="Notes" placeholder="Notes" class="k-input k-textarea"></textarea><textarea aria-label="Disabled notes" disabled="" title="Needs full access" placeholder="Disabled" class="k-input k-textarea"></textarea></div><div class="kit-line"><span class="faint">select</span><select aria-label="Size" class="k-input k-select"><option>Default</option></select><select aria-label="Disabled size" disabled="" title="Needs full access" class="k-input k-select"><option>Disabled</option></select><select aria-label="Loading size" aria-busy="true" class="k-input k-select"><option>Loading</option></select></div><div class="kit-line"><span class="faint">toggle</span><input aria-label="On" type="checkbox" role="switch" class="a-switch" checked=""/><input aria-label="Off" type="checkbox" role="switch" class="a-switch"/><input aria-label="Disabled" disabled="" title="Needs full access" type="checkbox" role="switch" class="a-switch"/><input aria-label="Loading" aria-busy="true" type="checkbox" role="switch" class="a-switch"/></div><div class="kit-line"><span class="faint">checkbox</span><input aria-label="On" type="checkbox" class="k-check" checked=""/><input aria-label="Off" type="checkbox" class="k-check"/><input aria-label="Disabled" disabled="" title="Needs full access" type="checkbox" class="k-check"/></div><div class="kit-line"><span class="faint">segmented</span><div class="segmented" role="group" aria-label="Density"><button aria-pressed="true" type="button" class="button primary">Comfortable</button><button aria-pressed="false" type="button" class="button">Compact</button></div><div class="segmented" role="group" aria-label="Disabled"><button aria-pressed="true" type="button" class="button primary" disabled="">Full</button><button aria-pressed="false" type="button" class="button" disabled="">View</button></div></div><div class="set-opts"><label class="set-opt is-on"><input type="radio" name="light-radio" checked=""/><span><b>Selected</b><span>One sentence about this choice.</span></span></label><label class="set-opt"><input type="radio" name="light-radio"/><span><b>Not selected</b><span>One sentence about this one.</span></span></label><label class="set-opt is-off"><input type="radio" disabled="" readOnly="" name="light-radio"/><span><b>Disabled</b><span>Not available yet.</span></span></label></div></section><section class="kit-s"><h3>Tabs, popover, menu, tooltip</h3><div class="k-tabs" role="tablist" aria-label="Views"><button role="tab" aria-selected="true" type="button" class="k-tab">Thread</button><button role="tab" aria-selected="false" type="button" class="k-tab">Changes</button></div><div class="kit-float"><div role="menu" aria-label="Thread actions" class="pop k-menu"><button role="menuitem" type="button" class="pop-o"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="8"></circle><path d="m21 21-4.3-4.3"></path></svg>Find</button><button role="menuitem" type="button" class="pop-o" disabled="" title="Nothing to copy">Copy</button><div class="pop-sep" role="separator"></div><button role="menuitem" type="button" class="pop-o is-danger">Delete</button></div><div class="pop"><div class="pop-h">Popover</div><button role="menuitem" type="button" class="pop-o is-loading" disabled="" aria-busy="true">Loading</button></div></div><div class="kit-line"><span class="faint">tooltip (hover or focus)</span><span class="k-tip" data-tip="Opens the palette"><button type="button" class="button">Hover me</button></span></div></section><section class="kit-s"><h3>Dialog / sheet and toast</h3><div class="kit-stage"><div class="backdrop"><div class="dialog" role="dialog" aria-modal="true" aria-label="Example dialog light"><section class="k-card">A dialog; on a phone the same panel is a sheet.</section></div></div></div><div class="kit-toasts"><div class="k-toast-region" role="status" aria-live="polite"><div class="k-toast ok">Saved</div></div></div><div class="kit-toasts"><div class="k-toast-region" role="status" aria-live="polite"><div class="k-toast bad">Could not save</div></div></div></section><section class="kit-s"><h3>Badge, count, avatar, keys</h3><div class="kit-line"><span class="faint">badge</span><span class="k-badge">plain</span><span class="k-badge need">needs you</span><span class="k-badge work">working</span><span class="k-badge ok">done</span><span class="k-badge bad">failed</span><span class="count" aria-label="3 waiting">3</span></div><div class="kit-line"><span class="faint">avatar ring</span><span title="needs" class="av needs" aria-hidden="true"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 14a1 1 0 0 1-.78-1.63l9.9-10.2a.5.5 0 0 1 .86.46l-1.92 6.02A1 1 0 0 0 13 10h7a1 1 0 0 1 .78 1.63l-9.9 10.2a.5.5 0 0 1-.86-.46l1.92-6.02A1 1 0 0 0 11 14z"></path></svg></span><span title="parked" class="av parked" aria-hidden="true"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 14a1 1 0 0 1-.78-1.63l9.9-10.2a.5.5 0 0 1 .86.46l-1.92 6.02A1 1 0 0 0 13 10h7a1 1 0 0 1 .78 1.63l-9.9 10.2a.5.5 0 0 1-.86-.46l1.92-6.02A1 1 0 0 0 11 14z"></path></svg></span><span title="working" class="av working" aria-hidden="true"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 14a1 1 0 0 1-.78-1.63l9.9-10.2a.5.5 0 0 1 .86.46l-1.92 6.02A1 1 0 0 0 13 10h7a1 1 0 0 1 .78 1.63l-9.9 10.2a.5.5 0 0 1-.86-.46l1.92-6.02A1 1 0 0 0 11 14z"></path></svg></span><span title="done" class="av done" aria-hidden="true"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 14a1 1 0 0 1-.78-1.63l9.9-10.2a.5.5 0 0 1 .86.46l-1.92 6.02A1 1 0 0 0 13 10h7a1 1 0 0 1 .78 1.63l-9.9 10.2a.5.5 0 0 1-.86-.46l1.92-6.02A1 1 0 0 0 11 14z"></path></svg></span><span title="idle" class="av idle" aria-hidden="true"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 14a1 1 0 0 1-.78-1.63l9.9-10.2a.5.5 0 0 1 .86.46l-1.92 6.02A1 1 0 0 0 13 10h7a1 1 0 0 1 .78 1.63l-9.9 10.2a.5.5 0 0 1-.86-.46l1.92-6.02A1 1 0 0 0 11 14z"></path></svg></span><span title="exited" class="av exited" aria-hidden="true"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 14a1 1 0 0 1-.78-1.63l9.9-10.2a.5.5 0 0 1 .86.46l-1.92 6.02A1 1 0 0 0 13 10h7a1 1 0 0 1 .78 1.63l-9.9 10.2a.5.5 0 0 1-.86-.46l1.92-6.02A1 1 0 0 0 11 14z"></path></svg></span><span title="failed" class="av exited err" aria-hidden="true"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 14a1 1 0 0 1-.78-1.63l9.9-10.2a.5.5 0 0 1 .86.46l-1.92 6.02A1 1 0 0 0 13 10h7a1 1 0 0 1 .78 1.63l-9.9 10.2a.5.5 0 0 1-.86-.46l1.92-6.02A1 1 0 0 0 11 14z"></path></svg></span></div><div class="kit-line"><span class="faint">keys</span><kbd>Ctrl</kbd><kbd>K</kbd></div></section><section class="kit-s"><h3>List row, card, empty state, skeleton</h3><div class="k-row"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M20 20a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.9a2 2 0 0 1-1.69-.9L9.6 3.9A2 2 0 0 0 7.93 3H4a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2Z"></path></svg><span class="k-row-text">A folder<span class="faint">two agents</span></span><span class="k-row-end"><button type="button" class="button small-btn">Open</button></span></div><section class="k-card">A card groups what belongs together.</section><div class="k-empty"><b>Nothing here yet</b><p>Say what would fill it.</p><button type="button" class="button">New task</button></div><div class="k-skeleton" role="status" aria-label="Loading"><span></span><span></span><span></span></div></section><section class="kit-s"><h3>Settings rows and statuses</h3><div class="k-group" role="group" aria-labelledby="_R_2hq_" data-group="Group"><h4 class="k-group-t" id="_R_2hq_">Group</h4><p class="k-group-note">A short note under the heading.</p><div class="k-set-row" data-row=""><div class="k-set-text"><span>Row</span><span class="k-set-help">one line of help</span></div><div class="k-set-control"><button type="button" class="button small-btn">Control</button></div></div><div class="k-set-row" data-row=""><div class="k-set-text"><label for="_R_2uhq_">Switch row</label><span class="k-set-help">the whole text flips it</span></div><div class="k-set-control"><input id="_R_2uhq_" aria-label="Switch row" type="checkbox" role="switch" class="a-switch" checked=""/></div></div><div class="k-set-row" data-row=""><div class="k-set-text"><label for="_R_3uhq_">Disabled switch row</label></div><div class="k-set-control"><input id="_R_3uhq_" aria-label="Disabled switch row" disabled="" type="checkbox" role="switch" class="a-switch"/></div></div><div class="k-status need" role="status" data-row=""><span class="k-status-dot" aria-hidden="true"></span><span>Something is missing.</span><button type="button" class="button small-btn">Install</button></div><div class="k-status bad" role="alert" data-row=""><span class="k-status-dot" aria-hidden="true"></span><span>Something failed.</span></div><div class="k-status ok" role="status" data-row=""><span class="k-status-dot" aria-hidden="true"></span><span>Ready.</span></div><div class="k-status info" role="status" data-row=""><span class="k-status-dot" aria-hidden="true"></span><span>For your information.</span></div></div></section></div></div></div>
+</style><div class="kit-cols"><div class="kit-col" data-color-scheme="dark"><h2>perch kit - dark</h2><section class="kit-s"><h3>Colour</h3><div class="kit-grid"><div class="kit-swatch"><i style="background:var(--canvas)"></i><code>--canvas</code></div><div class="kit-swatch"><i style="background:var(--chrome)"></i><code>--chrome</code></div><div class="kit-swatch"><i style="background:var(--raised)"></i><code>--raised</code></div><div class="kit-swatch"><i style="background:var(--raised-2)"></i><code>--raised-2</code></div><div class="kit-swatch"><i style="background:var(--float)"></i><code>--float</code></div><div class="kit-swatch"><i style="background:var(--inset)"></i><code>--inset</code></div><div class="kit-swatch"><i style="background:var(--hover)"></i><code>--hover</code></div><div class="kit-swatch"><i style="background:var(--sel)"></i><code>--sel</code></div><div class="kit-swatch"><i style="background:var(--line)"></i><code>--line</code></div><div class="kit-swatch"><i style="background:var(--line-2)"></i><code>--line-2</code></div><div class="kit-swatch"><i style="background:var(--text)"></i><code>--text</code></div><div class="kit-swatch"><i style="background:var(--text-2)"></i><code>--text-2</code></div><div class="kit-swatch"><i style="background:var(--text-3)"></i><code>--text-3</code></div><div class="kit-swatch"><i style="background:var(--focus)"></i><code>--focus</code></div><div class="kit-swatch"><i style="background:var(--btn)"></i><code>--btn</code></div><div class="kit-swatch"><i style="background:var(--btn-ink)"></i><code>--btn-ink</code></div><div class="kit-swatch"><i style="background:var(--btn-2)"></i><code>--btn-2</code></div><div class="kit-swatch"><i style="background:var(--need)"></i><code>--need</code></div><div class="kit-swatch"><i style="background:var(--need-soft)"></i><code>--need-soft</code></div><div class="kit-swatch"><i style="background:var(--need-ink)"></i><code>--need-ink</code></div><div class="kit-swatch"><i style="background:var(--work)"></i><code>--work</code></div><div class="kit-swatch"><i style="background:var(--work-soft)"></i><code>--work-soft</code></div><div class="kit-swatch"><i style="background:var(--ok)"></i><code>--ok</code></div><div class="kit-swatch"><i style="background:var(--ok-soft)"></i><code>--ok-soft</code></div><div class="kit-swatch"><i style="background:var(--bad)"></i><code>--bad</code></div><div class="kit-swatch"><i style="background:var(--bad-soft)"></i><code>--bad-soft</code></div><div class="kit-swatch"><i style="background:var(--paper)"></i><code>--paper</code></div><div class="kit-swatch"><i style="background:var(--shadow-c)"></i><code>--shadow-c</code></div><div class="kit-swatch"><i style="background:var(--float-line)"></i><code>--float-line</code></div><div class="kit-swatch"><i style="background:var(--bad-ink)"></i><code>--bad-ink</code></div><div class="kit-swatch"><i style="background:var(--scrim)"></i><code>--scrim</code></div></div></section><section class="kit-s"><h3>Type, spacing, radii, shadows, motion, layers</h3><div class="kit-grid wide"><div class="kit-token"><code>--f-ui</code><span class="faint">-apple-system, BlinkMacSystemFont, &quot;Segoe UI Variable Text&quot;, &quot;Segoe UI&quot;, &quot;Inter&quot;, system-ui, sans-serif</span></div><div class="kit-token"><code>--f-mono</code><span class="faint">&quot;JetBrains Mono&quot;, ui-monospace, &quot;SF Mono&quot;, Menlo, Consolas, &quot;DejaVu Sans Mono&quot;, monospace</span></div><div class="kit-token"><code>--ease</code><span class="faint">cubic-bezier(0.22, 1, 0.36, 1)</span></div><div class="kit-token"><code>--btn-2-line</code><span class="faint">transparent</span></div><div class="kit-token"><code>--shadow</code><span class="faint">0 12px 32px var(--shadow-c), 0 0 0 1px var(--float-line)</span></div><div class="kit-token"><code>--shadow-sm</code><span class="faint">0 1px 2px rgba(0, 0, 0, 0.2)</span></div><div class="kit-token"><code>--logo-dot</code><span class="faint">var(--text)</span></div><div class="kit-token"><code>--zoom</code><span class="faint">1</span></div><div class="kit-token"><code>--row</code><span class="faint">1.75rem</span></div><div class="kit-token"><code>--fs</code><span class="faint">0.8125rem</span></div><div class="kit-token"><code>--fs-s</code><span class="faint">0.75rem</span></div><div class="kit-token"><code>--chat-font-size</code><span class="faint">var(--fs)</span></div><div class="kit-token"><code>--track</code><span class="faint">-0.003em</span></div><div class="kit-token"><code>--track-h</code><span class="faint">-0.014em</span></div><div class="kit-token"><code>--w-h</code><span class="faint">600</span></div><div class="kit-token"><code>--pad</code><span class="faint">0.75rem</span></div><div class="kit-token"><code>--gap</code><span class="faint">0.5rem</span></div><div class="kit-token"><code>--av</code><span class="faint">1.125rem</span></div><div class="kit-token"><code>--card-min</code><span class="faint">15.75rem</span></div><div class="kit-token"><code>--vh1</code><span class="faint">calc(var(--vvh, 100dvh) / 100)</span></div><div class="kit-token"><code>--t-2xs</code><span class="faint">0.625rem</span></div><div class="kit-token"><code>--t-xs</code><span class="faint">0.6875rem</span></div><div class="kit-token"><code>--t-s</code><span class="faint">0.75rem</span></div><div class="kit-token"><code>--t-m</code><span class="faint">0.8125rem</span></div><div class="kit-token"><code>--t-l</code><span class="faint">0.9375rem</span></div><div class="kit-token"><code>--t-h</code><span class="faint">1.0625rem</span></div><div class="kit-token"><code>--t-xl</code><span class="faint">1.25rem</span></div><div class="kit-token"><code>--t-2xl</code><span class="faint">1.375rem</span></div><div class="kit-token"><code>--t-code</code><span class="faint">0.92em</span></div><div class="kit-token"><code>--t-input</code><span class="faint">16px</span></div><div class="kit-token"><code>--t-root</code><span class="faint">16px</span></div><div class="kit-token"><code>--s-1</code><span class="faint">0.25rem</span></div><div class="kit-token"><code>--s-2</code><span class="faint">0.5rem</span></div><div class="kit-token"><code>--s-3</code><span class="faint">0.75rem</span></div><div class="kit-token"><code>--s-4</code><span class="faint">1rem</span></div><div class="kit-token"><code>--s-5</code><span class="faint">1.25rem</span></div><div class="kit-token"><code>--s-6</code><span class="faint">1.5rem</span></div><div class="kit-token"><code>--s-8</code><span class="faint">2rem</span></div><div class="kit-token"><code>--r-xs</code><span class="faint">4px</span></div><div class="kit-token"><code>--r-sm</code><span class="faint">6px</span></div><div class="kit-token"><code>--r</code><span class="faint">8px</span></div><div class="kit-token"><code>--r-lg</code><span class="faint">12px</span></div><div class="kit-token"><code>--r-xl</code><span class="faint">16px</span></div><div class="kit-token"><code>--r-pill</code><span class="faint">999px</span></div><div class="kit-token"><code>--h-xs</code><span class="faint">1.25rem</span></div><div class="kit-token"><code>--h-sm</code><span class="faint">1.5rem</span></div><div class="kit-token"><code>--h</code><span class="faint">1.75rem</span></div><div class="kit-token"><code>--h-lg</code><span class="faint">2.25rem</span></div><div class="kit-token"><code>--h-touch</code><span class="faint">2.75rem</span></div><div class="kit-token"><code>--fast</code><span class="faint">140ms</span></div><div class="kit-token"><code>--med</code><span class="faint">180ms</span></div><div class="kit-token"><code>--z-sticky</code><span class="faint">2</span></div><div class="kit-token"><code>--z-backdrop</code><span class="faint">10</span></div><div class="kit-token"><code>--z-float</code><span class="faint">30</span></div><div class="kit-token"><code>--z-toast</code><span class="faint">50</span></div><div class="kit-token"><code>--z-tooltip</code><span class="faint">60</span></div></div></section><section class="kit-s"><h3>Button</h3><div class="kit-line"><span class="faint">primary</span><button type="button" class="button primary">Save</button><button type="button" class="button primary is-small">Small</button><button type="button" class="button primary" disabled="" title="Needs full access">Disabled</button><button type="button" class="button primary is-loading" disabled="" aria-busy="true">Loading</button></div><div class="kit-line"><span class="faint">secondary</span><button type="button" class="button">Save</button><button type="button" class="button is-small">Small</button><button type="button" class="button" disabled="" title="Needs full access">Disabled</button><button type="button" class="button is-loading" disabled="" aria-busy="true">Loading</button></div><div class="kit-line"><span class="faint">quiet (ghost)</span><button type="button" class="button quiet">Save</button><button type="button" class="button quiet is-small">Small</button><button type="button" class="button quiet" disabled="" title="Needs full access">Disabled</button><button type="button" class="button quiet is-loading" disabled="" aria-busy="true">Loading</button></div><div class="kit-line"><span class="faint">deny</span><button type="button" class="button deny">Save</button><button type="button" class="button deny is-small">Small</button><button type="button" class="button deny" disabled="" title="Needs full access">Disabled</button><button type="button" class="button deny is-loading" disabled="" aria-busy="true">Loading</button></div><div class="kit-line"><span class="faint">danger</span><button type="button" class="button danger">Save</button><button type="button" class="button danger is-small">Small</button><button type="button" class="button danger" disabled="" title="Needs full access">Disabled</button><button type="button" class="button danger is-loading" disabled="" aria-busy="true">Loading</button></div><div class="kit-line"><span class="faint">link</span><a href="#kit" class="button">Download</a></div><div class="kit-line"><span class="faint">bare</span><button type="button" class="link-btn">Pressable</button></div></section><section class="kit-s"><h3>Icon button and chip</h3><div class="kit-line"><span class="faint">icon button</span><button aria-label="Search" type="button" class="icon-btn" title="Search"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="8"></circle><path d="m21 21-4.3-4.3"></path></svg></button><button aria-label="Search" type="button" class="icon-btn" disabled="" title="Nothing to search"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="8"></circle><path d="m21 21-4.3-4.3"></path></svg></button><button aria-label="Search" type="button" class="icon-btn is-loading" disabled="" title="Search" aria-busy="true"></button></div><div class="kit-line"><span class="faint">chip / picker</span><button aria-expanded="false" type="button" class="chip"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M20 20a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.9a2 2 0 0 1-1.69-.9L9.6 3.9A2 2 0 0 0 7.93 3H4a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2Z"></path></svg><b>Folder</b></button><button aria-expanded="true" type="button" class="chip">Open</button><button type="button" class="chip" disabled="" title="Pick a folder first">Disabled</button><button type="button" class="chip is-loading" disabled="" aria-busy="true">Loading</button></div></section><section class="kit-s"><h3>Fields</h3><div class="kit-line"><span class="faint">input</span><input aria-label="Name" placeholder="Name" class="k-input"/><input aria-label="Invalid" aria-invalid="true" class="k-input" value="Not a path"/><input aria-label="Disabled" disabled="" title="Needs full access" placeholder="Disabled" class="k-input"/><input aria-label="Loading" aria-busy="true" readOnly="" class="k-input" value="Loading"/></div><div class="kit-line"><span class="faint">textarea</span><textarea aria-label="Notes" placeholder="Notes" class="k-input k-textarea"></textarea><textarea aria-label="Disabled notes" disabled="" title="Needs full access" placeholder="Disabled" class="k-input k-textarea"></textarea></div><div class="kit-line"><span class="faint">select</span><select aria-label="Size" class="k-input k-select"><option>Default</option></select><select aria-label="Disabled size" disabled="" title="Needs full access" class="k-input k-select"><option>Disabled</option></select><select aria-label="Loading size" aria-busy="true" class="k-input k-select"><option>Loading</option></select></div><div class="kit-line"><span class="faint">toggle</span><input aria-label="On" type="checkbox" role="switch" class="a-switch" checked=""/><input aria-label="Off" type="checkbox" role="switch" class="a-switch"/><input aria-label="Disabled" disabled="" title="Needs full access" type="checkbox" role="switch" class="a-switch"/><input aria-label="Loading" aria-busy="true" type="checkbox" role="switch" class="a-switch"/></div><div class="kit-line"><span class="faint">checkbox</span><input aria-label="On" type="checkbox" class="k-check" checked=""/><input aria-label="Off" type="checkbox" class="k-check"/><input aria-label="Disabled" disabled="" title="Needs full access" type="checkbox" class="k-check"/></div><div class="kit-line"><span class="faint">segmented</span><div class="segmented" role="group" aria-label="Density"><button aria-pressed="true" type="button" class="button primary">Comfortable</button><button aria-pressed="false" type="button" class="button">Compact</button></div><div class="segmented" role="group" aria-label="Disabled"><button aria-pressed="true" type="button" class="button primary" disabled="">Full</button><button aria-pressed="false" type="button" class="button" disabled="">View</button></div></div><div class="set-opts"><label class="set-opt is-on"><input type="radio" name="dark-radio" checked=""/><span><b>Selected</b><span>One sentence about this choice.</span></span></label><label class="set-opt"><input type="radio" name="dark-radio"/><span><b>Not selected</b><span>One sentence about this one.</span></span></label><label class="set-opt is-off"><input type="radio" disabled="" readOnly="" name="dark-radio"/><span><b>Disabled</b><span>Not available yet.</span></span></label></div></section><section class="kit-s"><h3>Activity rows</h3><details class="act quiet"><summary class="act-head"><span class="act-icon"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5a3 3 0 1 0-5.997.125 4 4 0 0 0-2.526 5.77 4 4 0 0 0 .556 6.588A4 4 0 1 0 12 18Z"></path><path d="M12 5a3 3 0 1 1 5.997.125 4 4 0 0 1 2.526 5.77 4 4 0 0 1-.556 6.588A4 4 0 1 1 12 18Z"></path><path d="M15 13a4.5 4.5 0 0 1-3-4 4.5 4.5 0 0 1-3 4"></path><path d="M17.599 6.5a3 3 0 0 0 .399-1.375"></path><path d="M6.003 5.125A3 3 0 0 0 6.401 6.5"></path><path d="M3.477 10.896a4 4 0 0 1 .585-.396"></path><path d="M19.938 10.5a4 4 0 0 1 .585.396"></path><path d="M6 18a4 4 0 0 1-1.967-.516"></path><path d="M19.967 17.484A4 4 0 0 1 18 18"></path></svg></span><span class="act-text"><span class="act-line"><span class="act-title">I need to check the page, so I&#x27;ll send the web-fetch agent to look at it. The repo is new.</span></span></span><svg class="act-chev" viewBox="0 0 24 24" aria-hidden="true"><path d="m9 18 6-6-6-6"></path></svg></summary><div class="act-body"><div class="act-prose">The full thought opens here.</div></div></details><details class="act"><summary class="act-head"><span class="act-icon"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="10"></circle><path d="M12 2a14.5 14.5 0 0 0 0 20 14.5 14.5 0 0 0 0-20"></path><path d="M2 12h20"></path></svg></span><span class="act-text"><span class="act-line"><span class="act-title">Searched the web</span><span class="act-detail">stealth-model Qwen4 hugging face</span></span></span><span class="act-meta">1.8s</span><svg class="act-chev" viewBox="0 0 24 24" aria-hidden="true"><path d="m9 18 6-6-6-6"></path></svg></summary><div class="act-body"><pre>{ &quot;query&quot;: &quot;stealth-model Qwen4 hugging face&quot; }</pre></div></details><div class="act"><div class="act-head"><span class="act-icon"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M15 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7Z"></path><path d="M14 2v4a2 2 0 0 0 2 2h4"></path></svg></span><span class="act-text"><span class="act-line"><span class="act-title">Read</span><span class="act-detail">…/web/src/agent.tsx</span></span></span><span class="act-meta">0.1s</span></div></div><div class="act"><div class="act-head"><span class="act-icon"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="m7 11 2-2-2-2"></path><path d="M11 13h4"></path><rect width="18" height="18" x="3" y="3" rx="2" ry="2"></rect></svg></span><span class="act-text"><span class="act-line"><span class="act-title">Ran</span><span class="act-detail">npm test</span></span></span><span class="act-spin" role="status" aria-label="Running"></span></div></div><details class="act failed"><summary class="act-head"><span class="act-icon"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="m7 11 2-2-2-2"></path><path d="M11 13h4"></path><rect width="18" height="18" x="3" y="3" rx="2" ry="2"></rect></svg></span><span class="act-text"><span class="act-line"><span class="act-title">Ran</span><span class="act-detail">cargo build</span></span></span><span class="act-meta">12.4s</span><svg class="act-chev" viewBox="0 0 24 24" aria-hidden="true"><path d="m9 18 6-6-6-6"></path></svg></summary><div class="act-body"><pre>error[E0308]: mismatched types</pre></div></details><div class="act tall"><div class="act-head"><span class="act-icon"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"></path><circle cx="9" cy="7" r="4"></circle><path d="M22 21v-2a4 4 0 0 0-3-3.87"></path><path d="M16 3.13a4 4 0 0 1 0 7.75"></path></svg></span><span class="act-text"><span class="act-line"><span class="act-title">Inspect Hugging Face repo page</span></span><span class="act-sub">Running · web-fetch</span></span><span class="act-spin" role="status" aria-label="Running"></span><span class="act-meta">2s</span></div></div></section><section class="kit-s"><h3>Tabs, popover, menu, tooltip</h3><div class="k-tabs" role="tablist" aria-label="Views"><button role="tab" aria-selected="true" type="button" class="k-tab">Thread</button><button role="tab" aria-selected="false" type="button" class="k-tab">Changes</button></div><div class="kit-float"><div role="menu" aria-label="Thread actions" class="pop k-menu"><button role="menuitem" type="button" class="pop-o"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="8"></circle><path d="m21 21-4.3-4.3"></path></svg>Find</button><button role="menuitem" type="button" class="pop-o" disabled="" title="Nothing to copy">Copy</button><div class="pop-sep" role="separator"></div><button role="menuitem" type="button" class="pop-o is-danger">Delete</button></div><div class="pop"><div class="pop-h">Popover</div><button role="menuitem" type="button" class="pop-o is-loading" disabled="" aria-busy="true">Loading</button></div></div><div class="kit-line"><span class="faint">tooltip (hover or focus)</span><span class="k-tip" data-tip="Opens the palette"><button type="button" class="button">Hover me</button></span></div></section><section class="kit-s"><h3>Dialog / sheet and toast</h3><div class="kit-stage"><div class="backdrop"><div class="dialog" role="dialog" aria-modal="true" aria-label="Example dialog dark"><section class="k-card">A dialog; on a phone the same panel is a sheet.</section></div></div></div><div class="kit-toasts"><div class="k-toast-region" role="status" aria-live="polite"><div class="k-toast ok">Saved</div></div></div><div class="kit-toasts"><div class="k-toast-region" role="status" aria-live="polite"><div class="k-toast bad">Could not save</div></div></div></section><section class="kit-s"><h3>Badge, count, avatar, keys</h3><div class="kit-line"><span class="faint">badge</span><span class="k-badge">plain</span><span class="k-badge need">needs you</span><span class="k-badge work">working</span><span class="k-badge ok">done</span><span class="k-badge bad">failed</span><span class="count" aria-label="3 waiting">3</span></div><div class="kit-line"><span class="faint">avatar ring</span><span title="needs" class="av needs" aria-hidden="true"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 14a1 1 0 0 1-.78-1.63l9.9-10.2a.5.5 0 0 1 .86.46l-1.92 6.02A1 1 0 0 0 13 10h7a1 1 0 0 1 .78 1.63l-9.9 10.2a.5.5 0 0 1-.86-.46l1.92-6.02A1 1 0 0 0 11 14z"></path></svg></span><span title="parked" class="av parked" aria-hidden="true"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 14a1 1 0 0 1-.78-1.63l9.9-10.2a.5.5 0 0 1 .86.46l-1.92 6.02A1 1 0 0 0 13 10h7a1 1 0 0 1 .78 1.63l-9.9 10.2a.5.5 0 0 1-.86-.46l1.92-6.02A1 1 0 0 0 11 14z"></path></svg></span><span title="working" class="av working" aria-hidden="true"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 14a1 1 0 0 1-.78-1.63l9.9-10.2a.5.5 0 0 1 .86.46l-1.92 6.02A1 1 0 0 0 13 10h7a1 1 0 0 1 .78 1.63l-9.9 10.2a.5.5 0 0 1-.86-.46l1.92-6.02A1 1 0 0 0 11 14z"></path></svg></span><span title="done" class="av done" aria-hidden="true"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 14a1 1 0 0 1-.78-1.63l9.9-10.2a.5.5 0 0 1 .86.46l-1.92 6.02A1 1 0 0 0 13 10h7a1 1 0 0 1 .78 1.63l-9.9 10.2a.5.5 0 0 1-.86-.46l1.92-6.02A1 1 0 0 0 11 14z"></path></svg></span><span title="idle" class="av idle" aria-hidden="true"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 14a1 1 0 0 1-.78-1.63l9.9-10.2a.5.5 0 0 1 .86.46l-1.92 6.02A1 1 0 0 0 13 10h7a1 1 0 0 1 .78 1.63l-9.9 10.2a.5.5 0 0 1-.86-.46l1.92-6.02A1 1 0 0 0 11 14z"></path></svg></span><span title="exited" class="av exited" aria-hidden="true"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 14a1 1 0 0 1-.78-1.63l9.9-10.2a.5.5 0 0 1 .86.46l-1.92 6.02A1 1 0 0 0 13 10h7a1 1 0 0 1 .78 1.63l-9.9 10.2a.5.5 0 0 1-.86-.46l1.92-6.02A1 1 0 0 0 11 14z"></path></svg></span><span title="failed" class="av exited err" aria-hidden="true"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 14a1 1 0 0 1-.78-1.63l9.9-10.2a.5.5 0 0 1 .86.46l-1.92 6.02A1 1 0 0 0 13 10h7a1 1 0 0 1 .78 1.63l-9.9 10.2a.5.5 0 0 1-.86-.46l1.92-6.02A1 1 0 0 0 11 14z"></path></svg></span></div><div class="kit-line"><span class="faint">keys</span><kbd>Ctrl</kbd><kbd>K</kbd></div></section><section class="kit-s"><h3>List row, card, empty state, skeleton</h3><div class="k-row"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M20 20a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.9a2 2 0 0 1-1.69-.9L9.6 3.9A2 2 0 0 0 7.93 3H4a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2Z"></path></svg><span class="k-row-text">A folder<span class="faint">two agents</span></span><span class="k-row-end"><button type="button" class="button is-small">Open</button></span></div><section class="k-card">A card groups what belongs together.</section><div class="k-empty"><b>Nothing here yet</b><p>Say what would fill it.</p><button type="button" class="button">New task</button></div><div class="k-skeleton" role="status" aria-label="Loading"><span></span><span></span><span></span></div></section><section class="kit-s"><h3>Settings rows and statuses</h3><div class="k-group" role="group" aria-labelledby="_R_2jm_" data-group="Group"><h4 class="k-group-t" id="_R_2jm_">Group</h4><p class="k-group-note">A short note under the heading.</p><div class="k-set-row" data-row=""><div class="k-set-text"><span>Row</span><span class="k-set-help">one line of help</span></div><div class="k-set-control"><button type="button" class="button is-small">Control</button></div></div><div class="k-set-row" data-row=""><div class="k-set-text"><label for="_R_2ujm_">Switch row</label><span class="k-set-help">the whole text flips it</span></div><div class="k-set-control"><input id="_R_2ujm_" aria-label="Switch row" type="checkbox" role="switch" class="a-switch" checked=""/></div></div><div class="k-set-row" data-row=""><div class="k-set-text"><label for="_R_3ujm_">Disabled switch row</label></div><div class="k-set-control"><input id="_R_3ujm_" aria-label="Disabled switch row" disabled="" type="checkbox" role="switch" class="a-switch"/></div></div><div class="k-status need" role="status" data-row=""><span class="k-status-dot" aria-hidden="true"></span><span>Something is missing.</span><button type="button" class="button is-small">Install</button></div><div class="k-status bad" role="alert" data-row=""><span class="k-status-dot" aria-hidden="true"></span><span>Something failed.</span></div><div class="k-status ok" role="status" data-row=""><span class="k-status-dot" aria-hidden="true"></span><span>Ready.</span></div><div class="k-status info" role="status" data-row=""><span class="k-status-dot" aria-hidden="true"></span><span>For your information.</span></div></div></section></div><div class="kit-col" data-color-scheme="light"><h2>perch kit - light</h2><section class="kit-s"><h3>Colour</h3><div class="kit-grid"><div class="kit-swatch"><i style="background:var(--canvas)"></i><code>--canvas</code></div><div class="kit-swatch"><i style="background:var(--chrome)"></i><code>--chrome</code></div><div class="kit-swatch"><i style="background:var(--raised)"></i><code>--raised</code></div><div class="kit-swatch"><i style="background:var(--raised-2)"></i><code>--raised-2</code></div><div class="kit-swatch"><i style="background:var(--float)"></i><code>--float</code></div><div class="kit-swatch"><i style="background:var(--inset)"></i><code>--inset</code></div><div class="kit-swatch"><i style="background:var(--hover)"></i><code>--hover</code></div><div class="kit-swatch"><i style="background:var(--sel)"></i><code>--sel</code></div><div class="kit-swatch"><i style="background:var(--line)"></i><code>--line</code></div><div class="kit-swatch"><i style="background:var(--line-2)"></i><code>--line-2</code></div><div class="kit-swatch"><i style="background:var(--text)"></i><code>--text</code></div><div class="kit-swatch"><i style="background:var(--text-2)"></i><code>--text-2</code></div><div class="kit-swatch"><i style="background:var(--text-3)"></i><code>--text-3</code></div><div class="kit-swatch"><i style="background:var(--focus)"></i><code>--focus</code></div><div class="kit-swatch"><i style="background:var(--btn)"></i><code>--btn</code></div><div class="kit-swatch"><i style="background:var(--btn-ink)"></i><code>--btn-ink</code></div><div class="kit-swatch"><i style="background:var(--btn-2)"></i><code>--btn-2</code></div><div class="kit-swatch"><i style="background:var(--need)"></i><code>--need</code></div><div class="kit-swatch"><i style="background:var(--need-soft)"></i><code>--need-soft</code></div><div class="kit-swatch"><i style="background:var(--need-ink)"></i><code>--need-ink</code></div><div class="kit-swatch"><i style="background:var(--work)"></i><code>--work</code></div><div class="kit-swatch"><i style="background:var(--work-soft)"></i><code>--work-soft</code></div><div class="kit-swatch"><i style="background:var(--ok)"></i><code>--ok</code></div><div class="kit-swatch"><i style="background:var(--ok-soft)"></i><code>--ok-soft</code></div><div class="kit-swatch"><i style="background:var(--bad)"></i><code>--bad</code></div><div class="kit-swatch"><i style="background:var(--bad-soft)"></i><code>--bad-soft</code></div><div class="kit-swatch"><i style="background:var(--paper)"></i><code>--paper</code></div><div class="kit-swatch"><i style="background:var(--shadow-c)"></i><code>--shadow-c</code></div><div class="kit-swatch"><i style="background:var(--float-line)"></i><code>--float-line</code></div><div class="kit-swatch"><i style="background:var(--bad-ink)"></i><code>--bad-ink</code></div><div class="kit-swatch"><i style="background:var(--scrim)"></i><code>--scrim</code></div></div></section><section class="kit-s"><h3>Type, spacing, radii, shadows, motion, layers</h3><div class="kit-grid wide"><div class="kit-token"><code>--f-ui</code><span class="faint">-apple-system, BlinkMacSystemFont, &quot;Segoe UI Variable Text&quot;, &quot;Segoe UI&quot;, &quot;Inter&quot;, system-ui, sans-serif</span></div><div class="kit-token"><code>--f-mono</code><span class="faint">&quot;JetBrains Mono&quot;, ui-monospace, &quot;SF Mono&quot;, Menlo, Consolas, &quot;DejaVu Sans Mono&quot;, monospace</span></div><div class="kit-token"><code>--ease</code><span class="faint">cubic-bezier(0.22, 1, 0.36, 1)</span></div><div class="kit-token"><code>--btn-2-line</code><span class="faint">transparent</span></div><div class="kit-token"><code>--shadow</code><span class="faint">0 12px 32px var(--shadow-c), 0 0 0 1px var(--float-line)</span></div><div class="kit-token"><code>--shadow-sm</code><span class="faint">0 1px 2px rgba(0, 0, 0, 0.2)</span></div><div class="kit-token"><code>--logo-dot</code><span class="faint">var(--text)</span></div><div class="kit-token"><code>--zoom</code><span class="faint">1</span></div><div class="kit-token"><code>--row</code><span class="faint">1.75rem</span></div><div class="kit-token"><code>--fs</code><span class="faint">0.8125rem</span></div><div class="kit-token"><code>--fs-s</code><span class="faint">0.75rem</span></div><div class="kit-token"><code>--chat-font-size</code><span class="faint">var(--fs)</span></div><div class="kit-token"><code>--track</code><span class="faint">-0.003em</span></div><div class="kit-token"><code>--track-h</code><span class="faint">-0.014em</span></div><div class="kit-token"><code>--w-h</code><span class="faint">600</span></div><div class="kit-token"><code>--pad</code><span class="faint">0.75rem</span></div><div class="kit-token"><code>--gap</code><span class="faint">0.5rem</span></div><div class="kit-token"><code>--av</code><span class="faint">1.125rem</span></div><div class="kit-token"><code>--card-min</code><span class="faint">15.75rem</span></div><div class="kit-token"><code>--vh1</code><span class="faint">calc(var(--vvh, 100dvh) / 100)</span></div><div class="kit-token"><code>--t-2xs</code><span class="faint">0.625rem</span></div><div class="kit-token"><code>--t-xs</code><span class="faint">0.6875rem</span></div><div class="kit-token"><code>--t-s</code><span class="faint">0.75rem</span></div><div class="kit-token"><code>--t-m</code><span class="faint">0.8125rem</span></div><div class="kit-token"><code>--t-l</code><span class="faint">0.9375rem</span></div><div class="kit-token"><code>--t-h</code><span class="faint">1.0625rem</span></div><div class="kit-token"><code>--t-xl</code><span class="faint">1.25rem</span></div><div class="kit-token"><code>--t-2xl</code><span class="faint">1.375rem</span></div><div class="kit-token"><code>--t-code</code><span class="faint">0.92em</span></div><div class="kit-token"><code>--t-input</code><span class="faint">16px</span></div><div class="kit-token"><code>--t-root</code><span class="faint">16px</span></div><div class="kit-token"><code>--s-1</code><span class="faint">0.25rem</span></div><div class="kit-token"><code>--s-2</code><span class="faint">0.5rem</span></div><div class="kit-token"><code>--s-3</code><span class="faint">0.75rem</span></div><div class="kit-token"><code>--s-4</code><span class="faint">1rem</span></div><div class="kit-token"><code>--s-5</code><span class="faint">1.25rem</span></div><div class="kit-token"><code>--s-6</code><span class="faint">1.5rem</span></div><div class="kit-token"><code>--s-8</code><span class="faint">2rem</span></div><div class="kit-token"><code>--r-xs</code><span class="faint">4px</span></div><div class="kit-token"><code>--r-sm</code><span class="faint">6px</span></div><div class="kit-token"><code>--r</code><span class="faint">8px</span></div><div class="kit-token"><code>--r-lg</code><span class="faint">12px</span></div><div class="kit-token"><code>--r-xl</code><span class="faint">16px</span></div><div class="kit-token"><code>--r-pill</code><span class="faint">999px</span></div><div class="kit-token"><code>--h-xs</code><span class="faint">1.25rem</span></div><div class="kit-token"><code>--h-sm</code><span class="faint">1.5rem</span></div><div class="kit-token"><code>--h</code><span class="faint">1.75rem</span></div><div class="kit-token"><code>--h-lg</code><span class="faint">2.25rem</span></div><div class="kit-token"><code>--h-touch</code><span class="faint">2.75rem</span></div><div class="kit-token"><code>--fast</code><span class="faint">140ms</span></div><div class="kit-token"><code>--med</code><span class="faint">180ms</span></div><div class="kit-token"><code>--z-sticky</code><span class="faint">2</span></div><div class="kit-token"><code>--z-backdrop</code><span class="faint">10</span></div><div class="kit-token"><code>--z-float</code><span class="faint">30</span></div><div class="kit-token"><code>--z-toast</code><span class="faint">50</span></div><div class="kit-token"><code>--z-tooltip</code><span class="faint">60</span></div></div></section><section class="kit-s"><h3>Button</h3><div class="kit-line"><span class="faint">primary</span><button type="button" class="button primary">Save</button><button type="button" class="button primary is-small">Small</button><button type="button" class="button primary" disabled="" title="Needs full access">Disabled</button><button type="button" class="button primary is-loading" disabled="" aria-busy="true">Loading</button></div><div class="kit-line"><span class="faint">secondary</span><button type="button" class="button">Save</button><button type="button" class="button is-small">Small</button><button type="button" class="button" disabled="" title="Needs full access">Disabled</button><button type="button" class="button is-loading" disabled="" aria-busy="true">Loading</button></div><div class="kit-line"><span class="faint">quiet (ghost)</span><button type="button" class="button quiet">Save</button><button type="button" class="button quiet is-small">Small</button><button type="button" class="button quiet" disabled="" title="Needs full access">Disabled</button><button type="button" class="button quiet is-loading" disabled="" aria-busy="true">Loading</button></div><div class="kit-line"><span class="faint">deny</span><button type="button" class="button deny">Save</button><button type="button" class="button deny is-small">Small</button><button type="button" class="button deny" disabled="" title="Needs full access">Disabled</button><button type="button" class="button deny is-loading" disabled="" aria-busy="true">Loading</button></div><div class="kit-line"><span class="faint">danger</span><button type="button" class="button danger">Save</button><button type="button" class="button danger is-small">Small</button><button type="button" class="button danger" disabled="" title="Needs full access">Disabled</button><button type="button" class="button danger is-loading" disabled="" aria-busy="true">Loading</button></div><div class="kit-line"><span class="faint">link</span><a href="#kit" class="button">Download</a></div><div class="kit-line"><span class="faint">bare</span><button type="button" class="link-btn">Pressable</button></div></section><section class="kit-s"><h3>Icon button and chip</h3><div class="kit-line"><span class="faint">icon button</span><button aria-label="Search" type="button" class="icon-btn" title="Search"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="8"></circle><path d="m21 21-4.3-4.3"></path></svg></button><button aria-label="Search" type="button" class="icon-btn" disabled="" title="Nothing to search"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="8"></circle><path d="m21 21-4.3-4.3"></path></svg></button><button aria-label="Search" type="button" class="icon-btn is-loading" disabled="" title="Search" aria-busy="true"></button></div><div class="kit-line"><span class="faint">chip / picker</span><button aria-expanded="false" type="button" class="chip"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M20 20a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.9a2 2 0 0 1-1.69-.9L9.6 3.9A2 2 0 0 0 7.93 3H4a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2Z"></path></svg><b>Folder</b></button><button aria-expanded="true" type="button" class="chip">Open</button><button type="button" class="chip" disabled="" title="Pick a folder first">Disabled</button><button type="button" class="chip is-loading" disabled="" aria-busy="true">Loading</button></div></section><section class="kit-s"><h3>Fields</h3><div class="kit-line"><span class="faint">input</span><input aria-label="Name" placeholder="Name" class="k-input"/><input aria-label="Invalid" aria-invalid="true" class="k-input" value="Not a path"/><input aria-label="Disabled" disabled="" title="Needs full access" placeholder="Disabled" class="k-input"/><input aria-label="Loading" aria-busy="true" readOnly="" class="k-input" value="Loading"/></div><div class="kit-line"><span class="faint">textarea</span><textarea aria-label="Notes" placeholder="Notes" class="k-input k-textarea"></textarea><textarea aria-label="Disabled notes" disabled="" title="Needs full access" placeholder="Disabled" class="k-input k-textarea"></textarea></div><div class="kit-line"><span class="faint">select</span><select aria-label="Size" class="k-input k-select"><option>Default</option></select><select aria-label="Disabled size" disabled="" title="Needs full access" class="k-input k-select"><option>Disabled</option></select><select aria-label="Loading size" aria-busy="true" class="k-input k-select"><option>Loading</option></select></div><div class="kit-line"><span class="faint">toggle</span><input aria-label="On" type="checkbox" role="switch" class="a-switch" checked=""/><input aria-label="Off" type="checkbox" role="switch" class="a-switch"/><input aria-label="Disabled" disabled="" title="Needs full access" type="checkbox" role="switch" class="a-switch"/><input aria-label="Loading" aria-busy="true" type="checkbox" role="switch" class="a-switch"/></div><div class="kit-line"><span class="faint">checkbox</span><input aria-label="On" type="checkbox" class="k-check" checked=""/><input aria-label="Off" type="checkbox" class="k-check"/><input aria-label="Disabled" disabled="" title="Needs full access" type="checkbox" class="k-check"/></div><div class="kit-line"><span class="faint">segmented</span><div class="segmented" role="group" aria-label="Density"><button aria-pressed="true" type="button" class="button primary">Comfortable</button><button aria-pressed="false" type="button" class="button">Compact</button></div><div class="segmented" role="group" aria-label="Disabled"><button aria-pressed="true" type="button" class="button primary" disabled="">Full</button><button aria-pressed="false" type="button" class="button" disabled="">View</button></div></div><div class="set-opts"><label class="set-opt is-on"><input type="radio" name="light-radio" checked=""/><span><b>Selected</b><span>One sentence about this choice.</span></span></label><label class="set-opt"><input type="radio" name="light-radio"/><span><b>Not selected</b><span>One sentence about this one.</span></span></label><label class="set-opt is-off"><input type="radio" disabled="" readOnly="" name="light-radio"/><span><b>Disabled</b><span>Not available yet.</span></span></label></div></section><section class="kit-s"><h3>Activity rows</h3><details class="act quiet"><summary class="act-head"><span class="act-icon"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5a3 3 0 1 0-5.997.125 4 4 0 0 0-2.526 5.77 4 4 0 0 0 .556 6.588A4 4 0 1 0 12 18Z"></path><path d="M12 5a3 3 0 1 1 5.997.125 4 4 0 0 1 2.526 5.77 4 4 0 0 1-.556 6.588A4 4 0 1 1 12 18Z"></path><path d="M15 13a4.5 4.5 0 0 1-3-4 4.5 4.5 0 0 1-3 4"></path><path d="M17.599 6.5a3 3 0 0 0 .399-1.375"></path><path d="M6.003 5.125A3 3 0 0 0 6.401 6.5"></path><path d="M3.477 10.896a4 4 0 0 1 .585-.396"></path><path d="M19.938 10.5a4 4 0 0 1 .585.396"></path><path d="M6 18a4 4 0 0 1-1.967-.516"></path><path d="M19.967 17.484A4 4 0 0 1 18 18"></path></svg></span><span class="act-text"><span class="act-line"><span class="act-title">I need to check the page, so I&#x27;ll send the web-fetch agent to look at it. The repo is new.</span></span></span><svg class="act-chev" viewBox="0 0 24 24" aria-hidden="true"><path d="m9 18 6-6-6-6"></path></svg></summary><div class="act-body"><div class="act-prose">The full thought opens here.</div></div></details><details class="act"><summary class="act-head"><span class="act-icon"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="10"></circle><path d="M12 2a14.5 14.5 0 0 0 0 20 14.5 14.5 0 0 0 0-20"></path><path d="M2 12h20"></path></svg></span><span class="act-text"><span class="act-line"><span class="act-title">Searched the web</span><span class="act-detail">stealth-model Qwen4 hugging face</span></span></span><span class="act-meta">1.8s</span><svg class="act-chev" viewBox="0 0 24 24" aria-hidden="true"><path d="m9 18 6-6-6-6"></path></svg></summary><div class="act-body"><pre>{ &quot;query&quot;: &quot;stealth-model Qwen4 hugging face&quot; }</pre></div></details><div class="act"><div class="act-head"><span class="act-icon"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M15 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7Z"></path><path d="M14 2v4a2 2 0 0 0 2 2h4"></path></svg></span><span class="act-text"><span class="act-line"><span class="act-title">Read</span><span class="act-detail">…/web/src/agent.tsx</span></span></span><span class="act-meta">0.1s</span></div></div><div class="act"><div class="act-head"><span class="act-icon"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="m7 11 2-2-2-2"></path><path d="M11 13h4"></path><rect width="18" height="18" x="3" y="3" rx="2" ry="2"></rect></svg></span><span class="act-text"><span class="act-line"><span class="act-title">Ran</span><span class="act-detail">npm test</span></span></span><span class="act-spin" role="status" aria-label="Running"></span></div></div><details class="act failed"><summary class="act-head"><span class="act-icon"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="m7 11 2-2-2-2"></path><path d="M11 13h4"></path><rect width="18" height="18" x="3" y="3" rx="2" ry="2"></rect></svg></span><span class="act-text"><span class="act-line"><span class="act-title">Ran</span><span class="act-detail">cargo build</span></span></span><span class="act-meta">12.4s</span><svg class="act-chev" viewBox="0 0 24 24" aria-hidden="true"><path d="m9 18 6-6-6-6"></path></svg></summary><div class="act-body"><pre>error[E0308]: mismatched types</pre></div></details><div class="act tall"><div class="act-head"><span class="act-icon"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"></path><circle cx="9" cy="7" r="4"></circle><path d="M22 21v-2a4 4 0 0 0-3-3.87"></path><path d="M16 3.13a4 4 0 0 1 0 7.75"></path></svg></span><span class="act-text"><span class="act-line"><span class="act-title">Inspect Hugging Face repo page</span></span><span class="act-sub">Running · web-fetch</span></span><span class="act-spin" role="status" aria-label="Running"></span><span class="act-meta">2s</span></div></div></section><section class="kit-s"><h3>Tabs, popover, menu, tooltip</h3><div class="k-tabs" role="tablist" aria-label="Views"><button role="tab" aria-selected="true" type="button" class="k-tab">Thread</button><button role="tab" aria-selected="false" type="button" class="k-tab">Changes</button></div><div class="kit-float"><div role="menu" aria-label="Thread actions" class="pop k-menu"><button role="menuitem" type="button" class="pop-o"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="8"></circle><path d="m21 21-4.3-4.3"></path></svg>Find</button><button role="menuitem" type="button" class="pop-o" disabled="" title="Nothing to copy">Copy</button><div class="pop-sep" role="separator"></div><button role="menuitem" type="button" class="pop-o is-danger">Delete</button></div><div class="pop"><div class="pop-h">Popover</div><button role="menuitem" type="button" class="pop-o is-loading" disabled="" aria-busy="true">Loading</button></div></div><div class="kit-line"><span class="faint">tooltip (hover or focus)</span><span class="k-tip" data-tip="Opens the palette"><button type="button" class="button">Hover me</button></span></div></section><section class="kit-s"><h3>Dialog / sheet and toast</h3><div class="kit-stage"><div class="backdrop"><div class="dialog" role="dialog" aria-modal="true" aria-label="Example dialog light"><section class="k-card">A dialog; on a phone the same panel is a sheet.</section></div></div></div><div class="kit-toasts"><div class="k-toast-region" role="status" aria-live="polite"><div class="k-toast ok">Saved</div></div></div><div class="kit-toasts"><div class="k-toast-region" role="status" aria-live="polite"><div class="k-toast bad">Could not save</div></div></div></section><section class="kit-s"><h3>Badge, count, avatar, keys</h3><div class="kit-line"><span class="faint">badge</span><span class="k-badge">plain</span><span class="k-badge need">needs you</span><span class="k-badge work">working</span><span class="k-badge ok">done</span><span class="k-badge bad">failed</span><span class="count" aria-label="3 waiting">3</span></div><div class="kit-line"><span class="faint">avatar ring</span><span title="needs" class="av needs" aria-hidden="true"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 14a1 1 0 0 1-.78-1.63l9.9-10.2a.5.5 0 0 1 .86.46l-1.92 6.02A1 1 0 0 0 13 10h7a1 1 0 0 1 .78 1.63l-9.9 10.2a.5.5 0 0 1-.86-.46l1.92-6.02A1 1 0 0 0 11 14z"></path></svg></span><span title="parked" class="av parked" aria-hidden="true"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 14a1 1 0 0 1-.78-1.63l9.9-10.2a.5.5 0 0 1 .86.46l-1.92 6.02A1 1 0 0 0 13 10h7a1 1 0 0 1 .78 1.63l-9.9 10.2a.5.5 0 0 1-.86-.46l1.92-6.02A1 1 0 0 0 11 14z"></path></svg></span><span title="working" class="av working" aria-hidden="true"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 14a1 1 0 0 1-.78-1.63l9.9-10.2a.5.5 0 0 1 .86.46l-1.92 6.02A1 1 0 0 0 13 10h7a1 1 0 0 1 .78 1.63l-9.9 10.2a.5.5 0 0 1-.86-.46l1.92-6.02A1 1 0 0 0 11 14z"></path></svg></span><span title="done" class="av done" aria-hidden="true"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 14a1 1 0 0 1-.78-1.63l9.9-10.2a.5.5 0 0 1 .86.46l-1.92 6.02A1 1 0 0 0 13 10h7a1 1 0 0 1 .78 1.63l-9.9 10.2a.5.5 0 0 1-.86-.46l1.92-6.02A1 1 0 0 0 11 14z"></path></svg></span><span title="idle" class="av idle" aria-hidden="true"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 14a1 1 0 0 1-.78-1.63l9.9-10.2a.5.5 0 0 1 .86.46l-1.92 6.02A1 1 0 0 0 13 10h7a1 1 0 0 1 .78 1.63l-9.9 10.2a.5.5 0 0 1-.86-.46l1.92-6.02A1 1 0 0 0 11 14z"></path></svg></span><span title="exited" class="av exited" aria-hidden="true"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 14a1 1 0 0 1-.78-1.63l9.9-10.2a.5.5 0 0 1 .86.46l-1.92 6.02A1 1 0 0 0 13 10h7a1 1 0 0 1 .78 1.63l-9.9 10.2a.5.5 0 0 1-.86-.46l1.92-6.02A1 1 0 0 0 11 14z"></path></svg></span><span title="failed" class="av exited err" aria-hidden="true"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 14a1 1 0 0 1-.78-1.63l9.9-10.2a.5.5 0 0 1 .86.46l-1.92 6.02A1 1 0 0 0 13 10h7a1 1 0 0 1 .78 1.63l-9.9 10.2a.5.5 0 0 1-.86-.46l1.92-6.02A1 1 0 0 0 11 14z"></path></svg></span></div><div class="kit-line"><span class="faint">keys</span><kbd>Ctrl</kbd><kbd>K</kbd></div></section><section class="kit-s"><h3>List row, card, empty state, skeleton</h3><div class="k-row"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M20 20a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.9a2 2 0 0 1-1.69-.9L9.6 3.9A2 2 0 0 0 7.93 3H4a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2Z"></path></svg><span class="k-row-text">A folder<span class="faint">two agents</span></span><span class="k-row-end"><button type="button" class="button is-small">Open</button></span></div><section class="k-card">A card groups what belongs together.</section><div class="k-empty"><b>Nothing here yet</b><p>Say what would fill it.</p><button type="button" class="button">New task</button></div><div class="k-skeleton" role="status" aria-label="Loading"><span></span><span></span><span></span></div></section><section class="kit-s"><h3>Settings rows and statuses</h3><div class="k-group" role="group" aria-labelledby="_R_2jq_" data-group="Group"><h4 class="k-group-t" id="_R_2jq_">Group</h4><p class="k-group-note">A short note under the heading.</p><div class="k-set-row" data-row=""><div class="k-set-text"><span>Row</span><span class="k-set-help">one line of help</span></div><div class="k-set-control"><button type="button" class="button is-small">Control</button></div></div><div class="k-set-row" data-row=""><div class="k-set-text"><label for="_R_2ujq_">Switch row</label><span class="k-set-help">the whole text flips it</span></div><div class="k-set-control"><input id="_R_2ujq_" aria-label="Switch row" type="checkbox" role="switch" class="a-switch" checked=""/></div></div><div class="k-set-row" data-row=""><div class="k-set-text"><label for="_R_3ujq_">Disabled switch row</label></div><div class="k-set-control"><input id="_R_3ujq_" aria-label="Disabled switch row" disabled="" type="checkbox" role="switch" class="a-switch"/></div></div><div class="k-status need" role="status" data-row=""><span class="k-status-dot" aria-hidden="true"></span><span>Something is missing.</span><button type="button" class="button is-small">Install</button></div><div class="k-status bad" role="alert" data-row=""><span class="k-status-dot" aria-hidden="true"></span><span>Something failed.</span></div><div class="k-status ok" role="status" data-row=""><span class="k-status-dot" aria-hidden="true"></span><span>Ready.</span></div><div class="k-status info" role="status" data-row=""><span class="k-status-dot" aria-hidden="true"></span><span>For your information.</span></div></div></section></div></div></div>
 </body>
 </html>
