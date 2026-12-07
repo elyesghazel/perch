@@ -3,7 +3,7 @@
 // agent in Bypass carries everywhere it appears.
 import { useEffect, useRef, useState } from "react";
 import { Icon, type IconName } from "./icons";
-import { Button, Chip, Dialog, Pressable, cx } from "./ui";
+import { Button, Chip, Dialog, Pressable } from "./ui";
 
 export const BYPASS = "bypassPermissions";
 
@@ -139,11 +139,11 @@ export function ModePicker({ provider, mode, variant, disabled, below, cwd, onBy
   }
 
   const options = safeModes(provider);
-  const Face = variant === "badge" ? Pressable : Chip;
   return (
     <span className="mode-pick" ref={box}>
-      <Face
-        className={cx(variant === "badge" && "mode-chip", bypass && "is-bypass")}
+      <Chip
+        size={variant === "badge" ? "small" : "medium"}
+        tone={bypass ? "bad" : undefined}
         aria-haspopup="listbox"
         aria-expanded={open}
         disabled={disabled}
@@ -153,7 +153,7 @@ export function ModePicker({ provider, mode, variant, disabled, below, cwd, onBy
         <Icon name={bypass ? "alert" : "shield"} />
         {modeLabel(provider, mode)}
         <Icon name="chevDown" className="cv" />
-      </Face>
+      </Chip>
       {open && (
         <div className={`pop mode-pop${variant === "chip" && !below ? " up" : ""}`} role="listbox" aria-label="Permission mode">
           <div className="pop-h">Permission mode</div>

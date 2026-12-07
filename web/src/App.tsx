@@ -76,7 +76,7 @@ import type { PrInfo } from "./ship";
 import { safeUrl } from "./ship-parse";
 import { statusCounters } from "./status-counts";
 import { FIELD_SELECTOR, keyboardUp, PHONE_QUERY, viewportVars } from "./viewport";
-import { Button, Dialog, Field, IconButton, Input, Pressable, RadioCard } from "./ui";
+import { Button, Count, Dialog, Field, IconButton, Input, Pressable, RadioCard } from "./ui";
 
 export function App() {
   const [pairLink, setPairLink] = useState(() => {
@@ -2320,16 +2320,16 @@ function Session({ name, openHome, systemLight, onRetry, onPaired }: SessionProp
               </IconButton>
             </div>
             {usagePill}
-            <Pressable
-              className="tbtn"
+            <Button
+              variant="quiet"
               data-view="inbox"
               aria-pressed={deskView === "inbox"}
               onClick={() => setDeskView(deskView === "inbox" ? "panes" : "inbox")}
             >
               <Icon name="inbox" />
               Inbox
-              {inboxCount > 0 && <span className="count">{inboxCount}</span>}
-            </Pressable>
+              {inboxCount > 0 && <Count value={inboxCount} />}
+            </Button>
           </div>
         </header>
         <div className={sideHidden ? "body side-hidden" : "body"}>

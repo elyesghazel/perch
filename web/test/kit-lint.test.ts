@@ -95,3 +95,78 @@ test("colours come from the colour tokens", () => {
     [],
   );
 });
+
+// A control drawn from a bare element or Pressable gets its spacing (the gap
+// between an icon and its label, #151) only from its own rule. a247518 dropped
+// rules that `.tbtn` and `.mode-chip` still used, and nothing noticed: every
+// class list on such an element must name at least one class with a rule.
+// Kit components (Button, Chip, Dialog...) bring their own class, so a class
+// passed to them may be a hook only.
+const allSheets = readdirSync(root, { recursive: true, encoding: "utf8" })
+  .filter((f) => f.endsWith(".css"))
+  .map((f) => readFileSync(new URL(f, root), "utf8"));
+// Rules written in a component's own <style> string count too (the kit page).
+const inline = screens.concat(readdirSync(new URL("ui/", root)).map((f) => `ui/${f}`))
+  .filter((f) => f.endsWith(".tsx"))
+  .map((f) => readFileSync(new URL(f, root), "utf8"));
+const styled = new Set<string>();
+for (const text of [...allSheets, ...inline]) {
+  for (const m of text.replace(/\/\*[\s\S]*?\*\//g, "").matchAll(/([^{}]*)\{[^{}]*\}/g)) {
+    for (const c of m[1].matchAll(/\.(-?[_a-zA-Z][\w-]*)/g)) styled.add(c[1]);
+  }
+}
+
+/** The class lists of bare elements and Pressables, as written in the source. */
+function classLists(): { at: string; classes: string[] }[] {
+  const out: { at: string; classes: string[] }[] = [];
+  const files = readdirSync(root, { recursive: true, encoding: "utf8" }).map((f) => f.replaceAll("\\", "/")).filter((f) => f.endsWith(".tsx"));
+  for (const f of files) {
+    const src = readFileSync(new URL(f, root), "utf8");
+    for (const m of src.matchAll(/<([A-Za-z][\w.]*)\s(?:[^<]*?\s)?className=/g)) {
+      const tag = m[1];
+      if (/^[A-Z]/.test(tag) && tag !== "Pressable") continue;
+      let at = m.index + m[0].length;
+      let value: string;
+      if (src[at] === '"') value = src.slice(at + 1, src.indexOf('"', at + 1));
+      else if (src[at] === "{") {
+        let depth = 0;
+        const from = at;
+        for (; at < src.length; at++) {
+          if (src[at] === "{") depth++;
+          else if (src[at] === "}" && --depth === 0) break;
+        }
+        value = src.slice(from + 1, at);
+      } else continue;
+      // Words in string literals; `${…}` and expressions are left out.
+      const strings = src[m.index + m[0].length] === '"' ? [value] : [...value.matchAll(/"([^"]*)"|'([^']*)'|`([^`]*)`/g)].map((s) => s[1] ?? s[2] ?? s[3]);
+      const classes = strings.flatMap((s) => s.replace(/[\w-]*\$\{[^}]*\}\S*/g, " ").split(/\s+/)).filter((c) => /^[a-z][\w-]*$/.test(c));
+      if (!classes.length) continue;
+      out.push({ at: `${f}:${src.slice(0, m.index).split("\n").length} <${tag} className="${classes.join(" ")}">`, classes });
+    }
+  }
+  return out;
+}
+
+// Hooks that need no rule of their own: wrappers that only group settings
+// rows, meter parts drawn by `.meters > span`, text that takes its card's look,
+// and the kit page's root.
+const plainWrappers = new Set([
+  "memory-settings", "shortcut-settings", "tray-set",
+  "m-time", "m-turn", "m-size", "m-at", "m-sum", "m-cost",
+  "permission-desc", "kit-page",
+]);
+
+test("the class lint reads the class lists", () => {
+  const lists = classLists();
+  assert.ok(lists.length > 500, `found ${lists.length}`);
+  assert.ok(lists.some((l) => l.at.includes("<Pressable")));
+});
+
+test("every bare element or Pressable with a class has a rule for it", () => {
+  assert.deepEqual(
+    classLists()
+      .filter((l) => !l.classes.some((c) => styled.has(c) || plainWrappers.has(c)))
+      .map((l) => l.at),
+    [],
+  );
+});
