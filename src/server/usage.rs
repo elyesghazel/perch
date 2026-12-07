@@ -9,20 +9,39 @@
 //! one by itself. One attempt runs per account at a time, and an attempt that
 //! got no definite answer is repeated with the same idempotency key to that
 //! account only, so a lost reply can't spend a second reset.
+//!
+//! Every enabled agent preset is an account with a row from the start, and the
+//! last known numbers survive a restart (#135). The Usage popup asks for a
+//! read (`usage_refresh`): an account without a running agent is read by a
+//! short-lived provider process (`usage_probe.rs`), at most once every
+//! `PROBE_EVERY_MS` and one at a time per account, and shows the age of what
+//! it knows. Only windows and their age are kept on disk, under a hash of the
+//! account's identity, never its environment.
 
+use std::path::PathBuf;
+
+use serde::{Deserialize, Serialize};
 use serde_json::json;
+use sha2::{Digest, Sha256};
 
 use super::agent::AgentSpec;
 use super::agent::usage::UsageReport;
 use super::handoff::provider_name;
 use super::state::Server;
+use super::{ServerEvent, usage_probe};
 use crate::layout::PaneId;
-use crate::proto::{ProviderUsage, ResetAttempt, ResetState};
+use crate::proto::{ProviderUsage, ResetAttempt, ResetState, UsageWindow};
 
 /// The only provider whose protocol lets a client spend a reset.
 const RESETS: &str = "codex";
 /// An answer later than this is reported as missing.
 const ANSWER_MS: u64 = 60_000;
+/// The shortest time between two reads of one account without an agent.
+const PROBE_EVERY_MS: u64 = 300_000;
+/// Most provider processes reading usage at once.
+const MAX_PROBES: usize = 2;
+/// The largest usage file that is read.
+const MAX_FILE: u64 = 1 << 20;
 
 /// The agent process a report came from: only it can spend that account's
 /// resets.
@@ -63,13 +82,130 @@ struct Entry {
     attempt: Option<(Source, Option<u64>)>,
     /// The idempotency key to repeat until an attempt is definitely answered.
     key: Option<String>,
+    /// What the file keeps this account under.
+    stable: String,
+    /// When a read without an agent last started (ms).
+    asked: Option<u64>,
+    /// A read without an agent is out.
+    probing: bool,
 }
 
-/// One entry per account that reported, in the order they first did. Accounts
-/// come from presets, so there are only a few.
+/// What the file keeps of one account.
+#[derive(Clone, Serialize, Deserialize)]
+struct Stored {
+    key: String,
+    windows: Vec<UsageWindow>,
+    updated_at: u64,
+}
+
+#[derive(Default, Serialize, Deserialize)]
+struct File {
+    #[serde(default)]
+    accounts: Vec<Stored>,
+}
+
+/// One entry per enabled agent preset account and per account that reported,
+/// in the order they first appeared. Accounts come from presets, so there are
+/// only a few.
 #[derive(Default)]
 pub(super) struct UsageBook {
     accounts: Vec<Entry>,
+    /// The file the last known numbers live in; none in tests that don't ask
+    /// for one.
+    path: Option<PathBuf>,
+    /// Read from the file and not yet matched to an account.
+    stored: Vec<Stored>,
+    /// The accounts of the presets as last looked at.
+    synced: Vec<String>,
+    /// The presets were looked at once: later changes are news to clients.
+    seeded: bool,
+}
+
+/// The name an account is kept under on disk: a hash, so that the
+/// environment's values (which can be keys) are never written.
+fn fingerprint(account: &Account) -> String {
+    let mut hash = Sha256::new();
+    for part in std::iter::once(&account.provider).chain(&account.program) {
+        hash.update(part.as_bytes());
+        hash.update([0]);
+    }
+    for (name, value) in &account.env {
+        hash.update(name.as_bytes());
+        hash.update([1]);
+        hash.update(value.as_bytes());
+        hash.update([0]);
+    }
+    hash.finalize().iter().map(|b| format!("{b:02x}")).collect()
+}
+
+impl UsageBook {
+    /// The book kept in `path`; a missing or invalid file is an empty book.
+    pub(super) fn open(path: PathBuf) -> Self {
+        let stored = std::fs::File::open(&path)
+            .and_then(|file| {
+                use std::io::Read;
+                let mut text = String::new();
+                file.take(MAX_FILE).read_to_string(&mut text)?;
+                Ok(text)
+            })
+            .ok()
+            .and_then(|text| serde_json::from_str::<File>(&text).ok())
+            .map(|file| file.accounts)
+            .unwrap_or_default();
+        Self {
+            path: Some(path),
+            stored,
+            ..Self::default()
+        }
+    }
+
+    /// A new entry for `account` with what the file knows of it.
+    fn add(&mut self, account: Account, id: String, label: String) -> usize {
+        let stable = fingerprint(&account);
+        let mut usage = ProviderUsage {
+            provider: account.provider.clone(),
+            account: id,
+            label,
+            ..ProviderUsage::default()
+        };
+        if let Some(at) = self.stored.iter().position(|s| s.key == stable) {
+            let stored = self.stored.swap_remove(at);
+            usage.windows = stored.windows;
+            usage.updated_at = stored.updated_at;
+        }
+        self.accounts.push(Entry {
+            usage,
+            account,
+            source: None,
+            attempt: None,
+            key: None,
+            stable,
+            asked: None,
+            probing: false,
+        });
+        self.accounts.len() - 1
+    }
+
+    /// Write what is known, 0600. Best effort: the numbers are only a cache.
+    fn save(&self) {
+        let Some(path) = &self.path else { return };
+        let accounts = self
+            .accounts
+            .iter()
+            .filter(|e| e.usage.updated_at > 0)
+            .map(|e| Stored {
+                key: e.stable.clone(),
+                windows: e.usage.windows.clone(),
+                updated_at: e.usage.updated_at,
+            })
+            .collect();
+        let saved = serde_json::to_string_pretty(&File { accounts })
+            .map_err(anyhow::Error::from)
+            .and_then(|text| super::remote_access::write_private(path, &text));
+        if let Err(error) = saved {
+            eprintln!("perch: could not save the usage numbers: {error:#}");
+        }
+    }
 }
 
 impl Entry {
@@ -205,18 +341,7 @@ impl Server {
                 let Ok(id) = new_id() else {
                     return;
                 };
-                self.usage.accounts.push(Entry {
-                    usage: ProviderUsage {
-                        provider: account.provider.clone(),
-                        account: id,
-                        ..ProviderUsage::default()
-                    },
-                    account,
-                    source: None,
-                    attempt: None,
-                    key: None,
-                });
-                self.usage.accounts.len() - 1
+                self.usage.add(account, id, String::new())
             }
         };
         let entry = &mut self.usage.accounts[at];
@@ -236,6 +361,8 @@ impl Server {
         }
         if entry.usage.windows != before.windows || entry.usage.resets != before.resets {
             entry.usage.updated_at = now;
+            entry.usage.note = None;
+            self.usage.save();
         }
     }
 
@@ -387,11 +514,147 @@ impl Server {
         }
     }
 
+    /// Give every enabled agent preset an account of its own, and drop the
+    /// accounts of presets that are gone once no agent uses them. True when
+    /// the list changed.
+    fn usage_sync(&mut self) -> bool {
+        let mut wanted: Vec<(Account, String)> = Vec::new();
+        for preset in self.cfg.presets.iter().filter(|p| !p.disabled) {
+            let Some(provider) = preset
+                .agent
+                .clone()
+                .filter(|p| matches!(p.as_str(), "claude" | "codex" | "acp"))
+            else {
+                continue;
+            };
+            let account = Account::of(&self.agent_spec(preset, provider, None, None));
+            if !wanted.iter().any(|(known, _)| *known == account) {
+                wanted.push((account, preset.name.clone()));
+            }
+        }
+        let keys: Vec<String> = wanted.iter().map(|(a, _)| fingerprint(a)).collect();
+        if keys == self.usage.synced {
+            return false;
+        }
+        self.usage.synced = keys;
+        let mut changed = false;
+        for (account, label) in &wanted {
+            if self.usage.accounts.iter().any(|e| e.account == *account) {
+                continue;
+            }
+            // Without random bytes there is no id to name it by.
+            let Ok(id) = new_id() else { continue };
+            let at = self.usage.add(account.clone(), id, label.clone());
+            changed = true;
+            if account.provider == "acp" {
+                self.usage.accounts[at].usage.note =
+                    Some("This provider doesn't report usage.".into());
+            }
+        }
+        let in_use = |account: &Account, server: &Server| {
+            server
+                .panes
+                .values()
+                .any(|p| p.agent.as_deref().is_some_and(|a| account.is(&a.spec)))
+        };
+        let gone: Vec<bool> = self
+            .usage
+            .accounts
+            .iter()
+            .map(|e| !wanted.iter().any(|(a, _)| *a == e.account) && !in_use(&e.account, self))
+            .collect();
+        changed |= gone.contains(&true);
+        let mut gone = gone.into_iter();
+        self.usage
+            .accounts
+            .retain(|_| !gone.next().unwrap_or(false));
+        changed
+    }
+
+    /// An agent process of `account` is running: its own numbers are used.
+    fn usage_agent_running(&self, account: &Account) -> bool {
+        self.panes.values().any(|p| {
+            p.agent
+                .as_deref()
+                .is_some_and(|a| account.is(&a.spec) && a.running())
+        })
+    }
+
+    /// The Usage popup opened: read every account without a running agent that
+    /// wasn't read in the last `PROBE_EVERY_MS`. A read is a short-lived
+    /// provider process on its own thread; its answer comes back as
+    /// `ServerEvent::UsageProbe`.
+    pub(super) fn usage_refresh(&mut self) {
+        let changed = self.usage_sync();
+        let now = self.wall_ms();
+        let mut running = self.usage.accounts.iter().filter(|e| e.probing).count();
+        for at in 0..self.usage.accounts.len() {
+            let entry = &self.usage.accounts[at];
+            let due = !entry.probing && entry.asked.is_none_or(|t| now >= t + PROBE_EVERY_MS);
+            if !due
+                || running >= MAX_PROBES
+                || !matches!(entry.account.provider.as_str(), "claude" | "codex")
+                || self.usage_agent_running(&entry.account)
+            {
+                continue;
+            }
+            let Some(program) = entry.account.program.first().cloned() else {
+                continue;
+            };
+            let provider = entry.account.provider.clone();
+            let env = entry.account.env.clone();
+            let id = entry.usage.account.clone();
+            let entry = &mut self.usage.accounts[at];
+            entry.probing = true;
+            entry.asked = Some(now);
+            running += 1;
+            let events = self.events.clone();
+            std::thread::spawn(move || {
+                let result = usage_probe::read(&provider, &program, &env, usage_probe::TIMEOUT);
+                let _ = events.send(ServerEvent::UsageProbe(id, result));
+            });
+        }
+        if changed {
+            self.publish_state();
+        }
+    }
+
+    /// A read without an agent finished.
+    pub(super) fn usage_probed(&mut self, id: &str, result: Result<UsageReport, String>) {
+        let now = self.wall_ms();
+        let Some(entry) = self
+            .usage
+            .accounts
+            .iter_mut()
+            .find(|e| e.usage.account == id)
+        else {
+            return;
+        };
+        entry.probing = false;
+        match result {
+            Ok(report) if !report.windows.is_empty() => {
+                // Free resets are not taken over: only a running agent can
+                // spend one, so a count without one would offer a dead button.
+                entry.usage.windows = report.windows;
+                entry.usage.updated_at = now / 1000;
+                entry.usage.note = None;
+            }
+            Ok(_) => entry.usage.note = Some("The provider reported no usage windows.".into()),
+            Err(error) => entry.usage.note = Some(format!("Couldn't read usage: {error}.")),
+        }
+        self.usage.save();
+        self.publish_state();
+    }
+
     /// Give up on attempts without an answer, and forget the resets of agents
     /// that are gone.
     pub(super) fn usage_due(&mut self) {
         let now = self.wall_ms();
-        let mut changed = false;
+        // The first look is not news: a client gets the whole state when it
+        // attaches.
+        let synced = self.usage_sync();
+        let mut changed = synced && std::mem::replace(&mut self.usage.seeded, true);
+        self.usage.seeded = true;
         for entry in &mut self.usage.accounts {
             let alive = |s: Source| {
                 self.panes
@@ -729,5 +992,230 @@ mod tests {
         assert!(refused.contains("refused inside a perch pane"), "{refused}");
         assert!(keys(&h).is_empty());
         assert_eq!(state(&h.server), None);
+    }
+
+    /// What `usage_refresh` does for the account of the preset `provider`.
+    fn rows(server: &Server) -> Vec<ProviderUsage> {
+        let ServerMsg::State { usage, .. } = server.state_message() else {
+            unreachable!()
+        };
+        usage
+    }
+
+    fn preset<'a>(h: &'a mut Harness, name: &str) -> &'a mut crate::config::Preset {
+        h.server
+            .cfg
+            .presets
+            .iter_mut()
+            .find(|p| p.name == name)
+            .unwrap()
+    }
+
+    fn reads(h: &Harness) -> usize {
+        log(h, "usage_request").len()
+    }
+
+    fn quiet(h: &mut Harness) {
+        let start = std::time::Instant::now();
+        h.pump("quiet", |_| start.elapsed().as_millis() > 700);
+    }
+
+    #[test]
+    fn every_enabled_agent_preset_has_a_row_before_any_agent_runs() {
+        let mut h = Harness::new("usage-rows");
+        preset(&mut h, "fake-codex").disabled = true;
+        h.server.usage_due();
+        let rows = rows(&h.server);
+        assert_eq!(
+            rows.iter().map(|u| u.provider.as_str()).collect::<Vec<_>>(),
+            ["claude"],
+            "the disabled codex preset has none"
+        );
+        assert!(rows[0].windows.is_empty() && rows[0].updated_at == 0);
+        assert_eq!(rows[0].label, "fake-agent");
+        preset(&mut h, "fake-codex").disabled = false;
+        h.server.usage_due();
+        let rows = self::rows(&h.server);
+        assert_eq!(rows.len(), 2);
+        assert_ne!(rows[0].account, rows[1].account);
+    }
+
+    #[test]
+    fn a_provider_that_reports_no_usage_has_a_row_that_says_so() {
+        let mut h = Harness::new("usage-acp");
+        let log = h.dir.join("fake.log");
+        h.server
+            .cfg
+            .presets
+            .push(super::super::agent_panes::tests::fake_acp_preset(&log));
+        h.server.usage_due();
+        let acp = usage(&h.server, "acp").unwrap();
+        assert!(acp.windows.is_empty());
+        assert!(acp.note.unwrap().contains("doesn't report usage"));
+        // It is never read: only Claude and Codex have a way to be asked.
+        h.server.usage_refresh();
+        quiet(&mut h);
+        assert!(
+            usage(&h.server, "acp")
+                .unwrap()
+                .note
+                .unwrap()
+                .contains("doesn't")
+        );
+    }
+
+    #[test]
+    fn a_refresh_reads_accounts_without_an_agent_once_in_five_minutes() {
+        let mut h = Harness::new("usage-probe");
+        h.server.clock = Some(RESETS * 1000 - 3_600_000);
+        h.server.usage_due();
+        h.server.usage_refresh();
+        h.pump("both accounts read", |s| {
+            rows(s).iter().all(|u| u.updated_at > 0)
+        });
+        let claude = usage(&h.server, "claude").unwrap();
+        assert_eq!(claude.windows[0].used, 42);
+        assert_eq!(claude.updated_at, RESETS - 3600);
+        assert_eq!(usage(&h.server, "codex").unwrap().windows[0].used, 3);
+        assert!(h.server.panes.is_empty(), "no agent was started");
+        assert_eq!(reads(&h), 1);
+        let asked = &log(&h, "usage_request")[0];
+        assert_eq!(asked["skip_behaviors"], true);
+        // No prompt, no tools: only the control request went in.
+        assert!(log(&h, "prompt").is_empty());
+
+        // Opening the popup again right away reads nothing.
+        h.server.usage_refresh();
+        quiet(&mut h);
+        assert_eq!(reads(&h), 1);
+        // Five minutes later it does.
+        h.server.clock = Some(RESETS * 1000 - 3_600_000 + 301_000);
+        h.server.usage_refresh();
+        h.pump("a second read", |s| {
+            usage(s, "claude").is_some_and(|u| u.updated_at == RESETS - 3600 + 301)
+        });
+        assert_eq!(reads(&h), 2);
+    }
+
+    #[test]
+    fn an_account_with_a_running_agent_is_not_read() {
+        let mut h = Harness::new("usage-probe-busy");
+        h.new_agent();
+        h.pump("the agent's report", |s| {
+            usage(s, "claude").is_some_and(|u| !u.windows.is_empty())
+        });
+        let before = reads(&h);
+        h.server.usage_refresh();
+        h.pump("codex read", |s| {
+            usage(s, "codex").is_some_and(|u| !u.windows.is_empty())
+        });
+        quiet(&mut h);
+        assert_eq!(reads(&h), before, "claude was not asked again");
+        assert_eq!(usage(&h.server, "claude").unwrap().agents.len(), 1);
+    }
+
+    #[test]
+    fn a_failed_read_keeps_the_numbers_and_says_why() {
+        let mut h = Harness::new("usage-probe-fail");
+        h.server.usage_due();
+        h.server.usage_refresh();
+        h.pump("read", |s| {
+            usage(s, "claude").is_some_and(|u| u.updated_at > 0)
+        });
+        let known = usage(&h.server, "claude").unwrap();
+        h.server
+            .usage_probed(&known.account, Err("it timed out".into()));
+        let after = usage(&h.server, "claude").unwrap();
+        assert_eq!(
+            (&after.windows, after.updated_at),
+            (&known.windows, known.updated_at)
+        );
+        assert_eq!(
+            after.note.as_deref(),
+            Some("Couldn't read usage: it timed out.")
+        );
+        // A later good read clears it.
+        h.server.clock = Some(known.updated_at * 1000 + 600_000);
+        h.server
+            .usage_probed(&known.account, Ok(Default::default()));
+        assert!(
+            usage(&h.server, "claude")
+                .unwrap()
+                .note
+                .unwrap()
+                .contains("no usage windows")
+        );
+        let report =
+            super::super::agent::usage::claude_report(&serde_json::json!({"rate_limits": {
+            "five_hour": {"utilization": 9, "resets_at": "2026-01-01T16:00:00+00:00"}}}))
+            .unwrap();
+        h.server.usage_probed(&known.account, Ok(report));
+        let fresh = usage(&h.server, "claude").unwrap();
+        assert!(fresh.note.is_none() && fresh.windows[0].used == 9);
+        assert!(fresh.updated_at > known.updated_at);
+        // An answer for an account that is gone changes nothing.
+        h.server.usage_probed("nobody", Err("x".into()));
+    }
+
+    #[test]
+    fn the_last_numbers_survive_a_restart_without_the_environment() {
+        use std::os::unix::fs::PermissionsExt;
+        let mut h = Harness::new("usage-persist");
+        preset(&mut h, "fake-agent")
+            .env
+            .insert("PERCH_TEST_SECRET".into(), "hunter2-key".into());
+        let path = h.dir.join("usage-test.json");
+        std::fs::create_dir_all(&h.dir).unwrap();
+        h.server.usage = UsageBook::open(path.clone());
+        h.server.usage_due();
+        h.server.usage_refresh();
+        h.pump("both read", |s| rows(s).iter().all(|u| u.updated_at > 0));
+        let known = usage(&h.server, "claude").unwrap();
+
+        let text = std::fs::read_to_string(&path).unwrap();
+        assert!(
+            !text.contains("hunter2") && !text.contains("PERCH_TEST_SECRET"),
+            "{text}"
+        );
+        assert!(!text.contains("fake-claude"), "no program path: {text}");
+        assert_eq!(
+            std::fs::metadata(&path).unwrap().permissions().mode() & 0o777,
+            0o600
+        );
+
+        // A new daemon on the same file: the rows come back with their age
+        // and nothing is read until someone asks.
+        let reads_before = reads(&h);
+        h.server.usage = UsageBook::open(path.clone());
+        h.server.usage_due();
+        let back = usage(&h.server, "claude").unwrap();
+        assert_eq!(
+            (&back.windows, back.updated_at),
+            (&known.windows, known.updated_at)
+        );
+        assert_eq!(reads(&h), reads_before);
+        // Another environment is another account: it gets nothing of it.
+        preset(&mut h, "fake-agent")
+            .env
+            .insert("PERCH_TEST_SECRET".into(), "other".into());
+        h.server.usage = UsageBook::open(path);
+        h.server.usage_due();
+        assert_eq!(usage(&h.server, "claude").unwrap().updated_at, 0);
+        // An unreadable file is no file.
+        let junk = h.dir.join("junk.json");
+        std::fs::write(&junk, "{not json").unwrap();
+        h.server.usage = UsageBook::open(junk);
+        h.server.usage_due();
+        assert_eq!(rows(&h.server).len(), 2);
+    }
+
+    #[test]
+    fn a_client_inside_a_pane_may_not_start_reads() {
+        let mut h = Harness::new("usage-refresh-pane");
+        h.attach_as(7, true);
+        let refused = h.server.command(7, Command::UsageRefresh).unwrap_err();
+        assert!(refused.contains("refused inside a perch pane"), "{refused}");
+        quiet(&mut h);
+        assert_eq!(reads(&h), 0);
     }
 }

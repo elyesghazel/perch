@@ -2288,6 +2288,9 @@ pub(super) mod tests {
                     Ok(ServerEvent::ThreadTitle(pane, agent, title)) => {
                         self.server.thread_title_done(pane, &agent, title)
                     }
+                    Ok(ServerEvent::UsageProbe(account, result)) => {
+                        self.server.usage_probed(&account, result)
+                    }
                     _ => {}
                 }
             }

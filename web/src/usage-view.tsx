@@ -4,7 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import { providerName } from "./agent";
 import { Icon, ProviderMark } from "./icons";
 import type { ReplyResult } from "./protocol";
-import { RINGS, type UsageRow, agents, confirmText, providerShare, ringShare, rowName } from "./usage";
+import { RINGS, type UsageRow, ago, agents, confirmText, providerShare, ringShare, rowName } from "./usage";
 import { Button, Pressable } from "./ui";
 
 /** "16:00" today, "Mon 18:00" on another day. */
@@ -43,7 +43,7 @@ function Arc({ r, share }: { r: number; share: number | null }) {
   );
 }
 
-function Row({ row, onUse }: { row: UsageRow; onUse(): void }) {
+function Row({ row, now, onUse }: { row: UsageRow; now: number; onUse(): void }) {
   const five = row.fiveHour;
   const share = ringShare(row);
   const pending = row.attempt?.state === "pending";
@@ -62,7 +62,7 @@ function Row({ row, onUse }: { row: UsageRow; onUse(): void }) {
         ) : five ? (
           <span>5-hour window{five.resets_at ? `, resets ${resetTime(five.resets_at)}` : ""}</span>
         ) : (
-          <span>5-hour window: no current report</span>
+          <span>{row.note && row.updatedAt === 0 ? row.note : "5-hour window: no current report"}</span>
         )}
         {row.paused.length > 0 && <span>{agents(row.paused.length)} paused</span>}
         {row.weekly && (
@@ -70,6 +70,8 @@ function Row({ row, onUse }: { row: UsageRow; onUse(): void }) {
             Weekly {row.weekly.used}%{row.weekly.resets_at ? `, resets ${resetTime(row.weekly.resets_at)}` : ""}
           </span>
         )}
+        {row.updatedAt > 0 && <span className="faint">Read {ago(now, row.updatedAt)}</span>}
+        {row.note && row.updatedAt > 0 && <span className="u-amb">{row.note}</span>}
       </div>
       <span className="u-n">{share === null ? "–" : `${share}%`}</span>
       {(row.resets > 0 || row.attempt) && (
@@ -91,6 +93,8 @@ function Row({ row, onUse }: { row: UsageRow; onUse(): void }) {
 
 export interface UsageProps {
   rows: UsageRow[];
+  /** Unix seconds, for the age of a reading. */
+  now: number;
   live: boolean;
   /** Closed, open, or open with the confirm for an account. */
   open: boolean | { confirm: string };
@@ -98,7 +102,7 @@ export interface UsageProps {
   onReset(provider: string, account: string, expect: number): Promise<ReplyResult>;
 }
 
-export function Usage({ rows, live, open, onOpen, onReset }: UsageProps) {
+export function Usage({ rows, now, live, open, onOpen, onReset }: UsageProps) {
   const box = useRef<HTMLDivElement>(null);
   const [error, setError] = useState<string | null>(null);
   const asked = typeof open === "object" ? open.confirm : null;
@@ -170,12 +174,13 @@ export function Usage({ rows, live, open, onOpen, onReset }: UsageProps) {
             <span className="faint">5-hour windows and weekly caps</span>
           </div>
           {rows.length === 0 && (
-            <p className="u-pop-f">Nothing reported yet. It appears once a Claude or Codex agent runs.</p>
+            <p className="u-pop-f">No Claude or Codex account is set up. Add one in Providers.</p>
           )}
           {rows.map((row) => (
             <Row
               key={row.account ?? row.provider}
               row={row}
+              now={now}
               onUse={() => row.account && onOpen({ confirm: row.account })}
             />
           ))}

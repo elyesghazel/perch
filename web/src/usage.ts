@@ -28,6 +28,10 @@ export interface UsageRow {
   /** Free limit resets that can be spent; 0 when none or not reported. */
   resets: number;
   attempt: ProviderUsage["reset"] | null;
+  /** When the numbers were read, Unix seconds; 0 when never. */
+  updatedAt: number;
+  /** Why there are no numbers, or why the last read failed. */
+  note: string | null;
 }
 
 function current(usage: ProviderUsage | undefined, kind: string, now: number): UsageWindow | null {
@@ -78,6 +82,8 @@ export function usageRows(usage: ProviderUsage[], panes: PaneMeta[], now: number
         resumesAt: times.length ? Math.min(...times) : null,
         resets: report?.resets ?? 0,
         attempt: report?.reset ?? null,
+        updatedAt: report?.updated_at ?? 0,
+        note: report?.note ?? null,
       };
     });
 }
@@ -99,6 +105,15 @@ export function providerShare(rows: UsageRow[], provider: string): number | null
   const shares = rows.filter((r) => r.provider === provider).map(ringShare);
   const known = shares.filter((s): s is number => s !== null);
   return known.length ? Math.max(...known) : null;
+}
+
+/** How long ago the numbers were read: "just now", "5 min ago", "3 h ago", "2 d ago". */
+export function ago(now: number, at: number): string {
+  const s = Math.max(0, now - at);
+  if (s < 60) return "just now";
+  if (s < 3600) return `${Math.floor(s / 60)} min ago`;
+  if (s < 86_400) return `${Math.floor(s / 3600)} h ago`;
+  return `${Math.floor(s / 86_400)} d ago`;
 }
 
 export function agents(n: number): string {

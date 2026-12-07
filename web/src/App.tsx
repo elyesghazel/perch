@@ -823,10 +823,18 @@ function Session({ name, openHome, systemLight, onRetry, onPaired }: SessionProp
 
   const now = useNow();
   const rows = useMemo(() => usageRows(usage, [...panes.values()], now), [usage, panes, now]);
+  // Opening the popup asks the daemon to read the accounts that have no
+  // running agent; it answers with the next state, and limits how often.
+  const usageShown = usageOpen !== false;
+  const canReadUsage = features.includes("usage_refresh");
+  useEffect(() => {
+    if (usageShown && canReadUsage) void command({ op: "usage_refresh" });
+  }, [usageShown, canReadUsage, command]);
   // Daemons that report usage say so; older ones get no pill.
   const usagePill = features.includes("usage") ? (
     <Usage
       rows={rows}
+      now={now}
       live={live}
       open={usageOpen}
       onOpen={setUsageOpen}

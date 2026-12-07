@@ -392,7 +392,7 @@ only that agent.
   `state` sees it, a process in a pane too, so an agent can tell whether anyone is attached.
 - Plan usage (#65): `state.usage?:[{provider, account, label, agents:[pane],
   windows:[{kind:"five_hour"|"weekly"|"other", used (percent), resets_at?}], resets?,
-  reset?:{state:"pending"|"done"|"failed", message}, updated_at}]`, one entry per account: agents with the
+  reset?:{state:"pending"|"done"|"failed", message}, updated_at, note?}]`, one entry per account: agents with the
   same provider, program and environment (another `CODEX_HOME` is another account), the newest report
   wins. `account` is a random id for this daemon's lifetime, `label` the preset of the last reporter. New
   numbers go out with the once-a-second refresh. `welcome.features` has `usage`.
@@ -404,6 +404,21 @@ only that agent.
   - Codex: `account/rateLimits/read` (same pace) and the `account/rateLimits/updated` notification (merged by
     window; other buckets than `codex` ignored). `rateLimitResetCredits.availableCount` is the free resets.
   - Numbers are the agent process's own report: clamped, shown, and nothing is decided from them.
+  - Without an agent (#135): every enabled agent preset is an account with an entry from the start
+    (`windows: []`, `updated_at: 0`, `label` the preset). `note?` says why there are no numbers (an ACP
+    provider has no usage) or why the last read failed; the old numbers stay. `welcome.features` has
+    `usage_refresh`. `cmd{op:"usage_refresh"}` (full scope, refused from inside a pane; the Usage popup sends
+    it when it opens) reads each Claude or Codex account that has no running agent with a short-lived
+    provider process on the preset's program and environment: the title call's lockdown (no tools, no
+    settings, hooks or MCP servers, no saved session, a neutral folder, its own process group, a 30 s
+    timeout, killed after the answer), then only `get_usage` or `account/rateLimits/read`. No prompt is
+    sent, so a read costs no usage; a read that fails says so in `note`. At most one read per account every 5
+    minutes and one at a time, two in all; an account with a running agent keeps that agent's numbers.
+    `updated_at` is when it was read. Free resets are not taken over from a read, as only a running agent
+    can spend one.
+  - The last numbers per account (windows and `updated_at` only) are kept in `usage-<env>.json` in the
+    private state dir (0600), under a hash of the account's provider, program and environment, so an
+    environment value is never written. They are loaded at start and shown with their age.
   - `cmd{op:"usage_reset", provider, expect}` spends one Codex reset
     (`account/rateLimitResetCredit/consume`). See section 5. The attempt is answered in `usage[].reset`;
     after a success the agents parked at that provider's limit with the same preset environment resume.
