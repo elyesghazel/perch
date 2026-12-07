@@ -660,6 +660,10 @@ impl Session {
         if let Some(l) = &self.label {
             return l.clone();
         }
+        // A title generated from the first message (#150).
+        if let Some(title) = self.agent.as_ref().and_then(|a| a.links.title.as_ref()) {
+            return title.clone();
+        }
         if let Some(t) = self.osc_title.as_deref().filter(|t| !t.is_empty()) {
             return t.to_string();
         }

@@ -294,6 +294,7 @@ mod tests {
                 .find(|p| p.agent.as_ref().is_some_and(|a| a.id == id))
                 .unwrap();
             assert_eq!(restored.meta().title, "Explain traefik setup");
+            assert_eq!(restored.title(), "Explain traefik setup");
         }
 
         #[test]
