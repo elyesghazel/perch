@@ -607,8 +607,22 @@ impl Session {
             state: self.state,
             size: self.size,
             scrollback: self.scrollback,
+            asking: false,
             agent: self.agent.as_ref().map(|a| a.meta()),
         }
+    }
+
+    /// A terminal pane rang for attention while one of `agents` (process
+    /// names) is in the foreground: Enter / Esc answer that agent's prompt.
+    /// On a plain shell they would run or drop a half-typed line (#132).
+    pub fn asking(&self, agents: &[String]) -> bool {
+        self.agent.is_none()
+            && self.exited.is_none()
+            && self
+                .ring
+                .as_ref()
+                .is_some_and(|r| r.kind == RingKind::Attention)
+            && agents.contains(&self.fg)
     }
 
     pub fn title(&self) -> String {

@@ -124,6 +124,7 @@ mod tests {
             state: AgentState::Working,
             size: (8, 24),
             scrollback: 20,
+            asking: false,
             agent: None,
         });
         view.begin_snapshot(

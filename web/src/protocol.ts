@@ -45,6 +45,9 @@ export interface PaneMeta {
   parent: PaneId | null;
   state: AgentState;
   size: [number, number];
+  /** A terminal pane that rang with an agent CLI in the foreground: Enter /
+   * Esc answer its prompt. Absent for a plain shell and from older daemons. */
+  asking?: boolean;
   /** Set for structured agent panes (a chat, not a terminal). */
   agent?: AgentMeta | null;
 }
