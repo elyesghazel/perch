@@ -377,9 +377,9 @@ impl Server {
             agent.relaunch = true;
         }
         let id = agent.id.clone();
-        let model = agent.spec.model.clone();
+        let (model, effort) = (agent.spec.model.clone(), agent.spec.effort.clone());
         if let Some(store) = self.store.as_mut() {
-            store.set_model(&id, model.as_deref());
+            store.set_model(&id, model.as_deref(), effort.as_deref());
         }
         self.agent_emit(pane, vec![event]);
         if relaunch_now {
