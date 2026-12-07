@@ -1095,6 +1095,10 @@ code {
     opacity: 1;
   }
 }
+/* A long title wraps instead of widening the dialog. */
+.tab-close-h {
+  overflow-wrap: anywhere;
+}
 .tab-close-text {
   color: var(--text-2);
 }
