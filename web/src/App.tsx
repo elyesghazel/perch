@@ -5,7 +5,7 @@ import { type ContextAction, copyContextText } from "./context-menu";
 import { safeModes } from "./modes";
 import { DictationEnv, DictationOffer, DictationShown } from "./dictate";
 import { DictationInstall } from "./dictate-install";
-import { archivedThreads, threadChoices } from "./threads";
+import { archivedThreads, threadChoices, workspaceThreads } from "./threads";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { type AgentHost, AgentLogs, PermissionAnswer, QuestionAnswer, visible } from "./agent";
 import { Connection, type Status } from "./connection";
@@ -2209,6 +2209,7 @@ function Session({ name, openHome, systemLight, onRetry, onPaired }: SessionProp
           wsId={wsId}
           focused={focused}
           current={current}
+          threads={current ? workspaceThreads(current, panes.values()) : undefined}
           wsLabel={wsLabel}
           host={host}
           ctrl={ctrl}

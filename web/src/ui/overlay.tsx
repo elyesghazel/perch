@@ -5,9 +5,14 @@ import { type ComponentPropsWithRef, type KeyboardEvent, type ReactNode, useEffe
 import { type PressProps, Pressable } from "./button.tsx";
 import { cx } from "./cx.ts";
 
-/** A modal panel over a scrim; on a phone the same panel is a sheet. */
-export function Dialog({ label, onClose, children, className, restore }: {
+/** A modal panel over a scrim; on a phone the same panel is a sheet. With a
+ *  `title` the kit draws the heading and pads the body; without one the
+ *  children lay out their own head and body. */
+export function Dialog({ label, title, size = "medium", onClose, children, className, restore }: {
   label: string;
+  title?: ReactNode;
+  /** small: a confirmation; large: settings, a sheet over the whole phone. */
+  size?: "small" | "medium" | "large";
   onClose(): void;
   children: ReactNode;
   className?: string;
@@ -29,8 +34,13 @@ export function Dialog({ label, onClose, children, className, restore }: {
         if (event.target === event.currentTarget) onClose();
       }}
     >
-      <div className={cx("dialog", className)} role="dialog" aria-modal="true" aria-label={label}>
-        {children}
+      <div className={cx("dialog", size !== "medium" && `is-${size}`, className)} role="dialog" aria-modal="true" aria-label={label}>
+        {title === undefined ? children : (
+          <div className="dialog-body">
+            <h2 className="dialog-h">{title}</h2>
+            {children}
+          </div>
+        )}
       </div>
     </div>
   );

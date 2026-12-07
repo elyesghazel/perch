@@ -26,36 +26,39 @@ export function Pressable({ loading, disabledReason, disabled, title, type = "bu
 }
 
 export type ButtonVariant = "primary" | "secondary" | "quiet" | "deny" | "danger";
+/** Heights --h-sm, --h and --h-lg; in the phone layout every size is at least a touch target. */
+export type ControlSize = "small" | "medium" | "large";
+
+const sized = (size: ControlSize) => size !== "medium" && `is-${size}`;
+const button = (variant: ButtonVariant, size: ControlSize, className?: string) =>
+  cx("button", variant !== "secondary" && variant, sized(size), className);
 
 export interface ButtonProps extends PressProps {
   /** `quiet` is the ghost button, `deny` a ghost one that refuses something. */
   variant?: ButtonVariant;
-  size?: "small" | "medium";
+  size?: ControlSize;
 }
 
 export function Button({ variant = "secondary", size = "medium", className, ...rest }: ButtonProps) {
-  return (
-    <Pressable
-      {...rest}
-      className={cx("button", variant !== "secondary" && variant, size === "small" && "small-btn", className)}
-    />
-  );
+  return <Pressable {...rest} className={button(variant, size, className)} />;
 }
 
 /** A square button holding one icon; `label` names it for screen readers and the tooltip. */
-export function IconButton({ label, className, title, ...rest }: PressProps & { label?: string }) {
-  return <Pressable {...rest} aria-label={label ?? rest["aria-label"]} title={title ?? label} className={cx("icon-btn", className)} />;
+export function IconButton({ label, size = "medium", className, title, ...rest }: PressProps & { label?: string; size?: ControlSize }) {
+  return (
+    <Pressable {...rest} aria-label={label ?? rest["aria-label"]} title={title ?? label} className={cx("icon-btn", sized(size), className)} />
+  );
 }
 
-/** A small pill that opens a picker or states a choice. */
-export function Chip({ className, ...rest }: PressProps) {
-  return <Pressable {...rest} className={cx("chip", className)} />;
+/** A pill that opens a picker or states a choice; `small` is the badge in a pane header. */
+export function Chip({ size = "medium", tone, className, ...rest }: PressProps & { size?: "small" | "medium"; tone?: "bad" }) {
+  return <Pressable {...rest} className={cx("chip", sized(size), tone && `is-${tone}`, className)} />;
 }
 
 /** A link that looks like a button: a download, or somewhere else to go. */
 export function ButtonLink({ variant = "secondary", size = "medium", className, ...rest }: ComponentPropsWithRef<"a"> & {
   variant?: ButtonVariant;
-  size?: "small" | "medium";
+  size?: ControlSize;
 }) {
-  return <a {...rest} className={cx("button", variant !== "secondary" && variant, size === "small" && "small-btn", className)} />;
+  return <a {...rest} className={button(variant, size, className)} />;
 }

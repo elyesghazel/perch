@@ -10,6 +10,7 @@ import {
   type DragEvent,
   type FormEvent,
   type KeyboardEvent,
+  Fragment,
   useEffect,
   useId,
   useLayoutEffect,
@@ -31,19 +32,20 @@ import { mentionedHandles, type Profile, profileOf } from "./mentions";
 import { ComposerMenu, useComposerMenu } from "./composer-menu";
 import type { SlashCommand } from "./completions";
 import { RoomAsk, type RoomHost, RoomReply, RoomStatus } from "./rooms";
-import { BYPASS, ModePicker, modeLabel, nextSafeMode } from "./modes";
+import { BYPASS, ModePicker, modeLabel, modeNote, nextSafeMode } from "./modes";
 import { ModelPicker } from "./model-picker";
 import { type ModelChoice, choiceLabel, rememberChoice } from "./model-choice";
 import type { AgentDecision, AgentEvent, AgentLimit, MemoryAction, PaneId, PaneMeta, PendingPermission, QueueAction, ReplyResult, ThreadAction } from "./protocol";
 import { QueueCards } from "./queue-cards";
 import { composerQueues } from "./queue";
-import { PlanPanel } from "./plan-panel";
-import { compactedHow, compactionSizes, contextPercent, useNow } from "./meters";
+import { PlanCard } from "./plan-card";
+import { Meters, compactedHow, compactionSizes, contextPercent, useNow } from "./meters";
 import { offersContinue, pastContinueAt } from "./continuation";
 import { canPutAside } from "./threads";
 import type { PanePorts } from "./ports";
 import { visible } from "./visible";
-import { Button, Checkbox, IconButton, Pressable, RadioCard } from "./ui";
+import { ActivityRow, Button, Checkbox, IconButton, Pressable, RadioCard } from "./ui";
+import { runTitle, thoughtLine, toolView } from "./tool-view";
 
 const KEEP_EVENTS = 2000;
 /** How many events a window opened at an older event (a search result) loads
@@ -384,7 +386,7 @@ type Item =
   | { type: "user"; id: number; text: string; editable?: boolean }
   | { type: "text"; id: number; text: string; inherited: boolean }
   | { type: "reasoning"; id: number; text: string }
-  | { type: "tool"; id: number; name: string; input: unknown; result?: { id?: number; text: string; error: boolean }; useId: string | null }
+  | { type: "tool"; id: number; ts: number; name: string; input: unknown; result?: { id?: number; ts: number; text: string; error: boolean }; useId: string | null }
   | { type: "permission"; id: number; event: AgentEvent; decision?: string }
   | { type: "turn"; id: number; event: AgentEvent; files: number }
   | { type: "notice"; id: number; text: string; level: string }
@@ -466,14 +468,14 @@ function toItems(events: AgentEvent[]): Item[] {
         items.push({ type: "reasoning", id: e.id, text: str(e.text) });
         break;
       case "tool_use": {
-        const item = { type: "tool" as const, id: e.id, name: str(e.name), input: e.input, useId: str(e.tool_use_id) || null };
+        const item = { type: "tool" as const, id: e.id, ts: e.ts, name: str(e.name), input: e.input, useId: str(e.tool_use_id) || null };
         if (item.useId) tools.set(item.useId, item);
         items.push(item);
         break;
       }
       case "tool_result": {
         const tool = tools.get(str(e.tool_use_id));
-        const result = { id: e.id, text: str(e.text), error: e.is_error === true };
+        const result = { id: e.id, ts: e.ts, text: str(e.text), error: e.is_error === true };
         if (tool) tool.result = result;
         else items.push({ type: "notice", id: e.id, text: result.text, level: result.error ? "error" : "info" });
         break;
@@ -490,7 +492,7 @@ function toItems(events: AgentEvent[]): Item[] {
         // A lost request's tool never runs and never gets a result.
         const tool = ask && tools.get(str(ask.event.tool_use_id));
         if (tool && !tool.result && e.behavior === "lost") {
-          tool.result = { text: "Not run: the agent stopped while waiting for approval.", error: true };
+          tool.result = { ts: e.ts, text: "Not run: the agent stopped while waiting for approval.", error: true };
         }
         break;
       }
@@ -780,6 +782,7 @@ export function ChatView({
     const found = el.querySelector<HTMLElement>(`[data-event="${target}"], [data-result="${target}"]`);
     if (found) {
       if (found instanceof HTMLDetailsElement) found.open = true;
+      for (let d = found.parentElement?.closest("details"); d; d = d.parentElement?.closest("details")) d.open = true;
       stick.current = false;
       found.scrollIntoView({ block: "center" });
       found.classList.remove("flash");
@@ -899,6 +902,9 @@ export function ChatView({
     }
     return null;
   }, [items]);
+  // The plan card sits at the end of the log, above the first open request.
+  const planCard = log?.anchor === undefined && <PlanCard key="plan" agent={agent} />;
+  const planBefore = items.find((i) => i.type === "permission" && open.has(i.id))?.id;
   const [answered, setAnswered] = useState<number | null>(null);
   const answering = useRef<number | null>(null);
   const widgetAnswer = useMemo<WidgetAnswer | null>(() => (
@@ -961,6 +967,46 @@ export function ChatView({
     </Button>
   );
 
+  const renderItem = (item: Item) => (
+    <Fragment key={item.id}>
+      {item.id === planBefore && planCard}
+      <ChatItem
+        item={item}
+        parked={item.type === "limit" && agent.limit?.event === item.id ? agent.limit : undefined}
+        files={
+          host.files && item.type === "tool" && item.result && !item.result.error
+            ? { pane, paths: touchedFiles(item.name, item.input, meta.cwd), onPreview: showPreview }
+            : undefined
+        }
+        host={host}
+        menu={messageActions(item)}
+        forkControls={forkControls(item)}
+        reply={item.id === latestReply ? widgetAnswer : null}
+        settle={
+          item.id === items.at(-1)?.id && host.thread && !agent.settled && canPutAside(agent)
+            ? () => host.thread?.(meta, "settle")
+            : undefined
+        }
+        open={item.type === "permission" && open.has(item.id)}
+        answer={
+          item.type === "permission" && open.has(item.id)
+            ? permissions?.render?.(meta, item.id)
+            : item.type === "limit" && agent.limit?.event === item.id
+              ? [
+                  ...((item.event.offer as unknown[] | undefined) ?? [])
+                    .filter((p): p is string => typeof p === "string")
+                    .map(offer),
+                  resumeNow,
+                ]
+              : null
+        }
+        note={item.type === "permission" ? "also in the inbox" : undefined}
+        who={meta.title}
+      />
+    </Fragment>
+  );
+
+  const runningView = runningTool ? toolView(runningTool.name, runningTool.input, inputSummary(runningTool.input, runningTool.name)) : null;
   const chat = (
     <div
       className={`chat${dropping ? " dropping" : ""}`}
@@ -1014,40 +1060,16 @@ export function ChatView({
         }}
       >
         {items.length === 0 && <p className="empty muted">Ask {agent.provider} something.</p>}
-        {items.map((item) => (
-          <ChatItem
-            key={item.id}
-            item={item}
-            parked={item.type === "limit" && agent.limit?.event === item.id ? agent.limit : undefined}
-            files={
-              host.files && item.type === "tool" && item.result && !item.result.error
-                ? { pane, paths: touchedFiles(item.name, item.input, meta.cwd), onPreview: showPreview }
-                : undefined
-            }
-            host={host}
-            menu={messageActions(item)}
-            forkControls={forkControls(item)}
-            reply={item.id === latestReply ? widgetAnswer : null}
-            settle={
-              item.id === items.at(-1)?.id && host.thread && !agent.settled && canPutAside(agent)
-                ? () => host.thread?.(meta, "settle")
-                : undefined
-            }
-            open={item.type === "permission" && open.has(item.id)}
-            answer={
-              item.type === "permission" && open.has(item.id)
-                ? permissions?.render?.(meta, item.id)
-                : item.type === "limit" && agent.limit?.event === item.id
-                  ? [
-                      ...((item.event.offer as unknown[] | undefined) ?? [])
-                        .filter((p): p is string => typeof p === "string")
-                        .map(offer),
-                      resumeNow,
-                    ]
-                  : null
-            }
-          />
+        {foldRuns(items, planBefore).map((row) => (
+          <Fragment key={Array.isArray(row) ? `g${row[0]!.id}` : row.id}>
+            {Array.isArray(row) ? (
+              <ToolRun tools={row}>{row.map((item) => renderItem(item))}</ToolRun>
+            ) : (
+              renderItem(row)
+            )}
+          </Fragment>
         ))}
+        {planBefore === undefined && planCard}
         {agent.memory_notice && !log?.anchor && (
           <MemoryCard key={agent.memory_notice.id} notice={agent.memory_notice} pane={pane} live={host.live} send={host.memory} />
         )}
@@ -1055,9 +1077,9 @@ export function ChatView({
           <div className="working-row" role="status" aria-live="polite">
             <span className="spin-ring" aria-hidden="true" />
             <span className="strong">
-              {runningTool ? visible(runningTool.name) : briefing ? "Writing handoff brief" : "Working"}
+              {runningView ? visible(runningView.label) : briefing ? "Writing handoff brief" : "Working"}
             </span>
-            {runningTool && <span className="mono faint working-what">{inputSummary(runningTool.input, runningTool.name)}</span>}
+            {runningView?.what && <span className="mono faint working-what">{visible(runningView.what)}</span>}
             <span className="faint working-time">{elapsed(since)}</span>
             <span className="spacer" />
             <span className="faint working-esc">
@@ -1176,6 +1198,13 @@ export function ChatView({
           </p>
         )}
       </form>
+      <div className="chat-foot">
+        <Meters agent={agent} className="m-foot" short />
+        <span className="spacer" />
+        <span className="chat-foot-mode" title={`Permission mode: ${modeLabel(agent.provider, agent.permission_mode)}`}>
+          {modeNote(agent.provider, agent.permission_mode)}
+        </span>
+      </div>
       {(error ?? dictation.error) && (
         <div className="error chat-error dismissable" role="status">
           <span>
@@ -1200,7 +1229,6 @@ export function ChatView({
   return (
     <div className="chat-surface">
       {chat}
-      <PlanPanel agent={agent} />
       {shownPreview && (
         <FilePreview key={shownPreview.attempt} pane={pane} folder={meta.cwd} file={shownPreview.file}
           activity={host.live ? { step: lastStep, busy: agent.busy } : undefined}
@@ -1318,6 +1346,55 @@ function ContinueBar({ meta, host }: { meta: PaneMeta; host: AgentHost }) {
   );
 }
 
+/** Three or more finished tool calls in a row fold into one row (#141). */
+const FOLD_AT = 3;
+
+type Row = Item | Extract<Item, { type: "tool" }>[];
+
+function foldable(item: Item): item is Extract<Item, { type: "tool" }> {
+  return item.type === "tool" && item.result !== undefined && toolView(item.name, item.input, "").helper === undefined;
+}
+
+/** The log's rows: runs of finished tool calls grouped, everything else as is.
+ * A run never swallows the item the plan card sits before. */
+function foldRuns(items: Item[], planBefore: number | undefined): Row[] {
+  const rows: Row[] = [];
+  let run: Extract<Item, { type: "tool" }>[] = [];
+  const flush = () => {
+    if (run.length >= FOLD_AT) rows.push(run);
+    else rows.push(...run);
+    run = [];
+  };
+  for (const item of items) {
+    if (foldable(item) && item.id !== planBefore) run.push(item);
+    else {
+      flush();
+      rows.push(item);
+    }
+  }
+  flush();
+  return rows;
+}
+
+function ToolRun({ tools, children }: { tools: Extract<Item, { type: "tool" }>[]; children: React.ReactNode }) {
+  const views = tools.map((t) => toolView(t.name, t.input, inputSummary(t.input, t.name)));
+  const failed = tools.filter((t) => t.result?.error).length;
+  const ms = tools.reduce((sum, t) => sum + Math.max(0, (t.result?.ts ?? t.ts) - t.ts), 0);
+  const last = views.at(-1)!;
+  return (
+    <ActivityRow
+      className="act-run"
+      icon={<Icon name={views.every((v) => v.icon === views[0]!.icon) ? views[0]!.icon : "bolt"} />}
+      title={runTitle(views.map((v) => v.label))}
+      detail={failed ? `${failed} failed` : visible(last.what)}
+      meta={took(ms)}
+      state={failed ? "failed" : "done"}
+    >
+      {children}
+    </ActivityRow>
+  );
+}
+
 function ChatItem({
   item,
   host,
@@ -1329,6 +1406,8 @@ function ChatItem({
   forkControls,
   menu,
   reply,
+  note,
+  who,
 }: {
   item: Item;
   host: AgentHost;
@@ -1343,6 +1422,10 @@ function ChatItem({
   menu?: (anchor: HTMLElement) => ContextAction[];
   /** Where this reply's widgets send answers (#37); null keeps them inert. */
   reply?: WidgetAnswer | null;
+  /** An open request's note: where else it can be answered. */
+  note?: string;
+  /** Who asks, in an open request: the thread's title. */
+  who?: string;
 }) {
   const menuRef = menu ? contextTarget(menu) : undefined;
   switch (item.type) {
@@ -1390,23 +1473,49 @@ function ChatItem({
         />
       );
     }
-    case "reasoning":
-      return <div className="msg reasoning muted" data-event={item.id} ref={menuRef} tabIndex={0}>{visible(item.text)}</div>;
+    case "reasoning": {
+      const text = visible(item.text).trim();
+      const line = thoughtLine(text);
+      return (
+        <ActivityRow quiet icon={<Icon name="brain" />} title={line || "Thinking"} data-event={item.id}>
+          {text !== line && <div className="act-prose" ref={menuRef} tabIndex={0}>{text}</div>}
+        </ActivityRow>
+      );
+    }
     case "tool": {
-      const card = (
-        <details
-          className={`tool${item.result?.error ? " failed" : ""}`}
+      const view = toolView(item.name, item.input, inputSummary(item.input, item.name));
+      const state = item.result ? (item.result.error ? "failed" : "done") : "running";
+      const meta = item.result ? took(Math.max(0, item.result.ts - item.ts)) : undefined;
+      const body = (
+        <>
+          <pre className="tool-input">{prettyJson(item.input)}</pre>
+          {item.result && <pre className="tool-output">{visible(item.result.text) || "(no output)"}</pre>}
+        </>
+      );
+      const card = view.helper ? (
+        <ActivityRow
+          icon={<span className="room-av"><ProviderMark provider="claude" /></span>}
+          title={visible(view.helper.title)}
+          sub={[state === "running" ? "Running" : state === "failed" ? "Failed" : "Done", view.helper.kind].filter(Boolean).join(" · ")}
+          meta={meta}
+          state={state}
           data-event={item.id}
           data-result={item.result?.id}
         >
-          <summary>
-            <span className="tool-name">{visible(item.name)}</span>
-            <span className="tool-what">{inputSummary(item.input, item.name)}</span>
-            <span className="tool-state muted">{item.result ? (item.result.error ? "error" : "done") : "running"}</span>
-          </summary>
-          <pre className="tool-input">{prettyJson(item.input)}</pre>
-          {item.result && <pre className="tool-output">{visible(item.result.text) || "(no output)"}</pre>}
-        </details>
+          {body}
+        </ActivityRow>
+      ) : (
+        <ActivityRow
+          icon={<Icon name={view.icon} />}
+          title={visible(view.label)}
+          detail={visible(view.what)}
+          meta={meta}
+          state={state}
+          data-event={item.id}
+          data-result={item.result?.id}
+        >
+          {body}
+        </ActivityRow>
       );
       if (!files?.paths.length) return card;
       return (
@@ -1417,7 +1526,7 @@ function ChatItem({
       );
     }
     case "permission":
-      return <PermissionCard event={item.event} decision={item.decision} open={open} answer={answer} />;
+      return <PermissionCard event={item.event} decision={item.decision} open={open} answer={answer} note={note} who={who} />;
     case "turn": {
       const e = item.event;
       const failed = e.is_error === true;
@@ -1759,8 +1868,8 @@ export function quickAllow(pending: PendingPermission): boolean {
   return pending.needs_review !== true && pending.truncated !== true && summaryShowsAll(pending.tool_name, pending.input);
 }
 
-/** Allow / Deny (with an optional reason) / Always allow (with the rule to
- * remember) for one open request. `fullView`: the card above shows the whole
+/** Allow once / Always allow (with the rule to remember) / Deny (with an
+ * optional reason) for one open request. `fullView`: the card above shows the whole
  * input; without it, requests whose summary can hide something offer only
  * Deny and Open. */
 export function PermissionAnswer({
@@ -1803,7 +1912,7 @@ export function PermissionAnswer({
       <div className="row">
         {canAllow ? (
           <Button variant="primary" disabled={off} onClick={() => void send("allow")}>
-            Allow
+            Allow once
           </Button>
         ) : (
           open && (
@@ -1812,16 +1921,8 @@ export function PermissionAnswer({
             </Button>
           )
         )}
-        <Button
-          variant="deny"
-          disabled={off}
-          onClick={() => (denying ? void send("deny", undefined, reason.trim() || undefined) : setDenying(true))}
-        >
-          Deny
-        </Button>
         {canAllow && suggestions.length > 0 && (
           <Button
-           
             disabled={off}
             title={suggestionLabel(suggestions[pick], pending.tool_name)}
             onClick={() => void send("always", pick)}
@@ -1829,6 +1930,13 @@ export function PermissionAnswer({
             Always allow
           </Button>
         )}
+        <Button
+          variant="deny"
+          disabled={off}
+          onClick={() => (denying ? void send("deny", undefined, reason.trim() || undefined) : setDenying(true))}
+        >
+          Deny
+        </Button>
       </div>
       {canAllow && suggestions.length > 1 && (
         <select
@@ -1871,43 +1979,60 @@ export function PermissionAnswer({
   );
 }
 
-export function PermissionCard({
-  event,
-  decision,
-  open,
-  answer,
-}: {
-  event: AgentEvent;
-  decision?: string;
-  open: boolean;
-  answer?: React.ReactNode;
-}) {
-  if (Array.isArray(event.questions) && event.questions.length) {
-    const status = decision === "allow" ? "Answered" : decision === "deny" ? "Skipped" : "Question closed";
-    return (
-      <div className={`permission${open ? " open" : ""}`} data-event={event.id} data-request={str(event.request_id)}>
-        <div className="permission-head"><span className="tool-name">Agent question</span></div>
-        {open ? (answer ?? <p className="muted">Waiting for answers.</p>) : (
-          <p className="muted">{status}</p>
-        )}
-      </div>
-    );
-  }
-  // When a summary can hide part of the input, the whole input is shown,
-  // not folded away: Allow in this card means "allow what you see here".
+/** What a request asks to do, in words: "run a command". The tool name is
+ * the agent's: shown as text only. */
+export function askVerb(tool: string, input: unknown): string {
+  const changes = codexChanges(tool, input);
+  if (changes) return changes.length === 1 ? "edit a file" : "edit files";
+  if (mainKey(input) === "command" || tool === "shell") return "run a command";
+  if (tool === "Write") return "write a file";
+  if (tool === "Edit" || tool === "MultiEdit" || tool === "NotebookEdit") return "edit a file";
+  return `use ${visible(tool)}`;
+}
+
+/** A request's command or main field, folded to three lines when `clamp`
+ * says it may be (#136), with a control to read all of it. */
+function RequestCode({ text, clamp }: { text: string; clamp: boolean }) {
+  const ref = useRef<HTMLPreElement>(null);
+  const [long, setLong] = useState(false);
+  const [all, setAll] = useState(false);
+  useLayoutEffect(() => {
+    const el = ref.current;
+    if (el && clamp && !all) setLong(el.scrollHeight > el.clientHeight + 1);
+  }, [text, clamp, all]);
+  return (
+    <div className="request-code">
+      <pre ref={ref} className={`tool-input command${clamp && !all ? " clamped" : ""}`}>{visible(text)}</pre>
+      {clamp && (long || all) && (
+        <Button variant="quiet" size="small" aria-expanded={all} onClick={() => setAll(!all)}>
+          {all ? "Show less" : "Show all"}
+        </Button>
+      )}
+    </div>
+  );
+}
+
+/** What a request would do: its command or changes once, the agent's
+ * description, and the raw input folded away unless all of it has to be
+ * seen before allowing (`needs_review`). */
+function RequestBody({ event, clamp }: { event: AgentEvent; clamp: boolean }) {
   const review = event.needs_review === true;
   const tool = str(event.tool_name);
   const changes = codexChanges(tool, event.input);
   const main = changes === null ? mainText(event.input) : null;
-  const multiline = main !== null && /[\r\n]/.test(main);
   const input = (event.input && typeof event.input === "object" ? event.input : {}) as Record<string, unknown>;
+  const description = str(event.description);
   return (
-    <div className={`permission${open ? " open" : ""}`} data-event={event.id} data-request={str(event.request_id)}>
-      <div className="permission-head">
-        <span className="tool-name">{visible(str(event.tool_name))}</span>
-        <span className="tool-what">{inputSummary(event.input, tool)}</span>
-      </div>
-      {multiline && <pre className="tool-input command">{visible(main)}</pre>}
+    <>
+      {changes?.map((c, i) => (
+        <div className="change" key={i}>
+          <p className="permission-path">
+            {visible(c.kind || "change")} <code>{visible(c.path)}</code>
+          </p>
+          <pre className="tool-input diff">{visible(c.diff)}</pre>
+        </div>
+      ))}
+      {changes === null && <RequestCode text={main ?? inputSummary(event.input, tool)} clamp={clamp && !review} />}
       {tool === "shell" && str(input.cwd) && (
         <p className="permission-path muted">
           in <code>{visible(str(input.cwd))}</code>
@@ -1918,18 +2043,10 @@ export function PermissionCard({
           network access <code>{prettyJson(input.network)}</code>
         </p>
       )}
-      {changes?.map((c, i) => (
-        <div className="change" key={i}>
-          <p className="permission-path">
-            {visible(c.kind || "change")} <code>{visible(c.path)}</code>
-          </p>
-          <pre className="tool-input diff">{visible(c.diff)}</pre>
-        </div>
-      ))}
-      {str(event.description) && (
+      {description && description !== main && (
         <p className="permission-desc">
           <span className="muted">Agent's description: </span>
-          {visible(str(event.description))}
+          {visible(description)}
         </p>
       )}
       {str(event.blocked_path) && (
@@ -1945,9 +2062,67 @@ export function PermissionCard({
           <pre className="tool-input">{prettyJson(event.input)}</pre>
         </details>
       )}
-      {open ? (answer ?? <p className="muted">Waiting for approval.</p>) : (
-        <p className={`permission-decision ${decision ?? "pending"}`}>{decisionLabel[decision ?? ""] ?? "Answered"}</p>
-      )}
+    </>
+  );
+}
+
+/** A tool request in the chat or the inbox. Open: the compact approval card
+ * (#136, #141); answered: one line that opens into the details. */
+export function PermissionCard({
+  event,
+  decision,
+  open,
+  answer,
+  note,
+  who,
+}: {
+  event: AgentEvent;
+  decision?: string;
+  open: boolean;
+  answer?: React.ReactNode;
+  /** Where else the request can be answered, top right. */
+  note?: string;
+  /** Who asks; without it the card says "Wants to …". */
+  who?: string;
+}) {
+  if (Array.isArray(event.questions) && event.questions.length) {
+    const status = decision === "allow" ? "Answered" : decision === "deny" ? "Skipped" : "Question closed";
+    return (
+      <div className={`permission${open ? " open" : ""}`} data-event={event.id} data-request={str(event.request_id)}>
+        <div className="permission-head"><span className="tool-name">Agent question</span></div>
+        {open ? (answer ?? <p className="muted">Waiting for answers.</p>) : (
+          <p className="muted">{status}</p>
+        )}
+      </div>
+    );
+  }
+  const tool = str(event.tool_name);
+  if (!open) {
+    return (
+      <details className="permission done" data-event={event.id} data-request={str(event.request_id)}>
+        <summary>
+          <span className="tool-name">{visible(tool)}</span>
+          <span className="tool-what">{inputSummary(event.input, tool)}</span>
+          <span className={`permission-decision ${decision ?? "pending"}`}>{decisionLabel[decision ?? ""] ?? "Answered"}</span>
+        </summary>
+        <div className="permission-body">
+          <RequestBody event={event} clamp={false} />
+        </div>
+      </details>
+    );
+  }
+  const verb = askVerb(tool, event.input);
+  return (
+    <div className="permission open" data-event={event.id} data-request={str(event.request_id)}>
+      <div className="permission-head">
+        <span className="permission-title">Approval needed</span>
+        {note && <span className="permission-note">{note}</span>}
+      </div>
+      <p className="permission-ask" title={visible(tool)}>
+        {who ? `${who} wants to ${verb}` : `Wants to ${verb}`}
+      </p>
+      <RequestBody event={event} clamp />
+      {answer ?? <p className="muted">Waiting for approval.</p>}
     </div>
   );
 }

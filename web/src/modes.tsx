@@ -58,6 +58,12 @@ export function modeLabel(provider: string, mode: string | null | undefined): st
   return found?.label ?? mode ?? "Ask";
 }
 
+/** What a mode lets the agent do, in plain words, as the picker says it. */
+export function modeNote(provider: string, mode: string | null | undefined): string {
+  if (mode === BYPASS) return BYPASS_OPTION.note;
+  return safeModes(provider).find((m) => m.id === (mode || "default"))?.note ?? "";
+}
+
 /** The next safe mode, as Shift+Tab cycles them. From Bypass: the first. */
 export function nextSafeMode(provider: string, mode: string): string {
   const modes = safeModes(provider);

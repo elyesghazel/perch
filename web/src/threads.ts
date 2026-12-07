@@ -36,3 +36,15 @@ export function threadChoices(agent: AgentMeta): ThreadChoice[] {
 export function archivedThreads(panes: Iterable<PaneMeta>): PaneMeta[] {
   return [...panes].filter((p) => p.agent?.archived).sort((a, b) => b.id - a.id);
 }
+
+/** The agent threads working in the same folder as `pane` (one worktree):
+ * the tabs of its pane head, in the order they were opened. Settled and
+ * archived threads are left out, but `pane` itself is always there. */
+export function workspaceThreads(pane: PaneMeta, panes: Iterable<PaneMeta>): PaneMeta[] {
+  if (!pane.agent) return [];
+  const folder = pane.cwd?.replace(/\/+$/, "");
+  const mates = folder
+    ? [...panes].filter((p) => p.id !== pane.id && p.agent && !p.agent.archived && !p.agent.settled && p.cwd?.replace(/\/+$/, "") === folder)
+    : [];
+  return [pane, ...mates].sort((a, b) => a.id - b.id);
+}
