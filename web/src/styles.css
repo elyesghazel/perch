@@ -54,13 +54,13 @@ body,
   textarea,
   select,
   [contenteditable]:not([contenteditable="false"]) {
-    font-size: max(16px, 1em) !important;
+    font-size: max(var(--t-input), 1em) !important;
   }
 }
 
 /* UI zoom: everything is sized in rem, so the root size scales the app. */
 html {
-  font-size: calc(16px * var(--zoom));
+  font-size: calc(var(--t-root) * var(--zoom));
 }
 
 body {
@@ -135,7 +135,7 @@ progress + span {
 }
 
 code {
-  font-size: 0.9em;
+  font-size: var(--t-code);
   padding: 0 0.25rem;
   border-radius: var(--r-sm);
   background: var(--raised-2);
@@ -315,7 +315,7 @@ code {
   gap: 0.625rem;
   margin: 0 0 0.75rem;
   color: var(--text);
-  font-size: 1.125rem;
+  font-size: var(--t-h);
   font-weight: 600;
   letter-spacing: -0.01em;
 }
@@ -340,7 +340,7 @@ code {
 .card input {
   width: 100%;
   height: 2.25rem;
-  font-size: 16px; /* no iOS zoom on focus */
+  font-size: var(--t-input); /* no iOS zoom on focus */
 }
 .card button {
   height: 2.25rem;
@@ -396,7 +396,7 @@ code {
   background: var(--raised);
   box-shadow: inset 0 0 0 1px var(--line-2);
   font-family: var(--f-mono);
-  font-size: 1.25rem;
+  font-size: var(--t-xl);
 }
 .code-boxes span.cur {
   box-shadow: inset 0 0 0 1.5px var(--focus);
@@ -456,7 +456,7 @@ code {
   gap: 0.5rem;
   padding: 0 0.5rem 0 0.375rem;
   color: var(--text);
-  font-size: 0.875rem;
+  font-size: var(--t-m);
   font-weight: 500;
 }
 .crumbs {
@@ -720,7 +720,7 @@ code {
   text-overflow: ellipsis;
   color: var(--text-3);
   font-family: var(--f-mono);
-  font-size: 0.6875rem;
+  font-size: var(--t-xs);
   font-weight: 400;
 }
 .wt {
@@ -754,7 +754,7 @@ code {
   margin-left: auto;
   padding-left: 0.5rem;
   color: var(--text-3);
-  font-size: 0.6875rem;
+  font-size: var(--t-xs);
 }
 .needs > .wt-meta {
   color: var(--need);
@@ -875,7 +875,7 @@ code {
 .wsbar .path {
   margin-left: 0;
   display: block;
-  font-size: 0.6875rem;
+  font-size: var(--t-xs);
 }
 .view-head {
   position: sticky;
@@ -896,7 +896,7 @@ code {
 }
 .view-title {
   color: var(--text);
-  font-size: 0.9375rem;
+  font-size: var(--t-l);
   font-weight: 500;
 }
 .banner {
@@ -1043,7 +1043,7 @@ code {
   text-overflow: ellipsis;
 }
 .pane-tab .faint {
-  font-size: 0.6875rem;
+  font-size: var(--t-xs);
 }
 .pane-box.focused .pane-tab {
   background: var(--raised-2);
@@ -1059,7 +1059,7 @@ code {
   gap: 0.25rem 0.75rem;
   min-width: 0;
   color: var(--text-3);
-  font-size: 0.6875rem;
+  font-size: var(--t-xs);
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
 }
@@ -1154,7 +1154,7 @@ code {
   flex: none;
   margin-left: auto;
   color: var(--text-3);
-  font-size: 0.6875rem;
+  font-size: var(--t-xs);
   font-variant-numeric: tabular-nums;
 }
 .ag-ctx.near {
@@ -1167,7 +1167,7 @@ code {
   gap: 0.375rem;
   margin-left: auto;
   color: var(--text-3);
-  font-size: 0.6875rem;
+  font-size: var(--t-xs);
 }
 .pane-head .state .sd {
   width: 0.375rem;
@@ -1196,7 +1196,7 @@ code {
   border-top: 1px solid var(--line);
   background: var(--inset);
   color: var(--text-3);
-  font-size: 0.6875rem;
+  font-size: var(--t-xs);
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
 }
@@ -1361,7 +1361,7 @@ code {
 .card-head .state {
   margin-left: auto;
   color: var(--text-3);
-  font-size: 0.6875rem;
+  font-size: var(--t-xs);
   white-space: nowrap;
 }
 .agent-card.needs .card-head .state {
@@ -1427,7 +1427,7 @@ code {
   background: none;
   outline: none;
   color: var(--text);
-  font-size: 0.875rem;
+  font-size: var(--t-l);
 }
 .palette input::placeholder {
   color: var(--text-3);
@@ -1498,7 +1498,7 @@ code {
 .palette .pal-keys {
   flex: none;
   margin-left: 0.5rem;
-  font-size: 0.6875rem;
+  font-size: var(--t-xs);
 }
 .palette .hint + .pal-keys {
   margin-left: 0.5rem;
@@ -1515,7 +1515,7 @@ code {
   padding: 0 1rem;
   border-top: 1px solid var(--line);
   color: var(--text-3);
-  font-size: 0.6875rem;
+  font-size: var(--t-xs);
 }
 .pal-foot span {
   margin-right: 0.5rem;
@@ -1539,7 +1539,7 @@ code {
   margin: -1rem -1.25rem 0.25rem;
   padding: 0 1.25rem;
   border-bottom: 1px solid var(--line);
-  font-size: 0.9375rem;
+  font-size: var(--t-l);
   font-weight: 500;
 }
 .setting {
@@ -1600,7 +1600,7 @@ code {
   min-width: 0;
   margin: 0;
   overflow: hidden;
-  font-size: 0.9375rem;
+  font-size: var(--t-l);
   font-weight: 600;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -1752,7 +1752,7 @@ code {
 }
 .dlg-hint {
   color: var(--text-3);
-  font-size: 0.6875rem;
+  font-size: var(--t-xs);
   line-height: 1.45;
 }
 .dlg-foot {
@@ -1774,7 +1774,7 @@ code {
     grid-template-columns: 1fr;
   }
   .dlg-in input {
-    font-size: 16px; /* no iOS zoom on focus */
+    font-size: var(--t-input); /* no iOS zoom on focus */
   }
   .dlg-key {
     display: none;
@@ -1823,7 +1823,7 @@ code {
   flex-shrink: 1;
   color: var(--text-3);
   font-family: var(--f-mono);
-  font-size: 0.6875rem;
+  font-size: var(--t-xs);
 }
 .wt-tree .icon {
   flex-shrink: 0;
@@ -2282,7 +2282,7 @@ code {
   border: 1px solid var(--line);
   border-radius: var(--r-sm);
   background: var(--raised);
-  font-size: 0.71875rem;
+  font-size: var(--t-xs);
 }
 .port-address:focus-within {
   border-color: var(--line-2);
@@ -2309,7 +2309,7 @@ code {
   border-radius: var(--r-sm);
   background: var(--raised);
   color: var(--text-2);
-  font-size: 0.75rem;
+  font-size: var(--t-s);
   text-overflow: ellipsis;
 }
 @container (max-width: 30rem) {
@@ -2340,7 +2340,7 @@ code {
   border-top: 1px solid var(--line);
   background: var(--chrome);
   color: var(--text-3);
-  font-size: 0.6875rem;
+  font-size: var(--t-xs);
   text-overflow: ellipsis;
   white-space: nowrap;
 }
@@ -2366,7 +2366,7 @@ code {
   background: var(--raised-2);
 }
 .port-tab .mono {
-  font-size: 0.6875rem;
+  font-size: var(--t-xs);
 }
 .port-dot {
   width: 0.375rem;
@@ -2426,11 +2426,11 @@ code {
   text-overflow: ellipsis;
   white-space: nowrap;
   font-family: var(--f-mono);
-  font-size: 0.6875rem;
+  font-size: var(--t-xs);
 }
 .tool-state {
   color: var(--text-3);
-  font-size: 0.6875rem;
+  font-size: var(--t-xs);
 }
 .tool-input,
 .tool-output {
@@ -2484,7 +2484,7 @@ code {
   min-width: 0;
   overflow-wrap: anywhere;
   font-family: var(--f-mono);
-  font-size: 0.6875rem;
+  font-size: var(--t-xs);
 }
 
 .permission {
@@ -2543,14 +2543,14 @@ code {
 .permission .tool-input.command {
   margin: 0;
   color: var(--text);
-  font-size: 0.75rem;
+  font-size: var(--t-s);
   white-space: pre-wrap;
   overflow-wrap: anywhere;
 }
 .permission .tool-input.diff {
   margin: 0;
   color: var(--text);
-  font-size: 0.75rem;
+  font-size: var(--t-s);
   white-space: pre-wrap;
   overflow-wrap: anywhere;
 }
@@ -2637,7 +2637,7 @@ code {
 .turn,
 .notice {
   color: var(--text-3);
-  font-size: 0.6875rem;
+  font-size: var(--t-xs);
   overflow-wrap: anywhere;
 }
 .fork-user {
@@ -2690,7 +2690,7 @@ code {
   padding: 0.75rem;
   border-radius: var(--r-lg);
   background: var(--raised);
-  font-size: 0.75rem;
+  font-size: var(--t-s);
 }
 .done-head {
   color: var(--ok);
@@ -2787,7 +2787,7 @@ code {
 .attachment-state {
   min-width: 0;
   color: var(--text-3);
-  font-size: 0.6875rem;
+  font-size: var(--t-xs);
 }
 .attachments li.failed {
   box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--bad) 40%, transparent);
@@ -2908,7 +2908,7 @@ code {
 }
 .ph-title {
   color: var(--text);
-  font-size: 1.375rem;
+  font-size: var(--t-2xl);
   font-weight: 600;
   letter-spacing: -0.01em;
 }
@@ -2949,7 +2949,7 @@ code {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-  font-size: 0.9375rem;
+  font-size: var(--t-l);
   font-weight: 500;
 }
 .ph-title-s span {
@@ -2957,7 +2957,7 @@ code {
   text-overflow: ellipsis;
   white-space: nowrap;
   color: var(--text-3);
-  font-size: 0.75rem;
+  font-size: var(--t-s);
 }
 .pill {
   display: inline-flex;
@@ -2968,7 +2968,7 @@ code {
   border-radius: var(--r-sm);
   background: var(--raised-2);
   color: var(--text-2);
-  font-size: 0.6875rem;
+  font-size: var(--t-xs);
   white-space: nowrap;
 }
 .pill.needs {
@@ -3025,7 +3025,7 @@ code {
   padding: 0.125rem 0;
   color: var(--text-3);
   /* Seven labels share a 360px phone. */
-  font-size: 0.625rem;
+  font-size: var(--t-2xs);
   white-space: nowrap;
 }
 .ph-tabs button.active {
@@ -3058,13 +3058,13 @@ code {
 .phone .reply input {
   height: 2.5rem;
   border-radius: var(--r-lg);
-  font-size: 16px; /* no iOS zoom on focus */
+  font-size: var(--t-input); /* no iOS zoom on focus */
 }
 .phone .button {
   min-height: 2.5rem;
   padding: 0 0.875rem;
   border-radius: var(--r-lg);
-  font-size: 0.875rem;
+  font-size: var(--t-l);
 }
 .phone .button:not(.primary):not(.quiet):not(.deny) {
   background: var(--raised-2);
@@ -3117,11 +3117,11 @@ code {
 }
 .phone-agents .ag-name {
   max-width: none;
-  font-size: 0.875rem;
+  font-size: var(--t-l);
   font-weight: 500;
 }
 .phone-agents .ag-msg {
-  font-size: 0.75rem;
+  font-size: var(--t-s);
 }
 .phone-agents li + li > .ag {
   box-shadow: 0 -1px 0 var(--line);
@@ -3176,7 +3176,7 @@ code {
     padding-top: max(1rem, env(safe-area-inset-top));
   }
   .palette input {
-    font-size: 16px; /* no iOS zoom on focus */
+    font-size: var(--t-input); /* no iOS zoom on focus */
   }
   .palette li {
     min-height: 2.5rem;
@@ -3620,7 +3620,7 @@ button.search-hit:hover {
 .home-h {
   margin: 0 0 1rem;
   color: var(--text);
-  font-size: 1.25rem;
+  font-size: var(--t-xl);
   font-weight: 500;
   letter-spacing: -0.01em;
 }
@@ -3652,7 +3652,7 @@ button.search-hit:hover {
   resize: none;
   background: transparent;
   color: var(--text);
-  font-size: 0.875rem;
+  font-size: var(--t-l);
   line-height: 1.55;
 }
 .cmp-t::placeholder {
@@ -3668,7 +3668,7 @@ button.search-hit:hover {
   display: inline-flex;
   align-items: center;
   gap: 0.125rem;
-  font-size: 0.6875rem;
+  font-size: var(--t-xs);
 }
 .chip-branch .icon {
   width: 0.6875rem;
@@ -3734,7 +3734,7 @@ button.search-hit:hover {
 .pop-h {
   padding: 0.375rem 0.5rem 0.125rem;
   color: var(--text-3);
-  font-size: 0.6875rem;
+  font-size: var(--t-xs);
   font-weight: 500;
 }
 .pop-o {
@@ -3763,7 +3763,7 @@ button.search-hit:hover {
   margin-left: auto;
   overflow: hidden;
   text-overflow: ellipsis;
-  font-size: 0.6875rem;
+  font-size: var(--t-xs);
 }
 .pop-o .ok {
   color: var(--ok);
@@ -3780,7 +3780,7 @@ button.search-hit:hover {
   align-items: center;
   padding: 0 0.5rem 0.25rem;
   color: var(--text-3);
-  font-size: 0.75rem;
+  font-size: var(--t-s);
   font-weight: 500;
 }
 .home-rec-h .faint {
@@ -3794,7 +3794,7 @@ button.search-hit:hover {
   margin-left: auto;
   padding-left: 0.5rem;
   color: var(--text-3);
-  font-size: 0.6875rem;
+  font-size: var(--t-xs);
 }
 @media (max-width: 40rem) {
   .home {
@@ -3834,10 +3834,10 @@ button.search-hit:hover {
   letter-spacing: -0.005em;
 }
 .md h3 {
-  font-size: 1.0625rem;
+  font-size: var(--t-h);
 }
 .md h4 {
-  font-size: 0.9375rem;
+  font-size: var(--t-l);
 }
 .md ul,
 .md ol {
@@ -3880,7 +3880,7 @@ button.search-hit:hover {
   top: 0.375rem;
   right: 0.625rem;
   color: var(--text-3);
-  font-size: 0.6875rem;
+  font-size: var(--t-xs);
 }
 .md blockquote {
   padding-left: 0.75rem;
@@ -3902,7 +3902,7 @@ button.search-hit:hover {
 }
 .md table {
   border-collapse: collapse;
-  font-size: 0.75rem;
+  font-size: var(--t-s);
 }
 .md th,
 .md td {
@@ -3965,7 +3965,7 @@ button.search-hit:hover {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-  font-size: 0.6875rem;
+  font-size: var(--t-xs);
 }
 .working-time {
   font-variant-numeric: tabular-nums;
@@ -4017,7 +4017,7 @@ button.search-hit:hover {
 }
 .statusbar {
   gap: 0.875rem;
-  font-size: 0.6875rem;
+  font-size: var(--t-xs);
 }
 .statusbar > span {
   gap: 0.375rem;
@@ -4047,7 +4047,7 @@ button.search-hit:hover {
   border-radius: var(--r);
   box-shadow: inset 0 0 0 1px var(--line);
   color: var(--text-2);
-  font-size: 0.75rem;
+  font-size: var(--t-s);
   white-space: nowrap;
   min-width: 0;
 }
@@ -4101,7 +4101,7 @@ button.search-hit:hover {
   corner-shape: round;
   background: var(--raised);
   color: var(--text-2);
-  font-size: 0.78125rem;
+  font-size: var(--t-s);
   font-weight: 500;
 }
 .u-pill.is-hot {
@@ -4161,7 +4161,7 @@ button.search-hit:hover {
   font-weight: 600;
 }
 .u-pop-h .faint {
-  font-size: 0.6875rem;
+  font-size: var(--t-xs);
   font-weight: 400;
 }
 .u-p {
@@ -4186,7 +4186,7 @@ button.search-hit:hover {
   gap: 2px;
   min-width: 0;
   color: var(--text-3);
-  font-size: 0.71875rem;
+  font-size: var(--t-xs);
   overflow-wrap: anywhere;
 }
 .u-pt b {
@@ -4226,12 +4226,12 @@ button.search-hit:hover {
   gap: 1px;
   min-width: 0;
   color: var(--text-2);
-  font-size: 0.71875rem;
+  font-size: var(--t-xs);
   line-height: 1.4;
 }
 .u-free-t b {
   color: var(--need);
-  font-size: 0.75rem;
+  font-size: var(--t-s);
   font-weight: 600;
 }
 .u-free .button {
@@ -4243,7 +4243,7 @@ button.search-hit:hover {
   border-radius: var(--r);
   box-shadow: inset 0 0 0 1px var(--line-2);
   color: var(--text-2);
-  font-size: 0.75rem;
+  font-size: var(--t-s);
 }
 .u-conf-h {
   display: flex;
@@ -4272,7 +4272,7 @@ button.search-hit:hover {
   margin: 0;
   padding: 0.5rem 0.625rem 0.375rem;
   color: var(--text-3);
-  font-size: 0.6875rem;
+  font-size: var(--t-xs);
   line-height: 1.45;
 }
 .u-err {
@@ -4354,14 +4354,14 @@ button.search-hit:hover {
   border-radius: var(--r-sm);
   box-shadow: inset 0 0 0 1px var(--line);
   color: var(--text-2);
-  font-size: 0.6875rem;
+  font-size: var(--t-xs);
 }
 .mode-chip .icon {
   width: 0.6875rem;
   height: 0.6875rem;
 }
 .pane-model {
-  font-size: 0.6875rem;
+  font-size: var(--t-xs);
 }
 
 /* Settings (40, #109): a column of sections with a search, one section at a
@@ -4582,7 +4582,7 @@ button.mode-chip[aria-expanded="true"] {
   height: 1rem;
   padding: 0 0.25rem;
   border-radius: var(--r-sm);
-  font-size: 0.625rem;
+  font-size: var(--t-2xs);
   font-weight: 500;
   white-space: nowrap;
 }
@@ -4619,7 +4619,7 @@ button.mode-chip[aria-expanded="true"] {
   color: var(--text);
 }
 .pop-t .faint {
-  font-size: 0.71875rem;
+  font-size: var(--t-xs);
 }
 .pop-o.is-danger,
 .pop-o.is-danger .pop-t,
@@ -4640,10 +4640,10 @@ button.mode-chip[aria-expanded="true"] {
   align-items: center;
   gap: 0.25rem;
   padding: 0.375rem 0.5rem 0.25rem;
-  font-size: 0.6875rem;
+  font-size: var(--t-xs);
 }
 .pop-f kbd {
-  font-size: 0.625rem;
+  font-size: var(--t-2xs);
 }
 .mode-err {
   position: absolute;
@@ -4657,7 +4657,7 @@ button.mode-chip[aria-expanded="true"] {
   background: var(--float);
   box-shadow: var(--shadow);
   color: var(--bad);
-  font-size: 0.75rem;
+  font-size: var(--t-s);
   white-space: normal;
 }
 .dialog.bypass-dlg {
@@ -4671,7 +4671,7 @@ button.mode-chip[aria-expanded="true"] {
 .dlg-warn h2 {
   margin: 0;
   color: var(--text);
-  font-size: 1rem;
+  font-size: var(--t-l);
   font-weight: 600;
 }
 .dlg-warn p {
@@ -4730,7 +4730,7 @@ button.mode-chip[aria-expanded="true"] {
 .mode-mark .faint {
   flex-basis: 100%;
   text-align: center;
-  font-size: 0.6875rem;
+  font-size: var(--t-xs);
 }
 .mode-mark.is-bypass,
 .mode-mark.is-bypass .icon {
@@ -4786,7 +4786,7 @@ button.mode-chip[aria-expanded="true"] {
 .set-opt code,
 .wzd-m code {
   font-family: var(--f-mono);
-  font-size: 0.95em;
+  font-size: var(--t-code);
 }
 .rec {
   margin-left: 0.5rem;
@@ -4795,7 +4795,7 @@ button.mode-chip[aria-expanded="true"] {
   corner-shape: round;
   background: var(--raised-2);
   color: var(--text-2);
-  font-size: 0.6875rem;
+  font-size: var(--t-xs);
   font-weight: 400;
 }
 .set-url {
@@ -4852,7 +4852,7 @@ button.mode-chip[aria-expanded="true"] {
   gap: 0.5rem;
 }
 .pair-code b {
-  font-size: 1.125rem;
+  font-size: var(--t-h);
   letter-spacing: 0.08em;
 }
 .pair-act {
@@ -4935,7 +4935,7 @@ button.mode-chip[aria-expanded="true"] {
   border-radius: 50%;
   corner-shape: round;
   box-shadow: inset 0 0 0 1.5px var(--text-3);
-  font-size: 10px;
+  font-size: var(--t-2xs);
 }
 .wzd-s.is-on {
   background: var(--sel);
@@ -4956,7 +4956,7 @@ button.mode-chip[aria-expanded="true"] {
   margin: 0;
   padding: 0;
   border: 0;
-  font-size: 1.0625rem;
+  font-size: var(--t-h);
   font-weight: 600;
 }
 .wzd-m .set-g {
@@ -4994,7 +4994,7 @@ button.mode-chip[aria-expanded="true"] {
   width: min(42.5rem, calc(100% - 2rem));
   margin: 0 auto 0.375rem;
   color: var(--text-3);
-  font-size: 0.6875rem;
+  font-size: var(--t-xs);
 }
 .continue-ctx {
   color: var(--text-2);
@@ -5046,7 +5046,7 @@ button.mode-chip[aria-expanded="true"] {
 .thread-link .faint {
   flex-basis: 100%;
   text-align: center;
-  font-size: 0.6875rem;
+  font-size: var(--t-xs);
 }
 .thread-link b,
 .link-btn {
@@ -5078,7 +5078,7 @@ button.mode-chip[aria-expanded="true"] {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-  font-size: 0.6875rem;
+  font-size: var(--t-xs);
 }
 .brief-card[open] {
   background: var(--raised);
@@ -5098,7 +5098,7 @@ button.mode-chip[aria-expanded="true"] {
   gap: 0.25rem 0.75rem;
   margin-top: 0.5rem;
   color: var(--text-3);
-  font-size: 0.6875rem;
+  font-size: var(--t-xs);
 }
 .home-was {
   flex-basis: 100%;
@@ -5215,7 +5215,7 @@ button.mode-chip[aria-expanded="true"] {
 .dict-what,
 .dict-hint,
 .dict-h {
-  font-size: 0.75rem;
+  font-size: var(--t-s);
 }
 .dict-h {
   display: inline-flex;
@@ -5272,7 +5272,7 @@ button.mode-chip[aria-expanded="true"] {
   align-items: center;
   gap: 0.3125rem;
   margin: 0;
-  font-size: 0.6875rem;
+  font-size: var(--t-xs);
 }
 .composer .dict-note {
   flex: 0 0 100%;
@@ -5323,7 +5323,7 @@ button.mode-chip[aria-expanded="true"] {
   padding: 0 0.5rem;
 }
 .mx-envs .mx-m .mx-ms {
-  font-size: 0.6875rem;
+  font-size: var(--t-xs);
 }
 .mx-envs .mx-m:not(.is-on):hover:enabled {
   background: var(--hover);
@@ -5433,13 +5433,13 @@ button.mode-chip[aria-expanded="true"] {
   gap: 0.25rem;
   margin-left: auto;
   color: var(--text-3);
-  font-size: 0.6875rem;
+  font-size: var(--t-xs);
 }
 .search-restore {
   display: block;
   margin-top: 0.25rem;
   color: var(--text-3);
-  font-size: 0.6875rem;
+  font-size: var(--t-xs);
 }
 /* The header clips its text, but not a menu opened from it. */
 .pane-head:has(.pop) {
@@ -5584,7 +5584,7 @@ button.mode-chip[aria-expanded="true"] {
   corner-shape: round;
   background: var(--raised-2);
   box-shadow: inset 0 0 0 1px var(--line-2);
-  font-size: 0.75rem;
+  font-size: var(--t-s);
   font-weight: 600;
 }
 .room-ask {
@@ -5597,7 +5597,7 @@ button.mode-chip[aria-expanded="true"] {
   align-self: flex-end;
 }
 .room-to {
-  font-size: 0.75rem;
+  font-size: var(--t-s);
 }
 .room-reply {
   display: flex;
@@ -5680,7 +5680,7 @@ button.mode-chip[aria-expanded="true"] {
   line-height: max(1.375rem, 1.4em);
 }
 @media (max-width: 720px), (pointer: coarse) {
-  .composer textarea { font-size: max(16px, var(--chat-font-size)) !important; }
+  .composer textarea { font-size: max(var(--t-input), var(--chat-font-size)) !important; }
 }
 .composer.is-tall textarea {
   flex: 0 0 100%;
@@ -5756,7 +5756,7 @@ button.mode-chip[aria-expanded="true"] {
 }
 .time-err {
   color: var(--bad);
-  font-size: 0.6875rem;
+  font-size: var(--t-xs);
 }
 .time-pop {
   position: absolute;
@@ -5939,7 +5939,7 @@ input[type="radio"] {
   color: var(--text-3);
 }
 .sp-h .mono {
-  font-size: 0.6875rem;
+  font-size: var(--t-xs);
   font-weight: 400;
 }
 .a-add {
@@ -5997,7 +5997,7 @@ input[type="radio"] {
   color: var(--text);
 }
 .dp-f .mono {
-  font-size: 0.6875rem;
+  font-size: var(--t-xs);
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -6006,7 +6006,7 @@ input[type="radio"] {
   flex: none;
   width: 1rem;
   font-family: var(--f-mono);
-  font-size: 0.625rem;
+  font-size: var(--t-2xs);
   color: var(--text-3);
   text-align: center;
 }
@@ -6029,7 +6029,7 @@ input[type="radio"] {
   align-items: center;
   justify-content: space-between;
   color: var(--text-3);
-  font-size: 0.6875rem;
+  font-size: var(--t-xs);
 }
 .dp-hunk {
   border-radius: var(--r);
@@ -6046,7 +6046,7 @@ input[type="radio"] {
   border-bottom: 1px solid var(--line);
   background: var(--raised);
   color: var(--text-3);
-  font-size: 0.6875rem;
+  font-size: var(--t-xs);
   flex-wrap: wrap;
 }
 .dp-hh .mono {
@@ -6054,7 +6054,7 @@ input[type="radio"] {
 }
 .dp-hh .small-btn {
   height: 1.375rem;
-  font-size: 0.6875rem;
+  font-size: var(--t-xs);
   padding: 0 0.5rem;
 }
 .dp-at {
@@ -6065,7 +6065,7 @@ input[type="radio"] {
   grid-template-columns: 2.125rem 1fr;
   width: 100%;
   font-family: var(--f-mono);
-  font-size: 0.6875rem;
+  font-size: var(--t-xs);
   line-height: 1.75;
   text-align: left;
   color: var(--text-2);
@@ -6119,7 +6119,7 @@ input[type="radio"] {
   display: flex;
   align-items: center;
   gap: 0.5rem;
-  font-size: 0.6875rem;
+  font-size: var(--t-xs);
 }
 @media (max-width: 760px) {
   .layout:has(.sp-panel) > :not(.sp-panel) {
@@ -6137,7 +6137,7 @@ input[type="radio"] {
 }
 .dp-dir {
   color: var(--text-3);
-  font-size: 0.6875rem;
+  font-size: var(--t-xs);
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -6325,7 +6325,7 @@ input[type="radio"] {
   border: 1px solid var(--line);
   border-radius: var(--r-sm);
   color: var(--text-2);
-  font-size: 0.75rem;
+  font-size: var(--t-s);
 }
 .effort-o:hover {
   background: var(--hover);
@@ -6493,7 +6493,7 @@ input[type="radio"] {
   background: var(--inset);
   color: var(--text);
   font-family: var(--f-mono);
-  font-size: 0.6875rem;
+  font-size: var(--t-xs);
   white-space: pre-wrap;
   overflow-wrap: anywhere;
 }
@@ -6522,7 +6522,7 @@ input[type="radio"] {
   background: var(--raised-2);
   color: var(--text-2);
   font-variant-numeric: tabular-nums;
-  font-size: 0.6875rem;
+  font-size: var(--t-xs);
   line-height: 1.125rem;
 }
 .pr-dot {
@@ -6544,11 +6544,11 @@ input[type="radio"] {
 .ship-drop {
   margin: 0;
   padding-left: 1rem;
-  font-size: 0.6875rem;
+  font-size: var(--t-xs);
   overflow-wrap: anywhere;
 }
 .ship-new {
-  font-size: 0.6875rem;
+  font-size: var(--t-xs);
   overflow-wrap: anywhere;
 }
 
@@ -6870,7 +6870,7 @@ input[type="radio"] {
 .phone-agents .ag.native .ag-name {
   flex: 0 1 auto;
   max-width: none;
-  font-size: 0.8125rem;
+  font-size: var(--t-m);
   font-weight: 400;
 }
 .phone-agents .group-toggle {
@@ -6912,7 +6912,7 @@ input[type="radio"] {
 }
 .dict-plan code {
   overflow-wrap: anywhere;
-  font-size: 0.75rem;
+  font-size: var(--t-s);
 }
 .dict-act {
   display: flex;
@@ -6960,7 +6960,7 @@ input[type="radio"] {
 }
 .keys-head h2 {
   margin: 0;
-  font-size: 0.9375rem;
+  font-size: var(--t-l);
 }
 .keys-table {
   width: 100%;
@@ -7059,7 +7059,7 @@ input[type="radio"] {
   gap: 0.5rem;
   min-width: 0;
   padding: 0;
-  font-size: 0.75rem;
+  font-size: var(--t-s);
   text-align: left;
 }
 .split-note:hover {

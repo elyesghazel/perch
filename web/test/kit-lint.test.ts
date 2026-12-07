@@ -75,7 +75,8 @@ test("circles and capsules keep round corners where corners are continuous", () 
 });
 
 test("font sizes come from the type scale", () => {
-  const ok = /^(?:var\(--(?:t-[a-z]+|fs(?:-s)?|chat-font-size)\)|inherit|1em|100%)$/;
+  const size = String.raw`var\(--(?:t-[a-z0-9]+|fs(?:-s)?|chat-font-size)\)`;
+  const ok = new RegExp(String.raw`^(?:${size}|inherit|1em|100%|max\(var\(--t-input\), (?:1em|${size})\)|calc\(${size} \* (?:[0-9.]+|var\(--zoom\))\))(?: !important)?$`);
   assert.deepEqual(
     declarations().filter((d) => d.prop === "font-size" && !ok.test(d.value)).map((d) => `${d.at}: ${d.value}`),
     [],

@@ -99,7 +99,7 @@ kbd {
   border-radius: var(--r-sm);
   background: var(--need-soft);
   color: var(--need);
-  font-size: 0.6875rem;
+  font-size: var(--t-xs);
   font-weight: 500;
   line-height: 1;
   font-variant-numeric: tabular-nums;
@@ -189,7 +189,7 @@ kbd {
   padding: 0 0.5rem;
   border-radius: var(--r-sm);
   color: var(--text-2);
-  font-size: 0.75rem;
+  font-size: var(--t-s);
   white-space: nowrap;
   transition: background-color 140ms var(--ease);
 }
