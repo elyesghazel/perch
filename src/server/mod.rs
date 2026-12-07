@@ -47,6 +47,7 @@ mod threads;
 mod titles;
 mod trust;
 mod usage;
+mod usage_probe;
 mod watchers;
 mod web;
 mod worktree;
@@ -98,6 +99,9 @@ enum ServerEvent {
     /// An agent pane's process closed its output.
     AgentExited(PaneId, u64),
     ThreadTitle(PaneId, String, Option<String>),
+    /// A read of an account's usage without an agent finished (#135): the
+    /// account's id and what it said.
+    UsageProbe(String, Result<agent::usage::UsageReport, String>),
     /// A worker thread finished a git worktree step (#40).
     Worktree(Box<worktree::Job>),
     /// A worker thread finished a watcher step (#30).
@@ -313,6 +317,7 @@ fn serve_at(
     match ipc::private_state_dir() {
         Ok(dir) => {
             server.trust = trust::TrustedFolders::open(trust::TrustedFolders::path(&dir));
+            server.usage = usage::UsageBook::open(dir.join(format!("usage-{}.json", server.env)));
             server.push = push::Push::open(&dir, &server.env);
             server.appearance = appearance::AppearanceStore::open(&dir, &server.env);
             match memory::Memory::open(dir.join(format!("memory-{}", server.env))) {
@@ -549,6 +554,7 @@ fn run(
             Ok(ServerEvent::ThreadTitle(pane, agent, title)) => {
                 server.thread_title_done(pane, &agent, title)
             }
+            Ok(ServerEvent::UsageProbe(account, result)) => server.usage_probed(&account, result),
             Ok(ServerEvent::Request(Request::KillServer, reply)) => {
                 return Some((reply, json!({"ok": true})));
             }

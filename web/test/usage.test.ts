@@ -1,7 +1,7 @@
 // node --test test/  (Node 22.6+ strips the types)
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { confirmText, providerShare, ringShare, rowName, usageRows } from "../src/usage.ts";
+import { ago, confirmText, providerShare, ringShare, rowName, usageRows } from "../src/usage.ts";
 import { TRAY_DEFAULTS, loadTray, menuText, saveTray, trayAction, trayModel, type TrayInput } from "../src/tray.ts";
 import type { PaneMeta, ProviderUsage } from "../src/protocol.ts";
 
@@ -130,4 +130,33 @@ test("tray settings persist, and junk falls back to the defaults", () => {
   assert.deepEqual(loadTray(storage), TRAY_DEFAULTS);
   data.set("perch.tray", "{");
   assert.deepEqual(loadTray(storage), TRAY_DEFAULTS);
+});
+
+test("an account nobody has read yet still has a row, with its note", () => {
+  const unread = usage("claude", { windows: [], updated_at: 0, note: "Couldn't read usage: it timed out." });
+  const rows = usageRows([unread], [], NOW);
+  assert.equal(rows.length, 1);
+  assert.equal(rows[0].fiveHour, null);
+  assert.equal(rows[0].weekly, null);
+  assert.equal(ringShare(rows[0]), null);
+  assert.equal(rows[0].atLimit, false);
+  assert.equal(rows[0].updatedAt, 0);
+  assert.equal(rows[0].note, "Couldn't read usage: it timed out.");
+});
+
+test("a row carries when its numbers were read", () => {
+  const [row] = usageRows([usage("claude", { updated_at: NOW - 300 })], [], NOW);
+  assert.equal(row.updatedAt, NOW - 300);
+  assert.equal(row.note, null);
+  assert.equal(row.fiveHour?.used, 42);
+});
+
+test("the age of a reading", () => {
+  assert.equal(ago(NOW, NOW), "just now");
+  assert.equal(ago(NOW, NOW + 30), "just now", "a clock a little ahead");
+  assert.equal(ago(NOW, NOW - 59), "just now");
+  assert.equal(ago(NOW, NOW - 60), "1 min ago");
+  assert.equal(ago(NOW, NOW - 3599), "59 min ago");
+  assert.equal(ago(NOW, NOW - 3600), "1 h ago");
+  assert.equal(ago(NOW, NOW - 86_400 * 2), "2 d ago");
 });

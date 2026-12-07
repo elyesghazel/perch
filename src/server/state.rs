@@ -139,6 +139,7 @@ fn features() -> Vec<String> {
         "worktrees",
         "diff",
         "usage",
+        "usage_refresh",
         "rooms",
         "threads",
         "thread_forks",
@@ -521,6 +522,7 @@ impl Server {
                 | Command::PaneFolderTrust { .. }
                 | Command::PaneContextClose { .. }
                 | Command::UsageReset { .. }
+                | Command::UsageRefresh
                 | Command::SetupSignIn { .. }
                 | Command::AgentThread { .. }
                 | Command::AgentQueue { .. }
@@ -798,6 +800,7 @@ impl Server {
                 replacement,
                 revert_files,
             } => self.agent_fork(client, pane, &agent, event, replacement, revert_files)?,
+            Command::UsageRefresh => self.usage_refresh(),
             Command::UsageReset {
                 provider,
                 account,

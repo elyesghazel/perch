@@ -182,6 +182,10 @@ pub enum Command {
         target: String,
         area: Area,
     },
+    /// Read the plan usage of every account without a running agent (#135),
+    /// as the Usage popup opens. Rate limited per account in the daemon, so a
+    /// client may ask as often as it likes. Full scope, outside panes.
+    UsageRefresh,
     /// Spend one free limit reset of `provider`'s `account` (#65), as named
     /// in `ProviderUsage`. `expect`: the count the person saw when
     /// confirming. Full scope, outside panes.
@@ -562,8 +566,12 @@ pub struct ProviderUsage {
     /// The newest attempt to spend one.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub reset: Option<ResetAttempt>,
-    /// Unix seconds of the report.
+    /// Unix seconds of the report; 0 while nothing was ever read.
     pub updated_at: u64,
+    /// Why there are no numbers, or why the last read failed (#135); absent
+    /// when there is nothing to say.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub note: Option<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]

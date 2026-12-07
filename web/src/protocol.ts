@@ -326,7 +326,10 @@ export interface ProviderUsage {
   resets?: number;
   /** The newest attempt to spend one. */
   reset?: { state: "pending" | "done" | "failed"; message: string };
+  /** Unix seconds of the last read; 0 while nothing was ever read. */
   updated_at: number;
+  /** Why there are no numbers, or why the last read failed (#135). */
+  note?: string;
 }
 
 export interface UsageWindow {
@@ -393,6 +396,7 @@ export type Command =
   /** Settle, archive, restore or pin the thread `agent` in `pane` (#32). */
   | { op: "agent_thread"; pane: PaneId; agent: string; action: ThreadAction }
   /** Spend a free limit reset (#65); `expect` is the count the person saw. */
+  | { op: "usage_refresh" }
   | { op: "usage_reset"; provider: string; account: string; expect: number }
   /** Open a terminal pane running the sign-in of an agent CLI or Tailscale (#35). */
   /** A provider, Tailscale, or one agent preset (an account, #76). */

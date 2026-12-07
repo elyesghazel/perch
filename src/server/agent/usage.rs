@@ -42,7 +42,7 @@ fn window(kind: &str, used: f64, resets_at: Option<u64>) -> UsageWindow {
 
 /// The windows of a `get_usage` answer: `rate_limits.five_hour` and
 /// `.seven_day`, each `{utilization: 0-100, resets_at: RFC 3339}`.
-pub(super) fn claude_report(answer: &Value) -> Option<UsageReport> {
+pub(in crate::server) fn claude_report(answer: &Value) -> Option<UsageReport> {
     let limits = answer.get("rate_limits").filter(|l| l.is_object())?;
     let windows: Vec<UsageWindow> = [("five_hour", "five_hour"), ("seven_day", "weekly")]
         .iter()
@@ -86,7 +86,7 @@ fn codex_windows(snapshot: &Value) -> Vec<UsageWindow> {
 }
 
 /// An answer to `account/rateLimits/read`.
-pub(super) fn codex_report(result: &Value) -> Option<UsageReport> {
+pub(in crate::server) fn codex_report(result: &Value) -> Option<UsageReport> {
     let windows = codex_windows(&result["rateLimits"]);
     let resets = result["rateLimitResetCredits"]["availableCount"]
         .as_u64()
