@@ -598,38 +598,71 @@ fn when(value: &str, now_ms: u64, until: bool) -> Result<u64> {
     u64::try_from(secs).map(|s| s * 1000).map_err(|_| bad())
 }
 
+const SPAWN_USAGE: &str = "usage: perch spawn [OPTS] [--] TASK
+  -n, --name NAME       pane name
+  -p, --preset PRESET   agent preset
+      --cwd DIR         working directory
+  -c, --cmd 'CMD'       shell command to run instead of an agent
+  -w, --workspace       open in its own workspace
+  -f, --focus           move focus to the new pane
+  -h, --help            show this help
+Put -- before a task that starts with a dash.";
+
+/// What `perch spawn ARGS` asked for.
+enum Spawn {
+    Help,
+    Pane(Box<SpawnReq>),
+}
+
+/// Options may sit anywhere among the task words. A word that starts with a
+/// dash and is not an option is an error, so a mistyped flag cannot become the
+/// agent's task; `--` ends the options.
+fn parse_spawn(args: &[String]) -> Result<Spawn> {
+    let mut req = SpawnReq::default();
+    let mut task = vec![];
+    let mut it = args.iter();
+    while let Some(a) = it.next() {
+        match a.as_str() {
+            "-h" | "--help" => return Ok(Spawn::Help),
+            "--name" | "-n" => req.name = it.next().cloned(),
+            "--preset" | "-p" => req.preset = it.next().cloned(),
+            "--cwd" => {
+                req.cwd = match it.next() {
+                    Some(dir) => Some(absolute_str(dir)?),
+                    None => None,
+                }
+            }
+            "--cmd" | "-c" => req.command = it.next().cloned(),
+            "--workspace" | "-w" => req.placement = Some("workspace".into()),
+            "--focus" | "-f" => req.focus = true,
+            "--" => task.extend(it.by_ref().cloned()),
+            flag if flag.len() > 1 && flag.starts_with('-') => {
+                bail!("unknown option {flag}\n{SPAWN_USAGE}")
+            }
+            _ => task.push(a.clone()),
+        }
+    }
+    if !task.is_empty() {
+        req.task = Some(task.join(" "));
+    }
+    Ok(Spawn::Pane(Box::new(req)))
+}
+
 pub fn run(cmd: &str, args: &[String]) -> Result<()> {
     let from = ipc::own_pane();
     let token = ipc::own_token();
     match cmd {
         "spawn" => {
-            let mut req = SpawnReq {
-                from,
-                token,
-                ..Default::default()
-            };
-            let mut task = vec![];
-            let mut it = args.iter();
-            while let Some(a) = it.next() {
-                match a.as_str() {
-                    "--name" | "-n" => req.name = it.next().cloned(),
-                    "--preset" | "-p" => req.preset = it.next().cloned(),
-                    "--cwd" => {
-                        req.cwd = match it.next() {
-                            Some(dir) => Some(absolute_str(dir)?),
-                            None => None,
-                        }
-                    }
-                    "--cmd" | "-c" => req.command = it.next().cloned(),
-                    "--workspace" | "-w" => req.placement = Some("workspace".into()),
-                    "--focus" | "-f" => req.focus = true,
-                    _ => task.push(a.clone()),
+            let mut req = match parse_spawn(args)? {
+                Spawn::Help => {
+                    println!("{SPAWN_USAGE}");
+                    return Ok(());
                 }
-            }
-            if !task.is_empty() {
-                req.task = Some(task.join(" "));
-            }
-            let v = ipc::request(&Request::Spawn(req))?;
+                Spawn::Pane(req) => req,
+            };
+            req.from = from;
+            req.token = token;
+            let v = ipc::request(&Request::Spawn(*req))?;
             println!("{}", v["pane"]["id"]);
         }
         "ls" | "list" => {
@@ -1096,6 +1129,59 @@ mod tests {
         let none = conflict_report(&json!({"workspaces": [v["workspaces"][2]]}));
         assert!(none.contains("in 0 checked worktree(s)"), "{none}");
         assert!(none.contains("not checked"), "{none}");
+    }
+
+    fn spawn(args: &[&str]) -> Result<Spawn> {
+        let args: Vec<String> = args.iter().map(ToString::to_string).collect();
+        parse_spawn(&args)
+    }
+
+    fn spawn_req(args: &[&str]) -> SpawnReq {
+        match spawn(args).unwrap() {
+            Spawn::Pane(req) => *req,
+            Spawn::Help => panic!("{args:?} asked for help"),
+        }
+    }
+
+    #[test]
+    fn spawn_help_starts_no_pane() {
+        for flag in ["-h", "--help"] {
+            assert!(matches!(spawn(&[flag]), Ok(Spawn::Help)), "{flag}");
+            assert!(
+                matches!(spawn(&["-n", "a", flag]), Ok(Spawn::Help)),
+                "{flag}"
+            );
+        }
+    }
+
+    #[test]
+    fn spawn_rejects_unknown_options() {
+        for flag in ["--bogus", "-x", "--help=1", "-nfoo"] {
+            let error = spawn(&["fix it", flag]).err().expect(flag).to_string();
+            assert!(error.contains(&format!("unknown option {flag}")), "{error}");
+            assert!(error.contains("usage: perch spawn"), "{error}");
+        }
+    }
+
+    #[test]
+    fn spawn_double_dash_passes_a_task_that_starts_with_a_dash() {
+        let req = spawn_req(&["-n", "w", "--", "--help", "me", "-x"]);
+        assert_eq!(req.name.as_deref(), Some("w"));
+        assert_eq!(req.task.as_deref(), Some("--help me -x"));
+        assert_eq!(spawn_req(&["--", "-h"]).task.as_deref(), Some("-h"));
+    }
+
+    #[test]
+    fn spawn_reads_options_among_the_task_words() {
+        let req = spawn_req(&["fix", "-p", "claude", "the", "-w", "-f", "bug", "-c", "ls"]);
+        assert_eq!(req.task.as_deref(), Some("fix the bug"));
+        assert_eq!(req.preset.as_deref(), Some("claude"));
+        assert_eq!(req.command.as_deref(), Some("ls"));
+        assert_eq!(req.placement.as_deref(), Some("workspace"));
+        assert!(req.focus);
+        // A lone dash is a word, not an option.
+        assert_eq!(spawn_req(&["-"]).task.as_deref(), Some("-"));
+        assert_eq!(spawn_req(&[]).task, None);
     }
 
     #[test]
