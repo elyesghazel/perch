@@ -46,10 +46,9 @@ export function PauseAll({ busy, live, onPause, onClose }: {
   onClose(): void;
 }) {
   return (
-    <Dialog label="Pause all agents" onClose={onClose} className="settings wt-dialog">
-      <div onKeyDown={(e) => e.key === "Escape" && onClose()}>
-        <h2>Pause all agents?</h2>
-        <p className="muted small">
+    <Dialog label="Pause all agents" title="Pause all agents?" size="small" onClose={onClose}>
+      <div className="dialog-stack" onKeyDown={(e) => e.key === "Escape" && onClose()}>
+        <p className="muted">
           {busy.length === 0
             ? "No agent is working right now."
             : `Interrupts the running turn of ${agents(busy.length)}. Work in progress stops where it is.`}

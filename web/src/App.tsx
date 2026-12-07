@@ -76,7 +76,7 @@ import type { PrInfo } from "./ship";
 import { safeUrl } from "./ship-parse";
 import { statusCounters } from "./status-counts";
 import { FIELD_SELECTOR, keyboardUp, PHONE_QUERY, viewportVars } from "./viewport";
-import { Button, Dialog, IconButton, Pressable } from "./ui";
+import { Button, Dialog, Field, IconButton, Input, Pressable, RadioCard } from "./ui";
 
 export function App() {
   const [pairLink, setPairLink] = useState(() => {
@@ -1753,9 +1753,8 @@ function Session({ name, openHome, systemLight, onRetry, onPaired }: SessionProp
         />
       )}
       {dialog === "dictation" && (
-        <Dialog label="Install dictation" onClose={() => setDialog(null)} className="settings wt-dialog">
-          <div onKeyDown={(e) => e.key === "Escape" && setDialog(null)}>
-            <h2>Install dictation on {env}</h2>
+        <Dialog label="Install dictation" title={`Install dictation on ${env}`} onClose={() => setDialog(null)}>
+          <div className="dialog-stack" onKeyDown={(e) => e.key === "Escape" && setDialog(null)}>
             <DictationInstall request={request} live={live} />
             <div className="dialog-actions">
               <Button variant="quiet" autoFocus onClick={() => setDialog(null)}>
@@ -1973,23 +1972,29 @@ function Session({ name, openHome, systemLight, onRetry, onPaired }: SessionProp
   }
 
   const contextOverlay = contextDialog && (
-    <Dialog label={contextDialog.kind === "confirm" ? contextDialog.title : contextDialog.kind === "mode" ? "Change mode" : "Rename thread"}
-      onClose={() => { if (!contextBusy) setContextDialog(null); }}>
-      <div onKeyDown={(event) => {
+    <Dialog
+      size="small"
+      label={contextDialog.kind === "confirm" ? contextDialog.title : contextDialog.kind === "mode" ? "Change mode" : "Rename thread"}
+      title={contextDialog.kind === "confirm" ? contextDialog.title : contextDialog.kind === "mode" ? "Change mode" : "Rename thread"}
+      onClose={() => { if (!contextBusy) setContextDialog(null); }}
+    >
+      <div className="dialog-stack" onKeyDown={(event) => {
         if (event.key === "Escape" && !contextBusy) setContextDialog(null);
       }}>
       {contextDialog.kind === "rename" && (
-        <form onSubmit={(event) => {
+        <form className="dialog-stack" onSubmit={(event) => {
           event.preventDefault();
           const pane = contextDialog.pane;
           void applyContext(async () => {
             await contextCommand({ op: "agent_rename", pane: pane.id, agent: pane.agent!.id, title: contextTitle });
           });
         }}>
-          <label>Thread title<input autoFocus required maxLength={256} value={contextTitle}
-            onChange={(event) => setContextTitle(event.target.value)} /></label>
+          <Field label="Thread title">
+            <Input autoFocus required maxLength={256} value={contextTitle}
+              onChange={(event) => setContextTitle(event.target.value)} />
+          </Field>
           <div className="dialog-actions">
-            <Button disabled={contextBusy} onClick={() => setContextDialog(null)}>Cancel</Button>
+            <Button variant="quiet" disabled={contextBusy} onClick={() => setContextDialog(null)}>Cancel</Button>
             <Button type="submit" variant="primary" disabled={!live || contextBusy || !contextTitle.trim()}>Rename</Button>
           </div>
         </form>
@@ -1997,17 +2002,25 @@ function Session({ name, openHome, systemLight, onRetry, onPaired }: SessionProp
       {contextDialog.kind === "mode" && (() => {
         const pane = contextDialog.pane;
         const agent = pane.agent!;
-        return <div className="actions">{safeModes(agent.provider).map((mode) => (
-          <Button key={mode.id} disabled={!live || contextBusy || agent.permission_mode === mode.id}
-            onClick={() => void applyContext(async () => {
-              await contextCommand({ op: "agent_set_mode", pane: pane.id, agent: agent.id, mode: mode.id });
-            })}>{mode.label}</Button>
-        ))}</div>;
+        return <>
+          <div className="dialog-choices" role="radiogroup" aria-label="Permission mode">
+            {safeModes(agent.provider).map((mode) => (
+              <RadioCard key={mode.id} name="context-mode" title={mode.label} checked={(agent.permission_mode || "default") === mode.id}
+                disabled={!live || contextBusy}
+                onSelect={() => void applyContext(async () => {
+                  await contextCommand({ op: "agent_set_mode", pane: pane.id, agent: agent.id, mode: mode.id });
+                })}>{mode.note}</RadioCard>
+            ))}
+          </div>
+          <div className="dialog-actions">
+            <Button variant="quiet" autoFocus disabled={contextBusy} onClick={() => setContextDialog(null)}>Cancel</Button>
+          </div>
+        </>;
       })()}
       {contextDialog.kind === "confirm" && <>
-        <p>{contextDialog.message}</p>
+        <p className="muted">{contextDialog.message}</p>
         <div className="dialog-actions">
-          <Button autoFocus disabled={contextBusy} onClick={() => setContextDialog(null)}>Cancel</Button>
+          <Button variant="quiet" autoFocus disabled={contextBusy} onClick={() => setContextDialog(null)}>Cancel</Button>
           <Button variant={contextDialog.danger ? "danger" : "primary"} disabled={!live || contextBusy}
             onClick={() => void applyContext(contextDialog.run)}>{contextDialog.title}</Button>
         </div>

@@ -382,7 +382,37 @@ kbd {
   margin-top: var(--s-3);
 }
 
+/* The body of a small dialog: its parts, then the buttons. */
+.dialog-stack {
+  display: grid;
+  gap: var(--s-3);
+}
+.dialog-stack > .dialog-actions {
+  margin-top: var(--s-1);
+}
+.dialog-choices {
+  display: grid;
+  gap: var(--s-2);
+}
+
 /* ---------------------------------------------------------------- fields */
+
+.k-field {
+  display: grid;
+  gap: 0.375rem;
+}
+.k-field-l {
+  color: var(--text-2);
+  font-size: var(--t-s);
+  font-weight: 500;
+}
+.k-field-hint {
+  color: var(--text-3);
+  font-size: var(--t-xs);
+}
+.k-field > .k-input {
+  width: 100%;
+}
 
 .k-input {
   height: var(--h);

@@ -6,7 +6,7 @@ import type { ReactNode } from "react";
 import { Icon } from "../icons.tsx";
 import {
   ActivityRow,
-  Badge, Button, ButtonLink, Card, Checkbox, Chip, Count, Dialog, EmptyState, IconButton, Input, Kbd, ListRow, Menu,
+  Badge, Button, ButtonLink, Card, Checkbox, Chip, Count, Dialog, EmptyState, Field, IconButton, Input, Kbd, ListRow, Menu,
   MenuItem, MenuSeparator, Popover, Pressable, RadioCard, RingAvatar, RowStatus, Segmented, Select, SettingRow,
   SettingsGroup, Skeleton, SwitchRow, Tabs, Textarea, Toast, Toggle, Tooltip,
 } from "./index.ts";
@@ -110,6 +110,11 @@ function Components({ id }: { id: string }) {
           <Input aria-label="Disabled" disabled title="Needs full access" placeholder="Disabled" />
           <Input aria-label="Loading" aria-busy readOnly defaultValue="Loading" />
         </Line>
+        <Line label="field">
+          <Field label="Thread title" hint="Shown in the sidebar and the pane head">
+            <Input defaultValue="Fix the login redirect" />
+          </Field>
+        </Line>
         <Line label="textarea">
           <Textarea aria-label="Notes" placeholder="Notes" />
           <Textarea aria-label="Disabled notes" disabled title="Needs full access" placeholder="Disabled" />
@@ -176,6 +181,30 @@ function Components({ id }: { id: string }) {
         <div className="kit-stage">
           <Dialog label={`Example dialog ${id}`} onClose={noop}>
             <Card>A dialog; on a phone the same panel is a sheet.</Card>
+          </Dialog>
+        </div>
+        <div className="kit-stage is-tall">
+          <Dialog size="small" label={`Rename thread ${id}`} title="Rename thread" onClose={noop}>
+            <div className="dialog-stack">
+              <Field label="Thread title">
+                <Input defaultValue="Fix the login redirect" />
+              </Field>
+              <div className="dialog-actions">
+                <Button variant="quiet">Cancel</Button>
+                <Button variant="primary">Rename</Button>
+              </div>
+            </div>
+          </Dialog>
+        </div>
+        <div className="kit-stage is-tall">
+          <Dialog size="small" label={`Close thread ${id}`} title="Close thread" onClose={noop}>
+            <div className="dialog-stack">
+              <p className="muted">Close claude?</p>
+              <div className="dialog-actions">
+                <Button variant="quiet">Cancel</Button>
+                <Button variant="danger">Close thread</Button>
+              </div>
+            </div>
           </Dialog>
         </div>
         <div className="kit-toasts">
@@ -263,6 +292,7 @@ body { margin: 0; }
 .kit-float { display: flex; flex-wrap: wrap; align-items: flex-start; gap: var(--s-4); }
 .kit-float > .pop { position: static; min-width: 12rem; animation: none; }
 .kit-stage { position: relative; height: 9rem; transform: translateZ(0); overflow: hidden; border-radius: var(--r-lg); }
+.kit-stage.is-tall { height: 13rem; }
 .kit-stage .backdrop { position: absolute; padding-top: var(--s-6); }
 .kit-toasts { position: relative; height: 3rem; }
 `;

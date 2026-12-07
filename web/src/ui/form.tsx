@@ -5,6 +5,22 @@ import type { ComponentPropsWithRef, ReactNode } from "react";
 import { Pressable } from "./button.tsx";
 import { cx } from "./cx.ts";
 
+/** A label stacked above its control, with an optional hint below. */
+export function Field({ label, hint, children, className }: {
+  label: ReactNode;
+  hint?: ReactNode;
+  children: ReactNode;
+  className?: string;
+}) {
+  return (
+    <label className={cx("k-field", className)}>
+      <span className="k-field-l">{label}</span>
+      {children}
+      {hint && <span className="k-field-hint">{hint}</span>}
+    </label>
+  );
+}
+
 export function Input({ className, ...rest }: ComponentPropsWithRef<"input">) {
   return <input {...rest} className={cx("k-input", className)} />;
 }
