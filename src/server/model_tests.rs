@@ -159,6 +159,95 @@ fn switching_a_busy_claude_agent_waits_for_the_turn_to_end() {
     assert_eq!(flag(&argv, "--effort").as_deref(), Some("low"));
 }
 
+/// The pid of the fake's detached `sleep`, once it is logged.
+fn background_pid(h: &Harness) -> u32 {
+    let deadline = Instant::now() + Duration::from_secs(10);
+    loop {
+        if let Some(pid) = log(h, "background_pid").pop() {
+            return pid["background_pid"].as_u64().unwrap() as u32;
+        }
+        assert!(Instant::now() < deadline, "no background command");
+        std::thread::sleep(Duration::from_millis(20));
+    }
+}
+
+/// Whether `pid` still runs (an exited one waiting to be reaped does not).
+fn alive(pid: u32) -> bool {
+    super::reaper::proc_stat(pid).is_some_and(|(state, ..)| state != 'Z')
+}
+
+#[test]
+fn switching_waits_for_the_agents_background_tasks() {
+    let mut h = Harness::new("model-switch-background");
+    h.attach(8);
+    let pane = h.new_agent();
+    h.pump("init", |s| {
+        s.panes[&pane].agent.as_ref().unwrap().session_id.is_some()
+    });
+    h.server.agent_prompt(pane, "background 30").unwrap();
+    h.pump("a background task", |s| {
+        let agent = s.panes[&pane].agent.as_ref().unwrap();
+        agent.background_tasks == 1 && !agent.busy
+    });
+    let sleep = background_pid(&h);
+    let generation = h.server.panes[&pane].agent.as_ref().unwrap().generation;
+    h.server
+        .command(8, set_model(pane, Some("haiku"), Some("low")))
+        .unwrap();
+    std::thread::sleep(Duration::from_millis(200));
+    assert_eq!(argvs(&h).len(), 1, "the background task keeps its agent");
+    assert!(alive(sleep), "the background command runs on");
+    assert!(
+        h.events(pane)
+            .iter()
+            .any(|e| e["kind"] == "notice" && e["text"].as_str().unwrap().contains("background")),
+        "the wait is announced"
+    );
+
+    // Claude's turn on the task's notification ends with none left.
+    h.server.agent_prompt(pane, "background done").unwrap();
+    h.pump("restart after the background task", |s| {
+        s.panes[&pane].agent.as_ref().unwrap().generation > generation
+    });
+    let argv = wait_argvs(&h, 2);
+    assert_eq!(flag(&argv, "--model").as_deref(), Some("haiku"));
+    assert_eq!(flag(&argv, "--effort").as_deref(), Some("low"));
+    unsafe { libc::kill(sleep as libc::pid_t, libc::SIGKILL) };
+}
+
+#[test]
+fn stopping_an_agent_stops_its_detached_background_commands() {
+    let mut h = Harness::new("model-background-orphan");
+    h.attach(8);
+    let pane = h.new_agent();
+    h.pump("init", |s| {
+        s.panes[&pane].agent.as_ref().unwrap().session_id.is_some()
+    });
+    h.server.agent_prompt(pane, "background 30").unwrap();
+    h.pump("a background task", |s| {
+        s.panes[&pane].agent.as_ref().unwrap().background_tasks == 1
+    });
+    let sleep = background_pid(&h);
+    assert!(alive(sleep));
+    h.server
+        .panes
+        .get_mut(&pane)
+        .unwrap()
+        .agent
+        .as_mut()
+        .unwrap()
+        .kill();
+    let deadline = Instant::now() + Duration::from_secs(5);
+    while alive(sleep) && Instant::now() < deadline {
+        std::thread::sleep(Duration::from_millis(20));
+    }
+    let orphaned = alive(sleep);
+    if orphaned {
+        unsafe { libc::kill(sleep as libc::pid_t, libc::SIGKILL) };
+    }
+    assert!(!orphaned, "the background command outlived its agent");
+}
+
 #[test]
 fn model_and_effort_survive_a_daemon_restart() {
     let mut h = Harness::with_store("model-restart");

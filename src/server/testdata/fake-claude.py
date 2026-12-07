@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 # A stand-in for `claude -p` in stream-json mode with the stdio control
-# protocol, for tests. "touch NAME" asks for Bash permission and creates
+# protocol, for tests. "background N" leaves `sleep N` running detached and
+# "background done" reports it over; "touch NAME" asks for Bash permission and creates
 # NAME when allowed; "hang" asks and never finishes; "limit" stops at a usage
 # limit the way Claude Code 2.1 reports one; "stuck N [S]" stops at a limit
 # that claims to reset at N and refuses every later prompt too, each time
@@ -263,6 +264,18 @@ for line in sys.stdin:
             finish("metered", total_cost_usd=spent["cost"], modelUsage={
                 "fake-model": model,
                 "fake-small": model | {"cacheReadInputTokens": 0, "contextWindow": 100000}})
+        elif text.startswith("background "):
+            # A background command the way Claude Code 2.1 runs one: in a
+            # session of its own, listed in `background_tasks_changed`.
+            if text == "background done":
+                tasks = []
+            else:
+                sleep = subprocess.Popen(["sleep", text.split()[1]], start_new_session=True)
+                record({"background_pid": sleep.pid})
+                tasks = [{"task_id": "bg1", "task_type": "local_bash", "description": "sleep"}]
+            out({"type": "system", "subtype": "background_tasks_changed", "session_id": session,
+                 "tasks": tasks})
+            finish("background")
         elif text == "subagents":
             # Claude's own sub-agents: one finishes, one fails, one stays in
             # the background.

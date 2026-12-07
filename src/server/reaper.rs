@@ -43,11 +43,16 @@ pub fn own<T, E>(
 }
 
 #[cfg(target_os = "linux")]
-pub use linux::{enable, proc_stat};
+pub use linux::{detached_sessions, enable, proc_stat};
 
 #[cfg(not(target_os = "linux"))]
 pub fn enable() -> Result<(), String> {
     Err("child subreapers are Linux only".into())
+}
+
+#[cfg(not(target_os = "linux"))]
+pub fn detached_sessions(_leader: u32) -> Vec<u32> {
+    Vec::new()
 }
 
 #[cfg(target_os = "linux")]
@@ -99,6 +104,43 @@ mod linux {
         let parent = fields.next()?.parse().ok()?;
         let session = fields.nth(1)?.parse().ok()?;
         Some((state, parent, session))
+    }
+
+    /// The sessions that descendants of session leader `leader` started with
+    /// `setsid`, outside its own session and process group (#134): Claude runs
+    /// each background command that way, so stopping `leader`'s group alone
+    /// would leave them running. Read before `leader` stops, while they are
+    /// still below it.
+    pub fn detached_sessions(leader: u32) -> Vec<u32> {
+        let Ok(dir) = std::fs::read_dir("/proc") else {
+            return Vec::new();
+        };
+        let procs: Vec<(u32, u32, u32)> = dir
+            .filter_map(|entry| entry.ok()?.file_name().to_str()?.parse::<u32>().ok())
+            .filter_map(|pid| proc_stat(pid).map(|(_, parent, session)| (pid, parent, session)))
+            .collect();
+        // SAFETY: getsid(0) only reads this process's session id.
+        let own = unsafe { libc::getsid(0) } as u32;
+        let mut below = vec![leader];
+        let mut sessions = Vec::new();
+        let mut i = 0;
+        while let Some(&parent) = below.get(i) {
+            i += 1;
+            for &(pid, _, session) in procs.iter().filter(|p| p.1 == parent) {
+                if below.contains(&pid) {
+                    continue;
+                }
+                below.push(pid);
+                if session != leader
+                    && session > 1
+                    && session != own
+                    && !sessions.contains(&session)
+                {
+                    sessions.push(session);
+                }
+            }
+        }
+        sessions
     }
 
     /// Whether some child has exited and waits to be reaped (not reaping it).

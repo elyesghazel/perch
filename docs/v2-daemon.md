@@ -144,8 +144,11 @@ only that agent.
   the provider's own levels (Claude `--effort` low..max, Codex per-turn `effort` minimal..xhigh); a model id
   is letters, digits and `. _ - [ ]`, never starting with `-`. Codex gets both with every `turn/start`, so a
   switch applies to the next turn; Claude restarts with `--resume` (at once when idle, else when the turn
-  ends, via `relaunch`). Model and effort are stored (#133; an effort the provider no longer takes comes
-  back as its default); a profile's session keeps the profile's model. The web client remembers the last pick per provider in localStorage.
+  ends, via `relaunch`). Background tasks Claude still runs (its `system/background_tasks_changed` list) hold
+  the restart too, with an info notice, since their results reach only the old process (#134); stopping an
+  agent also stops the sessions its background commands `setsid` into, so none run on unseen. Model and
+  effort are stored (#133; an effort the provider no longer takes comes back as its default); a profile's
+  session keeps the profile's model. The web client remembers the last pick per provider in localStorage.
   - Claude takes a switch mid-run as `control_request{subtype:"set_permission_mode", mode}`, from its next
     tool call. Entering or leaving Bypass and every Codex switch need a new process: the agent restarts at
     once, resuming its session (Codex: `thread/resume` with the new policy), when it is idle. Mid-turn,

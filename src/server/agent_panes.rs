@@ -338,7 +338,8 @@ impl Server {
     /// outside every pane. Codex takes both with each `turn/start`, so the
     /// next turn uses them. Claude reads them at launch: an idle agent
     /// restarts at once, resuming its session, and a busy one when its turn
-    /// ends, so the next turn runs on them either way.
+    /// ends, so the next turn runs on them either way. Running background
+    /// tasks count as busy (#134): their results reach only the old process.
     pub fn agent_set_model(
         &mut self,
         pane: PaneId,
@@ -361,7 +362,8 @@ impl Server {
         spec.validate()?;
         let claude = spec.provider != "codex";
         let running = agent.running();
-        let idle = !agent.busy && agent.pending.is_empty();
+        let idle = agent.can_restart();
+        let background = agent.background_tasks > 0;
         let event = json!({
             "kind": "model",
             "from": agent.spec.model,
@@ -381,7 +383,16 @@ impl Server {
         if let Some(store) = self.store.as_mut() {
             store.set_model(&id, model.as_deref(), effort.as_deref());
         }
-        self.agent_emit(pane, vec![event]);
+        let mut events = vec![event];
+        // A restart would orphan them, and the agent would never hear back.
+        if claude && running && background {
+            events.push(json!({
+                "kind": "notice",
+                "level": "info",
+                "text": "The new model starts once the agent's background tasks end.",
+            }));
+        }
+        self.agent_emit(pane, events);
         if relaunch_now {
             self.agent_mut(pane)?.kill();
             self.ensure_running(pane)?;
@@ -1707,12 +1718,13 @@ impl Server {
         self.usage_take(pane);
     }
 
-    /// Restart an agent that left Bypass mid-turn once that turn is over.
+    /// Restart an agent that left Bypass mid-turn or switched models once
+    /// that turn and its background tasks are over.
     fn relaunch_when_idle(&mut self, pane: PaneId) {
         let Ok(agent) = self.agent_mut(pane) else {
             return;
         };
-        if !agent.relaunch || agent.busy || !agent.pending.is_empty() || !agent.running() {
+        if !agent.relaunch || !agent.can_restart() || !agent.running() {
             return;
         }
         agent.kill();
