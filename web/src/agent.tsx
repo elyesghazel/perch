@@ -386,7 +386,7 @@ export function prettyJson(value: unknown): string {
 }
 
 type Item =
-  | { type: "user"; id: number; text: string; editable?: boolean }
+  | { type: "user"; id: number; text: string; editable?: boolean; replies?: number }
   | { type: "text"; id: number; text: string; inherited: boolean }
   | { type: "reasoning"; id: number; text: string }
   | {
@@ -447,7 +447,8 @@ function toItems(events: AgentEvent[]): Item[] {
   for (const e of events) {
     switch (e.kind) {
       case "user": {
-        const user = { type: "user" as const, id: e.id, text: str(e.text) };
+        const replies = typeof e.room_replies === "number" && e.room_replies > 0 ? e.room_replies : undefined;
+        const user = { type: "user" as const, id: e.id, text: str(e.text), replies };
         if (e.steer !== true) userTurn = user;
         items.push(user);
         break;
@@ -1444,7 +1445,16 @@ function ChatItem({
   const menuRef = menu ? contextTarget(menu) : undefined;
   switch (item.type) {
     case "user": {
-      const bubble = <div className="msg user" data-event={item.id} ref={menuRef} tabIndex={0}>{visible(item.text)}</div>;
+      let bubble = <div className="msg user" data-event={item.id} ref={menuRef} tabIndex={0}>{visible(item.text)}</div>;
+      // Room replies the thread's agent had not seen went along (#161).
+      if (item.replies) {
+        bubble = (
+          <div className="room-ask">
+            {bubble}
+            <span className="faint room-to">with {item.replies} room {item.replies === 1 ? "reply" : "replies"}</span>
+          </div>
+        );
+      }
       return forkControls ? <div className="fork-user">{bubble}{forkControls}</div> : bubble;
     }
     case "text":

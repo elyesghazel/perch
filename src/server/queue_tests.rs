@@ -234,6 +234,64 @@ fn a_steer_the_provider_cannot_take_stays_queued() {
     assert_eq!(queued(&h, pane).len(), 1);
 }
 
+/// The room replies the agent has not seen (#161).
+fn unseen(h: &mut Harness, pane: PaneId) -> &mut super::rooms::Unseen {
+    &mut h.server.agent_mut(pane).unwrap().unseen
+}
+
+#[test]
+fn room_replies_steered_to_codex_come_back_if_it_refuses() {
+    let mut h = Harness::new("queue-codex-replies");
+    let pane = h.new_codex(Some("hold"));
+    h.pump("turn id", |s| {
+        s.panes[&pane].agent.as_ref().unwrap().busy && codex_turn_known(s, pane)
+    });
+    unseen(&mut h, pane).push("ada", "the review");
+    add(&mut h, pane, "refuse this");
+    let id = queued(&h, pane)[0].0;
+    h.server
+        .command(0, queue(pane, QueueAction::Send, Some(id), None))
+        .unwrap();
+    assert!(unseen(&mut h, pane).is_empty());
+    h.pump("back in the queue", |s| {
+        !s.panes[&pane].agent.as_ref().unwrap().queue.is_empty()
+    });
+    // Both wait again: the message in the queue, the reply for it.
+    assert!(!unseen(&mut h, pane).is_empty());
+    assert!(log(&h, "steer")[0].as_str().unwrap().contains("the review"));
+    let id = queued(&h, pane)[0].0;
+    h.server
+        .command(0, queue(pane, QueueAction::Edit, Some(id), Some("ok now")))
+        .unwrap();
+    h.server
+        .command(0, queue(pane, QueueAction::Send, Some(id), None))
+        .unwrap();
+    h.pump("steered", |s| s.panes[&pane].state == AgentState::Done);
+    let steer = log(&h, "steer");
+    let last = steer.last().unwrap().as_str().unwrap();
+    assert!(
+        last.contains("the review") && last.ends_with("ok now"),
+        "{last}"
+    );
+    assert!(unseen(&mut h, pane).is_empty());
+}
+
+#[test]
+fn a_steer_refused_at_once_keeps_the_room_replies() {
+    let mut h = Harness::new("queue-steer-early-replies");
+    let pane = h.new_codex(None);
+    h.server.agent_mut(pane).unwrap().busy = true;
+    unseen(&mut h, pane).push("ada", "the review");
+    add(&mut h, pane, "wait");
+    let id = queued(&h, pane)[0].0;
+    assert!(
+        h.server
+            .command(0, queue(pane, QueueAction::Send, Some(id), None))
+            .is_err()
+    );
+    assert!(!unseen(&mut h, pane).is_empty());
+}
+
 #[test]
 fn bad_queue_requests_are_refused() {
     let mut h = Harness::new("queue-bad");

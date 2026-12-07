@@ -891,6 +891,9 @@ impl Server {
         if let Some(start) = agent.meters.turn_started_ms {
             agent.meters.end_turn(last_seen.unwrap_or(start));
         }
+        if agent.profile.is_none() {
+            agent.unseen = super::rooms::Unseen::from_tail(&tail);
+        }
         for (event, json) in tail {
             agent.remember(event, json);
         }
@@ -1080,7 +1083,15 @@ impl Server {
     /// handing over to each other until the user speaks again (#36).
     pub fn agent_prompt(&mut self, pane: PaneId, text: &str) -> Result<(), String> {
         self.room_stop(pane);
-        self.send_agent_prompt(pane, text, None, None)
+        self.send_agent_prompt(pane, text, None, None, false)
+    }
+
+    /// `perch send` from a shell outside every pane: the user's words, so
+    /// the room replies the agent has not seen go along (#161), but nothing
+    /// else changes from `agent_prompt`.
+    pub(super) fn outside_agent_prompt(&mut self, pane: PaneId, text: &str) -> Result<(), String> {
+        self.room_stop(pane);
+        self.send_agent_prompt(pane, text, None, None, true)
     }
 
     pub(super) fn user_agent_prompt(&mut self, pane: PaneId, text: &str) -> Result<(), String> {
@@ -1094,28 +1105,30 @@ impl Server {
         title_input: &str,
     ) -> Result<(), String> {
         self.room_stop(pane);
-        self.send_agent_prompt(pane, prompt, Some(true), Some(title_input))
+        self.send_agent_prompt(pane, prompt, Some(true), Some(title_input), true)
     }
 
     /// A handoff brief a person sends on: it gets the folder's memory, but an
     /// agent wrote it, so nothing in it is saved.
     pub(super) fn brief_agent_prompt(&mut self, pane: PaneId, text: &str) -> Result<(), String> {
         self.room_stop(pane);
-        self.send_agent_prompt(pane, text, Some(false), None)
+        self.send_agent_prompt(pane, text, Some(false), None, false)
     }
 
     /// Start or add to a turn, leaving the room as it is.
     pub(super) fn send_prompt(&mut self, pane: PaneId, text: &str) -> Result<(), String> {
-        self.send_agent_prompt(pane, text, None, None)
+        self.send_agent_prompt(pane, text, None, None, false)
     }
 
     /// `person`: sent by a client outside panes; true when the words are theirs.
+    /// `replies`: the user sent it, so unseen room replies go along (#161).
     fn send_agent_prompt(
         &mut self,
         pane: PaneId,
         text: &str,
         person: Option<bool>,
         title_input: Option<&str>,
+        replies: bool,
     ) -> Result<(), String> {
         self.active_agent_mut(pane)?;
         if text.trim().is_empty() {
@@ -1133,7 +1146,7 @@ impl Server {
         };
         let agent = self.agent_mut(pane)?;
         let parked = agent.limit.is_some();
-        let event = agent.prompt_with_context(text, &context)?;
+        let event = agent.prompt_with_context(text, &context, replies)?;
         if let Some(own_words) = person {
             self.memory_track(pane, folder, context, text, own_words);
         }
