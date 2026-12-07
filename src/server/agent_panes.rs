@@ -123,9 +123,11 @@ impl Server {
     }
 
     /// Whether the folder `spec` runs in is trusted, read fresh from disk.
+    /// A chat folder perch made counts while it holds no project settings.
     pub(super) fn folder_trusted(&mut self, spec: &AgentSpec) -> bool {
         self.trust.reload();
-        spec.workdir().is_some_and(|dir| self.trust.contains(&dir))
+        spec.workdir()
+            .is_some_and(|dir| self.trust.contains(&dir) || self.clean_chat(&dir))
     }
 
     /// The notice an agent in an untrusted folder starts with. Short: the web
