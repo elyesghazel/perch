@@ -1,7 +1,7 @@
 // Every agent that is blocked on you, with what it asked, answerable in place.
-// Agent panes show each open tool permission request with Allow / Deny /
-// Always allow; terminal panes get a reply box, plus Approve / Deny (the keys
-// a Claude Code prompt expects) only while an agent CLI there is asking.
+// Agent panes show each open tool permission request with Allow once /
+// Always allow / Deny; terminal panes get a reply box, plus Approve / Deny (the
+// keys a Claude Code prompt expects) only while an agent CLI there is asking.
 
 import { Avatar } from "./sidebar";
 import { Children, type FormEvent, type ReactNode, useEffect, useState } from "react";

@@ -117,7 +117,7 @@ function Bar({ meters, warn }: { meters: AgentMeters; warn: boolean }) {
   );
 }
 
-function Context({ meters, continueAt }: { meters: AgentMeters; continueAt?: number }) {
+function Context({ meters, continueAt, short }: { meters: AgentMeters; continueAt?: number; short?: boolean }) {
   const { context_tokens: tokens, context_window: window } = meters;
   if (tokens === undefined) return null;
   const used = contextPercent(meters);
@@ -127,16 +127,19 @@ function Context({ meters, continueAt }: { meters: AgentMeters; continueAt?: num
     : `Context: ${tokens.toLocaleString()} tokens (window not reported)`;
   return (
     <span className={`m-ctx${warn ? " warn" : ""}`} title={warn ? `${title}. Past ${continueAt}%: a new thread keeps more detail` : title}>
+      {short && <span>{used === null ? `ctx ${tokenCount(tokens)}` : `ctx ${used}%`}</span>}
       <Bar meters={meters} warn={warn} />
-      <span>
-        {used === null ? `context ${tokenCount(tokens)}` : `context ${used}%`}
-        {window ? (
-          <span className="m-size">
-            {" "}
-            · {tokenCount(tokens)}/{tokenCount(window)}
-          </span>
-        ) : null}
-      </span>
+      {!short && (
+        <span>
+          {used === null ? `context ${tokenCount(tokens)}` : `context ${used}%`}
+          {window ? (
+            <span className="m-size">
+              {" "}
+              · {tokenCount(tokens)}/{tokenCount(window)}
+            </span>
+          ) : null}
+        </span>
+      )}
     </span>
   );
 }
@@ -163,8 +166,9 @@ export function ContextHint({ meters, continueAt }: { meters: AgentMeters | unde
   );
 }
 
-/** The meters of one agent in a line; nothing when nothing is known. */
-export function Meters({ agent, className }: { agent: AgentMeta; className: string }) {
+/** The meters of one agent in a line; nothing when nothing is known.
+ * `short`: the status line under a composer, "ctx 61%" before its gauge. */
+export function Meters({ agent, className, short }: { agent: AgentMeta; className: string; short?: boolean }) {
   const m = agent.meters ?? { run_ms: 0 };
   const helpers = agent.helperUsage;
   const cost = costText(agent);
@@ -174,7 +178,7 @@ export function Meters({ agent, className }: { agent: AgentMeta; className: stri
   }
   return (
     <span className={`meters ${className}`}>
-      <Context meters={m} continueAt={agent.continue_at} />
+      <Context meters={m} continueAt={agent.continue_at} short={short} />
       {at !== null && (
         <span className="m-at" title={`Compacts on its own at about ${tokenCount(m.compact_at!)} tokens`}>
           compacts at ~{at}%

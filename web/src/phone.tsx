@@ -21,6 +21,8 @@ interface PhoneProps {
   wsId: number | null;
   focused: PaneId | null;
   current: PaneMeta | undefined;
+  /** The agent threads in the current pane's folder (`workspaceThreads`). */
+  threads?: PaneMeta[];
   /** The current workspace's name, for the terminal header. */
   wsLabel?: string;
   host: PaneHost;
@@ -134,6 +136,7 @@ export function Phone(props: PhoneProps) {
                 host={props.host}
                 onFocus={() => {}}
                 bare
+                threads={props.threads}
               />
               {!current.agent && (
               <div className="keybar" role="toolbar" aria-label="Terminal keys">

@@ -14,9 +14,10 @@ import {
 import { type AgentHost, ChatView, type PermissionActions, visible } from "./agent";
 import { Icon } from "./icons";
 import { type Activity, activity, activityLabel } from "./model";
-import { Meters } from "./meters";
 import { ModePicker } from "./modes";
 import { ThreadMenu } from "./thread-menu";
+import { canPutAside, workspaceThreads } from "./threads";
+import { Button, Pressable } from "./ui";
 import { isChatFolder } from "./chats";
 import { PortPreview, PortTab, usePanePorts } from "./port-preview";
 import { Avatar } from "./sidebar";
@@ -61,6 +62,7 @@ export function Layout(props: LayoutProps) {
         key={node.Leaf}
         pane={node.Leaf}
         meta={meta}
+        threads={meta ? workspaceThreads(meta, props.panes.values()) : undefined}
         focused={props.focused === node.Leaf}
         host={props.host}
         onFocus={props.onFocus}
@@ -153,9 +155,37 @@ interface PaneBoxProps {
   onFocus(pane: PaneId): void;
   /** Hide the per-pane title strip (the phone shows one pane with its own header). */
   bare?: boolean;
+  /** The agent threads in the pane's folder, itself included (`workspaceThreads`):
+   * its head shows each as a tab. */
+  threads?: PaneMeta[];
 }
 
-export function PaneBox({ pane, meta, focused, host, onFocus, bare }: PaneBoxProps) {
+/** One tab per agent thread in the folder: the pane's own, then a press
+ * opens another the way the sidebar does. Titles are text only. */
+function ThreadTabs({ pane, state, threads, open }: { pane: PaneId; state: Activity; threads: PaneMeta[]; open(pane: PaneId): void }) {
+  return (
+    <nav className="pane-tabs" aria-label="Threads in this folder">
+      {threads.map((t) =>
+        t.id === pane ? (
+          <span key={t.id} className="pane-tab is-on" aria-current="page">
+            <Avatar pane={t} state={state} />
+            <span className="title">{t.title}</span>
+            {t.agent?.model && <span className="faint pane-model">{visible(t.agent.model)}</span>}
+            <span className="sr">, {activityLabel[state]}</span>
+          </span>
+        ) : (
+          <Pressable key={t.id} className="pane-tab" title={`Open ${t.title}`} onClick={() => open(t.id)}>
+            <Avatar pane={t} />
+            <span className="title">{t.title}</span>
+            <span className="sr">, {activityLabel[activity(t)]}</span>
+          </Pressable>
+        ),
+      )}
+    </nav>
+  );
+}
+
+export function PaneBox({ pane, meta, focused, host, onFocus, bare, threads }: PaneBoxProps) {
   const state: Activity = meta ? activity(meta) : "idle";
   const box = useRef<HTMLDivElement>(null);
   // Ports the pane's processes listen on, offered as a preview tab (#47).
@@ -204,6 +234,19 @@ export function PaneBox({ pane, meta, focused, host, onFocus, bare }: PaneBoxPro
     if (from === dragged.pane) host.move!(from!, pane, sideOf(event));
   }
   const split = host.split && ((dir: Split) => host.split!(pane, dir));
+  const agent = meta?.agent;
+  // As on the done card: only while nothing goes on in the thread.
+  const settle = meta && agent && host.agents.thread && !agent.settled && canPutAside(agent) && (
+    <Button size="small" className="pane-settle" disabled={!host.agents.live} title="Done for now: folds under Settled"
+      onClick={() => host.agents.thread?.(meta, "settle")}>
+      Settle
+    </Button>
+  );
+  const menu = meta && host.agents.thread && (
+    <ThreadMenu meta={meta} live={host.agents.live} onAction={host.agents.thread} onSplit={bare ? undefined : split}
+      onChatMove={host.agents.chatMove && isChatFolder(meta.cwd, host.agents.chatsDir) ? host.agents.chatMove : undefined} />
+  );
+  const others = bare && meta ? (threads ?? []).filter((t) => t.id !== pane) : [];
   return (
     <div
       className={`pane-box${focused ? " focused" : ""}`}
@@ -217,40 +260,44 @@ export function PaneBox({ pane, meta, focused, host, onFocus, bare }: PaneBoxPro
       {drop && <div className={`drop-zone drop-${drop.toLowerCase()}`} aria-hidden="true" />}
       {!bare && (
         <div className={`pane-head ${state}`} onMouseDown={() => onFocus(pane)}>
-          <span className="pane-tab">
-            {meta?.agent ? <Avatar pane={meta} state={state} /> : <Icon name="term" />}
-            <span className="title">{meta?.title ?? `pane ${pane}`}</span>
-            {meta?.agent ? (
-              <>
-                <ModePicker
-                  provider={meta.agent.provider}
-                  mode={meta.agent.permission_mode}
-                  variant="badge"
-                  disabled={!host.agents.live}
-                  cwd={meta.cwd}
-                  onPick={(mode, confirm) => host.agents.setMode(pane, mode, confirm)}
-                />
-                {meta.agent.model && <span className="faint pane-model">{visible(meta.agent.model)}</span>}
-              </>
-            ) : (
-              meta?.fg && meta.fg !== meta.title && <span className="faint mono">{meta.fg}</span>
-            )}
-          </span>
+          {agent ? (
+            <ThreadTabs pane={pane} state={state} threads={threads?.length ? threads : [meta!]} open={host.agents.openPane} />
+          ) : (
+            <span className="pane-tab">
+              <Icon name="term" />
+              <span className="title">{meta?.title ?? `pane ${pane}`}</span>
+              {meta?.fg && meta.fg !== meta.title && <span className="faint mono">{meta.fg}</span>}
+            </span>
+          )}
           {portTab}
-          {meta?.agent && <Meters agent={meta.agent} className="m-head" />}
-          <span className="state">
-            <span className="sd" aria-hidden="true" />
-            {activityLabel[state]}
-          </span>
+          <span className="spacer" />
+          {agent ? (
+            <ModePicker
+              provider={agent.provider}
+              mode={agent.permission_mode}
+              variant="badge"
+              disabled={!host.agents.live}
+              cwd={meta!.cwd}
+              onPick={(mode, confirm) => host.agents.setMode(pane, mode, confirm)}
+            />
+          ) : (
+            <span className="state">
+              <span className="sd" aria-hidden="true" />
+              {activityLabel[state]}
+            </span>
+          )}
+          {settle}
           {split && <SplitButton live={host.agents.live} keys={host.splitKeys} onSplit={split} />}
-          {meta && host.agents.thread && <ThreadMenu meta={meta} live={host.agents.live} onAction={host.agents.thread} onSplit={split} onChatMove={host.agents.chatMove && isChatFolder(meta.cwd, host.agents.chatsDir) ? host.agents.chatMove : undefined} />}
+          {menu}
         </div>
       )}
-      {bare && (meta?.agent || portTab) && (
+      {bare && (agent || portTab) && (
         <div className="bare-strip">
+          {others.length > 0 && <ThreadTabs pane={pane} state={state} threads={others} open={host.agents.openPane} />}
           {portTab}
-          {meta?.agent && <Meters agent={meta.agent} className="m-strip" />}
-          {meta?.agent && host.agents.thread && <ThreadMenu meta={meta} live={host.agents.live} onAction={host.agents.thread} onChatMove={host.agents.chatMove && isChatFolder(meta.cwd, host.agents.chatsDir) ? host.agents.chatMove : undefined} />}
+          <span className="spacer" />
+          {settle}
+          {agent && menu}
         </div>
       )}
       <div className="pane-surface">

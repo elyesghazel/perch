@@ -535,26 +535,6 @@ code {
   background: var(--hover);
   color: var(--text);
 }
-.tbtn {
-  display: inline-flex;
-  align-items: center;
-  gap: 0.5rem;
-  height: 1.75rem;
-  padding: 0 0.5rem;
-  border-radius: var(--r);
-  color: var(--text-2);
-  transition:
-    background-color 140ms var(--ease),
-    color 140ms var(--ease);
-}
-.tbtn:hover {
-  background: var(--hover);
-  color: var(--text);
-}
-.tbtn[aria-pressed="true"] {
-  background: var(--sel);
-  color: var(--text);
-}
 
 .body {
   display: grid;
@@ -815,20 +795,6 @@ code {
   background: var(--chrome);
   font-size: var(--fs-s);
 }
-.foot-btn {
-  display: inline-flex;
-  align-items: center;
-  gap: 0.5rem;
-  height: 1.75rem;
-  padding: 0 0.5rem;
-  border-radius: var(--r);
-  color: var(--text-2);
-  transition: background-color 140ms var(--ease);
-}
-.foot-btn:hover {
-  background: var(--hover);
-  color: var(--text);
-}
 
 /* ------------------------------------------------------------------ main area */
 
@@ -1049,8 +1015,36 @@ code {
   background: var(--raised-2);
   color: var(--text);
 }
+/* An agent pane's head (04): a tab per thread in the folder (#141). */
+.pane-tabs {
+  display: flex;
+  align-items: center;
+  gap: var(--s-1);
+  min-width: 0;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+.pane-tabs > .pane-tab {
+  flex: none;
+  max-width: 12rem;
+}
+.pane-box .pane-tabs > .pane-tab:not(.is-on) {
+  background: none;
+  color: var(--text-2);
+}
+.pane-box .pane-tabs > .pane-tab:not(.is-on):hover {
+  background: var(--hover);
+  color: var(--text);
+}
+.pane-tabs > .pane-tab:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: -2px;
+}
 .pane-head {
   container-type: inline-size;
+}
+.pane-head .pane-settle {
+  flex: none;
 }
 /* Context, cost and run time (meters.tsx). */
 .meters {
@@ -1066,39 +1060,31 @@ code {
 .meters > span {
   flex: none;
 }
-.m-head {
-  flex: 1;
-  overflow: hidden;
-}
-/* The narrower the pane, the fewer numbers: the context stays longest. */
-@container (max-width: 52rem) {
-  .m-head .m-sum {
-    display: none;
-  }
-}
-@container (max-width: 44rem) {
-  .m-head .m-at,
-  .m-head .m-turn,
-  .m-head .m-size {
-    display: none;
-  }
-}
-@container (max-width: 30rem) {
-  .m-head .m-cost {
-    display: none;
-  }
-}
-@container (max-width: 22rem) {
-  .m-head .m-time,
-  .m-head .m-bar {
-    display: none;
-  }
-}
-.m-strip {
-  flex: none;
+/* The status line under the composer (#141): context, cost, run time, and
+   on the right what the permission mode lets the agent do. */
+.chat-foot {
+  display: flex;
+  align-items: center;
+  gap: var(--s-1) var(--s-3);
   flex-wrap: wrap;
-  padding: 0.375rem 0.75rem;
-  border-bottom: 1px solid var(--line);
+  flex: none;
+  width: min(42.5rem, calc(100% - 2rem));
+  margin: 0 auto;
+  padding: 0 var(--s-3) max(var(--s-2), env(safe-area-inset-bottom));
+  color: var(--text-3);
+  font-size: var(--t-xs);
+}
+.composer:has(+ .chat-foot) {
+  margin-bottom: var(--s-2);
+}
+.m-foot {
+  flex-wrap: wrap;
+}
+.m-foot .m-bar {
+  width: 2.5rem;
+}
+.chat-foot-mode {
+  white-space: nowrap;
 }
 .m-card {
   flex-wrap: wrap;
@@ -1570,17 +1556,11 @@ code {
 .settings .small {
   margin: 0.75rem 0 0;
 }
-.dialog-actions {
-  display: flex;
-  justify-content: flex-end;
-  margin-top: 0.75rem;
-}
 
 /* ------------------------------------------------------------------ worktree workspaces */
 
 .dialog.dlg {
   width: min(34rem, 100%);
-  max-height: min(48rem, calc(84 * var(--vh1)));
 }
 .dlg > form,
 .dlg > .dlg-box {
@@ -1802,11 +1782,6 @@ code {
   color: var(--bad);
   overflow-wrap: anywhere;
 }
-.button.danger {
-  border-color: transparent;
-  background: color-mix(in srgb, var(--bad) 18%, transparent);
-  color: var(--bad);
-}
 .wt-name.wt-branch .icon {
   width: 0.75rem;
   height: 0.75rem;
@@ -1868,86 +1843,55 @@ code {
     border-left: 1px solid var(--line);
   }
 }
-/* The plan panel (#46): a row above the chat that opens into the list;
- * docked as a column beside the chat when there is room for both. */
-.chat-surface:has(> .plan-panel) {
-  grid-template-rows: fit-content(45%) minmax(0, 1fr);
-}
-.chat-surface:has(> .plan-panel) > .chat {
-  grid-area: 2 / 1;
-}
-.chat-surface:has(> .plan-panel) > .file-preview {
-  grid-row: 1 / 3;
-}
-.chat-surface > .plan-panel {
-  grid-area: 1 / 1;
-  display: flex;
-  flex-direction: column;
-  min-height: 0;
-  background: var(--chrome);
-  border-bottom: 1px solid var(--line);
+/* The plan card (#46, #141): the agent's todo list in the chat's flow. */
+.plan-card {
+  flex: none;
+  display: grid;
+  gap: var(--s-2);
   font-size: var(--fs-s);
-}
-.chat-surface:has(> .file-preview) > .plan-panel {
-  display: none;
 }
 .plan-head {
   display: flex;
   align-items: center;
-  gap: 0.5rem;
-  min-height: var(--row);
-  padding: 0.25rem 0.75rem;
-  background: none;
-  border: 0;
-  color: var(--text);
-  font: inherit;
-  text-align: left;
-  cursor: pointer;
-}
-.plan-docked-head {
-  display: none;
+  gap: var(--s-2);
+  min-width: 0;
   margin: 0;
-  font-size: inherit;
-  font-weight: inherit;
+  color: var(--text);
+  font-size: var(--fs);
+  font-weight: 400;
+  text-align: left;
+}
+.plan-card.is-done {
+  padding-block: var(--s-2);
+}
+.plan-card.is-done .plan-head {
+  cursor: pointer;
 }
 .plan-head:focus-visible {
   outline: 2px solid var(--focus);
-  outline-offset: -2px;
-  border-radius: var(--r);
+  outline-offset: 2px;
+  border-radius: var(--r-sm);
 }
 .plan-title {
-  font-weight: 600;
+  font-weight: 500;
 }
-.plan-count {
-  color: var(--text-2);
+.plan-count,
+.plan-from {
+  color: var(--text-3);
+  font-size: var(--fs-s);
   font-variant-numeric: tabular-nums;
-}
-.plan-line {
-  flex: 1;
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
   white-space: nowrap;
-  color: var(--text-2);
 }
 .plan-chevron {
   flex: none;
   color: var(--text-3);
   display: flex;
 }
-.plan-body {
-  display: none;
-  min-height: 0;
-  overflow: auto;
-  padding: 0 0.75rem 0.5rem;
-}
-.plan-panel.open .plan-body {
-  display: block;
-}
 .plan-progress {
-  height: 2px;
-  margin: 0.125rem 0 0.5rem;
-  background: var(--line);
+  flex: none;
+  width: 3.5rem;
+  height: 0.25rem;
+  background: var(--line-2);
   border-radius: var(--r-pill);
   corner-shape: round;
   overflow: hidden;
@@ -1956,27 +1900,30 @@ code {
   display: block;
   height: 100%;
   background: var(--text-2);
+  transition: width 240ms var(--ease);
 }
 .plan-list {
   list-style: none;
   margin: 0;
   padding: 0;
-  display: flex;
-  flex-direction: column;
-  gap: 0.375rem;
+  display: grid;
+  gap: var(--s-2);
 }
 .plan-item {
   display: flex;
   align-items: flex-start;
-  gap: 0.5rem;
+  gap: var(--s-2);
   line-height: 1.4;
   overflow-wrap: anywhere;
+}
+.plan-item > .plan-mark,
+.plan-item > .spin-ring {
+  margin-top: 0.125rem;
 }
 .plan-mark {
   flex: none;
   width: 0.875rem;
   height: 0.875rem;
-  margin-top: 0.125rem;
   border: 1.5px solid var(--text-3);
   border-radius: 50%;
   corner-shape: round;
@@ -1985,62 +1932,29 @@ code {
   justify-content: center;
 }
 .plan-mark .icon {
-  width: 0.625rem;
-  height: 0.625rem;
+  width: 0.5625rem;
+  height: 0.5625rem;
+  stroke-width: 3;
 }
 .plan-item.completed .plan-mark {
   border-color: var(--ok);
-  color: var(--ok);
+  background: var(--ok);
+  color: var(--canvas);
 }
 .plan-item.completed .plan-text {
   color: var(--text-3);
-  text-decoration: line-through;
-}
-.plan-item.in_progress .plan-mark {
-  border-color: var(--work);
-  background: var(--work-soft);
 }
 .plan-item.in_progress .plan-text {
   color: var(--text);
-  font-weight: 500;
 }
 .plan-item.pending .plan-text {
   color: var(--text-2);
 }
 .plan-note {
-  margin: 0.5rem 0 0;
+  margin: var(--s-2) 0 0;
   color: var(--text-2);
   white-space: pre-wrap;
   overflow-wrap: anywhere;
-}
-.plan-meta {
-  margin: 0.5rem 0 0;
-}
-/* Rules in the query style the container's children, never the container:
- * both columns span its two rows. */
-@container (min-width: 50rem) {
-  .chat-surface:has(> .plan-panel):not(:has(> .file-preview)) > .chat {
-    grid-area: 1 / 1 / 3 / 2;
-  }
-  .chat-surface:not(:has(> .file-preview)) > .plan-panel {
-    grid-area: 1 / 2 / 3 / 3;
-    width: min(30cqw, 18rem);
-    max-height: none;
-    border-bottom: 0;
-    border-left: 1px solid var(--line);
-  }
-  .chat-surface:not(:has(> .file-preview)) > .plan-panel .plan-toggle {
-    display: none;
-  }
-  .chat-surface:not(:has(> .file-preview)) > .plan-panel .plan-docked-head {
-    display: flex;
-    padding: 0.5rem 0.75rem 0.25rem;
-  }
-  .chat-surface:not(:has(> .file-preview)) > .plan-panel .plan-body {
-    display: block;
-    flex: 1;
-    padding: 0 0.75rem 0.75rem;
-  }
 }
 .chat {
   flex: 1;
@@ -2075,14 +1989,7 @@ code {
   align-self: stretch;
   line-height: 1.6;
 }
-.msg.reasoning {
-  align-self: stretch;
-  padding-left: 0.75rem;
-  border-left: 2px solid var(--raised);
-  font-size: calc(var(--chat-font-size) * 0.9);
-  line-height: 1.5;
-}
-.tool,/* A file the agent created. */
+/* A file the agent created. */
 .tool-files.outputs {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
@@ -2121,18 +2028,7 @@ code {
   color: var(--text-3);
 }
 .file-card .button {
-  display: inline-flex;
-  align-items: center;
-  gap: 0.375rem;
   flex: none;
-  text-decoration: none;
-}
-.file-card:has(> .preview-trigger) .button,
-.preview-button,
-.preview-pages .button {
-  min-height: 2.75rem;
-  min-width: 2.75rem;
-  justify-content: center;
 }
 @container (max-width: 26rem) {
   .file-card:has(> .preview-trigger) .file-download span {
@@ -2172,7 +2068,7 @@ code {
   text-overflow: ellipsis;
   white-space: nowrap;
 }
-.preview-button {
+.preview-header > .icon-btn {
   flex: none;
 }
 .preview-body {
@@ -2388,32 +2284,6 @@ code {
   border-radius: var(--r);
   background: var(--raised);
 }
-.tool {
-  /* A clipped row in the log's column would otherwise shrink to nothing. */
-  flex-shrink: 0;
-  overflow: hidden;
-}
-.tool summary {
-  display: flex;
-  align-items: center;
-  gap: 0.5rem;
-  min-height: 1.75rem;
-  padding: 0.25rem 0.75rem;
-  color: var(--text-2);
-  font-size: var(--fs-s);
-  cursor: pointer;
-  list-style: none;
-  min-width: 0;
-}
-.tool summary::-webkit-details-marker {
-  display: none;
-}
-.tool summary:hover {
-  background: var(--hover);
-}
-.tool.failed {
-  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--bad) 40%, transparent);
-}
 .tool-name {
   color: var(--text);
   font-weight: 500;
@@ -2443,9 +2313,6 @@ code {
   overflow-wrap: anywhere;
   max-height: 18rem;
   overflow: auto;
-}
-.tool.failed .tool-output {
-  color: var(--bad);
 }
 /* A tool card and the files it touched, to download. */
 .tool-with-files {
@@ -2493,6 +2360,8 @@ code {
   padding: 0.75rem;
 }
 .permission.open {
+  padding: var(--s-3) var(--s-4);
+  border-radius: var(--r-lg);
   background: color-mix(in srgb, var(--need) 5%, var(--raised));
   box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--need) 40%, transparent);
 }
@@ -2501,6 +2370,78 @@ code {
   align-items: baseline;
   gap: 0.5rem;
   min-width: 0;
+}
+/* The approval card (09, #136): what is asked once, then the answers. */
+.permission-title {
+  color: var(--need);
+  font-weight: 500;
+}
+.permission-note {
+  margin-left: auto;
+  color: var(--text-3);
+  font-size: var(--t-xs);
+  text-align: right;
+}
+.permission-ask {
+  color: var(--text);
+}
+.request-code {
+  display: grid;
+  justify-items: start;
+  gap: var(--s-1);
+  min-width: 0;
+}
+.request-code > .tool-input {
+  width: 100%;
+  padding: var(--s-2) var(--s-3);
+}
+.permission .tool-input.command.clamped {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 3;
+  line-clamp: 3;
+  overflow: hidden;
+}
+/* Answered: one line like a tool row, opening into the details. */
+.permission.done {
+  display: block;
+  padding: 0;
+  flex-shrink: 0;
+}
+.permission.done > summary {
+  display: flex;
+  align-items: center;
+  gap: var(--s-2);
+  min-width: 0;
+  min-height: var(--h);
+  padding: var(--s-1) var(--s-3);
+  border-radius: var(--r);
+  color: var(--text-2);
+  font-size: var(--fs-s);
+  cursor: pointer;
+  list-style: none;
+}
+.permission.done > summary::-webkit-details-marker {
+  display: none;
+}
+.permission.done > summary:hover {
+  background: var(--hover);
+}
+.permission.done > summary .tool-what {
+  flex: 1;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  color: var(--text-2);
+}
+.permission.done > summary .permission-decision {
+  flex: none;
+  font-size: var(--t-xs);
+}
+.permission-body {
+  display: grid;
+  gap: var(--s-2);
+  padding: var(--s-1) var(--s-3) var(--s-3);
 }
 .permission.open .permission-head::before {
   content: "";
@@ -2596,6 +2537,15 @@ code {
 .permission-actions .review-note {
   font-size: var(--fs-s);
 }
+/* Answering from a phone: every answer is a full touch target. */
+@media (max-width: 720px), (pointer: coarse) and (max-height: 500px) {
+  .permission-actions .row > * {
+    min-height: var(--h-touch);
+  }
+  .permission-actions > .row > .button {
+    flex: 1 1 auto;
+  }
+}
 .permission-actions .error {
   margin: 0;
 }
@@ -2670,12 +2620,6 @@ code {
 }
 .fork-edit .fork-actions {
   justify-content: flex-end;
-}
-@media (pointer: coarse) {
-  .fork-user .button,
-  .fork-actions .button {
-    min-height: 2.75rem;
-  }
 }
 .turn.failed,
 .notice.error {
@@ -2926,10 +2870,6 @@ code {
   width: 0.875rem;
   height: 0.875rem;
 }
-.ph-head .icon-btn {
-  width: 2.25rem;
-  height: 2.25rem;
-}
 .ph-head .icon-btn .icon {
   width: 1.125rem;
   height: 1.125rem;
@@ -3060,19 +3000,6 @@ code {
   border-radius: var(--r-lg);
   font-size: var(--t-input); /* no iOS zoom on focus */
 }
-.phone .button {
-  min-height: 2.5rem;
-  padding: 0 0.875rem;
-  border-radius: var(--r-lg);
-  font-size: var(--t-l);
-}
-.phone .button:not(.primary):not(.quiet):not(.deny) {
-  background: var(--raised-2);
-  border-color: transparent;
-}
-.phone .button.quiet {
-  padding: 0 0.5rem;
-}
 .phone .overview .view-head,
 .phone .search-view .view-head {
   display: none;
@@ -3138,7 +3065,8 @@ code {
 .phone-term .term {
   padding: 0.25rem 0 0 0.25rem;
 }
-.phone-term .composer {
+.phone-term .composer,
+.phone-term .chat-foot {
   width: calc(100% - 1.5rem);
 }
 .keybar {
@@ -3700,10 +3628,6 @@ button.search-hit:hover {
   left: 0.375rem;
   width: 22rem;
   max-width: calc(100% - 0.75rem);
-  padding: 0.25rem;
-  border-radius: var(--r-lg);
-  background: var(--float);
-  box-shadow: var(--shadow);
 }
 .pop.model {
   left: 8rem;
@@ -3730,43 +3654,6 @@ button.search-hit:hover {
   border: 0;
   outline: 0;
   background: transparent;
-}
-.pop-h {
-  padding: 0.375rem 0.5rem 0.125rem;
-  color: var(--text-3);
-  font-size: var(--t-xs);
-  font-weight: 500;
-}
-.pop-o {
-  display: flex;
-  align-items: center;
-  gap: 0.5rem;
-  width: 100%;
-  height: 2rem;
-  padding: 0 0.5rem;
-  border-radius: var(--r);
-  text-align: left;
-  white-space: nowrap;
-}
-.pop-o:hover,
-.pop-o[aria-selected="true"] {
-  background: var(--hover);
-}
-.pop-o .icon,
-.pop-o .pmark {
-  width: 0.875rem;
-  height: 0.875rem;
-  flex: none;
-  color: var(--text-3);
-}
-.pop-o .r {
-  margin-left: auto;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  font-size: var(--t-xs);
-}
-.pop-o .ok {
-  color: var(--ok);
 }
 .home-err {
   margin: 0.5rem 0 0;
@@ -3915,29 +3802,11 @@ button.search-hit:hover {
   font-weight: 500;
 }
 
-/* Compact tool rows (07): one 24px row each, details on click. */
-.tool {
-  background: transparent;
-}
-.tool summary {
-  min-height: 1.5rem;
-  padding: 0 0.375rem;
-  border-radius: var(--r-sm);
-}
-.tool[open] {
-  background: var(--raised);
-}
-.tool.failed {
-  box-shadow: none;
-}
-.tool.failed .tool-state {
-  color: var(--bad);
-}
+/* Activity rows sit close together; other chat items keep the log's gap. */
 .chat-log {
   gap: 0.5rem;
 }
-.chat-log > .tool + .tool,
-.chat-log > .tool-with-files + .tool {
+.chat-log > :is(.act, .tool-with-files) + :is(.act, .tool-with-files) {
   margin-top: -0.375rem;
 }
 
@@ -4072,7 +3941,7 @@ button.search-hit:hover {
   color: var(--need);
 }
 .needs-list .count,
-.tbtn .count {
+[data-view="inbox"] .count {
   background: var(--need);
   color: var(--need-ink);
 }
@@ -4334,31 +4203,11 @@ button.search-hit:hover {
   }
 }
 
-/* Composer buttons: the primary is off-white. */
-.button.primary {
-  background: var(--btn);
-  color: var(--btn-ink);
-}
 
 /* Pane header (05): avatar with its ring, mode chip, model, then the meters. */
 .pane-tab .av {
   --av: 1.125rem;
   margin: 0 0.125rem;
-}
-.mode-chip {
-  display: inline-flex;
-  align-items: center;
-  gap: 0.25rem;
-  height: 1.25rem;
-  padding: 0 0.375rem;
-  border-radius: var(--r-sm);
-  box-shadow: inset 0 0 0 1px var(--line);
-  color: var(--text-2);
-  font-size: var(--t-xs);
-}
-.mode-chip .icon {
-  width: 0.6875rem;
-  height: 0.6875rem;
 }
 .pane-model {
   font-size: var(--t-xs);
@@ -4471,11 +4320,6 @@ button.search-hit:hover {
 .app-settings [hidden] {
   display: none !important;
 }
-.dialog.app-settings {
-  width: min(56rem, 100%);
-  height: calc(80 * var(--vh1));
-  max-height: calc(84 * var(--vh1));
-}
 .app-settings > div {
   position: relative;
   display: flex;
@@ -4486,15 +4330,6 @@ button.search-hit:hover {
 }
 /* Phones: the sections are a list, and each one opens as its own page. */
 @media (max-width: 720px), (pointer: coarse) and (max-height: 500px) {
-  .backdrop:has(> .app-settings) {
-    padding: 0;
-  }
-  .dialog.app-settings {
-    width: 100%;
-    height: 100%;
-    max-height: 100%;
-    border-radius: 0;
-  }
   .set-body {
     display: flex;
     flex-direction: column;
@@ -4550,29 +4385,10 @@ button.search-hit:hover {
   display: inline-flex;
   align-items: center;
 }
-button.mode-chip {
-  cursor: pointer;
-}
-button.mode-chip:not(:disabled):hover,
-button.mode-chip[aria-expanded="true"] {
-  background: var(--hover);
-  color: var(--text);
-}
-.mode-chip .cv {
-  width: 0.625rem;
-  height: 0.625rem;
-  opacity: 0.7;
-}
-.mode-chip.is-bypass,
 .mode-badge.is-bypass {
   background: var(--bad-soft);
   color: var(--bad);
   box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--bad) 45%, transparent);
-}
-.chip.is-bypass,
-.chip.is-bypass .icon {
-  background: var(--bad-soft);
-  color: var(--bad);
 }
 .mode-badge {
   display: inline-flex;
@@ -4602,38 +4418,6 @@ button.mode-chip[aria-expanded="true"] {
   bottom: calc(100% + 0.375rem);
   left: auto;
 }
-.pop-o.tall {
-  align-items: flex-start;
-  height: auto;
-  padding: 0.4375rem 0.5rem;
-  white-space: normal;
-}
-.pop-o.tall > .icon:first-child {
-  margin-top: 0.125rem;
-}
-.pop-t {
-  display: grid;
-  flex: 1;
-  gap: 1px;
-  line-height: 1.35;
-  color: var(--text);
-}
-.pop-t .faint {
-  font-size: var(--t-xs);
-}
-.pop-o.is-danger,
-.pop-o.is-danger .pop-t,
-.pop-o.is-danger > .icon:first-child {
-  color: var(--bad);
-}
-.pop-o.is-danger .pop-t .faint {
-  color: color-mix(in srgb, var(--bad) 70%, var(--text-3));
-}
-.pop-sep {
-  height: 1px;
-  margin: 0.25rem 0;
-  background: var(--line);
-}
 .pop-f {
   display: flex;
   flex-wrap: wrap;
@@ -4660,13 +4444,10 @@ button.mode-chip[aria-expanded="true"] {
   font-size: var(--t-s);
   white-space: normal;
 }
-.dialog.bypass-dlg {
-  width: min(27.5rem, 100%);
-  padding: 0.75rem 1rem 1rem;
-}
 .dlg-warn {
   display: grid;
   gap: 0.625rem;
+  padding: var(--s-3) var(--s-4) var(--s-4);
 }
 .dlg-warn h2 {
   margin: 0;
@@ -4701,14 +4482,6 @@ button.mode-chip[aria-expanded="true"] {
 }
 .dlg-warn .dialog-actions {
   margin-top: 0.25rem;
-}
-.bypass-dlg .button.danger,
-.phone .bypass-dlg .button.danger:not(.primary):not(.quiet) {
-  background: var(--bad);
-  color: var(--bad-ink);
-}
-.bypass-dlg .button.danger:hover {
-  opacity: 0.9;
 }
 .mode-mark {
   display: flex;
@@ -4819,11 +4592,6 @@ button.mode-chip[aria-expanded="true"] {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-}
-.small-btn {
-  height: 1.75rem;
-  padding: 0 0.625rem;
-  font-size: var(--fs-s);
 }
 .pair-row {
   display: flex;
@@ -5020,9 +4788,6 @@ button.mode-chip[aria-expanded="true"] {
   border-width: 1.75px;
   animation: spin 1.1s linear infinite;
 }
-.continue-bar .button {
-  font-size: var(--fs-s);
-}
 .continue-bar .error {
   flex-basis: 100%;
 }
@@ -5048,15 +4813,9 @@ button.mode-chip[aria-expanded="true"] {
   text-align: center;
   font-size: var(--t-xs);
 }
-.thread-link b,
-.link-btn {
+.thread-link b {
   color: var(--text);
   font-weight: 500;
-}
-.link-btn {
-  padding: 0;
-  text-decoration: underline;
-  text-underline-offset: 3px;
 }
 .brief-card summary {
   display: flex;
@@ -5349,16 +5108,11 @@ button.mode-chip[aria-expanded="true"] {
   top: auto;
   width: 20rem;
   max-width: calc(100vw - 1rem);
-  font-size: var(--fs);
-  color: var(--text);
 }
 .env-pop .pop-o .r {
   display: inline-flex;
   align-items: center;
   gap: 0.375rem;
-}
-.env-pop .pop-o:disabled {
-  opacity: 0.6;
 }
 /* The status bar clips its content; the list opens above it. */
 .statusbar > .env-switch {
@@ -5368,7 +5122,6 @@ button.mode-chip[aria-expanded="true"] {
   position: fixed;
   bottom: 2rem;
   left: 0.5rem;
-  white-space: normal;
 }
 .phone-agents .mx-envs {
   padding: 0.25rem 1rem 0.5rem;
@@ -5399,11 +5152,6 @@ button.mode-chip[aria-expanded="true"] {
   left: auto;
   width: 17rem;
   max-width: calc(100vw - 1rem);
-  text-align: left;
-}
-.pop-o:disabled {
-  opacity: 0.5;
-  cursor: default;
 }
 .bare-strip {
   display: flex;
@@ -5414,10 +5162,8 @@ button.mode-chip[aria-expanded="true"] {
   gap: 0.25rem;
   padding-right: 0.5rem;
 }
-.bare-strip .m-strip {
-  flex: 1;
-  min-width: 0;
-  border-bottom: 0;
+.bare-strip .pane-tabs {
+  padding-left: var(--s-2);
 }
 .bare-strip .thread-more {
   width: 2.25rem;
@@ -5524,12 +5270,6 @@ button.mode-chip[aria-expanded="true"] {
   padding: 0.5rem;
   border-radius: var(--r-sm);
   background: var(--inset);
-}
-@media (max-width: 720px), (pointer: coarse) and (max-height: 500px) {
-  .watchers .button,
-  .watcher-approval .button {
-    min-height: 44px;
-  }
 }
 /* ------------------------------------------------------------- rooms (#36) */
 
@@ -5662,10 +5402,6 @@ button.mode-chip[aria-expanded="true"] {
 .composer > .mic {
   width: 2rem;
 }
-.composer > .preview-button {
-  min-width: 0;
-  min-height: 0;
-}
 .composer .attach {
   margin-left: 0;
 }
@@ -5750,8 +5486,6 @@ button.mode-chip[aria-expanded="true"] {
   font-variant-numeric: tabular-nums;
 }
 .time-in .icon-btn {
-  width: 1.75rem;
-  height: 1.75rem;
   margin-right: 0.125rem;
 }
 .time-err {
@@ -5805,7 +5539,6 @@ button.mode-chip[aria-expanded="true"] {
    the composer sends with the round arrow of the home prompt (05). */
 .dialog.palette {
   width: min(36.25rem, 100%);
-  max-height: min(31.25rem, calc(70 * var(--vh1)));
 }
 .phone .composer > .send {
   width: 2.5rem;
@@ -6051,11 +5784,6 @@ input[type="radio"] {
 }
 .dp-hh .mono {
   color: var(--text-2);
-}
-.dp-hh .small-btn {
-  height: 1.375rem;
-  font-size: var(--t-xs);
-  padding: 0 0.5rem;
 }
 .dp-at {
   font-family: var(--f-mono);
@@ -6404,10 +6132,6 @@ input[type="radio"] {
   gap: 0.125rem;
   flex: none;
 }
-.queue-actions .icon-btn:disabled {
-  opacity: 0.4;
-  cursor: default;
-}
 .queue .icon.flip {
   transform: rotate(180deg);
 }
@@ -6418,10 +6142,6 @@ input[type="radio"] {
 .phone .queue-text {
   flex-basis: 100%;
   padding-top: 0.25rem;
-}
-.phone .queue-actions .icon-btn {
-  width: 2.5rem;
-  height: 2.5rem;
 }
 
 /* Slash commands and files in the composer menu (#82). */
@@ -6697,14 +6417,6 @@ input[type="radio"] {
   height: 0.875rem;
   margin: 0 0.125rem;
   color: var(--text-3);
-}
-.side-foot .foot-btn {
-  display: inline-flex;
-  align-items: center;
-  gap: 0.375rem;
-}
-.side-foot .foot-btn:disabled {
-  opacity: 0.45;
 }
 .side-clients {
   white-space: nowrap;
@@ -7009,11 +6721,6 @@ input[type="radio"] {
   justify-content: space-between;
   gap: 0.5rem;
 }
-@media (pointer: coarse) {
-  .shortcut-settings .button {
-    min-height: 2.75rem;
-  }
-}
 
 /* Settings (#109): the ring stays inside the scrolling list. */
 .set-nav button:focus-visible {
@@ -7091,8 +6798,6 @@ input[type="radio"] {
   z-index: 301;
   min-width: min(13rem, calc(100vw - 16px));
   max-width: calc(100vw - 16px);
-  max-height: calc(100dvh - 16px);
-  overflow: auto;
 }
 
 .context-menu .pop-o {
@@ -7115,9 +6820,6 @@ input[type="radio"] {
   padding-bottom: max(8px, env(safe-area-inset-bottom));
 }
 
-.context-sheet .pop-o {
-  min-height: 44px;
-}
 
 .context-error {
   position: fixed;
