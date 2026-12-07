@@ -2,6 +2,7 @@
 // out of sight (Archive). Cancel or Esc leaves the thread as it is.
 
 import { useEffect } from "react";
+import { createPortal } from "react-dom";
 import type { PaneMeta, ThreadAction } from "./protocol";
 import { closeChoices } from "./threads";
 import { useThreadTitle } from "./thread-titles";
@@ -27,7 +28,9 @@ export function TabClose({ meta, live, onPick, onCancel }: {
     window.addEventListener("keydown", esc, true);
     return () => window.removeEventListener("keydown", esc, true);
   }, [onCancel]);
-  return (
+  // On the body, not in the tab strip: the pane head is nowrap, clips and
+  // is a size container, which the dialog would inherit.
+  return createPortal(
     <Dialog label={`Close ${title}`} title={<span className="tab-close-h">Close “{title}”?</span>} size="small" onClose={onCancel}
       className="tab-close">
       <p className="tab-close-text">
@@ -44,6 +47,7 @@ export function TabClose({ meta, live, onPick, onCancel }: {
           </Button>
         ))}
       </div>
-    </Dialog>
+    </Dialog>,
+    document.body,
   );
 }
