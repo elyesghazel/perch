@@ -1034,9 +1034,77 @@ code {
   background: var(--hover);
   color: var(--text);
 }
-.pane-tabs > .pane-tab:focus-visible {
+.pane-tabs > .pane-tab:has(> .pane-tab-main:focus-visible) {
   outline: 2px solid var(--focus);
   outline-offset: -2px;
+}
+.pane-tabs > .pane-tab {
+  gap: 0;
+  padding: 0;
+}
+.pane-tab-main {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5rem;
+  min-width: 0;
+  height: 100%;
+  padding: 0 var(--s-2);
+  color: inherit;
+  font: inherit;
+  outline: none;
+}
+/* Close a thread tab (#149): the × shows on hover and keyboard focus, and
+   always on a touch screen. */
+.pane-tab.has-x {
+  padding-right: var(--s-1);
+}
+.pane-tab.has-x > .pane-tab-main {
+  padding-right: var(--s-1);
+}
+.pane-tab > .pane-tab-x {
+  flex: none;
+  width: var(--h-xs);
+  min-width: 0;
+  height: var(--h-xs);
+  min-height: 0;
+  border-radius: var(--r-sm);
+  color: var(--text-3);
+  opacity: 0;
+  transition:
+    opacity var(--fast) var(--ease),
+    background-color var(--fast) var(--ease),
+    color var(--fast) var(--ease);
+}
+.pane-tab > .pane-tab-x .icon {
+  width: 0.75rem;
+  height: 0.75rem;
+}
+.pane-tab:hover > .pane-tab-x,
+.pane-tab:focus-within > .pane-tab-x,
+.pane-tab.is-on > .pane-tab-x {
+  opacity: 1;
+}
+.pane-tab > .pane-tab-x:hover {
+  background: var(--hover);
+  color: var(--text);
+}
+@media (hover: none), (pointer: coarse) {
+  .pane-tab > .pane-tab-x {
+    width: var(--h-sm);
+    height: var(--h-sm);
+    opacity: 1;
+  }
+}
+.tab-close-text {
+  color: var(--text-2);
+}
+.tab-close-text b {
+  color: var(--text);
+  font-weight: 500;
+}
+.tab-close-wait {
+  color: var(--need);
+  font-size: var(--fs-s);
 }
 .pane-head {
   container-type: inline-size;

@@ -7,6 +7,7 @@ import {
   type DragEvent as ReactDragEvent,
   type KeyboardEvent as ReactKeyboardEvent,
   type PointerEvent as ReactPointerEvent,
+  useCallback,
   useEffect,
   useRef,
   useState,
@@ -16,13 +17,14 @@ import { Icon } from "./icons";
 import { type Activity, activity, activityLabel } from "./model";
 import { ModePicker } from "./modes";
 import { ThreadMenu } from "./thread-menu";
-import { canPutAside, workspaceThreads } from "./threads";
-import { Button, Pressable } from "./ui";
+import { canPutAside, closeChoices, nextTab, workspaceThreads } from "./threads";
+import { Button, IconButton, Pressable } from "./ui";
 import { isChatFolder } from "./chats";
 import { PortPreview, PortTab, usePanePorts } from "./port-preview";
 import { Avatar } from "./sidebar";
-import type { Node, PaneId, PaneMeta, Split } from "./protocol";
+import type { Node, PaneId, PaneMeta, Split, ThreadAction } from "./protocol";
 import { SplitButton } from "./split-button";
+import { TabClose } from "./tab-close";
 import { PANE_DRAG, type Side, draggedPane, dragged, sideAt } from "./splits";
 import { PaneTerminal, type SizeInfo, type TermEvents, type Terminals } from "./terminal";
 
@@ -161,25 +163,60 @@ interface PaneBoxProps {
 }
 
 /** One tab per agent thread in the folder: the pane's own, then a press
- * opens another the way the sidebar does. Titles are text only. */
-function ThreadTabs({ pane, state, threads, open }: { pane: PaneId; state: Activity; threads: PaneMeta[]; open(pane: PaneId): void }) {
+ * opens another the way the sidebar does. Titles are text only. With
+ * `onClose`, each tab has an × that asks whether to settle or archive the
+ * thread (#149). */
+function ThreadTabs({ pane, state, threads, open, live, onAction }: {
+  pane: PaneId;
+  state: Activity;
+  threads: PaneMeta[];
+  open(pane: PaneId): void;
+  live: boolean;
+  /** Settles or archives a thread; no × without it. */
+  onAction?: (meta: PaneMeta, action: ThreadAction) => void;
+}) {
+  const [closing, setClosing] = useState<PaneMeta | null>(null);
+  const cancel = useCallback(() => setClosing(null), []);
+  function pick(meta: PaneMeta, action: ThreadAction) {
+    setClosing(null);
+    // Closing the tab on show moves to its neighbour first.
+    const next = meta.id === pane ? nextTab(threads, meta.id) : null;
+    onAction?.(meta, action);
+    if (next !== null) open(next);
+  }
   return (
     <nav className="pane-tabs" aria-label="Threads in this folder">
-      {threads.map((t) =>
-        t.id === pane ? (
-          <span key={t.id} className="pane-tab is-on" aria-current="page">
-            <Avatar pane={t} state={state} />
-            <span className="title">{t.title}</span>
-            {t.agent?.model && <span className="faint pane-model">{visible(t.agent.model)}</span>}
-            <span className="sr">, {activityLabel[state]}</span>
+      {threads.map((t) => {
+        const on = t.id === pane;
+        const title = visible(t.title);
+        const close = onAction && t.agent && closeChoices(t.agent).length > 0 && (
+          <IconButton size="small" className="pane-tab-x" label={`Close ${title}`}
+            disabled={!live} onClick={() => setClosing(t)}>
+            <Icon name="x" />
+          </IconButton>
+        );
+        return (
+          <span key={t.id} className={`pane-tab${on ? " is-on" : ""}${close ? " has-x" : ""}`}>
+            {on ? (
+              <span className="pane-tab-main" aria-current="page">
+                <Avatar pane={t} state={state} />
+                <span className="title">{title}</span>
+                {t.agent?.model && <span className="faint pane-model">{visible(t.agent.model)}</span>}
+                <span className="sr">, {activityLabel[state]}</span>
+              </span>
+            ) : (
+              <Pressable className="pane-tab-main" title={`Open ${title}`} onClick={() => open(t.id)}>
+                <Avatar pane={t} />
+                <span className="title">{title}</span>
+                <span className="sr">, {activityLabel[activity(t)]}</span>
+              </Pressable>
+            )}
+            {close}
           </span>
-        ) : (
-          <Pressable key={t.id} className="pane-tab" title={`Open ${t.title}`} onClick={() => open(t.id)}>
-            <Avatar pane={t} />
-            <span className="title">{t.title}</span>
-            <span className="sr">, {activityLabel[activity(t)]}</span>
-          </Pressable>
-        ),
+        );
+      })}
+      {closing && (
+        <TabClose meta={closing} live={live} onPick={(action) => pick(closing, action)} onCancel={cancel} />
       )}
     </nav>
   );
@@ -261,7 +298,8 @@ export function PaneBox({ pane, meta, focused, host, onFocus, bare, threads }: P
       {!bare && (
         <div className={`pane-head ${state}`} onMouseDown={() => onFocus(pane)}>
           {agent ? (
-            <ThreadTabs pane={pane} state={state} threads={threads?.length ? threads : [meta!]} open={host.agents.openPane} />
+            <ThreadTabs pane={pane} state={state} threads={threads?.length ? threads : [meta!]} open={host.agents.openPane}
+              live={host.agents.live} onAction={host.agents.thread} />
           ) : (
             <span className="pane-tab">
               <Icon name="term" />
@@ -293,7 +331,8 @@ export function PaneBox({ pane, meta, focused, host, onFocus, bare, threads }: P
       )}
       {bare && (agent || portTab) && (
         <div className="bare-strip">
-          {others.length > 0 && <ThreadTabs pane={pane} state={state} threads={others} open={host.agents.openPane} />}
+          {others.length > 0 && <ThreadTabs pane={pane} state={state} threads={others} open={host.agents.openPane}
+            live={host.agents.live} onAction={host.agents.thread} />}
           {portTab}
           <span className="spacer" />
           {settle}
