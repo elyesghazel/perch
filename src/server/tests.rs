@@ -847,6 +847,43 @@ fn snapshot_waits_for_synchronized_output_across_reads() {
     ));
 }
 
+/// #129: the daemon answers device queries itself, so a shell that waits for
+/// one (fish asks for DA1) does not hang in a pane no web client shows.
+#[test]
+fn device_queries_are_answered_on_the_pty() {
+    let (send, events) = mpsc::sync_channel(8);
+    // Ask DA1 and CPR, then print the 13 reply bytes with ESC shown as E.
+    let script = r"stty raw -echo; printf '\033[3;5H\033[c\033[6n'; head -c 13 | tr '\033' E";
+    let mut session = Session::spawn(
+        1,
+        "test",
+        SpawnSpec {
+            command: &["sh".into(), "-c".into(), script.into()],
+            cwd: None,
+            env: vec![],
+        },
+        5,
+        40,
+        20,
+        send,
+    )
+    .unwrap();
+    let deadline = Instant::now() + TIMEOUT;
+    while !session.parser.screen().contents().contains("E[?1;2cE[3;5R") {
+        let left = deadline.saturating_duration_since(Instant::now());
+        match events.recv_timeout(left) {
+            Ok(ServerEvent::Output(_, bytes)) => {
+                session.process(&bytes);
+            }
+            _ => panic!(
+                "no reply reached the pane: {:?}",
+                session.parser.screen().contents()
+            ),
+        }
+    }
+    session.kill();
+}
+
 #[test]
 fn attach_snapshot_restores_scrollback_and_both_terminal_grids() {
     let (send, _events) = mpsc::sync_channel(8);
