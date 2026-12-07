@@ -44,7 +44,7 @@ import { offersContinue, pastContinueAt } from "./continuation";
 import { canPutAside } from "./threads";
 import type { PanePorts } from "./ports";
 import { visible } from "./visible";
-import { ActivityRow, Button, Checkbox, IconButton, Pressable, RadioCard } from "./ui";
+import { ActivityRow, Button, Checkbox, IconButton, Pressable, RadioCard, Select } from "./ui";
 import { runTitle, thoughtLine, toolView } from "./tool-view";
 
 const KEEP_EVENTS = 2000;
@@ -1939,7 +1939,7 @@ export function PermissionAnswer({
         </Button>
       </div>
       {canAllow && suggestions.length > 1 && (
-        <select
+        <Select
           value={pick}
           onChange={(e) => setPick(Number(e.target.value))}
           aria-label="What to always allow"
@@ -1950,7 +1950,7 @@ export function PermissionAnswer({
               {suggestionLabel(s, pending.tool_name)}
             </option>
           ))}
-        </select>
+        </Select>
       )}
       {canAllow && suggestions.length === 1 && <p className="muted always-what">Always: {suggestionLabel(suggestions[0], pending.tool_name)}</p>}
       {denying && (

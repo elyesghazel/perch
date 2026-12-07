@@ -10,7 +10,7 @@ import { shortTime } from "./model";
 import { parseTime, TIME_ERROR } from "./time";
 import { TimeField } from "./time-field";
 import type { PaneId, RunMeta, RunStatus, ScheduleMeta, ScheduleSpec } from "./protocol";
-import { Button, Pressable } from "./ui";
+import { Button, Pressable, Select } from "./ui";
 
 export interface ScheduleActions {
   /** Create or edit; resolves to an error message or null. */
@@ -376,12 +376,12 @@ function ScheduleForm({
       <div className="sched-row">
         <label>
           <span>When</span>
-          <select value={when} onChange={(e) => setWhen(e.target.value as When)}>
+          <Select value={when} onChange={(e) => setWhen(e.target.value as When)}>
             <option value="daily">Daily at</option>
             <option value="weekdays">Weekdays at</option>
             <option value="hourly">Hourly</option>
             <option value="cron">Cron expression</option>
-          </select>
+          </Select>
         </label>
         {(when === "daily" || when === "weekdays") && (
           <div className="time-label">
@@ -399,13 +399,13 @@ function ScheduleForm({
       <div className="sched-row">
         <label>
           <span>Agent preset</span>
-          <select value={preset} onChange={(e) => setPreset(e.target.value)} required>
+          <Select value={preset} onChange={(e) => setPreset(e.target.value)} required>
             {presets.map((p) => (
               <option key={p} value={p}>
                 {p}
               </option>
             ))}
-          </select>
+          </Select>
         </label>
         <label className="grow">
           <span>Folder</span>
