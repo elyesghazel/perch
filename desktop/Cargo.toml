@@ -4,7 +4,7 @@
 
 [package]
 name = "perch-desktop"
-version = "0.3.0-rc.3"
+version = "0.3.0-rc.4"
 edition = "2024"
 description = "Desktop shell for perch: a window onto the web client a perch daemon serves"
 license = "MIT"
