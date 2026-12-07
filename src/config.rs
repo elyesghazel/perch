@@ -193,6 +193,11 @@ pub struct ServerConfig {
     pub tailscale: Option<PathBuf>,
     /// The HTTPS port `tailscale serve` uses for perch.
     pub tailscale_https_port: u16,
+    /// Let `listen` be a non-loopback address. Never read from or written to
+    /// the config file: the daemon sets it from `PERCH_ALLOW_NON_LOOPBACK_LISTEN=1`
+    /// at start, which only the container image does (#59).
+    #[serde(skip)]
+    pub allow_non_loopback_listen: bool,
 }
 
 /// How other devices reach the loopback listener (#64). perch never binds a
@@ -219,6 +224,7 @@ impl Default for ServerConfig {
             remote: None,
             tailscale: None,
             tailscale_https_port: 443,
+            allow_non_loopback_listen: false,
         }
     }
 }

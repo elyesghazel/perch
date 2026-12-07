@@ -28,13 +28,30 @@ const MAX_HEAD: u64 = 8 * 1024;
 const MAX_BODY: usize = 1024;
 const MAX_LABEL: usize = 64;
 
+/// The one switch that lets `[server] listen` be a non-loopback address. Only
+/// the container image sets it (#59), where the daemon is the only thing in
+/// the network namespace and the host publishes the port on 127.0.0.1.
+pub const ALLOW_NON_LOOPBACK_ENV: &str = "PERCH_ALLOW_NON_LOOPBACK_LISTEN";
+
+/// Whether the environment turns the opt-in on: exactly `1`.
+pub fn non_loopback_opt_in() -> bool {
+    std::env::var(ALLOW_NON_LOOPBACK_ENV).is_ok_and(|value| value == "1")
+}
+
 /// Parse `[server] listen` and refuse anything but a loopback address.
 pub fn parse_listen(value: &str) -> Result<SocketAddr> {
+    parse_listen_with(value, false)
+}
+
+/// [`parse_listen`], except that `allow_non_loopback` accepts any address. Only
+/// the daemon's own `[server] listen` takes it: the connector listener and
+/// remote access turned on at runtime stay loopback only.
+pub fn parse_listen_with(value: &str, allow_non_loopback: bool) -> Result<SocketAddr> {
     let addr: SocketAddr = value.trim().parse().with_context(|| {
         format!("[server] listen = \"{value}\": use an IP and port like \"127.0.0.1:7878\"")
     })?;
     ensure!(
-        addr.ip().is_loopback(),
+        allow_non_loopback || addr.ip().is_loopback(),
         "refusing to listen on {addr}: [server] listen must be a loopback address \
          (127.0.0.1 or ::1). Use `tailscale serve` for remote access."
     );
@@ -173,8 +190,16 @@ impl Origins {
         })
     }
 
+    /// Whether the listener is on a loopback address. Only then can a request
+    /// come from a browser on this machine: on any other address, whatever
+    /// reaches it (a container network, a published port) is not "local", so
+    /// no local-only credential is issued or accepted.
+    fn loopback(&self) -> bool {
+        self.addr.ip().is_loopback()
+    }
+
     fn alternate_loopback(&self) -> bool {
-        self.url != format!("http://{}", self.addr)
+        self.loopback() && self.url != format!("http://{}", self.addr)
     }
 }
 
@@ -692,6 +717,9 @@ fn plain_browser_host(origin: &str) -> Option<&str> {
 }
 
 fn is_loopback_host(origins: &Origins, host: &str) -> bool {
+    if !origins.loopback() {
+        return false;
+    }
     let port = origins.addr.port();
     let host = host.trim().to_ascii_lowercase();
     host == origins.addr.to_string()
@@ -701,6 +729,9 @@ fn is_loopback_host(origins: &Origins, host: &str) -> bool {
 }
 
 fn is_plain_loopback_host(origins: &Origins, host: &str) -> bool {
+    if !origins.loopback() {
+        return false;
+    }
     if is_loopback_host(origins, host) {
         return true;
     }
@@ -994,6 +1025,49 @@ mod tests {
         }
         let error = parse_listen("0.0.0.0:7878").unwrap_err().to_string();
         assert!(error.contains("loopback"), "{error}");
+    }
+
+    #[test]
+    fn a_non_loopback_listen_needs_the_opt_in() {
+        for listen in ["0.0.0.0:7878", "[::]:7878", "192.168.1.20:7878"] {
+            assert!(parse_listen(listen).is_err(), "{listen} needs the opt-in");
+            assert!(parse_listen_with(listen, false).is_err(), "{listen}");
+            assert_eq!(
+                parse_listen_with(listen, true).unwrap(),
+                listen.parse().unwrap()
+            );
+        }
+        // The opt-in widens nothing else: junk is still junk.
+        assert!(parse_listen_with("localhost:7878", true).is_err());
+        assert!(parse_listen_with("7878", true).is_err());
+    }
+
+    #[test]
+    fn a_non_loopback_listener_has_no_local_browser() {
+        let origins = Origins::new(
+            "0.0.0.0:7878".parse().unwrap(),
+            Some("http://localhost:7878"),
+            &[],
+        )
+        .unwrap();
+        assert!(!origins.alternate_loopback());
+        for host in ["localhost:7878", "127.0.0.1:7878", "0.0.0.0:7878"] {
+            assert!(!is_loopback_host(&origins, host), "{host}");
+            assert!(!is_plain_loopback_host(&origins, host), "{host}");
+        }
+        // Port 80 would otherwise let a browser omit the port.
+        let origins =
+            Origins::new("0.0.0.0:80".parse().unwrap(), Some("http://localhost"), &[]).unwrap();
+        assert!(!origins.alternate_loopback());
+        assert!(!is_plain_loopback_host(&origins, "localhost"));
+        // A loopback listener behind the same public URL still has one.
+        let origins = Origins::new(
+            "127.0.0.1:7878".parse().unwrap(),
+            Some("http://localhost:7878"),
+            &[],
+        )
+        .unwrap();
+        assert!(origins.alternate_loopback());
     }
 
     #[test]

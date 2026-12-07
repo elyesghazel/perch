@@ -140,6 +140,7 @@ pub fn serve(env: String, local: bool, keep: bool) -> Result<()> {
     if keep {
         cfg.server.exit_when_empty = false;
     }
+    cfg.server.allow_non_loopback_listen = remote::non_loopback_opt_in();
     let socket = ipc::socket_path(&env);
     // `perch serve` keeps paired devices even without a listener, so remote
     // access can be turned on at runtime (#64).
@@ -193,7 +194,10 @@ fn serve_at(
     config: PathBuf,
 ) -> Result<()> {
     let tcp = match (&cfg.server.listen, &devices) {
-        (Some(listen), Some(_)) => Some(remote::parse_listen(listen)?),
+        (Some(listen), Some(_)) => Some(remote::parse_listen_with(
+            listen,
+            cfg.server.allow_non_loopback_listen,
+        )?),
         _ => None,
     };
     // The remote MCP connector (#39): `perch serve` only, its own listener.
@@ -270,7 +274,11 @@ fn serve_at(
                 &shared,
             ));
             if let Some(tcp) = tcp {
-                access.start(tcp, cfg.server.public_url.as_deref())?;
+                access.start(
+                    tcp,
+                    cfg.server.public_url.as_deref(),
+                    cfg.server.allow_non_loopback_listen,
+                )?;
             }
             Some(access)
         }

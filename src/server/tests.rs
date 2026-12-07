@@ -3020,6 +3020,60 @@ with open(sys.argv[2], "w") as out:
     }
 
     #[test]
+    fn a_non_loopback_listener_pairs_a_browser_at_the_public_url() {
+        // The container's setup (#59): listen on 0.0.0.0, name localhost.
+        let port = std::net::TcpListener::bind("127.0.0.1:0")
+            .unwrap()
+            .local_addr()
+            .unwrap()
+            .port();
+        let public = format!("http://localhost:{port}");
+        let (listen, url) = (format!("0.0.0.0:{port}"), public.clone());
+        let daemon = TestDaemon::start_inner(
+            move |_| {
+                let mut cfg = Config::default();
+                cfg.server.exit_when_empty = false;
+                cfg.server.listen = Some(listen);
+                cfg.server.public_url = Some(url);
+                cfg.server.allow_non_loopback_listen = true;
+                cfg
+            },
+            true,
+        );
+        let authority = format!("127.0.0.1:{port}");
+        let host = format!("localhost:{port}");
+        let origin = format!("Origin: {public}\r\n");
+        let issue = || {
+            let reply = daemon.legacy(r#"{"op":"pair","scope":"full"}"#);
+            assert_eq!(reply["ok"], true, "{reply}");
+            assert_eq!(reply["url"], public);
+            assert_eq!(reply["local_browser"], false, "{reply}");
+            assert!(reply["pair_url"].as_str().unwrap().starts_with(&public));
+            reply["code"].as_str().unwrap().to_owned()
+        };
+
+        // A browser on http://localhost:<port> gets an ordinary persistent
+        // pairing, never the session cookie of a local browser.
+        let (status, head, body) = redeem_raw(&authority, &host, &issue(), &origin);
+        assert_eq!(status, 200, "{body}");
+        assert!(body.get("token").is_none(), "{body}");
+        let (pair, attributes) = set_cookie(&head).unwrap();
+        assert!(pair.starts_with("perch_token="), "{pair}");
+        assert!(attributes.contains("Max-Age="), "{attributes}");
+        let cookie = format!("Cookie: {pair}\r\n{origin}");
+        assert_eq!(upgrade(&authority, "/", &host, &cookie), 101);
+
+        // A native client still gets its token in the body.
+        let (status, head, body) = redeem_raw(&authority, &host, &issue(), "");
+        assert_eq!(status, 200, "{body}");
+        assert!(body["token"].is_string());
+        assert_eq!(set_cookie(&head), None);
+
+        // Another name for the same port is not on the allowlist.
+        assert_eq!(redeem_raw(&authority, &authority, &issue(), "").0, 403);
+    }
+
+    #[test]
     fn pairing_cookie_is_only_for_the_served_web_app() {
         const PUBLIC: &str = "perch.example.ts.net";
         // public_url hides the ephemeral port from `pair`, so pick one up front.

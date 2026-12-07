@@ -1,0 +1,8 @@
+.git
+.github
+target
+desktop/target
+web/node_modules
+web/dist
+assets
+docs

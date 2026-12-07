@@ -401,9 +401,20 @@ impl Drop for SessionSlot {
     }
 }
 
-/// Serve paired devices on an already bound loopback listener.
+/// Whether a listener on `local` serves a connection from `peer`: loopback
+/// listeners only their own machine. A listener on any other address exists
+/// only through the container opt-in (#59), where a published port arrives from
+/// the bridge, never from loopback: every peer may connect, and pairing is what
+/// protects it.
+fn serves_peer(local: SocketAddr, peer: SocketAddr) -> bool {
+    !local.ip().is_loopback() || peer.ip().is_loopback()
+}
+
+/// Serve paired devices on an already bound listener (loopback unless the
+/// container opt-in says otherwise).
 pub fn listen_tcp(listener: TcpListener, shared: Shared, remote: Arc<Remote>) -> Result<Listener> {
     listener.set_nonblocking(true)?;
+    let local = listener.local_addr()?;
     let (stop, shutdown) = mpsc::channel();
     let gate = Gate::new();
     let thread = accept_loop(
@@ -411,7 +422,7 @@ pub fn listen_tcp(listener: TcpListener, shared: Shared, remote: Arc<Remote>) ->
             // The loop polls at least every 20 ms, which bounds deadline overshoot.
             gate.expire(Instant::now());
             let (stream, peer) = listener.accept()?;
-            if !peer.ip().is_loopback() {
+            if !serves_peer(local, peer) {
                 return Ok(None);
             }
             Ok(gate.admit(&stream).ok().map(|ticket| (stream, ticket)))
@@ -1391,6 +1402,22 @@ fn reject_view(socket: &mut Socket, message: &ClientMsg) -> Result<()> {
 #[cfg(all(test, target_os = "linux"))]
 mod tests {
     use super::*;
+
+    #[test]
+    fn only_a_non_loopback_listener_serves_non_loopback_peers() {
+        let addr = |text: &str| text.parse::<SocketAddr>().unwrap();
+        for local in ["127.0.0.1:7878", "[::1]:7878"] {
+            assert!(serves_peer(addr(local), addr("127.0.0.1:50000")));
+            assert!(serves_peer(addr(local), addr("[::1]:50000")));
+            assert!(!serves_peer(addr(local), addr("172.17.0.1:50000")));
+            assert!(!serves_peer(addr(local), addr("192.0.2.7:50000")));
+        }
+        // The container's published port arrives from the Docker bridge.
+        for local in ["0.0.0.0:7878", "[::]:7878"] {
+            assert!(serves_peer(addr(local), addr("172.17.0.1:50000")));
+            assert!(serves_peer(addr(local), addr("127.0.0.1:50000")));
+        }
+    }
 
     #[test]
     fn profile_tcp_caller_checks_use_the_socket_for_proxied_hosts_too() {
