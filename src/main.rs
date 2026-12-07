@@ -604,23 +604,64 @@ fn run(
 }
 
 #[cfg(unix)]
-fn notify_cmd(args: &[String]) -> Result<()> {
-    if args.iter().any(|a| a == "--hook") {
-        return ipc::notify_from_hook();
-    }
+const NOTIFY_USAGE: &str = "usage: perch notify [OPTS] [--] [MSG]
+      --done         green \"finished\" ring instead of attention
+      --working      mark the pane busy
+      --clear        clear its ring
+      --attention    attention ring (the default)
+      --hook         read a Claude Code hook payload from stdin
+  -h, --help         show this help
+Put -- before a message that starts with a dash.";
+
+/// What `perch notify ARGS` asked for.
+#[cfg(unix)]
+#[derive(Debug, PartialEq)]
+enum Notify {
+    Help,
+    Hook,
+    Ring {
+        kind: &'static str,
+        message: Option<String>,
+    },
+}
+
+/// A word that starts with a dash and is not an option is an error, so a
+/// mistyped flag cannot become the message; `--` ends the options.
+#[cfg(unix)]
+fn parse_notify(args: &[String]) -> Result<Notify> {
     let mut kind = "attention";
     let mut words = vec![];
-    for a in args {
+    let mut it = args.iter();
+    while let Some(a) = it.next() {
         match a.as_str() {
+            "-h" | "--help" => return Ok(Notify::Help),
+            "--hook" => return Ok(Notify::Hook),
             "--done" => kind = "done",
             "--working" => kind = "working",
             "--clear" => kind = "clear",
             "--attention" => kind = "attention",
-            other => words.push(other.to_string()),
+            "--" => words.extend(it.by_ref().cloned()),
+            flag if flag.len() > 1 && flag.starts_with('-') => {
+                anyhow::bail!("unknown option {flag}\n{NOTIFY_USAGE}")
+            }
+            _ => words.push(a.clone()),
         }
     }
-    let pane = ipc::own_pane();
     let message = (!words.is_empty()).then(|| words.join(" "));
+    Ok(Notify::Ring { kind, message })
+}
+
+#[cfg(unix)]
+fn notify_cmd(args: &[String]) -> Result<()> {
+    let (kind, message) = match parse_notify(args)? {
+        Notify::Help => {
+            println!("{NOTIFY_USAGE}");
+            return Ok(());
+        }
+        Notify::Hook => return ipc::notify_from_hook(),
+        Notify::Ring { kind, message } => (kind, message),
+    };
+    let pane = ipc::own_pane();
     ipc::send(&ipc::NotifyMsg {
         pane,
         kind: kind.into(),
@@ -630,4 +671,57 @@ fn notify_cmd(args: &[String]) -> Result<()> {
         reply: None,
         token: ipc::own_token(),
     })
+}
+
+#[cfg(all(test, unix))]
+mod tests {
+    use super::*;
+
+    fn notify(args: &[&str]) -> Result<Notify> {
+        let args: Vec<String> = args.iter().map(ToString::to_string).collect();
+        parse_notify(&args)
+    }
+
+    fn ring(kind: &'static str, message: Option<&str>) -> Notify {
+        Notify::Ring {
+            kind,
+            message: message.map(str::to_string),
+        }
+    }
+
+    #[test]
+    fn notify_help_rings_nothing() {
+        assert_eq!(notify(&["--help"]).unwrap(), Notify::Help);
+        assert_eq!(notify(&["-h"]).unwrap(), Notify::Help);
+        assert_eq!(notify(&["--done", "-h"]).unwrap(), Notify::Help);
+    }
+
+    #[test]
+    fn notify_rejects_unknown_options() {
+        let error = notify(&["--bogus"]).unwrap_err().to_string();
+        assert!(error.contains("unknown option --bogus"), "{error}");
+        assert!(error.contains("usage: perch notify"), "{error}");
+        assert!(notify(&["tests", "-x"]).is_err());
+    }
+
+    #[test]
+    fn notify_double_dash_passes_a_message_that_starts_with_a_dash() {
+        assert_eq!(
+            notify(&["--done", "--", "--help", "ok"]).unwrap(),
+            ring("done", Some("--help ok"))
+        );
+    }
+
+    #[test]
+    fn notify_keeps_its_kinds_hook_and_plain_messages() {
+        assert_eq!(notify(&[]).unwrap(), ring("attention", None));
+        assert_eq!(notify(&["--clear"]).unwrap(), ring("clear", None));
+        assert_eq!(
+            notify(&["--working", "build", "running"]).unwrap(),
+            ring("working", Some("build running"))
+        );
+        assert_eq!(notify(&["--hook"]).unwrap(), Notify::Hook);
+        // A lone dash is a word, not an option.
+        assert_eq!(notify(&["-"]).unwrap(), ring("attention", Some("-")));
+    }
 }
