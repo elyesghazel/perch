@@ -45,9 +45,10 @@ test("every field is at least 16px on touch screens and in the phone layout", ()
   for (const field of ["input", "textarea", "select", '[contenteditable]:not([contenteditable="false"])']) {
     assert.ok(selectors.includes(field), `${field} is covered`);
   }
-  const size = /font-size:\s*max\((\d+)px,[^)]*\)\s*!important/.exec(rule[2]);
+  const size = /font-size:\s*max\((?:(\d+)px|var\((--[\w-]+)\)),[^)]*\)\s*!important/.exec(rule[2]);
   assert.ok(size, "the size wins over every field's own rule");
-  assert.ok(Number(size[1]) >= MIN_FIELD_PX);
+  const px = size[1] ?? new RegExp(`${size[2]}:\\s*(\\d+)px`).exec(css)?.[1];
+  assert.ok(Number(px) >= MIN_FIELD_PX, `${px}px is big enough`);
   const query = css.slice(0, css.indexOf(rule[0])).split("@media").at(-1) ?? "";
   assert.match(query, /max-width: 720px/, "the phone layout is covered too");
 });
