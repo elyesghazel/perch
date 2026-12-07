@@ -25,6 +25,7 @@ import { BypassBadge } from "./modes";
 import { PrBadge, type PrInfo } from "./ship";
 import type { RoomRow, WatchRow, WatchSelection } from "./side-rows";
 import { type GroupKey, groupOf, readClosed, toggleGroup } from "./side-groups";
+import { workspaceRow } from "./side-tree";
 import { IconButton, Pressable } from "./ui";
 
 /** The last two folders of a path: "~/src/perch" stays, "/a/b/c/d" is "…/c/d". */
@@ -541,27 +542,39 @@ function AgentTree(props: TreeProps) {
     return result;
   };
   const renderProject = (project: ProjectView) => {
-        const parts = project.workspaces.map((w) => ({ w, ...splitSettled(w.agents) }));
+        const kind = groupOf(project);
+        const headed = kind === "workspaces";
+        // A workspace whose row would only repeat the folder or its one
+        // thread has none: its threads sit right under the folder (#150).
+        const parts = project.workspaces.map((w) => {
+          const { shown, settled } = splitSettled(w.agents);
+          const rows = nested(shown);
+          const titles = rows.filter((row) => row.depth === 0).map(({ pane }) => visible(pane.title));
+          return { w, shown, settled, rows, own: workspaceRow(w, headed ? project.label : null, titles, kind === "chats") };
+        });
         const settled = parts.flatMap(({ w, settled }) => settled.map((node) => ({ ws: w.ws.id, node })));
         const showSettled = openSettled.has(project.key);
+        // The folder heading stands for the workspaces without a row of their own.
+        const folded = parts.find((part) => !part.own) ?? (parts.length === 1 ? parts[0] : undefined);
+        const pr = folded && !folded.own ? prs?.[folded.w.ws.id] : undefined;
         return (
         <section key={project.key} className="proj">
-          {groupOf(project) === "workspaces" && (
+          {headed && (
             <h3 className="proj-h" title={project.title}
-              tabIndex={parts.length === 1 ? 0 : undefined}
-              ref={parts.length === 1 ? contextTarget(() => props.workspaceContext(parts[0].w.ws)) : undefined}>
+              tabIndex={folded ? 0 : undefined}
+              ref={folded ? contextTarget(() => props.workspaceContext(folded.w.ws)) : undefined}>
               <Icon name="folder" />
               <span className="proj-name">{project.label}</span>
+              {pr && <PrBadge pr={pr} />}
               {/^[/~]/.test(project.title) && <span className="path">{shortPath(project.title)}</span>}
             </h3>
           )}
           <ul>
-            {parts.map(({ w, shown }) => {
-              const selected = w.ws.id === selectedWs;
-              const rows = nested(shown);
+            {parts.map(({ w, shown, rows, own }) => {
+              const selected = own && w.ws.id === selectedWs;
               return (
-                <li key={w.ws.id} className={`wt${selected ? " active" : ""}`}>
-                  <Pressable
+                <li key={w.ws.id} className={`wt${selected ? " active" : ""}${own ? "" : " is-flat"}`}>
+                  {own && <Pressable
                     className={`wt-h ${w.activity}`}
                     ref={contextTarget(() => props.workspaceContext(w.ws))}
                     aria-current={selected ? "true" : undefined}
@@ -592,7 +605,7 @@ function AgentTree(props: TreeProps) {
                           ? "settled"
                           : `${shown.length} panes`}
                     </span>
-                  </Pressable>
+                  </Pressable>}
                   {rows.length > 0 && (
                     <ul className="agents">
                       {rows.map(({ pane, depth }) => {
@@ -604,7 +617,7 @@ function AgentTree(props: TreeProps) {
                         return (
                           <li key={pane.id}>
                             <Pressable
-                              className={`ag ${state}${current ? " selected" : ""}${depth > 0 ? " sub" : ""}`}
+                              className={`ag ${state}${current ? " selected" : ""}${depth > 0 ? " sub" : !own && !headed ? " flat" : ""}`}
                               ref={contextTarget(() => props.threadContext(pane))}
                               style={depth > 1 ? { paddingLeft: `${2.125 + depth * 1.125}rem` } : undefined}
                               onClick={() => onPane(workspaceByPane.get(pane.id) ?? w.ws.id, pane.id)}
