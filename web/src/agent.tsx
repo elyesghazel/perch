@@ -11,6 +11,8 @@ import {
   type FormEvent,
   type KeyboardEvent,
   Fragment,
+  createContext,
+  useContext,
   useEffect,
   useId,
   useLayoutEffect,
@@ -44,7 +46,8 @@ import { offersContinue, pastContinueAt } from "./continuation";
 import { canPutAside } from "./threads";
 import type { PanePorts } from "./ports";
 import { visible } from "./visible";
-import { ActivityRow, Button, Checkbox, IconButton, Pressable, RadioCard, Select } from "./ui";
+import { ActivityRow, Badge, Button, Checkbox, IconButton, Pressable, RadioCard, Select } from "./ui";
+import { type Approval, PLAN_TOOL, decisionBadge, foldApprovals, otherFields, planOutcome, planParts } from "./approvals";
 import { runTitle, thoughtLine, toolView } from "./tool-view";
 
 const KEEP_EVENTS = 2000;
@@ -386,7 +389,12 @@ type Item =
   | { type: "user"; id: number; text: string; editable?: boolean }
   | { type: "text"; id: number; text: string; inherited: boolean }
   | { type: "reasoning"; id: number; text: string }
-  | { type: "tool"; id: number; ts: number; name: string; input: unknown; result?: { id?: number; ts: number; text: string; error: boolean }; useId: string | null }
+  | {
+      type: "tool"; id: number; ts: number; name: string; input: unknown; useId: string | null;
+      result?: { id?: number; ts: number; text: string; error: boolean };
+      /** The request it waited on, folded onto its row (#148). */
+      approval?: Approval<AgentEvent>;
+    }
   | { type: "permission"; id: number; event: AgentEvent; decision?: string }
   | { type: "turn"; id: number; event: AgentEvent; files: number }
   | { type: "notice"; id: number; text: string; level: string }
@@ -533,7 +541,12 @@ function toItems(events: AgentEvent[]): Item[] {
         break;
     }
   }
-  return items;
+  return foldApprovals(items);
+}
+
+/** The id of the request an item shows: its own, or its tool's. */
+function requestOf(item: Item): number | undefined {
+  return item.type === "permission" ? item.id : item.type === "tool" ? item.approval?.id : undefined;
 }
 
 /** When the agent started working, re-rendering every second while it works. */
@@ -904,7 +917,11 @@ export function ChatView({
   }, [items]);
   // The plan card sits at the end of the log, above the first open request.
   const planCard = log?.anchor === undefined && <PlanCard key="plan" agent={agent} />;
-  const planBefore = items.find((i) => i.type === "permission" && open.has(i.id))?.id;
+  const isOpen = (item: Item) => {
+    const request = requestOf(item);
+    return request !== undefined && open.has(request);
+  };
+  const planBefore = items.find(isOpen)?.id;
   const [answered, setAnswered] = useState<number | null>(null);
   const answering = useRef<number | null>(null);
   const widgetAnswer = useMemo<WidgetAnswer | null>(() => (
@@ -987,10 +1004,10 @@ export function ChatView({
             ? () => host.thread?.(meta, "settle")
             : undefined
         }
-        open={item.type === "permission" && open.has(item.id)}
+        open={isOpen(item)}
         answer={
-          item.type === "permission" && open.has(item.id)
-            ? permissions?.render?.(meta, item.id)
+          isOpen(item)
+            ? permissions?.render?.(meta, requestOf(item)!)
             : item.type === "limit" && agent.limit?.event === item.id
               ? [
                   ...((item.event.offer as unknown[] | undefined) ?? [])
@@ -1000,8 +1017,7 @@ export function ChatView({
                 ]
               : null
         }
-        note={item.type === "permission" ? "also in the inbox" : undefined}
-        who={meta.title}
+        note={requestOf(item) !== undefined ? "also in the inbox" : undefined}
       />
     </Fragment>
   );
@@ -1352,7 +1368,8 @@ const FOLD_AT = 3;
 type Row = Item | Extract<Item, { type: "tool" }>[];
 
 function foldable(item: Item): item is Extract<Item, { type: "tool" }> {
-  return item.type === "tool" && item.result !== undefined && toolView(item.name, item.input, "").helper === undefined;
+  return item.type === "tool" && item.result !== undefined && item.name !== PLAN_TOOL
+    && toolView(item.name, item.input, "").helper === undefined;
 }
 
 /** The log's rows: runs of finished tool calls grouped, everything else as is.
@@ -1407,7 +1424,6 @@ function ChatItem({
   menu,
   reply,
   note,
-  who,
 }: {
   item: Item;
   host: AgentHost;
@@ -1424,8 +1440,6 @@ function ChatItem({
   reply?: WidgetAnswer | null;
   /** An open request's note: where else it can be answered. */
   note?: string;
-  /** Who asks, in an open request: the thread's title. */
-  who?: string;
 }) {
   const menuRef = menu ? contextTarget(menu) : undefined;
   switch (item.type) {
@@ -1483,7 +1497,14 @@ function ChatItem({
       );
     }
     case "tool": {
+      // Waiting on you: the row is the approval card, one place per tool.
+      if (item.approval && open) {
+        return <PermissionCard event={item.approval.event} open answer={answer} note={note} />;
+      }
+      if (item.name === PLAN_TOOL) return <PlanRow item={item} />;
       const view = toolView(item.name, item.input, inputSummary(item.input, item.name));
+      const decided = decisionBadge(item.approval?.decision);
+      const badge = decided && <Badge tone={decided.tone}>{decided.label}</Badge>;
       const state = item.result ? (item.result.error ? "failed" : "done") : "running";
       const meta = item.result ? took(Math.max(0, item.result.ts - item.ts)) : undefined;
       const body = (
@@ -1497,6 +1518,7 @@ function ChatItem({
           icon={<span className="room-av"><ProviderMark provider="claude" /></span>}
           title={visible(view.helper.title)}
           sub={[state === "running" ? "Running" : state === "failed" ? "Failed" : "Done", view.helper.kind].filter(Boolean).join(" · ")}
+          badge={badge}
           meta={meta}
           state={state}
           data-event={item.id}
@@ -1509,6 +1531,7 @@ function ChatItem({
           icon={<Icon name={view.icon} />}
           title={visible(view.label)}
           detail={visible(view.what)}
+          badge={badge}
           meta={meta}
           state={state}
           data-event={item.id}
@@ -1526,7 +1549,7 @@ function ChatItem({
       );
     }
     case "permission":
-      return <PermissionCard event={item.event} decision={item.decision} open={open} answer={answer} note={note} who={who} />;
+      return <PermissionCard event={item.event} decision={item.decision} open={open} answer={answer} note={note} />;
     case "turn": {
       const e = item.event;
       const failed = e.is_error === true;
@@ -1673,13 +1696,6 @@ function ChatItem({
     }
   }
 }
-
-const decisionLabel: Record<string, string> = {
-  allow: "Allowed",
-  always: "Always allowed",
-  deny: "Denied",
-  lost: "Lost: the agent stopped while this was open",
-};
 
 /** A readable label for one of Claude's `permission_suggestions`, or Codex's
  * "for this session" approval, saying what it covers for request `tool`. */
@@ -1862,6 +1878,12 @@ export function QuestionAnswer({ pending, live, answer }: {
   );
 }
 
+/** The plan's "always" answer, named by what it switches on. */
+function planAlways(s: unknown): string {
+  const o = (s && typeof s === "object" ? s : {}) as Record<string, unknown>;
+  return o.type === "setMode" && o.mode === "acceptEdits" ? "Approve, accept edits" : "Approve and remember";
+}
+
 /** Whether a view that shows only a summary of the input may offer Allow:
  * only when that summary is all of it. */
 export function quickAllow(pending: PendingPermission): boolean {
@@ -1902,6 +1924,9 @@ export function PermissionAnswer({
 
   const off = !live || busy;
   const canAllow = fullView || quickAllow(pending);
+  const toggle = useContext(InputToggle);
+  // Leaving plan mode: the same answers, in the plan's words.
+  const plan = pending.tool_name === PLAN_TOOL;
   return (
     <div className="permission-actions" data-request={pending.request_id}>
       {!canAllow && (
@@ -1912,7 +1937,7 @@ export function PermissionAnswer({
       <div className="row">
         {canAllow ? (
           <Button variant="primary" disabled={off} onClick={() => void send("allow")}>
-            Allow once
+            {plan ? "Approve plan" : "Allow once"}
           </Button>
         ) : (
           open && (
@@ -1927,16 +1952,17 @@ export function PermissionAnswer({
             title={suggestionLabel(suggestions[pick], pending.tool_name)}
             onClick={() => void send("always", pick)}
           >
-            Always allow
+            {plan ? planAlways(suggestions[pick]) : "Always allow"}
           </Button>
         )}
         <Button
-          variant="deny"
+          variant={plan ? undefined : "deny"}
           disabled={off}
           onClick={() => (denying ? void send("deny", undefined, reason.trim() || undefined) : setDenying(true))}
         >
-          Deny
+          {plan ? "Keep planning" : "Deny"}
         </Button>
+        {toggle}
       </div>
       {canAllow && suggestions.length > 1 && (
         <Select
@@ -1965,12 +1991,12 @@ export function PermissionAnswer({
             value={reason}
             maxLength={2048}
             onChange={(e) => setReason(e.target.value)}
-            placeholder="Reason for the agent (optional)"
-            aria-label="Reason for denying"
+            placeholder={plan ? "What to change (optional)" : "Reason for the agent (optional)"}
+            aria-label={plan ? "What to change in the plan" : "Reason for denying"}
             autoFocus
           />
           <Button type="submit" disabled={off}>
-            Send deny
+            {plan ? "Send" : "Send deny"}
           </Button>
         </form>
       )}
@@ -1979,49 +2005,48 @@ export function PermissionAnswer({
   );
 }
 
-/** What a request asks to do, in words: "run a command". The tool name is
- * the agent's: shown as text only. */
-export function askVerb(tool: string, input: unknown): string {
-  const changes = codexChanges(tool, input);
-  if (changes) return changes.length === 1 ? "edit a file" : "edit files";
-  if (mainKey(input) === "command" || tool === "shell") return "run a command";
-  if (tool === "Write") return "write a file";
-  if (tool === "Edit" || tool === "MultiEdit" || tool === "NotebookEdit") return "edit a file";
-  return `use ${visible(tool)}`;
+/** A request's tool as the card's header names it: an MCP tool by its
+ * readable name, others as the agent calls them. Text only. */
+function requestTool(tool: string): string {
+  return tool.startsWith("mcp__") ? toolView(tool, null, "").label : visible(tool);
 }
 
-/** A request's command or main field, folded to three lines when `clamp`
- * says it may be (#136), with a control to read all of it. */
-function RequestCode({ text, clamp }: { text: string; clamp: boolean }) {
-  const ref = useRef<HTMLPreElement>(null);
-  const [long, setLong] = useState(false);
-  const [all, setAll] = useState(false);
-  useLayoutEffect(() => {
-    const el = ref.current;
-    if (el && clamp && !all) setLong(el.scrollHeight > el.clientHeight + 1);
-  }, [text, clamp, all]);
+/** Every field of a request the command line above did not show, each one
+ * whole: a short value inline, a long one as a block. */
+function RequestFields({ fields }: { fields: [string, unknown][] }) {
+  if (!fields.length) return null;
   return (
-    <div className="request-code">
-      <pre ref={ref} className={`tool-input command${clamp && !all ? " clamped" : ""}`}>{visible(text)}</pre>
-      {clamp && (long || all) && (
-        <Button variant="quiet" size="small" aria-expanded={all} onClick={() => setAll(!all)}>
-          {all ? "Show less" : "Show all"}
-        </Button>
-      )}
-    </div>
+    <dl className="request-fields">
+      {fields.map(([key, value]) => {
+        const text = typeof value === "string" ? visible(value) : prettyJson(value);
+        const block = text.length > 80 || /[\r\n]/.test(text);
+        return (
+          <div key={key} className={block ? "is-block" : undefined}>
+            <dt>{visible(key)}</dt>
+            <dd>{block ? <pre className="tool-input">{text}</pre> : <code>{text}</code>}</dd>
+          </div>
+        );
+      })}
+    </dl>
   );
 }
 
-/** What a request would do: its command or changes once, the agent's
- * description, and the raw input folded away unless all of it has to be
- * seen before allowing (`needs_review`). */
-function RequestBody({ event, clamp }: { event: AgentEvent; clamp: boolean }) {
-  const review = event.needs_review === true;
+/** What a request would do, all of it and readable (#136): its command or
+ * changes once, the agent's description muted under it, then any other
+ * field. The raw JSON only opens from "input". */
+function RequestBody({ event }: { event: AgentEvent }) {
   const tool = str(event.tool_name);
   const changes = codexChanges(tool, event.input);
+  const object = event.input !== null && typeof event.input === "object" && !Array.isArray(event.input);
+  const key = changes === null ? mainKey(event.input) : "changes";
   const main = changes === null ? mainText(event.input) : null;
-  const input = (event.input && typeof event.input === "object" ? event.input : {}) as Record<string, unknown>;
-  const description = str(event.description);
+  const input = (object ? event.input : {}) as Record<string, unknown>;
+  const description = str(event.description) || (key !== "description" ? str(input.description) : "");
+  const fields = otherFields(event.input, key, description);
+  // A change with fields this view does not draw shows them as JSON.
+  const extra = changes !== null && (input.changes as unknown[]).some((c) =>
+    !c || typeof c !== "object" || Object.keys(c).some((k) => !["path", "kind", "diff"].includes(k)));
+  if (extra) fields.unshift(["changes", input.changes]);
   return (
     <>
       {changes?.map((c, i) => (
@@ -2032,49 +2057,72 @@ function RequestBody({ event, clamp }: { event: AgentEvent; clamp: boolean }) {
           <pre className="tool-input diff">{visible(c.diff)}</pre>
         </div>
       ))}
-      {changes === null && <RequestCode text={main ?? inputSummary(event.input, tool)} clamp={clamp && !review} />}
-      {tool === "shell" && str(input.cwd) && (
-        <p className="permission-path muted">
-          in <code>{visible(str(input.cwd))}</code>
-        </p>
+      {main !== null && (
+        <div className="request-main">
+          <pre className="tool-input command">{visible(main)}</pre>
+          {description && description !== main && <p className="permission-desc">{visible(description)}</p>}
+        </div>
       )}
-      {tool === "shell" && input.network != null && (
-        <p className="permission-path">
-          network access <code>{prettyJson(input.network)}</code>
-        </p>
-      )}
-      {description && description !== main && (
-        <p className="permission-desc">
-          <span className="muted">Agent's description: </span>
-          {visible(description)}
-        </p>
-      )}
+      {main === null && description && <p className="permission-desc">{visible(description)}</p>}
+      {!object && <pre className="tool-input command">{typeof event.input === "string" ? visible(event.input) : prettyJson(event.input)}</pre>}
+      <RequestFields fields={fields} />
       {str(event.blocked_path) && (
         <p className="permission-path muted">
           path <code>{visible(str(event.blocked_path))}</code>
         </p>
       )}
-      {review ? (
-        <pre className="tool-input">{prettyJson(event.input)}</pre>
-      ) : (
-        <details>
-          <summary className="muted">input</summary>
-          <pre className="tool-input">{prettyJson(event.input)}</pre>
-        </details>
-      )}
     </>
   );
 }
 
+/** Claude's plan, rendered as markdown, and whatever else its request asks. */
+function PlanBody({ input }: { input: unknown }) {
+  const { plan, rest } = planParts(input);
+  return (
+    <>
+      {plan && (
+        <div className="plan-doc md">
+          <Markdown text={visible(plan)} />
+        </div>
+      )}
+      <RequestFields fields={rest} />
+    </>
+  );
+}
+
+/** A plan request's tool row once answered (or allowed by the mode): one
+ * line, "Plan approved", that opens into the plan. */
+function PlanRow({ item }: { item: Extract<Item, { type: "tool" }> }) {
+  const { plan } = planParts(item.input);
+  return (
+    <ActivityRow
+      className="act-plan"
+      icon={<Icon name="listCheck" />}
+      title={planOutcome(item.approval?.decision)}
+      detail={visible(thoughtLine(plan))}
+      data-event={item.id}
+      data-result={item.result?.id}
+    >
+      <div className="act-plan-body">
+        <PlanBody input={item.input} />
+      </div>
+    </ActivityRow>
+  );
+}
+
+/** The card's "input" control: the open card hands it to the answer row,
+ * so the buttons and it share one line. */
+const InputToggle = createContext<React.ReactNode>(null);
+
 /** A tool request in the chat or the inbox. Open: the compact approval card
- * (#136, #141); answered: one line that opens into the details. */
+ * (#136, #141); answered without a tool row of its own: one line that opens
+ * into the details (#148). */
 export function PermissionCard({
   event,
   decision,
   open,
   answer,
   note,
-  who,
 }: {
   event: AgentEvent;
   decision?: string;
@@ -2082,9 +2130,9 @@ export function PermissionCard({
   answer?: React.ReactNode;
   /** Where else the request can be answered, top right. */
   note?: string;
-  /** Who asks; without it the card says "Wants to …". */
-  who?: string;
 }) {
+  const [raw, setRaw] = useState(false);
+  const rawId = useId();
   if (Array.isArray(event.questions) && event.questions.length) {
     const status = decision === "allow" ? "Answered" : decision === "deny" ? "Skipped" : "Question closed";
     return (
@@ -2097,32 +2145,44 @@ export function PermissionCard({
     );
   }
   const tool = str(event.tool_name);
+  const plan = tool === PLAN_TOOL && event.input !== null && typeof event.input === "object" && !Array.isArray(event.input);
+  const body = plan ? <PlanBody input={event.input} /> : <RequestBody event={event} />;
   if (!open) {
+    const badge = decisionBadge(decision);
     return (
       <details className="permission done" data-event={event.id} data-request={str(event.request_id)}>
         <summary>
-          <span className="tool-name">{visible(tool)}</span>
-          <span className="tool-what">{inputSummary(event.input, tool)}</span>
-          <span className={`permission-decision ${decision ?? "pending"}`}>{decisionLabel[decision ?? ""] ?? "Answered"}</span>
+          <span className="tool-name">{plan ? planOutcome(decision) : requestTool(tool)}</span>
+          <span className="tool-what">{plan ? visible(thoughtLine(planParts(event.input).plan)) : inputSummary(event.input, tool)}</span>
+          {!plan && <Badge tone={badge?.tone}>{badge?.label ?? "Answered"}</Badge>}
         </summary>
-        <div className="permission-body">
-          <RequestBody event={event} clamp={false} />
-        </div>
+        <div className="permission-body">{body}</div>
       </details>
     );
   }
-  const verb = askVerb(tool, event.input);
+  const toggle = (
+    <Pressable className="input-toggle" aria-expanded={raw} aria-controls={rawId} onClick={() => setRaw(!raw)}>
+      input
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m9 18 6-6-6-6" /></svg>
+    </Pressable>
+  );
   return (
-    <div className="permission open" data-event={event.id} data-request={str(event.request_id)}>
+    <div className={`permission open${plan ? " is-plan" : ""}`} data-event={event.id} data-request={str(event.request_id)}>
       <div className="permission-head">
-        <span className="permission-title">Approval needed</span>
+        <span className="permission-title">{plan ? "Plan ready for review" : "Approval needed"}</span>
+        {!plan && <span className="permission-tool">{requestTool(tool)}</span>}
         {note && <span className="permission-note">{note}</span>}
       </div>
-      <p className="permission-ask" title={visible(tool)}>
-        {who ? `${who} wants to ${verb}` : `Wants to ${verb}`}
-      </p>
-      <RequestBody event={event} clamp />
-      {answer ?? <p className="muted">Waiting for approval.</p>}
+      {body}
+      {answer ? (
+        <InputToggle.Provider value={toggle}>{answer}</InputToggle.Provider>
+      ) : (
+        <div className="permission-foot">
+          <p className="muted">Waiting for approval.</p>
+          {toggle}
+        </div>
+      )}
+      {raw && <pre id={rawId} className="tool-input">{prettyJson(event.input)}</pre>}
     </div>
   );
 }

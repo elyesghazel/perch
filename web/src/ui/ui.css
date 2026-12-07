@@ -1090,6 +1090,10 @@ summary.act-head:focus-visible {
   font-size: var(--t-xs);
   font-variant-numeric: tabular-nums;
 }
+.act-badge {
+  display: inline-flex;
+  flex: none;
+}
 .act-spin {
   flex: none;
   width: 0.75rem;

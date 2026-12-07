@@ -14,6 +14,8 @@ export interface ActivityRowProps {
   detail?: ReactNode;
   /** A second line under the title, used by helper agents for their status. */
   sub?: ReactNode;
+  /** A short status before the meta, like how a request was answered. */
+  badge?: ReactNode;
   /** Right-aligned, like a duration. */
   meta?: ReactNode;
   state?: ActivityState;
@@ -34,7 +36,7 @@ function Chevron() {
   );
 }
 
-export function ActivityRow({ icon, title, detail, sub, meta, state = "done", quiet, children, className, ...data }: ActivityRowProps) {
+export function ActivityRow({ icon, title, detail, sub, badge, meta, state = "done", quiet, children, className, ...data }: ActivityRowProps) {
   const opens = children !== undefined && children !== null && children !== false;
   const head = (
     <>
@@ -46,6 +48,7 @@ export function ActivityRow({ icon, title, detail, sub, meta, state = "done", qu
         </span>
         {sub !== undefined && <span className="act-sub">{sub}</span>}
       </span>
+      {badge !== undefined && badge !== null && badge !== false && <span className="act-badge">{badge}</span>}
       {state === "running" && <span className="act-spin" role="status" aria-label="Running" />}
       {meta !== undefined && <span className="act-meta">{meta}</span>}
       {opens && <Chevron />}
