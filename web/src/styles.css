@@ -6418,6 +6418,23 @@ input[type="radio"] {
   margin: 0 0.125rem;
   color: var(--text-3);
 }
+.side-foot .foot-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--s-2);
+  height: var(--h);
+  padding: 0 var(--s-2);
+  border-radius: var(--r);
+  color: var(--text-2);
+  transition: background-color 140ms var(--ease);
+}
+.side-foot .foot-btn:hover:not(:disabled) {
+  background: var(--hover);
+  color: var(--text);
+}
+.side-foot .foot-btn:disabled {
+  opacity: 0.45;
+}
 .side-clients {
   white-space: nowrap;
 }
