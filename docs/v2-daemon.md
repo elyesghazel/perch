@@ -1642,7 +1642,7 @@ one-shot `claude -p --model haiku --no-session-persistence --tools ""
 --setting-sources "" --strict-mcp-config` in the temp folder, falling back to
 the message's first six words; that title is stored with the thread's links and
 survives a restart.
-Generated titles stay in the client display and are removed by history purge. Model responses are text only, and the worktree and shipping
+Generated titles name the thread (clients, `perch ls`, notifications) until a rename and are removed by history purge. Model responses are text only, and the worktree and shipping
 commands still apply their usual validation and confirmation.
 
 Endpoint and key selection are daemon configuration. The request protocol

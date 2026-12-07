@@ -510,7 +510,7 @@ mod tests {
     }
 
     #[test]
-    fn generated_title_is_display_only_and_cannot_reappear_after_purge() {
+    fn generated_title_names_the_thread_and_cannot_reappear_after_purge() {
         use super::super::agent_panes::tests::Harness;
 
         let mut h = Harness::with_store("small-model-purge");
@@ -523,7 +523,7 @@ mod tests {
             .thread_title_done(pane, &id, Some("A private title".into()));
         assert_eq!(h.server.panes[&pane].meta().title, "A private title");
         assert_eq!(h.server.ws_name(wi), workspace);
-        assert_ne!(h.server.panes[&pane].title(), "A private title");
+        assert_eq!(h.server.panes[&pane].title(), "A private title");
         h.server.agent_mut(pane).unwrap().pending_title = true;
         h.server.agents_purge(Some(pane)).unwrap();
         h.server
