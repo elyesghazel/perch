@@ -519,6 +519,8 @@ pub struct AgentPane {
     /// Set while the running turn was started by the user or a room (#36):
     /// its reply may bring other members of the room in.
     pub room: Option<super::rooms::RoomTurn>,
+    /// Room replies this thread's agent has not seen yet (#161).
+    pub unseen: super::rooms::Unseen,
     /// The handoff brief asked for (#57).
     pub brief: Option<Brief>,
     /// `[agents] handoff_at` as a percentage, None when off (#57).
@@ -588,6 +590,7 @@ impl AgentPane {
             window_model: None,
             relaunch: false,
             room: None,
+            unseen: Default::default(),
             brief: None,
             continue_at: None,
             run_args: Vec::new(),
@@ -859,13 +862,16 @@ impl AgentPane {
 
     /// Send a user prompt. Returns the event to record.
     pub fn prompt(&mut self, text: &str) -> Result<Value, String> {
-        self.prompt_with_context(text, "")
+        self.prompt_with_context(text, "", false)
     }
 
+    /// `replies`: the user sent it, so the room replies the agent has not
+    /// seen go along (#161). The event records the user's words only.
     pub(super) fn prompt_with_context(
         &mut self,
         text: &str,
         context: &str,
+        replies: bool,
     ) -> Result<Value, String> {
         let text = text.trim_end();
         if text.trim().is_empty() {
@@ -874,14 +880,21 @@ impl AgentPane {
         if text.len().saturating_add(context.len()) > MAX_PROMPT {
             return Err(format!("prompt longer than {MAX_PROMPT} bytes"));
         }
+        let attached = match replies {
+            true => self
+                .unseen
+                .attach(text, MAX_PROMPT - text.len() - context.len())?,
+            false => None,
+        };
+        let block = attached.as_ref().map_or("", |a| a.block.as_str());
         // Trying again on the same provider: the offer to switch goes away,
         // and the parking episode ends (an automatic resume sets it again).
         self.limit = None;
         self.auto_resumed = None;
-        let sent = if context.is_empty() {
+        let sent = if context.is_empty() && block.is_empty() {
             std::borrow::Cow::Borrowed(text)
         } else {
-            std::borrow::Cow::Owned(format!("{context}{text}"))
+            std::borrow::Cow::Owned(format!("{context}{block}{text}"))
         };
         if self.spec.provider == "codex" || self.spec.provider == "acp" {
             if self.spec.provider == "acp" {
@@ -889,26 +902,37 @@ impl AgentPane {
             } else {
                 self.codex_prompt(&sent)?;
             }
-            self.memory.drop_candidate();
-            self.busy = true;
-            self.subagents.turn_started();
-            self.meters.begin_turn(super::agent_panes::now_ms());
-            return Ok(json!({"kind": "user", "text": text}));
+        } else {
+            self.send(&json!({
+                "type": "user",
+                "message": {"role": "user", "content": sent},
+            }))?;
         }
-        self.send(&json!({
-            "type": "user",
-            "message": {"role": "user", "content": sent},
-        }))?;
         self.memory.drop_candidate();
         self.busy = true;
         self.subagents.turn_started();
         self.meters.begin_turn(super::agent_panes::now_ms());
-        Ok(json!({"kind": "user", "text": text}))
+        Ok(self.sent_user_event(json!({"kind": "user", "text": text}), attached))
+    }
+
+    /// The replies went out: they are seen, and the event says how many.
+    fn sent_user_event(
+        &mut self,
+        mut event: Value,
+        attached: Option<super::rooms::Attached>,
+    ) -> Value {
+        if let Some(attached) = attached {
+            self.unseen = Default::default();
+            event["room_replies"] = attached.count.into();
+        }
+        event
     }
 
     /// Add a user message to the running turn (#80). Claude reads stdin
     /// while it works and takes the message into the turn; Codex has
     /// `turn/steer`. Other providers can't, and the message stays queued.
+    /// The user queued it, so the room replies the agent has not seen go
+    /// along (#161).
     pub fn steer(&mut self, item: &crate::proto::QueuedPrompt) -> Result<Value, String> {
         let text = item.text.trim_end();
         if text.trim().is_empty() {
@@ -920,15 +944,30 @@ impl AgentPane {
         if !self.busy {
             return Err("no turn is running".into());
         }
+        let attached = self.unseen.attach(text, MAX_PROMPT - text.len())?;
+        let sent = match &attached {
+            Some(a) => format!("{}{text}", a.block),
+            None => text.to_string(),
+        };
         match self.spec.provider.as_str() {
-            "codex" => self.codex_steer(item)?,
+            // Codex answers later: a refusal puts these replies back.
+            "codex" => {
+                let taken = match attached {
+                    Some(_) => self.unseen.clone(),
+                    None => Default::default(),
+                };
+                self.codex_steer(item, &sent, taken)?;
+            }
             "claude" => self.send(&json!({
                 "type": "user",
-                "message": {"role": "user", "content": text},
+                "message": {"role": "user", "content": sent},
             }))?,
             other => return Err(format!("{other} can't take a message during a turn")),
         }
-        Ok(json!({"kind": "user", "text": text, "steer": true}))
+        Ok(self.sent_user_event(
+            json!({"kind": "user", "text": text, "steer": true}),
+            attached,
+        ))
     }
 
     /// Claude: ask for the context report, which says where it compacts on
@@ -1917,7 +1956,14 @@ const RESET: &str = "\x1b[0m";
 pub fn render(event: &Value) -> String {
     let text = |key: &str| plain(str_at(event, key).unwrap_or(""));
     match str_at(event, "kind").unwrap_or("") {
-        "user" | "room_user" => format!("\x1b[1;36m> {RESET}{}", text("text")),
+        "user" | "room_user" => match event["room_replies"].as_u64() {
+            Some(n) => format!(
+                "\x1b[1;36m> {RESET}{} {DIM}(+{n} room repl{}){RESET}",
+                text("text"),
+                if n == 1 { "y" } else { "ies" }
+            ),
+            None => format!("\x1b[1;36m> {RESET}{}", text("text")),
+        },
         "delegate_update" => format!("{} · {}: {}", text("title"), text("status"), text("text")),
         "room_reply" => format!(
             "\x1b[1;35m@{}{RESET} {}",

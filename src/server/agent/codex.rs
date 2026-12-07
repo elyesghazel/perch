@@ -56,8 +56,9 @@ enum Call {
     Initialize,
     Thread(ThreadOpen),
     Turn,
-    /// The steered prompt goes back to the queue if Codex refuses it.
-    Steer(crate::proto::QueuedPrompt),
+    /// The steered prompt goes back to the queue if Codex refuses it, and
+    /// the room replies sent with it are unseen again (#161).
+    Steer(crate::proto::QueuedPrompt, crate::server::rooms::Unseen),
     Interrupt,
     Config,
     Limits,
@@ -426,7 +427,12 @@ impl AgentPane {
 
     /// Add input to the running turn with `turn/steer` (#80). Needs the
     /// turn's id, which comes shortly after it starts.
-    pub(super) fn codex_steer(&mut self, item: &crate::proto::QueuedPrompt) -> Result<(), String> {
+    pub(super) fn codex_steer(
+        &mut self,
+        item: &crate::proto::QueuedPrompt,
+        text: &str,
+        unseen: crate::server::rooms::Unseen,
+    ) -> Result<(), String> {
         let Some(turn) = self.codex().turn_id.clone() else {
             return Err("the Codex turn has not started yet; try again in a moment".into());
         };
@@ -435,12 +441,12 @@ impl AgentPane {
             .clone()
             .ok_or("the Codex thread is not open")?;
         self.codex_call(
-            Call::Steer(item.clone()),
+            Call::Steer(item.clone(), unseen),
             "turn/steer",
             json!({
                 "threadId": thread,
                 "expectedTurnId": turn,
-                "input": [{"type": "text", "text": item.text, "text_elements": []}],
+                "input": [{"type": "text", "text": text, "text_elements": []}],
             }),
         )
     }
@@ -773,8 +779,9 @@ impl AgentPane {
             (Call::ResetCredit, Some(e)) => {
                 self.reset_answer = Some(Err(clip(&e, 300)));
             }
-            (Call::Steer(_), None) => {}
-            (Call::Steer(item), Some(e)) => {
+            (Call::Steer(..), None) => {}
+            (Call::Steer(item, unseen), Some(e)) => {
+                self.unseen.restore(unseen);
                 // Back at the head of the queue: it goes out as the next turn.
                 if self.queue.len() < super::super::queue::MAX_QUEUE {
                     self.queue.insert(0, item);

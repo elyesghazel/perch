@@ -257,7 +257,17 @@ pub fn items(events: &[Value]) -> Vec<Item<'_>> {
     for e in events {
         let id = e["id"].as_u64().unwrap_or(0);
         match s(e, "kind") {
-            "user" | "room_user" => out.push(Item::User(s(e, "text"))),
+            "user" | "room_user" => {
+                out.push(Item::User(s(e, "text")));
+                // Room replies the thread's agent had not seen went along (#161).
+                if let Some(n) = e["room_replies"].as_u64().filter(|n| *n > 0) {
+                    let s = if n == 1 { "y" } else { "ies" };
+                    out.push(Item::Notice {
+                        level: "info".into(),
+                        text: format!("with {n} room repl{s}"),
+                    });
+                }
+            }
             // A mentioned profile's reply (#36).
             "room_reply" => out.push(Item::Text(format!(
                 "**@{}**\n\n{}",

@@ -409,7 +409,13 @@ impl Server {
                     if !enter {
                         return err("agent panes take whole prompts (enter: true)");
                     }
-                    return match self.agent_prompt(pane, &text) {
+                    // A shell outside every pane is the user at a terminal.
+                    let sent = if in_pane || from.is_some() {
+                        self.agent_prompt(pane, &text)
+                    } else {
+                        self.outside_agent_prompt(pane, &text)
+                    };
+                    return match sent {
                         Ok(()) => json!({ "ok": true }),
                         Err(e) => err(e),
                     };
