@@ -1,7 +1,9 @@
 //! "No folder" chats (#111): an agent started without a workspace gets a
 //! fresh, empty folder of its own under `[chats] dir`
 //! (`<dir>/<YYYY-MM-DD>-<slug>`), and that folder can later be moved out to
-//! become a workspace. Chat folders are never trusted by perch.
+//! become a workspace. A chat folder counts as trusted while it holds no
+//! project settings (#140): perch made it empty, so there is nothing to ask
+//! about. Settings that appear in it later end that until the user trusts it.
 
 use std::fs::DirBuilder;
 use std::io::ErrorKind;
@@ -15,6 +17,14 @@ use crate::layout::PaneId;
 const MAX_SLUG: usize = 40;
 /// Most `-2`, `-3`... suffixes tried before giving up.
 const MAX_TRIES: u32 = 1000;
+/// What an agent loads from its folder only when the folder is trusted.
+const PROJECT_SETTINGS: &[&str] = &[
+    ".claude",
+    ".mcp.json",
+    ".codex",
+    "CLAUDE.md",
+    "CLAUDE.local.md",
+];
 
 /// `title` as lowercase ASCII letters, digits and single dashes, at most
 /// [`MAX_SLUG`] long; "chat" when nothing is left.
@@ -101,6 +111,23 @@ pub fn create(root: &Path, date: &str, title: &str) -> Result<PathBuf, String> {
         }
     }
     Err(format!("too many chats named {base}"))
+}
+
+/// Whether `dir` is a chat folder directly in `root` (named like one, not a
+/// symlink) that holds none of the [`PROJECT_SETTINGS`] (#140).
+pub fn clean_chat(root: &Path, dir: &Path) -> bool {
+    let (Ok(root), Ok(meta)) = (root.canonicalize(), std::fs::symlink_metadata(dir)) else {
+        return false;
+    };
+    let Ok(dir) = dir.canonicalize() else {
+        return false;
+    };
+    meta.is_dir()
+        && is_chat_name(dir.file_name())
+        && dir.parent() == Some(root.as_path())
+        && PROJECT_SETTINGS
+            .iter()
+            .all(|name| std::fs::symlink_metadata(dir.join(name)).is_err())
 }
 
 /// Today in the daemon's local time, `YYYY-MM-DD`.
@@ -232,10 +259,15 @@ impl Server {
         self.cfg.chats.resolved()
     }
 
-    /// A fresh folder for a "No folder" chat. Not trusted: nothing here
-    /// touches the trusted folder list.
+    /// A fresh folder for a "No folder" chat. Nothing here touches the
+    /// trusted folder list: the folder is trusted while it is clean.
     pub(super) fn new_chat_dir(&self, title: &str) -> Result<PathBuf, String> {
         create(&self.chats_dir()?, &today(), title)
+    }
+
+    /// `dir` is a chat folder without project settings (#140).
+    pub(super) fn clean_chat(&self, dir: &Path) -> bool {
+        self.chats_dir().is_ok_and(|root| clean_chat(&root, dir))
     }
 
     /// Panes that still run in (or would restart in) `dir`.

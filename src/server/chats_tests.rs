@@ -1,4 +1,4 @@
-//! "No folder" chats (#111): each gets a fresh, untrusted folder under
+//! "No folder" chats (#111): each gets a fresh folder under
 //! `[chats] dir`, clients learn where that is, and a chat folder moves out
 //! to become a workspace only when nothing runs in it.
 
@@ -144,7 +144,7 @@ fn clients_are_told_where_chats_live() {
 }
 
 #[test]
-fn a_no_folder_chat_starts_in_a_fresh_untrusted_folder() {
+fn a_no_folder_chat_starts_in_a_fresh_trusted_folder() {
     let (mut h, root) = harness("chats-spawn");
     h.server
         .command(0, chat_agent(Some("Fix the build!"), Some("hi")))
@@ -158,15 +158,15 @@ fn a_no_folder_chat_starts_in_a_fresh_untrusted_folder() {
     assert!(dir.is_dir());
     assert!(
         !h.server.trust.contains(&dir),
-        "chat folders are never trusted"
+        "chat folders never join the trusted list"
     );
+    // A clean chat folder counts as trusted (#140): no banner, no note.
+    let meta = h.server.panes[&pane].meta().agent.unwrap();
+    assert!(!meta.untrusted);
     assert!(
-        !h.server.panes[&pane]
-            .agent
-            .as_ref()
-            .unwrap()
-            .spec
-            .project_settings
+        !h.kinds(pane).iter().any(|k| k == "notice"),
+        "{:?}",
+        h.kinds(pane)
     );
 
     // No title: the prompt's first line names it; the same name gets -2.
@@ -197,6 +197,48 @@ fn a_no_folder_chat_starts_in_a_fresh_untrusted_folder() {
 }
 
 #[test]
+fn project_settings_written_into_a_chat_folder_are_not_loaded_without_asking() {
+    let (mut h, root) = harness("chats-settings-later");
+    h.server
+        .command(0, chat_agent(Some("Notes"), None))
+        .unwrap();
+    let pane = *h.server.panes.keys().max().unwrap();
+    let dir = agent_cwd(&h, pane);
+    let spec = h.server.panes[&pane].agent.as_ref().unwrap().spec.clone();
+    assert!(h.server.folder_trusted(&spec));
+    for name in [".claude", ".mcp.json", ".codex", "CLAUDE.md"] {
+        let path = dir.join(name);
+        std::fs::write(&path, "{}").unwrap();
+        assert!(!h.server.folder_trusted(&spec), "{name}");
+        std::fs::remove_file(&path).unwrap();
+    }
+    std::fs::create_dir(dir.join(".claude")).unwrap();
+    std::fs::write(dir.join(".claude/settings.json"), "{}").unwrap();
+    assert!(!h.server.folder_trusted(&spec));
+    // The next start runs without them and the pane asks again.
+    h.server.agent_mut(pane).unwrap().kill();
+    h.server.agent_prompt(pane, "hello").unwrap();
+    h.pump("reply", |s| s.panes[&pane].reply.is_some());
+    assert!(h.server.panes[&pane].meta().agent.unwrap().untrusted);
+
+    // Only folders perch names like chats, directly in the chats folder.
+    let mut other = spec.clone();
+    for path in [
+        root.join("notes"),
+        root.join(format!("{}-a", chats::today())).join("sub"),
+    ] {
+        std::fs::create_dir_all(&path).unwrap();
+        other.cwd = Some(path);
+        assert!(!h.server.folder_trusted(&other));
+    }
+    let link = root.join(format!("{}-link", chats::today()));
+    symlink(h.dir.join("chats-elsewhere"), &link).unwrap();
+    std::fs::create_dir(h.dir.join("chats-elsewhere")).unwrap();
+    other.cwd = Some(link);
+    assert!(!h.server.folder_trusted(&other));
+}
+
+#[test]
 fn without_the_chat_flag_an_agent_still_needs_a_folder() {
     let (mut h, root) = harness("chats-no-flag");
     let mut cmd = chat_agent(None, None);
@@ -216,6 +258,8 @@ fn a_chat_moves_out_only_when_nothing_runs_in_it() {
         .unwrap();
     let pane = *h.server.panes.keys().max().unwrap();
     let dir = agent_cwd(&h, pane);
+    let mut spec = h.server.panes[&pane].agent.as_ref().unwrap().spec.clone();
+    assert!(h.server.folder_trusted(&spec));
     std::fs::write(dir.join("draft.md"), "x").unwrap();
     let dest = h.dir.join("project");
 
@@ -248,6 +292,11 @@ fn a_chat_moves_out_only_when_nothing_runs_in_it() {
     assert!(canon.join("draft.md").is_file());
     assert!(!dir.exists());
     assert!(!h.server.trust.contains(&canon));
+    spec.cwd = Some(canon);
+    assert!(
+        !h.server.folder_trusted(&spec),
+        "a moved chat is not trusted"
+    );
 }
 
 #[test]
