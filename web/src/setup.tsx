@@ -18,7 +18,7 @@ import type {
 import { SuggestedProviders } from "./provider-install";
 import { Qr, RemoteSetup, useRemote } from "./remote";
 import { leaveRemoteWarning, pairOffer, shareablePairUrl, type RemoteChoice } from "./remote-pair";
-import { Button, Dialog, Pressable, RadioCard } from "./ui";
+import { Button, Dialog, Pressable, RadioCard, Select } from "./ui";
 
 type Ask = (req: Request) => Promise<ReplyResult>;
 type Target = "claude" | "codex" | "tailscale";
@@ -406,13 +406,13 @@ function Defaults({
         <div className="wzd-fields">
           <label className="set-field">
             <span>Start new workspaces with</span>
-            <select value={preset} onChange={(e) => setPreset(e.target.value)}>
+            <Select value={preset} onChange={(e) => setPreset(e.target.value)}>
               {presets.presets.map((p) => (
                 <option key={p.name} value={p.name}>
                   {p.name}
                 </option>
               ))}
-            </select>
+            </Select>
           </label>
           {chosen?.agent && (
             <>
@@ -428,14 +428,14 @@ function Defaults({
               </label>
               <label className="set-field">
                 <span>Permission mode</span>
-                <select value={mode} onChange={(e) => setMode(e.target.value)}>
+                <Select value={mode} onChange={(e) => setMode(e.target.value)}>
                   <option value="">The CLI&apos;s default</option>
                   {modes.map((m) => (
                     <option key={m.key} value={m.key}>
                       {m.name}
                     </option>
                   ))}
-                </select>
+                </Select>
               </label>
             </>
           )}

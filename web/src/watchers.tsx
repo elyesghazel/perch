@@ -3,7 +3,7 @@ import { type FormEvent, useEffect, useRef, useState } from "react";
 
 import { visible } from "./agent";
 import type { PaneId, ReplyResult, Request, WatcherItem, WatcherMeta, WatcherSource, WatcherSpec } from "./protocol";
-import { Button, Pressable } from "./ui";
+import { Button, Pressable, Select } from "./ui";
 
 const sources = {
   github_issues: "GitHub issues",
@@ -399,14 +399,14 @@ function WatcherForm({ initial, presets, missing, disabled, save, cancel }: {
           <input required maxLength={80} value={spec.name} onChange={(event) => update({ name: event.target.value })} />
         </label>
         <label>Source
-          <select value={source.type} onChange={(event) => {
+          <Select value={source.type} onChange={(event) => {
             const type = event.target.value as WatcherSource["type"];
             setNewSecret(false);
             update({ source: newSource(type), gate: asksFirst(type) ? "ask" : spec.gate,
               result: { kind: "none", review: true } });
           }}>
             {Object.entries(sources).map(([value, name]) => <option key={value} value={value}>{name}</option>)}
-          </select>
+          </Select>
         </label>
       </div>
       {github && <label>Repository
@@ -451,11 +451,11 @@ function WatcherForm({ initial, presets, missing, disabled, save, cancel }: {
       </div>
       <div className="sched-row">
         <label>Agent preset
-          <select required value={action.preset} onChange={(event) => update({ action: { ...action, preset: event.target.value } })}>
+          <Select required value={action.preset} onChange={(event) => update({ action: { ...action, preset: event.target.value } })}>
             <option value="">Choose a preset</option>
             {Array.from(new Set([...presets, action.preset])).filter(Boolean).map((preset) =>
               <option key={preset}>{preset}</option>)}
-          </select>
+          </Select>
         </label>
         <label className="grow">Working folder
           <input required value={action.cwd} placeholder="/srv/project"
@@ -473,13 +473,13 @@ function WatcherForm({ initial, presets, missing, disabled, save, cancel }: {
       </label>
       <div className="sched-row">
         <label>Start
-          <select value={spec.gate} onChange={(event) => update({ gate: event.target.value as WatcherSpec["gate"] })}>
+          <Select value={spec.gate} onChange={(event) => update({ gate: event.target.value as WatcherSpec["gate"] })}>
             <option value="ask">Ask in inbox</option>
             <option value="auto" disabled={asksFirst(source.type)}>Start automatically</option>
-          </select>
+          </Select>
         </label>
         <label>Result
-          <select value={output.kind} onChange={(event) => {
+          <Select value={output.kind} onChange={(event) => {
             const kind = event.target.value as WatcherSpec["result"]["kind"];
             update({ result: { ...output, kind }, action: { ...action, worktree: kind === "pr" || action.worktree } });
           }}>
@@ -489,7 +489,7 @@ function WatcherForm({ initial, presets, missing, disabled, save, cancel }: {
               <option value="comment">Post GitHub comment</option>
             )}
             {github && <option value="pr">Open pull request</option>}
-          </select>
+          </Select>
         </label>
       </div>
       {(output.kind === "comment" || output.kind === "pr") && <label className="check">

@@ -4,7 +4,7 @@
 
 import { createContext, useContext, useState } from "react";
 import { type FieldValue, MAX_TEXT, type Widget, checklistAnswer, formAnswer, initialValue } from "./widgets";
-import { Button } from "./ui";
+import { Button, Select } from "./ui";
 
 export interface WidgetAnswer {
   /** Sends text as the person's next prompt; resolves to an error, or null. */
@@ -146,9 +146,9 @@ function Form({ widget, off, send }: { widget: Extract<Widget, { type: "form" }>
             <>
               <span>{f.name}</span>
               {f.kind === "select" ? (
-                <select value={String(values[i])} disabled={off} onChange={(e) => set(i, e.target.value)}>
+                <Select value={String(values[i])} disabled={off} onChange={(e) => set(i, e.target.value)}>
                   {f.options.map((o) => <option key={o} value={o}>{o}</option>)}
-                </select>
+                </Select>
               ) : f.kind === "range" ? (
                 <span className="widget-range">
                   <input type="range" min={f.min} max={f.max} step={f.step} value={String(values[i])} disabled={off}

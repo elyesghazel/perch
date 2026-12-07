@@ -9,7 +9,7 @@ import { Icon } from "./icons";
 import type { ForwardedPort, PaneId } from "./protocol";
 import { type PanePorts, normalPath, portAddress, portUrl, samePorts } from "./ports";
 import { visible } from "./visible";
-import { Button, IconButton, Pressable } from "./ui";
+import { Button, IconButton, Pressable, Select } from "./ui";
 
 /** How often a shown pane's ports are listed. */
 const POLL_MS = 3_000;
@@ -174,13 +174,13 @@ export function PortPreview({
             enterKeyHint="go"
           />
         </form>
-        <select className="port-pick" value={port} aria-label="Port" onChange={(event) => onPort(Number(event.target.value))}>
+        <Select className="port-pick" value={port} aria-label="Port" onChange={(event) => onPort(Number(event.target.value))}>
           {choices.map((p) => (
             <option key={p.port} value={p.port}>
               {portLabel(p)}
             </option>
           ))}
-        </select>
+        </Select>
         <IconButton className="preview-button" aria-label="Open in a new tab" title="Open in a new tab"
           disabled={!listening || !url} onClick={() => url && window.open(url, "_blank", "noopener,noreferrer")}>
           <Icon name="external" />

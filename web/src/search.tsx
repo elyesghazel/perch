@@ -7,7 +7,7 @@ import { providerName, visible } from "./agent";
 import { Icon } from "./icons";
 import type { ProjectView } from "./model";
 import type { ReplyResult, Request, SearchHit, SearchQuery, SearchReply } from "./protocol";
-import { Button, Pressable } from "./ui";
+import { Button, Pressable, Select } from "./ui";
 
 const kindLabel: Record<string, string> = {
   user: "Prompt",
@@ -182,13 +182,13 @@ export function SearchView({
               FTS5
             </Pressable>
           </div>
-          <select value={filters.provider} onChange={(e) => set({ provider: e.target.value })} aria-label="Provider">
+          <Select value={filters.provider} onChange={(e) => set({ provider: e.target.value })} aria-label="Provider">
             <option value="">All providers</option>
             <option value="claude">Claude</option>
             <option value="codex">Codex</option>
             <option value="acp">ACP agents</option>
-          </select>
-          <select value={filters.where} onChange={(e) => set({ where: e.target.value })} aria-label="Where">
+          </Select>
+          <Select value={filters.where} onChange={(e) => set({ where: e.target.value })} aria-label="Where">
             <option value="">Everywhere</option>
             {projects.flatMap((p) =>
               p.workspaces.map((w) => (
@@ -204,7 +204,7 @@ export function SearchView({
                 </optgroup>
               )),
             )}
-          </select>
+          </Select>
           <label className="search-date">
             <span className="faint">From</span>
             <input type="date" value={filters.from} max={filters.to || undefined} onChange={(e) => set({ from: e.target.value })} />

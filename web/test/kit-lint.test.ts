@@ -25,6 +25,11 @@ test("no screen has a raw <button>", () => {
   assert.deepEqual(offenders(/<button(\s|>|$)|createElement\(\s*["'`]button/), []);
 });
 
+test("no screen has a raw <select>", () => {
+  // A native select is drawn by the platform and clips its value in WebKitGTK (#125).
+  assert.deepEqual(offenders(/<select(\s|>|$)|createElement\(\s*["'`]select/), []);
+});
+
 test("button, icon button and chip styles come from the kit's components", () => {
   // className="button …", className={`icon-btn …`} and the like.
   assert.deepEqual(offenders(/className=(\{\s*)?["'`]([^"'`]*\s)?(button|icon-btn|chip|a-switch)(\s[^"'`]*)?["'`$]/), []);
