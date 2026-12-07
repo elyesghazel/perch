@@ -371,8 +371,7 @@ impl Session {
             return false;
         }
         self.size = (rows, cols);
-        self.parser
-            .set_size(rows.try_into().unwrap(), cols.try_into().unwrap());
+        crate::reflow::resize(self.parser.screen_mut(), rows, cols);
         self.epoch = self.epoch.wrapping_add(1);
         self.replay.clear();
         self.epoch_base = if self.parser.callbacks().synchronized {

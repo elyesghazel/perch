@@ -886,6 +886,59 @@ fn device_queries_are_answered_on_the_pty() {
     session.kill();
 }
 
+/// #130: narrowing a pane and widening it again keeps the text, in the
+/// daemon's screen and in what a client attaching afterwards gets.
+#[test]
+fn resize_narrow_then_wide_keeps_text() {
+    let (send, _events) = mpsc::sync_channel(8);
+    let mut session = Session::spawn(
+        1,
+        "test",
+        SpawnSpec {
+            command: &["/bin/true".into()],
+            cwd: None,
+            env: vec![],
+        },
+        5,
+        95,
+        100,
+        send,
+    )
+    .unwrap();
+    session.reap();
+    let long = (0..90)
+        .map(|n| char::from(b'a' + n % 26))
+        .collect::<String>();
+    session.process(format!("{long}\r\nshort\r\n$ ").as_bytes());
+    let before = session.parser.screen().contents();
+
+    assert!(session.resize(5, 46));
+    assert!(session.screen_text(5).contains("short"));
+    assert!(session.resize(5, 95));
+    assert_eq!(session.parser.screen().contents(), before);
+    assert_eq!(session.parser.screen().cursor_position(), (2, 2));
+
+    let (begin, snapshot) = session.snapshot().unwrap();
+    let (
+        ServerMsg::SnapshotBegin {
+            rows, cols, epoch, ..
+        },
+        ServerMsg::Snapshot { offset, bytes, .. },
+    ) = (begin, snapshot)
+    else {
+        panic!()
+    };
+    let mut view = PaneView::new(session.meta());
+    view.begin_snapshot(Resume { epoch, offset }, rows, cols);
+    view.apply_snapshot(offset, &bytes);
+    assert_eq!(view.parser.screen().contents(), before);
+
+    // A TUI view following the size keeps the text as well.
+    view.resize(epoch + 1, 5, 46);
+    view.resize(epoch + 2, 5, 95);
+    assert_eq!(view.parser.screen().contents(), before);
+}
+
 #[test]
 fn attach_snapshot_restores_scrollback_and_both_terminal_grids() {
     let (send, _events) = mpsc::sync_channel(8);

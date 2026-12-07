@@ -33,6 +33,8 @@ mod proto;
 #[cfg(unix)]
 mod protocol_version;
 #[cfg(unix)]
+mod reflow;
+#[cfg(unix)]
 mod server;
 #[cfg(unix)]
 mod settings;
