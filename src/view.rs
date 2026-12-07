@@ -66,8 +66,7 @@ impl PaneView {
             let size = (rows.max(1), cols.max(1));
             let (current_rows, current_cols) = self.parser.screen().size();
             if size != (current_rows.get(), current_cols.get()) {
-                self.parser
-                    .set_size(size.0.try_into().unwrap(), size.1.try_into().unwrap());
+                crate::reflow::resize(self.parser.screen_mut(), size.0, size.1);
             }
             position.epoch = epoch;
         }
