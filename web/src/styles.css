@@ -2069,6 +2069,100 @@ code {
 .preview-header > .icon-btn {
   flex: none;
 }
+/* The open file follows a working agent (#37). */
+.preview-live {
+  flex: none;
+  padding: 0 var(--s-2);
+  border-radius: var(--r-pill);
+  corner-shape: round;
+  background: var(--ok-soft);
+  color: var(--ok);
+  font-size: var(--t-xs);
+  line-height: var(--h-xs);
+}
+
+/* Inline agent widgets (#37). */
+.widget {
+  display: grid;
+  gap: var(--s-2);
+  margin: var(--s-2) 0;
+  padding: var(--s-3) var(--s-4);
+  border-radius: var(--r-lg);
+  background: var(--raised);
+  box-shadow: inset 0 0 0 1px var(--line);
+}
+.widget p {
+  margin: 0;
+}
+.widget-from {
+  font-size: var(--t-xs);
+}
+.widget-prompt {
+  font-weight: 500;
+}
+.widget-note {
+  font-size: var(--fs-s);
+}
+.widget-options {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--s-2);
+}
+.widget-fields {
+  display: grid;
+  justify-items: start;
+  gap: var(--s-2);
+}
+.widget-field {
+  display: grid;
+  gap: var(--s-1);
+  width: 100%;
+  max-width: 22.5rem;
+}
+.widget-check,
+.widget-range,
+.widget-progress {
+  display: flex;
+  align-items: center;
+  gap: var(--s-2);
+}
+.widget-range input,
+.widget-progress progress {
+  flex: 1;
+}
+.widget-progress progress {
+  accent-color: var(--ok);
+}
+.widget .widget-bars {
+  display: grid;
+  gap: var(--s-1);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.widget .widget-bars li {
+  display: grid;
+  grid-template-columns: minmax(3.75rem, 30%) 1fr auto;
+  align-items: center;
+  gap: var(--s-2);
+  margin: 0;
+}
+.widget-bar-label {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.widget-bar-track {
+  height: var(--s-2);
+  border-radius: var(--r-xs);
+  background: var(--line);
+  overflow: hidden;
+}
+.widget-bar-fill {
+  display: block;
+  height: 100%;
+  background: var(--ok);
+}
 .preview-body {
   flex: 1;
   min-height: 0;
@@ -6658,6 +6752,10 @@ input[type="radio"] {
   align-items: center;
   justify-content: space-between;
   gap: 1rem;
+}
+.shortcut-actions {
+  display: flex;
+  gap: var(--s-2);
 }
 .keys-head h2 {
   margin: 0;

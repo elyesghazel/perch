@@ -253,6 +253,14 @@ kbd {
   height: 0.625rem;
   opacity: 0.7;
 }
+/* A bare Pressable that reads as a link inside a sentence. */
+.link-btn {
+  padding: 0;
+  color: var(--text);
+  font-weight: 500;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
 /* A chip in a state that needs care, e.g. Bypass. */
 .chip.is-bad,
 .chip.is-bad:not(:disabled):hover,
