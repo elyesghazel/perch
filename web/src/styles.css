@@ -2541,31 +2541,127 @@ code {
   color: var(--need);
   font-weight: 500;
 }
+.permission-tool {
+  min-width: 0;
+  color: var(--text-2);
+  overflow-wrap: anywhere;
+}
+.permission-tool::before {
+  content: "·";
+  margin-right: var(--s-2);
+  color: var(--text-3);
+}
 .permission-note {
+  flex: none;
   margin-left: auto;
   color: var(--text-3);
   font-size: var(--t-xs);
   text-align: right;
 }
-.permission-ask {
-  color: var(--text);
-}
-.request-code {
+/* The command once, whole and wrapped (a long one scrolls, never clips),
+ * the agent's own words for it muted underneath. */
+.request-main {
   display: grid;
-  justify-items: start;
   gap: var(--s-1);
   min-width: 0;
 }
-.request-code > .tool-input {
-  width: 100%;
+.permission .request-main > .tool-input,
+.permission.open > .tool-input.command {
   padding: var(--s-2) var(--s-3);
 }
-.permission .tool-input.command.clamped {
-  display: -webkit-box;
-  -webkit-box-orient: vertical;
-  -webkit-line-clamp: 3;
-  line-clamp: 3;
-  overflow: hidden;
+.permission .permission-desc {
+  color: var(--text-3);
+  font-size: var(--fs-s);
+}
+/* Every other field of the input: short ones inline, long ones as blocks. */
+.request-fields {
+  display: grid;
+  gap: var(--s-1);
+  margin: 0;
+  min-width: 0;
+  font-size: var(--fs-s);
+}
+.request-fields > div {
+  display: flex;
+  align-items: baseline;
+  gap: var(--s-2);
+  min-width: 0;
+}
+.request-fields > div.is-block {
+  display: grid;
+  gap: var(--s-1);
+}
+.request-fields dt {
+  flex: none;
+  color: var(--text-3);
+  font-family: var(--f-mono);
+  font-size: var(--t-xs);
+}
+.request-fields dd {
+  min-width: 0;
+  margin: 0;
+  color: var(--text);
+  overflow-wrap: anywhere;
+}
+.request-fields dd > code {
+  font-family: var(--f-mono);
+  font-size: var(--t-xs);
+}
+/* "input ▸" ends the answer row; it opens the raw JSON under the card. */
+.permission-foot {
+  display: flex;
+  align-items: center;
+  gap: var(--s-2);
+}
+.permission .input-toggle {
+  display: inline-flex;
+  margin-left: auto;
+  align-items: center;
+  gap: var(--s-1);
+  height: var(--h-sm);
+  padding: 0 var(--s-1);
+  border-radius: var(--r-sm);
+  color: var(--text-3);
+  font-size: var(--fs-s);
+}
+.permission .input-toggle:hover {
+  background: var(--hover);
+  color: var(--text-2);
+}
+.permission .input-toggle svg {
+  width: 0.75rem;
+  height: 0.75rem;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  transition: transform var(--fast) var(--ease);
+}
+.permission .input-toggle[aria-expanded="true"] svg {
+  transform: rotate(90deg);
+}
+/* A plan to approve (#148): Claude's markdown, read like a reply. */
+.plan-doc {
+  max-height: 24rem;
+  overflow: auto;
+  padding: var(--s-3) var(--s-4);
+  border-radius: var(--r);
+  background: var(--inset);
+  box-shadow: inset 0 0 0 1px var(--line);
+  color: var(--text);
+  font-size: var(--fs);
+  line-height: 1.55;
+  overflow-wrap: anywhere;
+}
+.act-plan .act-detail {
+  font-family: inherit;
+  font-size: var(--fs-s);
+}
+.act-plan-body {
+  display: grid;
+  gap: var(--s-2);
+  min-width: 0;
 }
 /* Answered: one line like a tool row, opening into the details. */
 .permission.done {
@@ -2599,9 +2695,8 @@ code {
   text-overflow: ellipsis;
   color: var(--text-2);
 }
-.permission.done > summary .permission-decision {
+.permission.done > summary .k-badge {
   flex: none;
-  font-size: var(--t-xs);
 }
 .permission-body {
   display: grid;
@@ -2665,17 +2760,6 @@ code {
 }
 .permission-path {
   font-size: var(--fs-s);
-}
-.permission-decision {
-  font-size: var(--fs-s);
-}
-.permission-decision.allow,
-.permission-decision.always {
-  color: var(--ok);
-}
-.permission-decision.deny,
-.permission-decision.lost {
-  color: var(--bad);
 }
 .permission-actions {
   display: grid;

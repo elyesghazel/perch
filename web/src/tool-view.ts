@@ -87,6 +87,8 @@ export function toolView(name: string, input: unknown, summary: string): ToolVie
     case "todowrite":
     case "update_plan":
       return { icon: "listCheck", label: "Updated the plan", what: "" };
+    case "exitplanmode":
+      return { icon: "listCheck", label: "Plan", what: thoughtLine(field(input, "plan")) };
     case "askuserquestion":
       return { icon: "chat", label: "Asked", what: summary };
     case "subagenthandback": {
