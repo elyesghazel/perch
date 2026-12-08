@@ -1,14 +1,14 @@
-// Below 720 px: the inbox first, the overview, the agent tree, and one
-// terminal at a time with a key bar for the keys a phone keyboard lacks.
+// Below 720 px: four tabs (Overview, Threads, Inbox, Automations), and one
+// thread or terminal at a time with a key bar for the keys a phone keyboard lacks.
 
 import { type ReactNode, type PointerEvent as ReactPointerEvent } from "react";
-import { Icon, type IconName, Logo } from "./icons";
+import { Icon, type IconName } from "./icons";
 import { activity, activityLabel } from "./model";
 import { PaneBox, type PaneHost, PaneThreadMenu } from "./panes";
 import type { PaneId, PaneMeta } from "./protocol";
 import { BypassBadge } from "./modes";
 import { useThreadTitle } from "./thread-titles";
-import { IconButton, Pressable } from "./ui";
+import { Button, IconButton, Pressable } from "./ui";
 
 export type PhoneView = "home" | "inbox" | "overview" | "watchers" | "agents" | "search" | "term";
 
@@ -41,6 +41,7 @@ interface PhoneProps {
   /** The open diff panel (#41), shown over the terminal. */
   diff?: ReactNode;
   onPalette(): void;
+  onSettings(): void;
   banners: ReactNode;
   dialogs: ReactNode;
 }
@@ -63,22 +64,21 @@ const keepFocus = (event: ReactPointerEvent) => event.preventDefault();
 export function Phone(props: PhoneProps) {
   const titleOf = useThreadTitle();
   const { view, current } = props;
+  // The redesign's four tabs (#162). New task and History open from the
+  // Threads header, a thread from its row.
   const tabs: { id: PhoneView; label: string; icon: IconName; count?: number }[] = [
-    { id: "inbox", label: "Inbox", icon: "inbox", count: props.inboxCount },
-    { id: "home", label: "New", icon: "plus" },
     { id: "overview", label: "Overview", icon: "grid" },
-    { id: "watchers", label: "Watchers", icon: "clock" },
-    { id: "agents", label: "Agents", icon: "users" },
-    { id: "search", label: "History", icon: "chat" },
-    { id: "term", label: "Terminal", icon: "term" },
+    { id: "agents", label: "Threads", icon: "chat" },
+    { id: "inbox", label: "Inbox", icon: "inbox", count: props.inboxCount },
+    { id: "watchers", label: "Automations", icon: "bolt" },
   ];
   const state = current ? activity(current) : "idle";
   const titles: Record<PhoneView, string> = {
     home: "New task",
     inbox: "Inbox",
     overview: "Overview",
-    watchers: "Watchers",
-    agents: "Agents",
+    watchers: "Automations",
+    agents: "Threads",
     search: "History",
     term: "Terminal",
   };
@@ -95,7 +95,7 @@ export function Phone(props: PhoneProps) {
     <div className={`phone view-${view}`}>
       {view === "term" && current ? (
         <header className="ph-head ph-head-term">
-          <IconButton aria-label="Back to agents" onClick={() => props.onView("agents")}>
+          <IconButton aria-label="Back to threads" onClick={() => props.onView("agents")}>
             <Icon name="back" />
           </IconButton>
           <div className="ph-title-s">
@@ -113,12 +113,26 @@ export function Phone(props: PhoneProps) {
           <span className="ph-title">{titles[view]}</span>
           {view === "inbox" && props.inboxCount > 0 && <span className="count">{props.inboxCount}</span>}
           <span className="spacer" />
-          {props.usage}
-          <span className="ph-env">
-            <Logo />
-            {props.env}
-          </span>
-          {menu}
+          {view === "agents" ? (
+            <>
+              <IconButton aria-label="History" title="Search old threads" onClick={() => props.onView("search")}>
+                <Icon name="clock" />
+              </IconButton>
+              {menu}
+              <Button variant="primary" className="ph-new" onClick={() => props.onView("home")}>
+                <Icon name="plus" />
+                New
+              </Button>
+            </>
+          ) : (
+            <>
+              {props.usage}
+              {menu}
+              <IconButton aria-label="Settings" title={`Settings on ${props.env}`} onClick={props.onSettings}>
+                <Icon name="gear" />
+              </IconButton>
+            </>
+          )}
         </header>
       )}
       {props.banners}

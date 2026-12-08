@@ -72,7 +72,7 @@ import { Icon, type IconName, Logo } from "./icons";
 import { SearchView } from "./search";
 import { type DeskView, Sidebar, type SidebarProps, shortPath } from "./sidebar";
 import { SideEdge, useSideSize } from "./side-resize";
-import { type WatchSelection, roomRows, watchRows } from "./side-rows";
+import { type WatchSelection, roomRows, when } from "./side-rows";
 import { askMention } from "./mention-ask";
 import { useMemoryCount } from "./memory";
 import { EnvStatus, Machines, useEnvironments } from "./env-view";
@@ -84,7 +84,7 @@ import type { PrInfo } from "./ship";
 import { safeUrl } from "./ship-parse";
 import { statusCounters } from "./status-counts";
 import { FIELD_SELECTOR, keyboardUp, PHONE_QUERY, viewportVars } from "./viewport";
-import { Button, Count, Dialog, Field, IconButton, Input, Pressable, RadioCard } from "./ui";
+import { Button, Chip, Dialog, Field, IconButton, Input, Kbd, NavTabs, Pressable, RadioCard, StatusTag } from "./ui";
 
 export function App() {
   const [pairLink, setPairLink] = useState(() => {
@@ -306,7 +306,7 @@ function Session({ name, openHome, systemLight, onRetry, onPaired }: SessionProp
     };
   }, [appearance]);
   const bindings = useMemo(() => keymapFor(prefs.shortcuts), [prefs.shortcuts]);
-  const [phoneView, setPhoneView] = useState<PhoneView>(openHome ? "home" : "inbox");
+  const [phoneView, setPhoneView] = useState<PhoneView>(openHome ? "home" : "overview");
   const [deskView, setDeskView] = useState<DeskView>(openHome ? "home" : "panes");
   const [schedules, setSchedules] = useState<ScheduleMeta[] | null>(null);
   const [newSchedule, setNewSchedule] = useState(false);
@@ -1228,16 +1228,15 @@ function Session({ name, openHome, systemLight, onRetry, onPaired }: SessionProp
     if (phone) setPhoneView(next === "panes" ? "term" : next);
   }
 
+  function openMemory() {
+    setSettingsAt("memory");
+    setDialog("settings");
+  }
+
   /** The watchers view: one item's detail, or all of them. */
   function showWatchers(selection: WatchSelection | null) {
     setWatching(selection);
     show("watchers");
-  }
-
-  function newWatch(kind: WatcherCreate) {
-    showWatchers(null);
-    if (watchers) setNewWatcher(kind);
-    else setNewSchedule(true);
   }
 
   const canEditProfiles = features.includes("profile_edit");
@@ -2328,23 +2327,9 @@ function Session({ name, openHome, systemLight, onRetry, onPaired }: SessionProp
           setHomeKey({ chat: true });
         }
       : undefined,
-    memories,
-    onMemory: () => {
-      setSettingsAt("memory");
-      setDialog("settings");
-    },
     rooms: features.includes("rooms") ? roomRows(projects, activity, moreUrgent) : null,
     onNewRoom: () => void newRoom(),
-    watch: watchers || schedules
-      ? {
-          rows: watchRows(watchers, schedules, now * 1000),
-          selected: detail,
-          context: watchContext,
-          onOpen: (row) => showWatchers({ kind: row.kind, id: row.id }),
-          onNew: () => newWatch("form"),
-          onDescribe: watchers ? () => newWatch("describe") : undefined,
-        }
-      : null,
+    keys: { newTask: kb("new-task"), search: kb("palette") },
     onSettings: () => setDialog("settings"),
     clients: status.kind === "live" ? clients : null,
     footer: notify,
@@ -2412,6 +2397,7 @@ function Session({ name, openHome, systemLight, onRetry, onPaired }: SessionProp
           search={search}
           diff={canDiff && diffOpen && workspace ? diffPanel(workspace.id) : undefined}
           onPalette={() => setDialog("palette")}
+          onSettings={() => setDialog("settings")}
           banners={banners}
           dialogs={<>{dialogs}{contextOverlay}</>}
         />
@@ -2430,17 +2416,10 @@ function Session({ name, openHome, systemLight, onRetry, onPaired }: SessionProp
     }),
   );
   const counters = statusCounters(allPanes);
+  const nextRun = (schedules ?? [])
+    .flatMap((schedule) => (schedule.enabled && schedule.next_run !== undefined ? [schedule.next_run] : []))
+    .sort((a, b) => a - b)[0];
   const project = projects.find((p) => p.workspaces.some((w) => w.ws.id === wsId));
-  const crumb =
-    deskView === "inbox"
-      ? "Inbox"
-      : deskView === "overview"
-        ? "All agents"
-        : deskView === "watchers"
-          ? "Watchers"
-        : deskView === "search"
-          ? "Search"
-          : (wsLabel ?? "No workspace");
 
   return (
     <ThreadTitles.Provider value={titleOf}>
@@ -2457,57 +2436,32 @@ function Session({ name, openHome, systemLight, onRetry, onPaired }: SessionProp
             >
               <Icon name="panelLeft" />
             </IconButton>
-            <span className="mark">
+            <span className="mark" title={deskView === "panes" && project ? `${machine} / ${project.label}` : machine}>
               <Logo />
               perch
             </span>
-            <nav className="crumbs" aria-label="Location">
-              <span className="crumb-ws">{deskView === "panes" && project ? project.label : machine}</span>
-              <span className="sep">/</span>
-              <span className="crumb-cur">{crumb}</span>
-            </nav>
           </div>
-          <div className="seg" role="group" aria-label="View">
-            <Pressable
-              aria-pressed={deskView === "panes"}
-              onClick={() => setDeskView("panes")}
-            >
-              <Icon name="split" />
-              Split
-            </Pressable>
-            <Pressable
-              data-view="overview"
-              aria-pressed={deskView === "overview"}
-              onClick={() => setDeskView("overview")}
-            >
-              <Icon name="grid" />
-              Overview
-              {inboxCount > 0 && <span className="count">{inboxCount}</span>}
-            </Pressable>
-          </div>
+          <NavTabs
+            label="Views"
+            value={deskTab(deskView)}
+            onChange={(tab) => {
+              if (tab === "memory") return openMemory();
+              setDeskView(tab === "automations" ? "watchers" : tab);
+            }}
+            tabs={[
+              { value: "overview", label: "Overview", icon: <Icon name="grid" /> },
+              { value: "inbox", label: "Inbox", icon: <Icon name="inbox" />, count: inboxCount, need: true },
+              { value: "automations", label: "Automations", icon: <Icon name="bolt" /> },
+              { value: "memory", label: "Memory", icon: <Icon name="book" />, count: memories ?? undefined },
+            ]}
+          />
           <div className="top-right">
-            <div className="zoom" role="group" aria-label="Zoom">
-              <IconButton aria-label="Zoom out" onClick={() => prefs.zoomBy(-1)}>
-                <Icon name="minus" />
-              </IconButton>
-              <Pressable className="zoom-label" title="Reset zoom" onClick={prefs.zoomReset}>
-                {Math.round(prefs.zoom * 100)}%
-              </Pressable>
-              <IconButton aria-label="Zoom in" onClick={() => prefs.zoomBy(1)}>
-                <Icon name="plus" />
-              </IconButton>
-            </div>
+            <Chip className="top-search" onClick={() => setDialog("palette")} title="Search threads and commands">
+              <Icon name="search" />
+              Search
+              <Kbd>{kb("palette")}</Kbd>
+            </Chip>
             {usagePill}
-            <Button
-              variant="quiet"
-              data-view="inbox"
-              aria-pressed={deskView === "inbox"}
-              onClick={() => setDeskView(deskView === "inbox" ? "panes" : "inbox")}
-            >
-              <Icon name="inbox" />
-              Inbox
-              {inboxCount > 0 && <Count value={inboxCount} />}
-            </Button>
           </div>
         </header>
         <div className={side.hidden ? "body side-hidden" : "body"} style={{ "--side-w": `${side.width}rem` } as CSSProperties}>
@@ -2579,8 +2533,8 @@ function Session({ name, openHome, systemLight, onRetry, onPaired }: SessionProp
             {deskView === "overview" && overview}
             {deskView === "watchers" && (
               <div className="view-head">
-                <span className="view-title">Watchers</span>
-                <span className="faint">Watchers and scheduled agents</span>
+                <span className="view-title">Automations</span>
+                <span className="faint">Schedules start a thread at a set time. Watchers start one when something happens.</span>
               </div>
             )}
             {deskView === "watchers" && watchersView}
@@ -2633,16 +2587,21 @@ function Session({ name, openHome, systemLight, onRetry, onPaired }: SessionProp
           )}
           {status.kind !== "live" && <StatusLine status={status} />}
           <span className="spacer" />
-          {counters.map((c) => (
-            <span
-              key={c.kind}
-              className={`st-count st-${c.kind}${c.zero ? " zero" : ""}`}
-              title={c.title}
-            >
-              <span className={`sd ${c.kind}`} />
-              {c.count} {c.label}
+          {(["needs", "working", "done"] as const).map((kind) => {
+            const c = counters.find((counter) => counter.kind === kind)!;
+            return (
+              <span key={kind} className={`st-count st-${kind}${c.zero ? " zero" : ""}`} title={c.title}>
+                <StatusTag tone={kind === "needs" && !c.zero ? "need" : "work"} icon={<Icon name={COUNTER_ICON[kind]} />}>
+                  {c.count} {c.label}
+                </StatusTag>
+              </span>
+            );
+          })}
+          {nextRun !== undefined && (
+            <span className="st-count" title="The next scheduled automation">
+              <StatusTag tone="work" icon={<Icon name="bolt" />}>Next automation {when(nextRun, now * 1000)}</StatusTag>
             </span>
-          ))}
+          )}
         </footer>
         {dialogs}
         {contextOverlay}
@@ -2651,6 +2610,15 @@ function Session({ name, openHome, systemLight, onRetry, onPaired }: SessionProp
     </DictationEnv.Provider>
     </ThreadTitles.Provider>
   );
+}
+
+const COUNTER_ICON = { needs: "needCircle", working: "arc", done: "doneCircle" } as const;
+
+type DeskTab = "overview" | "inbox" | "automations" | "memory";
+
+/** The top tab a view belongs to; none while a thread or the new task is open. */
+function deskTab(view: DeskView): DeskTab | null {
+  return view === "overview" || view === "inbox" ? view : view === "watchers" ? "automations" : null;
 }
 
 export function StatusLine({ status }: { status: Status }) {
