@@ -882,6 +882,7 @@ button.is-loading::after {
 
 .k-group {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   padding-bottom: var(--s-4);
 }
 .k-group-t {
@@ -1596,6 +1597,7 @@ summary.act-head:focus-visible > .act-chev,
 .k-group-card {
   --bgc: var(--card);
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   padding: 0 var(--s-4);
   border-radius: var(--r-lg);
   background: var(--card);

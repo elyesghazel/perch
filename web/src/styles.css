@@ -7271,6 +7271,9 @@ input[type="radio"] {
 .set-opts {
   grid-template-columns: minmax(0, 1fr);
 }
+.k-group-card > .set-opts:first-child {
+  margin-top: var(--s-4);
+}
 .set-sub {
   min-width: 0;
 }
