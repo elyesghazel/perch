@@ -1303,8 +1303,9 @@ and browser and desktop notifications request silent delivery. Terminal alerts w
 are skipped while the attention ring stays visible.
 
 A pane's Web Push carries no thread content (#85): `body` is only the kind ("Finished", "Needs you",
-"Failed") and `title` is `perch · <folder>`, the ringing pane's folder name or `workspace N`. It is
-never the workspace label, which falls back to the focused pane's title (set from the first message or
+"Failed") and `title` is `perch · <folder>`, the ringing pane's folder name, `chat` for a "No folder" chat (its
+folder is named after the first prompt) or `workspace N`. A worktree's folder name is its branch slug, so a
+branch name can show in the title. It is never the workspace label, which falls back to the focused pane's title (set from the first message or
 by the agent) and is copied into overflow workspace names. Neither the agent's last line, a tool's
 command nor a thread title shows on a locked phone or passes through the push service, even encrypted.
 ntfy gets the same title. The ring message stays in

@@ -1467,7 +1467,15 @@ impl Server {
     /// from one (`ws_name` falls back to the focused pane's title, which an
     /// agent sets from the thread, and overflow workspaces keep it).
     pub fn ws_push_name(&self, i: usize, pane: PaneId) -> String {
+        // A "No folder" chat's folder is named after its first prompt, so
+        // anything under the chats dir is just "chat".
+        let canon = |p: &std::path::Path| p.canonicalize().unwrap_or_else(|_| p.to_path_buf());
+        let in_chats = |cwd: &std::path::Path| {
+            self.chats_dir()
+                .is_ok_and(|root| cwd.starts_with(&root) || canon(cwd).starts_with(canon(&root)))
+        };
         match self.panes.get(&pane).and_then(|p| p.cwd.as_deref()) {
+            Some(cwd) if in_chats(cwd) => "chat".into(),
             Some(cwd) => crate::layout::folder_name(cwd),
             None => format!("workspace {}", i + 1),
         }

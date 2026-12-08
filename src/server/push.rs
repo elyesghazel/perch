@@ -1251,6 +1251,20 @@ mod tests {
         // With a folder, its name.
         h.server.panes.get_mut(&pane).unwrap().cwd = Some(h.dir.join("shop-site"));
         assert_eq!(title(&mut h, 1), "perch · shop-site");
+        // A "No folder" chat's folder carries its first prompt line: "chat",
+        // also for a folder further down.
+        let chats = h.dir.join("chats");
+        h.server.cfg.chats.dir = Some(chats.clone());
+        for (n, cwd) in [
+            chats.join("2026-12-08-deploy-the-key-in-id-ed25519"),
+            chats.join("2026-12-08-deploy-the-key-in-id-ed25519/src"),
+        ]
+        .into_iter()
+        .enumerate()
+        {
+            h.server.panes.get_mut(&pane).unwrap().cwd = Some(cwd);
+            assert_eq!(title(&mut h, 2 + n), "perch · chat");
+        }
     }
 
     #[test]
