@@ -741,6 +741,7 @@ impl App {
             continue_from: h.continue_from,
             chat: None,
             attachments: Vec::new(),
+            model_route: None,
         });
         self.home = HomeDraft {
             folder: h.folder,

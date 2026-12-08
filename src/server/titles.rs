@@ -53,7 +53,7 @@ impl Drop for Slot {
 }
 
 /// Characters a title never keeps: controls and bidi overrides.
-fn shown(c: char) -> bool {
+pub(super) fn shown(c: char) -> bool {
     !c.is_control()
         && !matches!(c, '\u{200e}' | '\u{200f}' | '\u{202a}'..='\u{202e}' | '\u{2066}'..='\u{2069}')
 }
@@ -123,6 +123,25 @@ pub(super) fn from_cli(
     message: &str,
     timeout: Duration,
 ) -> Result<String, String> {
+    one_shot(program, env, INSTRUCTION, "title", message, timeout)?
+        .as_deref()
+        .and_then(tidy)
+        .ok_or_else(|| "the title model returned no title".into())
+}
+
+/// One locked-down `claude -p` call on the cheapest model: no tools,
+/// settings, hooks, MCP servers or slash commands, no saved session, in a
+/// neutral folder, its own process group, stopped at `timeout`. The
+/// message goes in as data after `system`; the answer is the `result` text
+/// of its JSON output. `what` names the call in errors ("title").
+pub(super) fn one_shot(
+    program: &str,
+    env: &[(String, String)],
+    system: &str,
+    what: &str,
+    message: &str,
+    timeout: Duration,
+) -> Result<Option<String>, String> {
     #[cfg(test)]
     if !program.starts_with('/') {
         return Err("tests only run a fake by full path".into());
@@ -132,7 +151,7 @@ pub(super) fn from_cli(
         .args(["-p", "--model", "haiku", "--output-format", "json"])
         .args(["--no-session-persistence", "--tools", ""])
         .args(["--setting-sources", "", "--strict-mcp-config"])
-        .args(["--disable-slash-commands", "--system-prompt", INSTRUCTION])
+        .args(["--disable-slash-commands", "--system-prompt", system])
         .current_dir(std::env::temp_dir())
         .stdin(Stdio::piped())
         .stdout(Stdio::piped())
@@ -171,23 +190,20 @@ pub(super) fn from_cli(
                 unsafe { libc::killpg(child.id() as i32, libc::SIGKILL) };
                 let _ = child.kill();
                 let _ = child.wait();
-                return Err("the title model timed out".into());
+                return Err(format!("the {what} model timed out"));
             }
         }
     };
     wrote.map_err(|e| format!("writing the message: {e}"))?;
     let out = rx
         .recv_timeout(Duration::from_secs(1))
-        .map_err(|_| "no answer from the title model")?;
-    let reply: Value =
-        serde_json::from_slice(&out).map_err(|_| "the title model gave no JSON result")?;
+        .map_err(|_| format!("no answer from the {what} model"))?;
+    let reply: Value = serde_json::from_slice(&out)
+        .map_err(|_| format!("the {what} model gave no JSON result"))?;
     if !status.success() || reply["is_error"] != false {
-        return Err("the title model failed".into());
+        return Err(format!("the {what} model failed"));
     }
-    reply["result"]
-        .as_str()
-        .and_then(tidy)
-        .ok_or_else(|| "the title model returned no title".into())
+    Ok(reply["result"].as_str().map(String::from))
 }
 
 #[cfg(test)]

@@ -934,6 +934,7 @@ mod tests {
                     continue_from: None,
                     chat: None,
                     attachments: Vec::new(),
+                    model_route: None,
                 },
             )
             .unwrap();

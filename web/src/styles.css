@@ -7930,3 +7930,37 @@ input[type="radio"] {
   width: 2.5rem;
   height: 2.5rem;
 }
+
+/* Auto model (#159): its entry above the accounts in the model picker, and
+   the pick under the message in the new-task box. */
+.model-auto {
+  margin-bottom: var(--s-1);
+}
+.route-note {
+  display: flex;
+  align-items: center;
+  gap: var(--s-2);
+  margin: 0;
+  padding: 0 1rem;
+  color: var(--text-2);
+  font-size: var(--t-xs);
+}
+.route-note .icon {
+  flex: none;
+  width: 0.875rem;
+  height: 0.875rem;
+  color: var(--text-3);
+}
+.route-note.fallback .icon {
+  color: var(--need);
+}
+/* A phone has no Enter key: the short line names the send button. */
+.route-short {
+  display: none;
+}
+.phone .route-note > .route-long {
+  display: none;
+}
+.phone .route-note > .route-short {
+  display: inline;
+}

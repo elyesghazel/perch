@@ -821,6 +821,7 @@ pub(super) fn is_async(req: &Request) -> bool {
                 | Request::FolderCommands { .. }
                 | Request::ListDelegateProviders { .. }
                 | Request::SmallModelGenerate { .. }
+                | Request::RouteModel { .. }
         )
 }
 
@@ -833,7 +834,8 @@ pub(super) fn in_pane_error(req: &Request) -> &'static str {
         }
         Request::AgentFiles { .. }
         | Request::FolderCommands { .. }
-        | Request::SmallModelGenerate { .. } => IN_PANE,
+        | Request::SmallModelGenerate { .. }
+        | Request::RouteModel { .. } => IN_PANE,
         Request::WorkspaceGit { .. }
         | Request::WorkspaceCommit { .. }
         | Request::WorkspacePush { .. }
@@ -1037,6 +1039,7 @@ impl Server {
                 }
                 Err(error) => self.deliver(reply, Err(Refused::other(error))),
             },
+            Request::RouteModel { text, preset } => self.start_route_model(&text, preset, reply),
             // The walk reads the disk, so it runs off the daemon's loop.
             Request::AgentFiles { pane, query } => match self.agent_files_root(pane) {
                 Ok(root) => match super::composer::Walk::take() {

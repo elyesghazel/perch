@@ -1217,6 +1217,7 @@ function Session({ name, openHome, systemLight, onRetry, onPaired }: SessionProp
       confirm_bypass: start.mode === "bypassPermissions" || undefined,
       model: start.model ?? undefined,
       effort: start.effort ?? undefined,
+      model_route: start.modelRoute,
       continue_from: start.continueFrom,
       attachments: start.attachments,
     });
@@ -1573,6 +1574,13 @@ function Session({ name, openHome, systemLight, onRetry, onPaired }: SessionProp
     ? async (provider: string, cwd: string | null) => {
         const result = await request({ op: "folder_commands", provider, cwd });
         return "Ok" in result ? commandsOf(result.Ok) : null;
+      }
+    : undefined;
+  /** Auto model in the new-task box (#159). */
+  const routeModel = features.includes("auto_model")
+    ? async (text: string, preset: string | null) => {
+        const result = await request({ op: "route_model", text, preset: preset ?? undefined });
+        return "Ok" in result ? result.Ok : { ok: false, error: result.Err };
       }
     : undefined;
   const defaultPreset = presets?.default ?? "shell";
@@ -2245,6 +2253,7 @@ function Session({ name, openHome, systemLight, onRetry, onPaired }: SessionProp
             onOpen={(_, pane) => openPane(pane)}
             noFolder={features.includes("chats")}
             commands={homeCommands}
+            routeModel={routeModel}
             defaultModes={defaultModes}
             accounts={accounts}
             onRefreshModels={refreshModels}
@@ -2425,6 +2434,7 @@ function Session({ name, openHome, systemLight, onRetry, onPaired }: SessionProp
               onPickDone={() => setHomeKey(null)}
               noFolder={features.includes("chats")}
               commands={homeCommands}
+              routeModel={routeModel}
               defaultModes={defaultModes}
               accounts={accounts}
               onRefreshModels={refreshModels}
@@ -2613,6 +2623,7 @@ function Session({ name, openHome, systemLight, onRetry, onPaired }: SessionProp
                 onPickDone={() => setHomeKey(null)}
                 noFolder={features.includes("chats")}
                 commands={homeCommands}
+              routeModel={routeModel}
                 defaultModes={defaultModes}
                 accounts={accounts}
                 onRefreshModels={refreshModels}
