@@ -230,6 +230,7 @@ mod tests {
                 permission_mode: "default".into(),
                 chosen_mode: false,
                 project_settings: false,
+                chat_folder: false,
             },
             1,
         );

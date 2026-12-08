@@ -97,7 +97,7 @@ pub const ELEVATED_MODES: &[&str] = &["auto", "bypassPermissions"];
 /// Codex runs read-only in untrusted folders and folders holding settings.
 pub(super) fn codex_forces_read_only(spec: &AgentSpec) -> bool {
     spec.provider == "codex"
-        && (!spec.project_settings
+        && (spec.untrusted()
             || spec
                 .workdir()
                 .is_none_or(|dir| codex::protected_folder(&dir).is_some()))
@@ -207,9 +207,20 @@ pub struct AgentSpec {
     /// Load the project's own settings (`.claude/settings*.json`, `.mcp.json`):
     /// only in a folder trusted in perch. Decided before each start, never stored.
     pub project_settings: bool,
+    /// The folder is a chat folder perch made (#140). It counts as trusted
+    /// (no banner, the agent may write) without `project_settings`, so what
+    /// an agent writes there never loads as settings. Decided like
+    /// `project_settings`.
+    pub chat_folder: bool,
 }
 
 impl AgentSpec {
+    /// Runs in a folder the person has not trusted: the web client shows the
+    /// "Trust folder" banner, Codex runs read-only and ACP writes are refused.
+    pub fn untrusted(&self) -> bool {
+        !self.project_settings && !self.chat_folder
+    }
+
     /// The folder the agent runs in: its `cwd` when that is a folder. Never
     /// home by default: an agent pane without a folder doesn't start.
     pub fn workdir(&self) -> Option<PathBuf> {
@@ -1652,7 +1663,7 @@ impl AgentPane {
             effort: self.spec.effort.clone(),
             permission_mode: self.spec.permission_mode.clone(),
             last_event: self.last_id,
-            untrusted: !self.spec.project_settings,
+            untrusted: self.spec.untrusted(),
             busy: self.busy,
             running: self.running(),
             pending: self.pending.iter().map(|p| p.meta.clone()).collect(),
@@ -2379,6 +2390,7 @@ mod tests {
             permission_mode: "default".into(),
             chosen_mode: false,
             project_settings: false,
+            chat_folder: false,
         };
         let argv = spec.argv(Some("abc"));
         let joined = argv.join(" ");
@@ -2563,6 +2575,7 @@ mod tests {
             permission_mode: "default".into(),
             chosen_mode: false,
             project_settings: false,
+            chat_folder: false,
         };
         let mut agent = AgentPane::new("a".into(), spec);
         let events = agent.ingest(json!({
@@ -2637,6 +2650,7 @@ mod tests {
                 permission_mode: "default".into(),
                 chosen_mode: false,
                 project_settings: false,
+                chat_folder: false,
             },
         )
     }

@@ -104,6 +104,7 @@ impl Server {
                 .unwrap_or_else(|| "default".into()),
             chosen_mode: false,
             project_settings: false,
+            chat_folder: false,
             provider,
         }
     }
@@ -139,11 +140,17 @@ impl Server {
     }
 
     /// Whether the folder `spec` runs in is trusted, read fresh from disk.
-    /// A chat folder perch made counts while it holds no project settings.
     pub(super) fn folder_trusted(&mut self, spec: &AgentSpec) -> bool {
         self.trust.reload();
-        spec.workdir()
-            .is_some_and(|dir| self.trust.contains(&dir) || self.clean_chat(&dir))
+        spec.workdir().is_some_and(|dir| self.trust.contains(&dir))
+    }
+
+    /// Decide before a start whether `spec` loads its folder's settings and
+    /// whether it runs in a chat folder perch made (#140): that one counts as
+    /// trusted, but its settings load only once the person trusts it.
+    pub(super) fn decide_folder_trust(&mut self, spec: &mut AgentSpec) {
+        spec.project_settings = self.folder_trusted(spec);
+        spec.chat_folder = spec.workdir().is_some_and(|dir| self.chat_folder(&dir));
     }
 
     /// The notice an agent in an untrusted folder starts with. Short: the web
@@ -519,7 +526,7 @@ impl Server {
     ) -> Result<PaneId, String> {
         let mut spec = spec;
         spec.validate()?;
-        spec.project_settings = self.folder_trusted(&spec);
+        self.decide_folder_trust(&mut spec);
         let agent = AgentPane::new(agent::new_agent_id()?, spec);
         self.spawn_and_prompt(label, agent, (rows, cols), parent, task)
     }
@@ -533,7 +540,7 @@ impl Server {
         run_args: Vec<String>,
     ) -> Result<PaneId, String> {
         spec.validate()?;
-        spec.project_settings = self.folder_trusted(&spec);
+        self.decide_folder_trust(&mut spec);
         let mut agent = AgentPane::new(agent::new_agent_id()?, spec);
         agent.links.watcher_managed = true;
         agent.run_args = run_args;
@@ -553,7 +560,7 @@ impl Server {
             policy,
             acp_mode,
         } = prepared;
-        spec.project_settings = self.folder_trusted(&spec);
+        self.decide_folder_trust(&mut spec);
         let mut agent = AgentPane::new(agent::new_agent_id()?, spec);
         agent.links.delegation = Some(policy);
         agent.acp_delegate_mode = acp_mode;
@@ -599,7 +606,10 @@ impl Server {
         if (agent.profile.is_some() || agent.codex_fork.is_some()) && self.store.is_none() {
             return Err("agent history storage is required for this session".into());
         }
-        let untrusted = (!agent.spec.project_settings).then(|| Self::untrusted_notice(&agent.spec));
+        let untrusted = agent
+            .spec
+            .untrusted()
+            .then(|| Self::untrusted_notice(&agent.spec));
         let id = self.next_pane();
         let token = PaneToken::generate().map_err(|e| format!("pane token: {e}"))?;
         let created_ms = self.wall_ms();
@@ -841,8 +851,8 @@ impl Server {
             acp_mode = policy.constrain(&mut spec, self.cfg.preset(&preset_name))?;
         }
         spec.validate()?;
-        spec.project_settings = self.folder_trusted(&spec);
-        let untrusted = (!spec.project_settings).then(|| Self::untrusted_notice(&spec));
+        self.decide_folder_trust(&mut spec);
+        let untrusted = spec.untrusted().then(|| Self::untrusted_notice(&spec));
         let id = self.next_pane();
         let token = PaneToken::generate().map_err(|e| format!("pane token: {e}"))?;
         let mut agent = AgentPane::new(stored.id.clone(), spec);
@@ -983,10 +993,10 @@ impl Server {
             (agent.profile.is_none() && !agent.links.watcher_managed).then_some(&p.token),
         );
         let events = self.events.clone();
-        let spec = agent.spec.clone();
+        let mut spec = agent.spec.clone();
         let binding = agent.profile.clone();
         let preset_name = agent.preset.clone();
-        let trusted = self.folder_trusted(&spec);
+        self.decide_folder_trust(&mut spec);
         let (allocation, warning) = self.worktree_environment(spec.cwd.as_deref(), &mut env);
         // A restart keeps the pane's preview path, so a dev server's base still holds.
         let preview = match self.panes.get(&pane).and_then(|p| p.preview.clone()) {
@@ -1036,7 +1046,8 @@ impl Server {
         let runtime = self.prompt_dir();
         let mcp = self.mcp_launch(self.panes[&pane].agent.as_deref().unwrap())?;
         let agent = self.agent_mut(pane)?;
-        agent.spec.project_settings = trusted;
+        agent.spec.project_settings = spec.project_settings;
+        agent.spec.chat_folder = spec.chat_folder;
         agent.mcp = mcp;
         if let Some((profile, binding, preset_model)) = &profile {
             let mut spec = agent.spec.clone();

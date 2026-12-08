@@ -2869,6 +2869,7 @@ with open(sys.argv[2], "w") as out:
                     permission_mode: "default".into(),
                     chosen_mode: false,
                     project_settings: false,
+                    chat_folder: false,
                 };
                 store.add_agent("old", "codex-agent", &spec, 1);
                 let body = r#"{"kind":"tool_result","tool_use_id":"t","is_error":false,"text":"token qqgamma","provider":"codex","id":1,"ts":5}"#;

@@ -345,6 +345,7 @@ pub fn parse_legs(legs: &str) -> (Option<String>, Vec<Parked>) {
                     permission_mode: p["permission_mode"].as_str()?.into(),
                     chosen_mode: false,
                     project_settings: false,
+                    chat_folder: false,
                 },
                 session_id: p["session_id"]
                     .as_str()
@@ -418,7 +419,7 @@ impl Server {
         };
         spec.validate()?;
         spec.start_dir()?;
-        spec.project_settings = self.folder_trusted(&spec);
+        self.decide_folder_trust(&mut spec);
 
         // What the next provider hasn't seen, from memory (the newest
         // `MEMORY_EVENTS`): everything for a new one, the events since it
@@ -543,7 +544,7 @@ impl Server {
 
         // The new provider's context, tokens and compactions are its own.
         agent.meters.new_session();
-        let untrusted = !agent.spec.project_settings;
+        let untrusted = agent.spec.untrusted();
         let mode = left_mode
             .map(|from| json!({"kind": "mode", "from": from, "to": agent.spec.permission_mode}));
         let mut events = vec![json!({
@@ -1271,6 +1272,7 @@ mod tests {
                     permission_mode: "default".into(),
                     chosen_mode: false,
                     project_settings: false,
+                    chat_folder: false,
                 },
                 session_id: None,
                 left_at: 0,
@@ -1312,6 +1314,7 @@ mod tests {
             permission_mode: mode.into(),
             chosen_mode: false,
             project_settings: false,
+            chat_folder: false,
         };
         let s = &h.server;
         assert_eq!(
@@ -1373,6 +1376,7 @@ mod tests {
                 permission_mode: "default".into(),
                 chosen_mode: false,
                 project_settings: true,
+                chat_folder: false,
             },
         );
         a.preset = "codex-agent".into();
@@ -1386,6 +1390,7 @@ mod tests {
             permission_mode: "plan".into(),
             chosen_mode: false,
             project_settings: true,
+            chat_folder: false,
         };
         a.parked.push(Parked {
             preset: "claude-agent".into(),

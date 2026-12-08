@@ -503,6 +503,7 @@ fn a_restored_queue_drops_bad_items_and_never_reuses_ids() {
         permission_mode: "default".into(),
         chosen_mode: false,
         project_settings: false,
+        chat_folder: false,
     };
     let mut agent = super::agent::AgentPane::new("a".into(), spec);
     let json = r#"[{"id":3,"text":"ok"},{"id":"x"},{"id":3,"text":"dup"},{"id":4,"text":"  "},{"id":5,"text":"fine"}]"#;
