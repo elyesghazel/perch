@@ -512,7 +512,10 @@ fn a_schedule_watcher_runs_at_its_time() {
     assert!(items(&h).is_empty());
     fire_clock(&mut h);
     let item = items(&h)[0].id;
-    wait(&mut h, item, ItemStatus::Done);
+    let done = wait(&mut h, item, ItemStatus::Done);
+    let pane = h.server.pane_of(done.agent.as_deref().unwrap()).unwrap();
+    let title = h.server.panes[&pane].meta().title;
+    assert!(title.ends_with(&format!(" #{item}")), "{title}");
 }
 
 #[test]

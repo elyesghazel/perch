@@ -658,6 +658,7 @@ impl Server {
             None,
             Some(&spec.prompt),
         )?;
+        self.set_thread_title(pane, spec.name.clone());
         let wi = self.add_workspace(pane, Some(spec.name.clone()), area);
         self.spawned(pane, wi, false, false);
         let agent = self.panes[&pane].agent.as_deref().unwrap().id.clone();
@@ -1019,6 +1020,7 @@ mod tests {
         assert_eq!(run.status, RunStatus::Running);
         assert_eq!(run.scheduled_ms, T0 * 1000);
         let pane = run.pane.unwrap();
+        assert_eq!(h.server.panes[&pane].meta().title, "nightly");
         assert!(
             h.server
                 .workspaces

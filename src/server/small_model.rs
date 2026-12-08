@@ -13,6 +13,7 @@ use crate::config::{SmallModelConfig, SmallModelProvider};
 use crate::layout::PaneId;
 use crate::proto::SmallModelTask;
 
+use super::agent::AgentPane;
 use super::{Server, ServerEvent, titles};
 
 const MAX_INPUT: usize = 8192;
@@ -344,6 +345,19 @@ fn post(url: &str, headers: &str, body: &Value) -> Result<Value, String> {
     serde_json::from_slice(&output[..split]).map_err(|_| "invalid small model response".into())
 }
 
+/// Whether the next message is a new thread's first and may name it.
+fn awaits_title(agent: &AgentPane) -> bool {
+    agent.profile.is_none()
+        && !agent.pending_title
+        && agent.links.title.is_none()
+        && agent.links.custom_title.is_none()
+        && agent.in_memory(0, usize::MAX).is_some_and(|events| {
+            !events.iter().any(|(_, event)| {
+                serde_json::from_str::<Value>(event).is_ok_and(|event| event["kind"] == "user")
+            })
+        })
+}
+
 impl Server {
     pub(super) fn small_model_status(&self) -> Value {
         let cfg = &self.cfg.small_model;
@@ -372,16 +386,7 @@ impl Server {
         else {
             return;
         };
-        if agent.profile.is_some()
-            || agent.links.title.is_some()
-            || agent.links.custom_title.is_some()
-            || agent.links.delegation.is_some()
-            || agent.in_memory(0, usize::MAX).is_none_or(|events| {
-                events.iter().any(|(_, event)| {
-                    serde_json::from_str::<Value>(event).is_ok_and(|event| event["kind"] == "user")
-                })
-            })
-        {
+        if agent.links.delegation.is_some() || !awaits_title(agent) {
             return;
         }
         let text: String = text.chars().take(MAX_INPUT).collect();
@@ -412,6 +417,32 @@ impl Server {
             drop(slot);
             let _ = events.send(ServerEvent::ThreadTitle(pane, agent, title.or(fallback)));
         });
+    }
+
+    /// Name a thread no model is asked about (`perch spawn`, `perch send`,
+    /// a brief) by its first message's first words, so it is not listed by
+    /// its provider's name until someone loads the conversation.
+    pub(super) fn first_words_title(&mut self, pane: PaneId, text: &str) {
+        let waiting = self
+            .panes
+            .get(&pane)
+            .and_then(|p| p.agent.as_deref())
+            .is_some_and(awaits_title);
+        if self.cfg.agents.auto_title
+            && waiting
+            && let Some(title) = titles::fallback(text)
+        {
+            self.set_thread_title(pane, title);
+        }
+    }
+
+    /// Title a thread after what started it: an automation's name, or the
+    /// thread it continues. A rename still wins.
+    pub(super) fn set_thread_title(&mut self, pane: PaneId, title: String) {
+        if let Ok(agent) = self.agent_mut(pane) {
+            agent.links.title = Some(title);
+            self.save_links(pane);
+        }
     }
 
     /// The `claude` to ask for a title, with its preset's environment: the

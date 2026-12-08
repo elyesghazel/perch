@@ -237,6 +237,7 @@ mod tests {
 
         use super::super::super::agent_panes::tests::{FAKE, Harness};
         use super::super::super::delegation::Delegation;
+        use crate::proto::{Request, SpawnReq};
 
         fn titled(h: &mut Harness, pane: u32, message: &str) -> Option<String> {
             h.server.user_agent_prompt(pane, message).unwrap();
@@ -360,6 +361,85 @@ mod tests {
             let off = h.new_agent();
             h.server.user_agent_prompt(off, "explain traefik").unwrap();
             assert!(!h.server.panes[&off].agent.as_ref().unwrap().pending_title);
+        }
+
+        fn spawned(h: &mut Harness, req: SpawnReq) -> u32 {
+            let reply = h.server.request(Request::Spawn(req));
+            assert_eq!(reply["ok"], true, "{reply}");
+            reply["pane"]["id"].as_u64().unwrap() as u32
+        }
+
+        fn task(h: &Harness, task: &str) -> SpawnReq {
+            SpawnReq {
+                preset: Some("fake-agent".into()),
+                cwd: Some(h.dir.display().to_string()),
+                task: Some(task.into()),
+                ..Default::default()
+            }
+        }
+
+        #[test]
+        fn a_spawned_or_sent_task_titles_an_untitled_thread() {
+            let mut h = auto("title-spawn");
+            let req = task(&h, "run the test suite and fix what fails");
+            let outside = spawned(&mut h, req);
+            assert_eq!(
+                h.server.panes[&outside].meta().title,
+                "Run the test suite and fix"
+            );
+            let parent = h.new_agent();
+            let token = h.server.panes[&parent].token.clone();
+            let req = SpawnReq {
+                from: Some(parent),
+                token: Some(token),
+                cwd: None,
+                ..task(&h, "count the examples")
+            };
+            let helper = spawned(&mut h, req);
+            assert_eq!(h.server.panes[&helper].meta().title, "Count the examples");
+            let req = SpawnReq {
+                name: Some("tests".into()),
+                ..task(&h, "count again")
+            };
+            let named = spawned(&mut h, req);
+            assert_eq!(h.server.panes[&named].meta().title, "tests");
+
+            // `perch send` as a thread's first message names it once.
+            let sent = h.new_agent();
+            h.server.agent_prompt(sent, "look at nginx").unwrap();
+            h.server.agent_prompt(sent, "and now traefik").unwrap();
+            assert_eq!(h.server.panes[&sent].meta().title, "Look at nginx");
+
+            let id = h.server.panes[&outside].agent.as_ref().unwrap().id.clone();
+            let h = h.restart();
+            let pane = h.server.pane_of(&id).unwrap();
+            assert_eq!(
+                h.server.panes[&pane].meta().title,
+                "Run the test suite and fix"
+            );
+        }
+
+        #[test]
+        fn a_stored_untitled_thread_is_named_when_it_is_restored() {
+            // Off, as before spawned threads were named: no title is stored.
+            let mut h = Harness::with_store("title-restore");
+            let req = task(&h, "summarise the open pull requests");
+            let pane = spawned(&mut h, req);
+            assert_eq!(h.server.panes[&pane].meta().title, "claude");
+            let id = h.server.panes[&pane].agent.as_ref().unwrap().id.clone();
+            let h = h.restart_with(|cfg| cfg.agents.auto_title = true);
+            let pane = h.server.pane_of(&id).unwrap();
+            assert_eq!(
+                h.server.panes[&pane].meta().title,
+                "Summarise the open pull requests"
+            );
+            // Kept without the setting, like any generated title.
+            let h = h.restart();
+            let pane = h.server.pane_of(&id).unwrap();
+            assert_eq!(
+                h.server.panes[&pane].meta().title,
+                "Summarise the open pull requests"
+            );
         }
 
         #[test]

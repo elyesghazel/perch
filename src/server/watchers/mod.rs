@@ -1430,7 +1430,9 @@ impl Server {
             &prompt,
             run_args,
         )?;
-        let wi = self.add_workspace(pane, Some(format!("{name} #{id}")), area);
+        let title = format!("{name} #{id}");
+        self.set_thread_title(pane, title.clone());
+        let wi = self.add_workspace(pane, Some(title), area);
         self.workspaces[wi].worktree = worktree;
         self.spawned(pane, wi, false, false);
         let agent = self.panes[&pane].agent.as_deref().unwrap().id.clone();

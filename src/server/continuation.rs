@@ -17,6 +17,7 @@ use crate::proto::{AgentLink, AgentState};
 
 use super::agent::{self, Brief, BriefPhase, brief::BRIEF_PROMPT};
 use super::agent_panes::now_ms;
+use super::session::Session;
 use super::state::Server;
 
 impl Server {
@@ -206,6 +207,11 @@ impl Server {
     /// Link the old thread `from` and the new one `to`, settle the old one,
     /// and mark both chats.
     pub(super) fn continue_link(&mut self, from: PaneId, to: PaneId) {
+        // The new thread goes on under the old one's title, not its brief's.
+        if let Some(title) = self.panes.get(&from).and_then(Session::own_title) {
+            let title = title.clone();
+            self.set_thread_title(to, title);
+        }
         let link = |s: &Server, pane: PaneId| {
             let p = s.panes.get(&pane)?;
             let agent = p.agent.as_deref()?;
@@ -632,6 +638,8 @@ mod tests {
         let mut h = harness("continue-link", true);
         let old = new_agent(&mut h, 0, fake("fake-agent")).unwrap();
         prompt_and_wait(&mut h, old, "the first task");
+        let old_id = agent(&h, old).id.clone();
+        h.server.agent_rename(old, &old_id, "Login bug").unwrap();
         // No brief yet: nothing to continue from, and nothing starts.
         let panes = h.server.panes.len();
         let no_brief = NewAgent {
@@ -665,6 +673,7 @@ mod tests {
         .unwrap();
         // Same folder: next to the old thread, in its workspace.
         assert_eq!(h.server.ws_of(new), h.server.ws_of(old));
+        assert_eq!(h.server.panes[&new].meta().title, "Login bug");
         let (old_id, new_id) = (agent(&h, old).id.clone(), agent(&h, new).id.clone());
         let old_meta = h.server.panes[&old].meta().agent.unwrap();
         assert!(old_meta.settled && old_meta.brief.is_none());
@@ -903,6 +912,9 @@ mod tests {
             .unwrap();
         let original_id = agent(&h, source).session_id.clone().unwrap();
         let source_agent = agent(&h, source).id.clone();
+        h.server
+            .agent_rename(source, &source_agent, "Branched work")
+            .unwrap();
         let branch = |event: &Value, replacement: Option<&str>, revert_files| Command::AgentFork {
             pane: source,
             agent: source_agent.clone(),
@@ -929,6 +941,7 @@ mod tests {
                 .any(|e| e["kind"] == "user" && e["text"] == "first")
         );
         assert!(!copied.iter().any(|e| e["text"] == "second"));
+        assert_eq!(h.server.panes[&copy].meta().title, "Branched work");
         assert!(h.server.panes[&copy].reply.is_none());
         let denied = h.server.command(0, branch(first, None, true)).unwrap_err();
         assert!(
