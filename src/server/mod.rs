@@ -110,7 +110,7 @@ enum ServerEvent {
     UsageProbe(String, Result<agent::usage::UsageReport, String>),
     /// A read of which sign-in an account uses finished (#135): the
     /// account's id and the hash, if any.
-    UsageIdentity(String, Result<Option<String>, String>),
+    UsageIdentity(String, u64, Result<Option<String>, String>),
     /// A worker thread finished a git worktree step (#40).
     Worktree(Box<worktree::Job>),
     /// A worker thread finished a watcher step (#30).
@@ -637,8 +637,8 @@ fn run(
                 server.thread_title_done(pane, &agent, title)
             }
             Ok(ServerEvent::UsageProbe(account, result)) => server.usage_probed(&account, result),
-            Ok(ServerEvent::UsageIdentity(account, result)) => {
-                server.usage_identified(&account, result)
+            Ok(ServerEvent::UsageIdentity(account, read, result)) => {
+                server.usage_identified(&account, read, result)
             }
             Ok(ServerEvent::Request(Request::KillServer, reply)) => {
                 return Some((reply, json!({"ok": true})));

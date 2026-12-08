@@ -2578,8 +2578,8 @@ pub(super) mod tests {
                     Ok(ServerEvent::UsageProbe(account, result)) => {
                         self.server.usage_probed(&account, result)
                     }
-                    Ok(ServerEvent::UsageIdentity(account, result)) => {
-                        self.server.usage_identified(&account, result)
+                    Ok(ServerEvent::UsageIdentity(account, read, result)) => {
+                        self.server.usage_identified(&account, read, result)
                     }
                     _ => {}
                 }

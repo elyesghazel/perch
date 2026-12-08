@@ -139,15 +139,14 @@ pub(super) struct UsageBook {
     reading: HashMap<String, u64>,
     /// When a sign-in read last started, per account file key (ms).
     identify_asked: HashMap<String, u64>,
-    /// The sign-in reads out right now, per account file key, with the
-    /// `identity_era` each started in.
+    /// The sign-in reads out right now, per account file key, with the number
+    /// of each: an answer with another number is stale and dropped.
     identifying: HashMap<String, u64>,
     /// The last sign-in hash read per account file key, for a row that goes
     /// and comes back with a preset edit.
     identities: HashMap<String, String>,
-    /// Counts the times sign-ins were forgotten: a read that started before
-    /// is stale and dropped.
-    identity_era: u64,
+    /// Sign-in reads started so far, to number them.
+    identity_reads: u64,
     /// Sign-in terminals (`SetupSignIn`) still open.
     pub(super) sign_ins: std::collections::HashSet<PaneId>,
 }
@@ -701,6 +700,8 @@ impl Server {
             let key = entry.stable.clone();
             let events = self.events.clone();
             let answer_to = key.clone();
+            self.usage.identity_reads += 1;
+            let read = self.usage.identity_reads;
             let spawned = std::thread::Builder::new()
                 .name("usage-identity".into())
                 .spawn(move || {
@@ -708,12 +709,10 @@ impl Server {
                         usage_probe::identity(&provider, &program, &env, usage_probe::TIMEOUT)
                     }))
                     .unwrap_or_else(|_| Err("the read stopped unexpectedly".into()));
-                    let _ = events.send(ServerEvent::UsageIdentity(answer_to, result));
+                    let _ = events.send(ServerEvent::UsageIdentity(answer_to, read, result));
                 });
             if spawned.is_ok() {
-                self.usage
-                    .identifying
-                    .insert(key.clone(), self.usage.identity_era);
+                self.usage.identifying.insert(key.clone(), read);
                 self.usage.identify_asked.insert(key, now);
             }
         }
@@ -721,10 +720,16 @@ impl Server {
 
     /// A sign-in read finished. Without an answer the account has no
     /// identity, and is shown once per environment.
-    pub(super) fn usage_identified(&mut self, key: &str, result: Result<Option<String>, String>) {
-        if self.usage.identifying.remove(key) != Some(self.usage.identity_era) {
+    pub(super) fn usage_identified(
+        &mut self,
+        key: &str,
+        read: u64,
+        result: Result<Option<String>, String>,
+    ) {
+        if self.usage.identifying.get(key) != Some(&read) {
             return;
         }
+        self.usage.identifying.remove(key);
         let identity = result.ok().flatten();
         match &identity {
             Some(hash) => self.usage.identities.insert(key.to_string(), hash.clone()),
@@ -741,10 +746,9 @@ impl Server {
     }
 
     /// Forget the sign-in of the account `key`, or of all of them: a sign-in
-    /// may have changed. It is read again at the next refresh, and reads out
-    /// now are dropped.
+    /// may have changed. It is read again at the next refresh, and its reads
+    /// out now are dropped. Other accounts keep theirs.
     pub(super) fn usage_forget_sign_ins(&mut self, key: Option<&str>) {
-        self.usage.identity_era += 1;
         let book = &mut self.usage;
         match key {
             Some(key) => {
@@ -1403,6 +1407,34 @@ mod tests {
                 && usage(s, "claude").is_some_and(|u| u.identity.is_none())
         });
         assert_eq!(auth_reads(&h), reads + 2);
+    }
+
+    #[test]
+    fn a_failed_read_leaves_other_accounts_sign_in_reads_alone() {
+        let mut h = Harness::new("usage-identity-other");
+        h.server.usage_due();
+        h.server.usage_refresh();
+        let claude = account_key(&h.server, "claude");
+        let codex = account_key(&h.server, "codex");
+        let dropped = h.server.usage.identifying[&codex];
+        // Codex isn't installed, say: its usage read fails first, while both
+        // sign-in reads are still out (nothing was pumped yet).
+        h.server
+            .usage_probed(&codex, Err("the program didn't start".into()));
+        assert!(h.server.usage.identifying.contains_key(&claude));
+        assert!(!h.server.usage.identifying.contains_key(&codex));
+        h.pump("claude's sign-in", |s| {
+            usage(s, "claude").is_some_and(|u| u.identity.is_some())
+        });
+        assert!(usage(&h.server, "codex").unwrap().identity.is_none());
+        // The dropped read's late answer never counts, even while a newer read
+        // of the same account is out.
+        h.server.usage_refresh();
+        assert!(h.server.usage.identifying.contains_key(&codex));
+        h.server
+            .usage_identified(&codex, dropped, Ok(Some("stale".into())));
+        assert!(h.server.usage.identifying.contains_key(&codex));
+        assert!(usage(&h.server, "codex").unwrap().identity.is_none());
     }
 
     #[test]
