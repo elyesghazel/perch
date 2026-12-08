@@ -465,6 +465,10 @@ function Session({ name, openHome, systemLight, onRetry, onPaired }: SessionProp
         return schedule ?? "failed";
       },
       enable: async (id, enabled, rev) => outcome(await request({ op: "schedule_enable", id, enabled, rev })),
+      setMode: async (id, rev, mode, confirm) => {
+        const result = await command({ op: "automation_mode", kind: "schedule", automation: id, rev, mode, confirm: confirm || undefined });
+        return "Err" in result ? result.Err : null;
+      },
       runNow: async (id, rev) => {
         const result = await request({ op: "schedule_run", id, rev });
         const error = outcome(result);
@@ -474,7 +478,7 @@ function Session({ name, openHome, systemLight, onRetry, onPaired }: SessionProp
       },
       open: (pane) => openPaneRef.current(pane),
     };
-  }, [request]);
+  }, [request, command]);
 
   // One report per layout change: every visible pane of the workspace.
   const sendResize = useCallback(() => {
@@ -2183,10 +2187,18 @@ function Session({ name, openHome, systemLight, onRetry, onPaired }: SessionProp
     (watching.kind === "watcher" ? watchers : schedules)?.some((item) => item.id === watching.id)
     ? watching : null;
   // Both stay mounted across details, so open forms and a new secret stay.
+  const presetProviders: Record<string, string> = Object.fromEntries(
+    (presets?.presets ?? []).flatMap((p) => (p.agent ? [[p.name, p.agent]] : [])),
+  );
   const watcherList = watchers && (
     <Watchers watchers={watchers} presets={(presets?.presets ?? [])
       .filter((p) => p.agent && !["bypass", "bypassPermissions", "danger-full-access"].includes(p.permission_mode ?? ""))
       .map((p) => p.name)}
+      providers={presetProviders}
+      setMode={async (id, rev, mode, confirm) => {
+        const result = await command({ op: "automation_mode", kind: "watcher", automation: id, rev, mode, confirm: confirm || undefined });
+        return "Err" in result ? result.Err : null;
+      }}
       live={live} request={request} open={inboxActions.open}
       only={detail ? (detail.kind === "watcher" ? detail.id : null) : undefined}
       create={newWatcher} onCreated={() => setNewWatcher(null)}
@@ -2212,6 +2224,7 @@ function Session({ name, openHome, systemLight, onRetry, onPaired }: SessionProp
         schedules={schedules}
         presets={(presets?.presets ?? []).filter((p) => p.agent).map((p) => p.name)}
         modes={Object.fromEntries((presets?.presets ?? []).map((p) => [p.name, p.permission_mode ?? null]))}
+        providers={presetProviders}
         live={live}
         actions={scheduleActions}
         create={newSchedule}

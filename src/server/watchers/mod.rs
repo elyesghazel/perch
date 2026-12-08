@@ -5,8 +5,10 @@
 //! hostile: sources with authors need an allowlist, items wait for approval
 //! unless the watcher says otherwise, the prompt shown at approval is exactly
 //! the one sent, the agent runs under the same preset, folder, trust and
-//! approval rules as any agent (never Auto or Bypass), and nothing is
-//! published without a second approval unless the watcher turns that off.
+//! approval rules as any agent (in Auto or Bypass only when a person picked
+//! that for the watcher, confirming that outside text then steers an agent
+//! that doesn't ask, #183), and nothing is published without a second
+//! approval unless the watcher turns that off.
 
 use std::collections::{HashMap, HashSet};
 use std::process::{Command as ProcessCommand, Stdio};
@@ -28,7 +30,7 @@ use crate::proto::{
 
 use super::cron::Cron;
 use super::state::Server;
-use super::{ClientId, ServerEvent, agent, worktree};
+use super::{ClientId, ServerEvent, agent, automation_mode, worktree};
 
 mod mcp;
 mod prompt;
@@ -84,6 +86,17 @@ struct Watcher {
     polling: Option<u64>,
     #[serde(skip)]
     error: Option<String>,
+    /// Auto or Bypass, set only by `automation_mode` (#183).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    permission_mode: Option<String>,
+    /// What the mode was confirmed for besides the spec
+    /// (`Server::mode_print`).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    mode_print: Option<String>,
+    /// A save, or a change to its preset, MCP servers or skills, put the
+    /// mode back to Ask.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    mode_dropped: bool,
 }
 
 impl Watcher {
@@ -111,6 +124,10 @@ struct Item {
     /// Sub-agents its agent started.
     #[serde(default)]
     spawned: u32,
+    /// The watcher's mode when the item was made, and so when it was shown
+    /// for approval or queued (#183): it starts only in that mode.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    mode: Option<String>,
 }
 
 #[derive(Default)]
@@ -230,6 +247,19 @@ pub enum Job {
         item: u64,
         result: Result<Option<String>, String>,
     },
+}
+
+/// Two specs do the same thing: only the name, the switch, the poll interval
+/// or the revision differ.
+fn same_behaviour(old: &WatcherSpec, new: &WatcherSpec) -> bool {
+    let plain = |spec: &WatcherSpec| WatcherSpec {
+        name: String::new(),
+        enabled: false,
+        interval_secs: None,
+        rev: 0,
+        ..spec.clone()
+    };
+    plain(old) == plain(new)
 }
 
 fn hex(bytes: &[u8]) -> String {
@@ -448,6 +478,8 @@ impl Server {
                     ignored: w.ignored,
                     last_ignored: w.last_ignored.clone(),
                     prompt_clipped,
+                    permission_mode: w.permission_mode.clone(),
+                    mode_dropped: w.mode_dropped,
                     items,
                 }
             })
@@ -657,6 +689,7 @@ impl Server {
         let webhook = spec.source == WatcherSource::Webhook;
         let fresh = random_hex(32)?;
         let mut secret = None;
+        let mut lowered = false;
         let id = match spec.id {
             Some(id) => {
                 self.watcher_rev(id, Some(spec.rev))?;
@@ -684,6 +717,14 @@ impl Server {
                 } else if w.secret.is_none() || new_secret {
                     w.secret = Some(fresh.clone());
                     secret = Some(fresh);
+                }
+                // A confirmed mode was for what the watcher did then: any
+                // change but its name, switch or poll interval goes back to Ask.
+                if w.permission_mode.is_some() && !same_behaviour(&w.spec, &spec) {
+                    w.permission_mode = None;
+                    w.mode_print = None;
+                    w.mode_dropped = true;
+                    lowered = true;
                 }
                 w.spec = spec;
                 w.next_poll = 0;
@@ -722,11 +763,18 @@ impl Server {
                     next_poll: 0,
                     polling: None,
                     error: None,
+                    permission_mode: None,
+                    mode_print: None,
+                    mode_dropped: false,
                 });
                 id
             }
         };
         self.save_watcher(id);
+        if lowered && let Some(w) = self.watcher(id) {
+            let preset = w.spec.action.preset.clone();
+            self.lower_parked_items(id, &preset, None);
+        }
         self.publish_watchers();
         let mut reply = json!({ "watcher": self.watcher(id).map(|w| &w.spec) });
         if webhook {
@@ -736,6 +784,121 @@ impl Server {
             reply["secret"] = secret.into();
         }
         Ok(reply)
+    }
+
+    /// Let watcher `id` start its agents in Auto or Bypass, or back in Ask
+    /// (#183). The caller checked the scope and that the client runs outside
+    /// every pane.
+    pub(super) fn watcher_mode(
+        &mut self,
+        id: u64,
+        rev: u64,
+        mode: Option<&str>,
+        confirm: bool,
+    ) -> Result<(), String> {
+        self.watcher_rev(id, Some(rev))?;
+        let w = self.watcher(id).ok_or_else(|| format!("no watcher {id}"))?;
+        let provider = self.schedule_preset(&w.spec.action.preset)?;
+        let outside = automation_mode::outside(&w.spec.source);
+        let mode = automation_mode::check(&provider, mode, confirm, outside)?;
+        let print = mode
+            .as_ref()
+            .map(|_| self.mode_print(&w.spec.action.preset));
+        let preset = w.spec.action.preset.clone();
+        // Items not started yet were shown, or queued, under the old mode;
+        // the rest keep going (their results may still be published).
+        let (start, keep): (Vec<&Item>, Vec<&Item>) = self
+            .watchers
+            .items
+            .iter()
+            .filter(|i| i.meta.watcher == id && i.meta.rev == rev && !i.meta.status.ended())
+            .partition(|i| matches!(i.meta.status, ItemStatus::Pending | ItemStatus::Queued));
+        let start: Vec<(u64, Vec<String>)> =
+            start.iter().map(|i| (i.meta.id, i.keys.clone())).collect();
+        let keep: Vec<u64> = keep.iter().map(|i| i.meta.id).collect();
+        let w = self.watcher_mut(id).ok_or("no such watcher")?;
+        w.permission_mode = mode.clone();
+        w.mode_print = print;
+        w.mode_dropped = false;
+        w.spec.rev += 1;
+        let new = w.spec.rev;
+        for (_, keys) in &start {
+            w.seen.retain(|k| !keys.contains(k));
+        }
+        self.save_watcher(id);
+        for item in keep {
+            self.item_edit(item, |i| i.meta.rev = new);
+        }
+        for (item, _) in start {
+            self.item_end(
+                item,
+                ItemStatus::Rejected,
+                Some("the watcher's permission mode changed".into()),
+            );
+        }
+        self.lower_parked_items(id, &preset, mode.as_deref());
+        self.publish_watchers();
+        Ok(())
+    }
+
+    /// Agents of a watcher's items parked at a usage limit follow its
+    /// lowered mode (#183); one that can't is stopped and fails.
+    fn lower_parked_items(&mut self, id: u64, preset: &str, mode: Option<&str>) {
+        let parked: Vec<(u64, PaneId)> = self
+            .watchers
+            .items
+            .iter()
+            .filter(|i| i.meta.watcher == id)
+            .filter(|i| matches!(i.meta.status, ItemStatus::Running | ItemStatus::NeedsYou))
+            .filter_map(|i| Some((i.meta.id, self.pane_of(i.meta.agent.as_deref()?)?)))
+            .collect();
+        let panes = parked.iter().map(|&(_, p)| p).collect();
+        let stopped = self.lower_parked(panes, preset, mode);
+        for (item, pane) in parked {
+            if stopped.contains(&pane) {
+                self.item_end(
+                    item,
+                    ItemStatus::Failed,
+                    Some(
+                        "stopped: the watcher's permission mode was lowered while it was parked"
+                            .into(),
+                    ),
+                );
+            }
+        }
+    }
+
+    /// The mode item `id` of watcher `watcher` may start in, if any. A mode
+    /// confirmed before the preset, MCP servers or skills changed goes back
+    /// to Ask, visibly, and the items made under it don't start.
+    fn item_mode(&mut self, watcher: u64, item: &Item) -> Result<Option<String>, String> {
+        let w = self.watcher(watcher).ok_or("its watcher is gone")?;
+        let preset = w.spec.action.preset.clone();
+        if w.permission_mode.is_some() && w.mode_print != Some(self.mode_print(&preset)) {
+            let w = self.watcher_mut(watcher).ok_or("its watcher is gone")?;
+            w.permission_mode = None;
+            w.mode_print = None;
+            w.mode_dropped = true;
+            self.save_watcher(watcher);
+            self.lower_parked_items(watcher, &preset, None);
+            self.publish_watchers();
+            return Err(
+                "the watcher's preset, MCP servers or skills changed since its permission mode was \
+                 set: it is back to Ask"
+                    .into(),
+            );
+        }
+        let mode = self
+            .watcher(watcher)
+            .and_then(|w| w.permission_mode.clone());
+        if mode != item.mode {
+            return Err(format!(
+                "the watcher's permission mode changed since this item was made (from {} to {})",
+                item.mode.as_deref().map_or("Ask".into(), agent::plain),
+                mode.as_deref().map_or("Ask".into(), agent::plain),
+            ));
+        }
+        Ok(mode)
     }
 
     /// Items not started, and results not published, don't outlive a change.
@@ -1043,7 +1206,7 @@ impl Server {
             return false;
         }
         let w = self.watcher(id).unwrap();
-        let (name, rev) = (w.spec.name.clone(), w.spec.rev);
+        let (name, rev, mode) = (w.spec.name.clone(), w.spec.rev, w.permission_mode.clone());
         let gate = if source::requires_approval(&w.spec.source) {
             WatcherGate::Ask
         } else {
@@ -1097,6 +1260,7 @@ impl Server {
             keys: event.keys.clone(),
             worktree: None,
             spawned: 0,
+            mode,
         });
         self.watcher_mut(id).unwrap().remember(&event.keys);
         self.save_watcher(id);
@@ -1236,7 +1400,7 @@ impl Server {
     }
 
     fn item_launch(&mut self, id: u64) -> Result<(PaneId, String), String> {
-        let item = self.item(id).ok_or("no such item")?;
+        let item = self.item(id).ok_or("no such item")?.clone();
         let (prompt, worktree) = (item.meta.prompt.clone(), item.worktree.clone());
         let w = self
             .watcher(item.meta.watcher)
@@ -1244,14 +1408,19 @@ impl Server {
         if w.spec.rev != item.meta.rev {
             return Err("the watcher changed while the item was starting".into());
         }
+        let mode = self.item_mode(item.meta.watcher, &item)?;
+        let w = self
+            .watcher(item.meta.watcher)
+            .ok_or("its watcher is gone")?;
         let (action, name) = (w.spec.action.clone(), w.spec.name.clone());
         let run_args = limit_args(&w.spec.limits);
         let provider = self.schedule_preset(&action.preset)?;
         let cwd = worktree
             .as_ref()
             .map_or(action.cwd.clone(), |w| w.path.clone());
-        let (label, agent) =
+        let (label, mut agent) =
             self.resolve_agent(Some(provider), Some(action.preset), Some(cwd), None)?;
+        automation_mode::apply(&mut agent, mode.as_deref())?;
         let area = self.nominal(0);
         let r = inner(area);
         let pane = self.spawn_watcher_agent(

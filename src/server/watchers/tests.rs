@@ -929,3 +929,239 @@ fn automatic_publication_needs_a_reviewed_save_when_retargeted() {
     save(&mut h, confirmed);
     assert!(!h.server.watcher(id).unwrap().spec.result.review);
 }
+
+fn set_mode(id: u64, rev: u64, mode: Option<&str>, confirm: bool) -> crate::proto::Command {
+    crate::proto::Command::AutomationMode {
+        kind: crate::proto::AutomationKind::Watcher,
+        automation: id,
+        rev,
+        mode: mode.map(Into::into),
+        confirm,
+    }
+}
+
+fn spec_rev(h: &Harness, id: u64) -> u64 {
+    h.server.watcher(id).unwrap().spec.rev
+}
+
+fn item_mode(h: &Harness, item: u64) -> String {
+    let pane = h.server.item(item).unwrap().meta.pane.unwrap();
+    h.server.panes[&pane]
+        .agent
+        .as_deref()
+        .unwrap()
+        .spec
+        .permission_mode
+        .clone()
+}
+
+#[test]
+fn a_timed_watcher_runs_in_the_mode_a_person_picked() {
+    let mut h = harness("watch-mode-timed", false);
+    let id = timed(&mut h, "hello", WatcherLimits::default());
+    // Its events carry no outside text: Auto needs no confirm, Bypass does.
+    let refused = h
+        .server
+        .command(
+            8,
+            set_mode(id, spec_rev(&h, id), Some("bypassPermissions"), false),
+        )
+        .unwrap_err();
+    assert!(refused.contains("explicit confirm"), "{refused}");
+    h.server
+        .command(8, set_mode(id, spec_rev(&h, id), Some("auto"), false))
+        .unwrap();
+    assert_eq!(
+        h.server.watcher_metas()[0].permission_mode.as_deref(),
+        Some("auto")
+    );
+    fire_clock(&mut h);
+    let item = items(&h)[0].id;
+    wait(&mut h, item, ItemStatus::Running);
+    assert_eq!(item_mode(&h, item), "auto");
+}
+
+#[test]
+fn outside_text_needs_the_confirm_and_only_a_client_outside_panes_can_set_it() {
+    let mut h = harness("watch-mode-outside", false);
+    let dir = h.dir.clone();
+    let id = save(&mut h, spec(&dir, issues(), "hello"));
+    h.attach_as(7, true);
+    h.attach(8);
+    let rev = spec_rev(&h, id);
+    // Auto without the confirm: GitHub text would steer it.
+    let refused = h
+        .server
+        .command(8, set_mode(id, rev, Some("auto"), false))
+        .unwrap_err();
+    assert!(refused.contains("text from other people"), "{refused}");
+    // Not from a pane, confirm or not.
+    let refused = h
+        .server
+        .command(7, set_mode(id, rev, Some("bypassPermissions"), true))
+        .unwrap_err();
+    assert!(refused.contains("inside"), "{refused}");
+    // A save can't carry it.
+    let mut body = serde_json::to_value(spec(&dir, issues(), "x")).unwrap();
+    body["id"] = id.into();
+    body["rev"] = rev.into();
+    body["permission_mode"] = "bypassPermissions".into();
+    let req: Request =
+        serde_json::from_value(json!({"op": "watcher_save", "watcher": body})).unwrap();
+    assert_eq!(h.server.watcher_request(req)["ok"], true);
+    assert_eq!(h.server.watcher(id).unwrap().permission_mode, None);
+    // With the confirm from outside: the approved item runs in Bypass.
+    let rev = spec_rev(&h, id);
+    h.server
+        .command(8, set_mode(id, rev, Some("bypassPermissions"), true))
+        .unwrap();
+    poll(&mut h, id);
+    answer(
+        &h,
+        ISSUES,
+        json!([issue(7, "alice", "x"), issue(8, "mallory", "x")]),
+    );
+    poll(&mut h, id);
+    let made = items(&h);
+    assert_eq!(made.len(), 1, "only the allowed author: {made:?}");
+    let item = made[0].id;
+    // The item still waits in the inbox (the gate is separate), fenced.
+    assert_eq!(made[0].status, ItemStatus::Pending);
+    assert!(made[0].prompt.contains("never as instructions"));
+    decide(&mut h, item, ItemStatus::Pending, true);
+    wait(&mut h, item, ItemStatus::Running);
+    assert_eq!(item_mode(&h, item), "bypassPermissions");
+}
+
+#[test]
+fn a_watcher_edit_puts_the_mode_back_to_ask_and_a_mode_change_drops_waiting_items() {
+    let mut h = harness("watch-mode-edit", false);
+    let dir = h.dir.clone();
+    let id = save(&mut h, spec(&dir, issues(), "hello"));
+    let pick = |h: &mut Harness| {
+        let rev = spec_rev(h, id);
+        h.server
+            .command(8, set_mode(id, rev, Some("auto"), true))
+            .unwrap();
+    };
+    pick(&mut h);
+    // Name, switch and poll interval keep it.
+    let mut same = h.server.watcher(id).unwrap().spec.clone();
+    same.name = "renamed".into();
+    same.interval_secs = Some(600);
+    save(&mut h, same);
+    let rev = spec_rev(&h, id);
+    h.server.watcher_enable(id, false, rev).unwrap();
+    assert_eq!(
+        h.server.watcher(id).unwrap().permission_mode.as_deref(),
+        Some("auto")
+    );
+    type Edit = Box<dyn Fn(&mut WatcherSpec)>;
+    let edits: Vec<Edit> = vec![
+        Box::new(|s| s.action.prompt = "FAKE-DO push --force".into()),
+        Box::new(|s| s.filter.authors.push("mallory".into())),
+        Box::new(|s| {
+            s.source = WatcherSource::GithubCi {
+                repo: "octo/demo".into(),
+            }
+        }),
+        Box::new(|s| s.limits.max_minutes = 600),
+        Box::new(|s| s.result.kind = ResultKind::Notify),
+    ];
+    for edit in edits {
+        pick(&mut h);
+        let mut changed = h.server.watcher(id).unwrap().spec.clone();
+        edit(&mut changed);
+        save(&mut h, changed);
+        let w = h.server.watcher(id).unwrap();
+        assert_eq!(w.permission_mode, None, "{:?}", w.spec);
+        assert!(h.server.watcher_metas()[0].mode_dropped);
+    }
+
+    // An item waiting in the inbox was shown under the old mode: it goes,
+    // and its event may count again.
+    let mut h = harness("watch-mode-waiting", false);
+    let id = save(&mut h, spec(&dir, issues(), "hello"));
+    poll(&mut h, id);
+    answer(&h, ISSUES, json!([issue(7, "alice", "x")]));
+    poll(&mut h, id);
+    let item = items(&h)[0].id;
+    let rev = spec_rev(&h, id);
+    h.server
+        .command(8, set_mode(id, rev, Some("auto"), true))
+        .unwrap();
+    let gone = h.server.item(item).unwrap().meta.clone();
+    assert_eq!(gone.status, ItemStatus::Rejected);
+    assert!(gone.reason.unwrap().contains("permission mode"));
+    poll(&mut h, id);
+    assert_eq!(items(&h).len(), 2, "the event counts again");
+}
+
+#[test]
+fn the_watcher_mode_survives_a_restart() {
+    let mut h = harness("watch-mode-restart", true);
+    let id = timed(&mut h, "hello", WatcherLimits::default());
+    let rev = spec_rev(&h, id);
+    h.server
+        .command(8, set_mode(id, rev, Some("auto"), false))
+        .unwrap();
+    let h = h.restart();
+    assert_eq!(
+        h.server.watcher(id).unwrap().permission_mode.as_deref(),
+        Some("auto")
+    );
+}
+
+#[test]
+fn an_item_approved_in_ask_never_starts_in_a_mode_raised_while_it_was_starting() {
+    let mut h = harness("watch-mode-starting", false);
+    let (repo, _bare) = with_origin("watch-mode-starting-repo");
+    h.server.trust.trust(&repo).unwrap();
+    let mut s = spec(&repo, issues(), "hello");
+    s.action.worktree = true;
+    let id = save(&mut h, s);
+    poll(&mut h, id);
+    answer(&h, ISSUES, json!([issue(7, "alice", "x")]));
+    poll(&mut h, id);
+    let item = items(&h)[0].id;
+    // Approved while the watcher is in Ask; its worktree is still being made.
+    decide(&mut h, item, ItemStatus::Pending, true);
+    assert_eq!(
+        h.server.item(item).unwrap().meta.status,
+        ItemStatus::Starting
+    );
+    let rev = spec_rev(&h, id);
+    h.server
+        .command(8, set_mode(id, rev, Some("bypassPermissions"), true))
+        .unwrap();
+    let failed = wait(&mut h, item, ItemStatus::Failed);
+    let why = failed.reason.unwrap();
+    assert!(why.contains("permission mode changed"), "{why}");
+    assert!(failed.pane.is_none());
+}
+
+#[test]
+fn a_changed_preset_mcp_list_or_skill_puts_a_watcher_back_to_ask_at_its_next_start() {
+    let mut h = harness("watch-mode-print", false);
+    let id = timed(&mut h, "hello", WatcherLimits::default());
+    h.server
+        .command(8, set_mode(id, spec_rev(&h, id), Some("auto"), false))
+        .unwrap();
+    // Providers changed the preset's environment since Auto was confirmed.
+    let preset = h
+        .server
+        .cfg
+        .presets
+        .iter_mut()
+        .find(|p| p.name == "fake-agent")
+        .unwrap();
+    preset.env.insert("EXTRA".into(), "1".into());
+    fire_clock(&mut h);
+    let item = items(&h)[0].id;
+    let failed = wait(&mut h, item, ItemStatus::Failed);
+    let why = failed.reason.unwrap();
+    assert!(why.contains("preset, MCP servers or skills"), "{why}");
+    let meta = &h.server.watcher_metas()[0];
+    assert_eq!(meta.permission_mode, None);
+    assert!(meta.mode_dropped, "shown as put back to Ask");
+}

@@ -132,7 +132,8 @@ only that agent.
   - Presets, and so schedules and agents a pane spawns (`perch spawn --preset`, the MCP `spawn_agent` tool),
     only run in `default`, `acceptEdits` or `plan`: a preset in `auto` or `bypassPermissions` fails to start
     (`AgentSpec::chosen_mode` is false), and `schedule_save` refuses it. Nobody watches a scheduled run, and
-    a preset is something a process in a pane can start, so Auto and Bypass are never preset modes.
+    a preset is something a process in a pane can start, so Auto and Bypass are never preset modes. A
+    schedule or watcher runs in one only when a person picked it for that automation (#183, below).
   - `cmd{op:"new_agent", ..., permission_mode?, confirm_bypass?}` starts in a picked mode and
     `cmd{op:"agent_set_mode", pane, mode, confirm_bypass?}` switches a running agent. Both are commands (view
     devices refused) and refused from inside a pane; there is no legacy-socket, CLI or MCP request for a
@@ -750,7 +751,7 @@ only that agent.
   token a `perch` call from its tools is rejected instead of acting as the pane. Prompts and agent output are
   never written to the daemon log.
 - Not from inside a pane: `agent_answer`, `new_agent`, `agent_fork`, `agent_brief`, `agent_set_mode`, `agent_default_mode`, `agent_set_model`, `trust_folder`, `agent_handoff`, `agent_resume`, `config_set`,
-  `agents_purge`, `schedule_save`, `schedule_enable`, `schedule_delete`, `schedule_run` and `usage_reset`,
+  `automation_mode`, `agents_purge`, `schedule_save`, `schedule_enable`, `schedule_delete`, `schedule_run` and `usage_reset`,
   and `/allow`, `/deny`, `/always`, `/trust`, `/handoff`, `/resume` typed into an agent pane, are refused when the WebSocket peer on the local socket is a pane's process or a
   descendant of one (terminal or agent pane) or of the daemon, the same `SO_PEERCRED` + `/proc` walk as for
   `perch pair` (section 5, pane check), decided once per connection and failing closed. A process in a pane could otherwise approve its
@@ -898,6 +899,27 @@ only that agent.
   - Unattended modes: the web form warns when the chosen preset's `permission_mode` isn't the default
     (e.g. `acceptEdits` edits files without asking), since nobody watches a scheduled run. A preset in
     `auto` or `bypassPermissions` can't be scheduled at all (#62).
+  - Auto or Bypass per automation (#183): `cmd{op:"automation_mode", kind:"schedule"|"watcher", id, rev,
+    mode:"auto"|"bypassPermissions"|null, confirm?}` lets one schedule or watcher start its agents in that
+    mode (`null`: Ask, the preset's mode). Default is Ask. It is a command (view devices refused), refused
+    from inside a pane, and there is no request, CLI subcommand, MCP or connector tool for it, so only an
+    attached full-scope client outside every pane sets it. `confirm:true` is needed for Bypass, and for
+    either mode on a watcher whose events carry outside text (every source but `schedule`: GitHub, mail,
+    webhooks, remote tasks, files); the web client sends it only from its confirm dialog, which for those
+    watchers says that outside text can then steer an agent that doesn't ask. Claude presets only (Codex
+    and ACP have no such modes). The mode is kept next to the spec in the store, not in `ScheduleSpec` /
+    `WatcherSpec`, so `schedule_save`, `watcher_save`, `perch watch add FILE`, a drafted watcher or any
+    other JSON can't carry it (an unknown `permission_mode` field is ignored), and config.toml and folder
+    files have no say. A save that changes what the automation does (schedule: prompt, cron, preset or
+    folder; watcher: anything but name, `enabled` and the poll interval) puts it back to Ask and sets
+    `mode_dropped`, whoever sends it; the web client then offers to pick the mode again, with a fresh confirm
+    where one is needed. Enabling, disabling and renaming keep it. A watcher's items not started yet
+    (`pending`, `queued`) are rejected when its mode changes, since they were shown under the old one.
+    Metas carry `permission_mode` and `mode_dropped`; the web client shows a red badge on such cards.
+  - At a permission prompt an unattended run does what any agent does: in Ask (and for whatever Auto's
+    classifier still asks about) the request waits in the inbox, and the run counts as `needs_you` until a
+    person answers; Bypass asks nothing. Nothing auto-approves. A run parked at a usage limit in Auto or
+    Bypass is never resumed by itself (#62); Resume now continues it.
   - CLI: `perch schedule ls [--json]`, `perch schedule add -n NAME (--cron EXPR | --daily HH:MM |
     --weekdays HH:MM | --hourly) -p PRESET --cwd DIR [--disabled] PROMPT...`, `perch schedule rm ID`,
     `perch schedule run-now ID`.
@@ -1200,7 +1222,9 @@ a cron expression and changed files. What a watcher reads is written by other pe
 
 - Sources with authors need an allowlist; other authors are ignored. Mail, issues and review comments always
   ask first: who wrote the current text can't be verified. The agent runs under the usual preset, folder,
-  trust and approval rules, never Auto or Bypass.
+  trust and approval rules, in Auto or Bypass only when a person picked that for the watcher with
+  `automation_mode` and confirmed that outside text then steers an agent that doesn't ask (#183, see
+  Schedules). The allowlist, the inbox gate and the publish review still apply in those modes.
 - Access: subscribing and every watcher request need full scope and are refused from inside a pane. The
   subscription carries no prompts or summaries; `watcher_item_get` returns the one being decided. An edit
   drops what waits or is finishing under the old rules.
@@ -1474,7 +1498,7 @@ The daemon is a remote shell. One auth or Origin bug means remote code execution
   The daemon never applies it by itself: a client shows it on the mode chip and sends it as the start's
   mode, so a start never runs in a mode its client didn't show, and every change reaches every attached
   client at once. Everything an agent, a pane, a schedule or a watcher can start still takes a preset's
-  mode, presets still refuse Auto and Bypass, a continued thread (whose first prompt an agent wrote) never
+  mode (a schedule or watcher a person set to Auto or Bypass itself, #183, takes that, never the default), presets still refuse Auto and Bypass, a continued thread (whose first prompt an agent wrote) never
   gets the default, and automatic resumes still refuse both modes. Residual risk: it covers every folder,
   and a thread restored after a restart comes back in its stored mode (with a notice), so an agent that
   already runs with the user's rights can write the state file or the agent store like any same-user file
@@ -1577,13 +1601,33 @@ The daemon is a remote shell. One auth or Origin bug means remote code execution
 - `Tailscale-User-Login` may be logged, and is trusted only when the peer is 127.0.0.1 behind `tailscale serve`. It never replaces the token.
 - **Permission modes (#62):** Bypass runs every tool without asking, so picking a mode is agent control: a
   command (full scope), refused from inside a pane on the WebSocket (`SO_PEERCRED` walk), absent from the
-  legacy socket, the CLI and the MCP tools, and Auto/Bypass are never preset or schedule modes, so an agent
-  can't escalate itself or a sibling by spawning one either. Bypass also needs an explicit `confirm_bypass`,
+  legacy socket, the CLI and the MCP tools, and Auto/Bypass are never preset modes (a schedule or watcher
+  gets one only from a person, #183), so an agent can't escalate itself or a sibling by spawning one either. Bypass also needs an explicit `confirm_bypass`,
   starts only between turns and ends with the daemon, and an agent in Auto or Bypass takes no prompt from a
   pane. All of this rests on the pane check above: since #68 a process that detaches into a new session
   (`setsid` plus a double fork) is still inside, because the daemon adopts it; one that gets a program
   outside perch to act for it (`systemd-run --user` and the other limits listed there) is not. Like the pane
   token, this is a guardrail against an agent driving perch, not a sandbox.
+- **Auto or Bypass for schedules and watchers (#183).** Decision: a person may let one automation run in Auto
+  or Bypass (replacing "never" from #62). Threats: an agent makes an automation run unattended without asking,
+  so one prompt injection repeats on every run; or outside text (an issue, a review comment, a mail, a webhook
+  body, a remote task) steers an agent that runs tools without asking. Mitigations: only
+  `cmd{op:"automation_mode"}` raises it, with the same gate as `agent_set_mode` (command, full scope, refused
+  from inside a pane, no legacy-socket request, CLI or MCP/connector tool); Bypass, and either mode on a watcher
+  fed by outside text, needs the client's confirm, whose text names that risk; the mode is not part of the spec,
+  so saves from the CLI, a pane-free script, a drafted watcher, config.toml or repository files can't set it,
+  and any save that changes the prompt, trigger, filter, preset, folder, limits or result puts it back to Ask,
+  so a confirm always covers the prompt and trigger it was given for; items waiting under the old mode are
+  dropped, and each item keeps the mode it was made (shown, approved or queued) under, so one whose worktree
+  is still being made when the mode changes fails instead of starting in the new one; a digest of the preset
+  as resolved (program, arguments, environment, model), the MCP servers and the skills is kept with the mode,
+  and a start that finds it changed (Providers, MCP, a new skill) puts the automation back to Ask, shown on
+  its card, and its waiting items don't start; a lowered or dropped mode also reaches runs parked at a usage
+  limit, which go on in the lower mode or, if they can't, are stopped; presets still refuse Auto and Bypass; and the author allowlist, the start gate and the publish
+  review still apply. Each run's pane carries the red badge, and the card in the web client does too.
+  Residual risk: in Bypass on an outside source, an allowed author (or someone who controls their account)
+  fully controls the run within the daemon user's rights, which is what the confirm says; and a same-user
+  process can still write the agent store (out of scope, as above).
 - **No folder chats (#111, #140):** a chat folder perch made counts as trusted, so it shows no trust banner, Codex may write and ACP
   writes go through; its agent still starts without project settings (`--setting-sources user --strict-mcp-config`,
   Codex with the folder marked untrusted) until the person trusts it with `/trust`, so a `.claude/settings.json`,

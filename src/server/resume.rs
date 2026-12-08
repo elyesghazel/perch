@@ -39,7 +39,7 @@ impl Server {
         self.clock.unwrap_or_else(super::agent_panes::now_ms)
     }
 
-    fn save_limit(&mut self, pane: PaneId) {
+    pub(super) fn save_limit(&mut self, pane: PaneId) {
         let Ok(agent) = self.agent_mut(pane) else {
             return;
         };

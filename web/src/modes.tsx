@@ -2,8 +2,10 @@
 // the pane header and the composer, the Bypass confirm, and the red badge an
 // agent in Bypass carries everywhere it appears.
 import { useEffect, useRef, useState } from "react";
+import { createPortal } from "react-dom";
+import { automationNeedsConfirm } from "./automation-mode";
 import { Icon, type IconName } from "./icons";
-import { Button, Chip, Dialog, Pressable, RowStatus, Segmented, SettingRow, SettingsGroup, useSaved } from "./ui";
+import { Button, Chip, Dialog, Pressable, RowStatus, Segmented, Select, SettingRow, SettingsGroup, useSaved } from "./ui";
 
 export const BYPASS = "bypassPermissions";
 
@@ -374,5 +376,169 @@ export function DefaultModeSettings({
         />
       )}
     </SettingsGroup>
+  );
+}
+
+/** A schedule's or watcher's mode (#183): absent is Ask, the preset's own. */
+export type AutomationKind = "schedule" | "watcher";
+
+/** The red badge of a schedule or watcher a person let run in Auto or Bypass. */
+export function AutomationBadge({ mode }: { mode: string | null | undefined }) {
+  if (mode !== "auto" && mode !== BYPASS) return null;
+  const label = mode === BYPASS ? "Bypass" : "Auto";
+  return (
+    <span
+      className="mode-badge is-bypass"
+      title={`Runs unattended in ${label}: ${mode === BYPASS ? "every tool runs without asking" : "Claude's classifier decides what asks"}`}
+    >
+      <Icon name="alert" />
+      {label}
+    </span>
+  );
+}
+
+/** The "Runs in" control on a schedule or watcher card. Auto and Bypass are
+ * offered for Claude presets only; picking one may ask first. */
+export function AutomationMode({
+  kind,
+  provider,
+  mode,
+  dropped,
+  outside,
+  starts,
+  disabled,
+  onSet,
+}: {
+  kind: AutomationKind;
+  /** The provider of the automation's preset, when known. */
+  provider: string | undefined;
+  mode: string | null | undefined;
+  /** An edit put it back to Ask. */
+  dropped?: boolean;
+  /** Its events carry text from other people. */
+  outside: boolean;
+  /** Who or what can start a run of it (`whoStarts`), for a watcher. */
+  starts?: string;
+  disabled?: boolean;
+  onSet(mode: string | null, confirm: boolean): Promise<string | null>;
+}) {
+  const [asking, setAsking] = useState<string | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const claude = provider === "claude";
+  if (!claude && !mode) return null;
+  async function apply(next: string | null, confirm: boolean) {
+    setAsking(null);
+    setError(null);
+    setError(await onSet(next, confirm));
+  }
+  return (
+    <div className="auto-mode">
+      <label className="auto-mode-pick">
+        <span className="faint">Runs in</span>
+        <Select
+          value={mode ?? "ask"}
+          disabled={disabled}
+          aria-label={`Permission mode of this ${kind}`}
+          onChange={(e) => {
+            const next = e.target.value === "ask" ? null : e.target.value;
+            if (next && automationNeedsConfirm(next, outside)) setAsking(next);
+            else void apply(next, false);
+          }}
+        >
+          <option value="ask">Ask (preset's mode)</option>
+          <option value="auto">Auto</option>
+          <option value={BYPASS}>Bypass</option>
+        </Select>
+      </label>
+      {dropped && !mode && (
+        <p className="auto-mode-note faint">
+          A change to it, or to its preset, MCP servers or skills, put this back to Ask. Pick Auto or Bypass again to
+          confirm it for the new version.
+        </p>
+      )}
+      {error && <p className="error">{error}</p>}
+      {asking && (
+        <AutomationConfirm
+          kind={kind}
+          mode={asking}
+          outside={outside}
+          starts={starts}
+          onCancel={() => setAsking(null)}
+          onConfirm={() => void apply(asking, true)}
+        />
+      )}
+    </div>
+  );
+}
+
+/** Asks before an automation runs unattended in Bypass, or in either mode
+ * when outside text feeds it: says plainly who can then steer the agent. */
+export function AutomationConfirm({
+  kind,
+  mode,
+  outside,
+  starts,
+  onCancel,
+  onConfirm,
+}: {
+  kind: AutomationKind;
+  mode: string;
+  outside: boolean;
+  starts?: string;
+  onCancel(): void;
+  onConfirm(): void;
+}) {
+  const label = mode === BYPASS ? "Bypass" : "Auto";
+  // On the body, not in the card: the watcher list is a size container that
+  // would clip the dialog and paint over it on a phone.
+  return createPortal(
+    <Dialog label={`Run this ${kind} in ${label}`} size="small" onClose={onCancel}>
+      <div
+        className="dlg-warn"
+        onKeyDown={(e) => {
+          if (e.key === "Escape") onCancel();
+        }}
+      >
+        <span className="dlg-warn-ic">
+          <Icon name="alert" />
+        </span>
+        <h2>
+          Run this {kind} in {label}, unattended?
+        </h2>
+        {outside && (
+          <p>
+            <strong>
+              Its events carry text other people wrote (issues, comments, mail, webhook bodies). That text becomes part
+              of the prompt and can steer an agent that {mode === BYPASS ? "never asks" : "doesn't ask for most tools"}.
+            </strong>
+          </p>
+        )}
+        <p className="muted">
+          {mode === BYPASS
+            ? "Every run will use every tool without asking: shell commands, file writes and deletes, network, git push."
+            : "Claude's classifier lets the tools it thinks are safe run without asking; risky ones still wait in the inbox."}{" "}
+          Nobody watches a run while it works.
+        </p>
+        {starts && (
+          <p>
+            <strong>Who can start a run:</strong> {starts}
+          </p>
+        )}
+        <ul>
+          <li>Only this {kind}; its runs carry the red badge</li>
+          <li>Changing its prompt or trigger, or its preset, MCP servers or skills, puts it back to Ask</li>
+        </ul>
+        <div className="dialog-actions">
+          <Button autoFocus onClick={onCancel}>
+            Cancel
+          </Button>
+          <span className="spacer" />
+          <Button variant="danger" onClick={onConfirm}>
+            Run in {label}
+          </Button>
+        </div>
+      </div>
+    </Dialog>,
+    document.body,
   );
 }

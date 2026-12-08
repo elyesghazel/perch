@@ -5,6 +5,7 @@ pub(crate) use agent::{suggestion_label, summary};
 mod agent_panes;
 mod agents;
 mod appearance;
+mod automation_mode;
 mod chats;
 mod claude;
 mod client;

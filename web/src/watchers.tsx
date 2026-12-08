@@ -3,6 +3,8 @@ import { type FormEvent, useEffect, useRef, useState } from "react";
 
 import { visible } from "./agent";
 import type { PaneId, ReplyResult, Request, WatcherItem, WatcherMeta, WatcherSource, WatcherSpec } from "./protocol";
+import { outsideSource, whoStarts } from "./automation-mode";
+import { AutomationBadge, AutomationMode } from "./modes";
 import { Button, Pressable, Select } from "./ui";
 
 const sources = {
@@ -130,9 +132,13 @@ export function WatcherApproval({
 /** What the sidebar asked for: the empty form, or the one-sentence draft. */
 export type WatcherCreate = "form" | "describe";
 
-export function Watchers({ watchers, presets, live, request, open, only, create, onCreated, editId, onEditDone, context }: {
+export function Watchers({ watchers, presets, providers, setMode, live, request, open, only, create, onCreated, editId, onEditDone, context }: {
   watchers: WatcherMeta[];
   presets: string[];
+  /** Each agent preset's provider. */
+  providers: Record<string, string>;
+  /** Auto, Bypass or Ask (null) for one watcher (#183). */
+  setMode(id: number, rev: number, mode: string | null, confirm: boolean): Promise<string | null>;
   live: boolean;
   request: WatcherRequest;
   open(pane: PaneId): void;
@@ -282,7 +288,8 @@ export function Watchers({ watchers, presets, live, request, open, only, create,
       {only === undefined && shown.length === 0 && !editing && !drafting && <p className="muted">No watchers yet.</p>}
       <ul className="sched-list">
         {shown.map((watcher) => (
-          <WatcherCard key={watcher.id} watcher={watcher} disabled={!idle} act={act} detail={only === watcher.id}
+          <WatcherCard key={watcher.id} watcher={watcher} provider={providers[watcher.action.preset]} setMode={setMode}
+            disabled={!idle} act={act} detail={only === watcher.id}
             edit={() => void edit(watcher)} open={open} context={context} />
         ))}
       </ul>
@@ -290,8 +297,10 @@ export function Watchers({ watchers, presets, live, request, open, only, create,
   );
 }
 
-function WatcherCard({ watcher, disabled, act, edit, open, detail, context }: {
+function WatcherCard({ watcher, provider, setMode, disabled, act, edit, open, detail, context }: {
   watcher: WatcherMeta;
+  provider: string | undefined;
+  setMode(id: number, rev: number, mode: string | null, confirm: boolean): Promise<string | null>;
   detail: boolean;
   context(id: number, edit: () => void, disabled: boolean): ContextAction[];
   disabled: boolean;
@@ -306,6 +315,7 @@ function WatcherCard({ watcher, disabled, act, edit, open, detail, context }: {
       ref={contextTarget(() => context(id, edit, disabled))}>
       <div className="sched-head">
         <span className="title">{visible(watcher.name)}</span>
+        <AutomationBadge mode={watcher.permission_mode} />
         <label className="switch">
           <input type="checkbox" checked={watcher.enabled} disabled={disabled}
             onChange={(event) => void act({ op: "watcher_enable", id, rev, enabled: event.target.checked })} />
@@ -316,6 +326,16 @@ function WatcherCard({ watcher, disabled, act, edit, open, detail, context }: {
       {watcher.last_poll !== undefined && <p className="muted">Last checked {new Date(watcher.last_poll).toLocaleString()}</p>}
       {watcher.ignored > 0 && <p className="muted">{watcher.ignored} ignored · {visible(watcher.last_ignored ?? "")}</p>}
       {watcher.error && <p className="error">{visible(watcher.error)}</p>}
+      <AutomationMode
+        kind="watcher"
+        provider={provider}
+        mode={watcher.permission_mode}
+        dropped={watcher.mode_dropped}
+        outside={outsideSource(source.type)}
+        starts={whoStarts(source.type, watcher.gate)}
+        disabled={disabled}
+        onSet={(mode, confirm) => setMode(id, rev, mode, confirm)}
+      />
       <div className="actions">
         <Button variant="quiet" disabled={disabled} onClick={edit}>Edit</Button>
         {"repo" in source || source.type === "mail" || source.type === "files" ? (

@@ -10,6 +10,11 @@
 //! Scheduled agents go through the same path as any agent pane: the preset is
 //! checked like a new agent's, the folder must exist, trust and sandbox rules
 //! apply, and permission requests wait in the inbox. Nothing auto-approves.
+//! A schedule runs in Auto or Bypass only when a person picked that for it
+//! with `automation_mode` (#183); then a run that would have asked goes on by
+//! itself (Auto: Claude's classifier still asks for risky tools, and those
+//! requests wait in the inbox; Bypass: nothing asks). A save that changes the
+//! prompt, time, preset or folder puts it back to Ask.
 
 use std::collections::HashSet;
 use std::path::Path;
@@ -19,6 +24,7 @@ use serde_json::Value;
 
 use super::ClientId;
 use super::agent;
+use super::automation_mode;
 use super::cron::Cron;
 use super::state::Server;
 use crate::layout::{PaneId, inner};
@@ -51,6 +57,17 @@ pub struct Schedule {
     /// Cleared when the cron or `enabled` changes.
     #[serde(skip)]
     due: Option<(i64, Option<i64>)>,
+    /// Auto or Bypass, set only by `automation_mode` (#183).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub permission_mode: Option<String>,
+    /// What the mode was confirmed for besides the spec
+    /// (`Server::mode_print`).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub mode_print: Option<String>,
+    /// A save, or a change to its preset, MCP servers or skills, put the
+    /// mode back to Ask.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub mode_dropped: bool,
 }
 
 /// How far ahead of the clock `checked` may be before perch takes it that the
@@ -188,6 +205,8 @@ impl Server {
                     spec: s.spec.clone(),
                     next_run,
                     prompt_clipped: false,
+                    permission_mode: s.permission_mode.clone(),
+                    mode_dropped: s.mode_dropped,
                     runs,
                 }
             })
@@ -237,10 +256,12 @@ impl Server {
             .cfg
             .preset(name)
             .ok_or_else(|| format!("no preset named '{name}'"))?;
-        // Nobody watches a scheduled run: never Auto or Bypass (#62).
+        // A preset never carries Auto or Bypass into an unattended run (#62):
+        // only a person's `automation_mode` does (#183).
         if let Some(mode @ ("auto" | "bypassPermissions")) = preset.permission_mode.as_deref() {
             return Err(format!(
-                "preset '{name}' runs in {mode}: schedules never run in auto or bypassPermissions"
+                "preset '{name}' runs in {mode}: presets never run in auto or bypassPermissions; \
+                 pick Auto or Bypass for the schedule or watcher itself in a client instead"
             ));
         }
         preset
@@ -290,6 +311,7 @@ impl Server {
         // run elsewhere (`launch` checks it again).
         spec.cwd =
             std::fs::canonicalize(&spec.cwd).map_err(|e| format!("{}: {e}", spec.cwd.display()))?;
+        let mut lowered = false;
         let schedule = match spec.id {
             Some(id) => {
                 let old = self
@@ -304,6 +326,19 @@ impl Server {
                 // runs for slots from before the change.
                 if old.spec.cron != spec.cron || (spec.enabled && !old.spec.enabled) {
                     old.checked = now;
+                }
+                // A mode a person confirmed was for what the schedule did
+                // then: a new prompt, time, preset or folder goes back to Ask.
+                if old.permission_mode.is_some()
+                    && (old.spec.prompt != spec.prompt
+                        || old.spec.cron != spec.cron
+                        || old.spec.preset != spec.preset
+                        || old.spec.cwd != spec.cwd)
+                {
+                    old.permission_mode = None;
+                    old.mode_print = None;
+                    old.mode_dropped = true;
+                    lowered = true;
                 }
                 old.spec = spec;
                 old.due = None;
@@ -320,12 +355,18 @@ impl Server {
                     spec,
                     checked: now,
                     due: None,
+                    permission_mode: None,
+                    mode_print: None,
+                    mode_dropped: false,
                 };
                 self.schedules.list.push(schedule.clone());
                 schedule
             }
         };
         self.save_schedule(&schedule);
+        if lowered {
+            self.lower_parked_runs(&schedule.spec, None);
+        }
         self.publish_schedules();
         let id = schedule.spec.id;
         Ok(self
@@ -406,6 +447,89 @@ impl Server {
             .into_iter()
             .find(|m| m.spec.id == Some(id))
             .unwrap())
+    }
+
+    /// Let schedule `id` run in Auto or Bypass, or back in Ask (#183). The
+    /// caller checked the scope and that the client runs outside every pane.
+    pub(super) fn schedule_mode(
+        &mut self,
+        id: u64,
+        rev: u64,
+        mode: Option<&str>,
+        confirm: bool,
+    ) -> Result<(), String> {
+        let spec = self.schedule_spec(id)?;
+        Self::check_rev(spec, Some(rev))?;
+        let provider = self.schedule_preset(&spec.preset)?;
+        let mode = automation_mode::check(&provider, mode, confirm, false)?;
+        let print = mode.as_ref().map(|_| self.mode_print(&spec.preset));
+        let schedule = self
+            .schedules
+            .list
+            .iter_mut()
+            .find(|s| s.spec.id == Some(id))
+            .unwrap();
+        schedule.permission_mode = mode.clone();
+        schedule.mode_print = print;
+        schedule.mode_dropped = false;
+        schedule.spec.rev += 1;
+        let schedule = schedule.clone();
+        self.save_schedule(&schedule);
+        self.lower_parked_runs(&schedule.spec, mode.as_deref());
+        self.publish_schedules();
+        Ok(())
+    }
+
+    /// Runs of a schedule parked at a usage limit follow its lowered mode
+    /// (#183); one that can't is stopped and fails.
+    fn lower_parked_runs(&mut self, spec: &ScheduleSpec, mode: Option<&str>) {
+        let id = id_of(spec);
+        let parked: Vec<(u64, PaneId)> = self
+            .schedules
+            .runs
+            .iter()
+            .filter(|r| r.schedule == id && r.status == RunStatus::Limit)
+            .filter_map(|r| Some((r.id, self.pane_of(r.agent.as_deref()?)?)))
+            .collect();
+        let panes = parked.iter().map(|&(_, p)| p).collect();
+        let stopped = self.lower_parked(panes, &spec.preset, mode);
+        let now = self.wall_ms();
+        for (run, pane) in parked {
+            if !stopped.contains(&pane) {
+                continue;
+            }
+            let Some(mut run) = self.schedules.runs.iter().find(|r| r.id == run).cloned() else {
+                continue;
+            };
+            run.status = RunStatus::Failed;
+            run.ended_ms = Some(now);
+            run.reason =
+                Some("stopped: its permission mode was lowered while it was parked".into());
+            self.put_run(run);
+        }
+    }
+
+    /// The mode a new run of `id` starts in. A mode confirmed before its
+    /// preset, MCP servers or skills changed goes back to Ask, visibly.
+    fn run_mode(&mut self, id: u64, preset: &str) -> Option<String> {
+        let print = self.mode_print(preset);
+        let schedule = self
+            .schedules
+            .list
+            .iter_mut()
+            .find(|s| s.spec.id == Some(id))?;
+        schedule.permission_mode.as_ref()?;
+        if schedule.mode_print.as_deref() == Some(print.as_str()) {
+            return schedule.permission_mode.clone();
+        }
+        schedule.permission_mode = None;
+        schedule.mode_print = None;
+        schedule.mode_dropped = true;
+        let schedule = schedule.clone();
+        self.save_schedule(&schedule);
+        self.lower_parked_runs(&schedule.spec, None);
+        self.publish_schedules();
+        None
     }
 
     /// Delete a schedule and its history. A run still going keeps its pane.
@@ -515,13 +639,15 @@ impl Server {
                 real.display()
             ));
         }
+        let mode = self.run_mode(id, &spec.preset);
         self.close_finished_run(id);
-        let (name, agent) = self.resolve_agent(
+        let (name, mut agent) = self.resolve_agent(
             Some(provider),
             Some(spec.preset.clone()),
             Some(spec.cwd.clone()),
             None,
         )?;
+        automation_mode::apply(&mut agent, mode.as_deref())?;
         let area = self.nominal(0);
         let r = inner(area);
         let pane = self.spawn_structured(
@@ -1379,5 +1505,35 @@ mod tests {
                 .unwrap()
                 .starts_with("echo: The usage limit has reset")
         );
+    }
+
+    #[test]
+    fn a_parked_run_goes_on_in_the_lowered_mode() {
+        let mut h = harness("sched-limit-lower", false);
+        let prompt = format!("limit {}", T0 + 600);
+        let id = add(&mut h, "parked", "0 8 * * *", &prompt);
+        let rev = |h: &Harness| h.server.schedule_spec(id).unwrap().rev;
+        h.server
+            .schedule_mode(id, rev(&h), Some("bypassPermissions"), true)
+            .unwrap();
+        at(&mut h, T0);
+        wait_status(&mut h, id, RunStatus::Limit);
+        let pane = runs(&h, id)[0].pane.unwrap();
+        let mode = |h: &Harness| {
+            let agent = h.server.panes[&pane].agent.as_deref().unwrap();
+            (agent.spec.permission_mode.clone(), agent.limit.is_some())
+        };
+        assert_eq!(mode(&h), ("bypassPermissions".into(), true));
+        // Bypass to Auto: still parked, now in Auto.
+        h.server
+            .schedule_mode(id, rev(&h), Some("auto"), false)
+            .unwrap();
+        assert_eq!(mode(&h), ("auto".into(), true));
+        // Back to Ask by an edit of the prompt: its preset's mode.
+        let mut spec = h.server.schedule_spec(id).unwrap().clone();
+        spec.prompt = format!("limit {}", T0 + 900);
+        h.server.schedule_save(spec).unwrap();
+        assert_eq!(mode(&h), ("default".into(), true));
+        assert_eq!(runs(&h, id)[0].status, RunStatus::Limit);
     }
 }

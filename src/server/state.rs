@@ -530,6 +530,7 @@ impl Server {
                 | Command::AgentSetMode { .. }
                 | Command::AgentDefaultMode { .. }
                 | Command::AgentSetModel { .. }
+                | Command::AutomationMode { .. }
                 | Command::AgentAnswer { .. }
                 | Command::AgentQuestionAnswer { .. }
                 | Command::TrustFolder { .. }
@@ -861,6 +862,13 @@ impl Server {
                 model,
                 effort,
             } => self.agent_set_model(pane, model, effort)?,
+            Command::AutomationMode {
+                kind,
+                automation,
+                rev,
+                mode,
+                confirm,
+            } => self.automation_mode(kind, automation, rev, mode, confirm)?,
             Command::AgentHandoff { pane, provider } => {
                 self.agent_handoff(pane, &provider, false)?
             }
