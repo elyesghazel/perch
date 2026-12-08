@@ -2293,6 +2293,14 @@ function Session({ name, openHome, systemLight, onRetry, onPaired }: SessionProp
       <div className="app">
         <header className="topbar">
           <div className="top-left">
+            <IconButton
+              aria-label={side.hidden ? "Show sidebar" : "Hide sidebar"}
+              title={`${side.hidden ? "Show" : "Hide"} sidebar (${kb("toggle-sidebar")})`}
+              aria-expanded={!side.hidden}
+              onClick={side.toggle}
+            >
+              <Icon name="panelLeft" />
+            </IconButton>
             <span className="mark">
               <Logo />
               perch

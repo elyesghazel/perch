@@ -61,6 +61,12 @@ const paths = {
       <path d="m21 21-4.3-4.3" />
     </>
   ),
+  panelLeft: (
+    <>
+      <rect width="18" height="18" x="3" y="3" rx="2" />
+      <path d="M9 3v18" />
+    </>
+  ),
   sliders: (
     <>
       <line x1="21" x2="14" y1="4" y2="4" />
