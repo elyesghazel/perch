@@ -82,6 +82,10 @@ fn claude_request() -> Value {
     })
 }
 
+/// The handshake and the one read. It starts no thread, so Codex (0.174, tried
+/// with a marker MCP server in the config) starts no MCP server for it: those
+/// start with `thread/start`. Keep it that way: a request that opens a thread
+/// would run whatever the user's `config.toml` lists.
 fn codex_requests() -> String {
     [
         json!({"id": 1, "method": "initialize", "params": {
@@ -230,6 +234,21 @@ mod tests {
         let empty = json!({"type": "control_response", "response": {
             "subtype": "success", "request_id": CLAUDE_ID, "response": {}}});
         assert!(claude_answer(&empty.to_string()).unwrap().is_err());
+    }
+
+    #[test]
+    fn the_codex_read_opens_no_thread() {
+        let methods: Vec<String> = codex_requests()
+            .lines()
+            .map(|line| {
+                let line: Value = serde_json::from_str(line).unwrap();
+                line["method"].as_str().unwrap().to_owned()
+            })
+            .collect();
+        assert_eq!(
+            methods,
+            ["initialize", "initialized", "account/rateLimits/read"]
+        );
     }
 
     #[test]
