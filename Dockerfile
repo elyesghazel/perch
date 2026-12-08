@@ -39,8 +39,9 @@ COPY contrib/docker/entrypoint.sh /usr/local/bin/perch-entrypoint
 ENV PERCH_CONFIG_DIR=/config \
     XDG_STATE_HOME=/state \
     XDG_RUNTIME_DIR=/tmp/perch-run \
-    SHELL=/bin/bash \
-    PERCH_ALLOW_NON_LOOPBACK_LISTEN=1
+    SHELL=/bin/bash
+# The opt-in for a non-loopback listen is not an ENV here: the entrypoint sets it
+# on the daemon it starts, so panes and derived images do not inherit it.
 LABEL org.opencontainers.image.title="perch" \
       org.opencontainers.image.description="Run coding agents on your own server" \
       org.opencontainers.image.licenses="MIT"

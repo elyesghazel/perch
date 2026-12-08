@@ -31,8 +31,8 @@ const MAX_BODY: usize = 1024;
 const MAX_LABEL: usize = 64;
 
 /// The one switch that lets `[server] listen` be a non-loopback address. Only
-/// the container image sets it (#59), where the daemon is the only thing in
-/// the network namespace and the host publishes the port on 127.0.0.1.
+/// the container image's entrypoint sets it (#59), on the daemon it starts,
+/// where the host publishes the port on 127.0.0.1.
 pub const ALLOW_NON_LOOPBACK_ENV: &str = "PERCH_ALLOW_NON_LOOPBACK_LISTEN";
 
 /// Whether the environment turns the opt-in on: exactly `1`.

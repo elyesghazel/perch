@@ -119,7 +119,7 @@ volumes:
 ```
 
 - Pairing stays on and nothing in the image turns it off. The port speaks plain HTTP, so keep `127.0.0.1:` in front of the port mapping and reach the daemon from other devices through a reverse proxy or Tailscale: see [docs/server.md](docs/server.md).
-- Other containers on the same Docker network can reach the port, so pairing is what protects it. The daemon only listens on `0.0.0.0` because the image sets `PERCH_ALLOW_NON_LOOPBACK_LISTEN=1`; outside the image that listen address is still refused, and the opt-in never applies to the connector listener.
+- Other containers on the same Docker network can reach the port, so pairing is what protects it. The daemon only listens on `0.0.0.0` because the image's entrypoint starts it with `PERCH_ALLOW_NON_LOOPBACK_LISTEN=1`. Panes and derived images do not inherit it, so an image or `command:` that runs `perch serve` itself has to set it. Without it that listen address is still refused, and the opt-in never applies to the connector listener.
 - The image has a shell, git and a pty, but no agent CLIs. Install `claude` or `codex` in an image of your own (`FROM ghcr.io/elyesghazel/perch:edge`) or mount them, and sign in inside the container. Never put credentials into an image.
 - Agents run as the container user and can reach every mounted folder. Give the mounted folders to uid 1000 (`chown 1000:1000`) so the daemon can write to them.
 - Back up the `/config` and `/state` volumes. Upgrading is pulling a new image and recreating the container.
