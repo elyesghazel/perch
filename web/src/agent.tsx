@@ -2008,17 +2008,39 @@ export function PermissionAnswer({
           The summary doesn't show all of this request: open the agent to see all of it before allowing.
         </p>
       )}
-      {/* Always allow on the left, Deny and the one-time allow on the right (05). */}
+      {/* Always allow with the rule it remembers on the left, Deny and the
+          one-time allow on the right (05). A phone stacks the rule pair over
+          the answers. */}
       <div className="row">
         {canAllow && suggestions.length > 0 && (
-          <Button
-            className="always-btn"
-            disabled={off}
-            title={suggestionLabel(suggestions[pick], pending.tool_name)}
-            onClick={() => void send("always", pick)}
-          >
-            {plan ? planAlways(suggestions[pick]) : "Always allow"}
-          </Button>
+          <div className="perm-always">
+            <Button
+              className="always-btn"
+              disabled={off}
+              title={suggestionLabel(suggestions[pick], pending.tool_name)}
+              onClick={() => void send("always", pick)}
+            >
+              {plan ? planAlways(suggestions[pick]) : "Always allow"}
+            </Button>
+            {suggestions.length > 1 ? (
+              <Select
+                value={pick}
+                onChange={(e) => setPick(Number(e.target.value))}
+                aria-label="What to always allow"
+                disabled={off}
+              >
+                {suggestions.map((s, i) => (
+                  <option key={i} value={i}>
+                    {suggestionLabel(s, pending.tool_name)}
+                  </option>
+                ))}
+              </Select>
+            ) : (
+              <span className="always-what" title={suggestionLabel(suggestions[0], pending.tool_name)}>
+                {suggestionLabel(suggestions[0], pending.tool_name)}
+              </span>
+            )}
+          </div>
         )}
         {toggle}
         <span className="spacer" />
@@ -2041,21 +2063,6 @@ export function PermissionAnswer({
           )
         )}
       </div>
-      {canAllow && suggestions.length > 1 && (
-        <Select
-          value={pick}
-          onChange={(e) => setPick(Number(e.target.value))}
-          aria-label="What to always allow"
-          disabled={off}
-        >
-          {suggestions.map((s, i) => (
-            <option key={i} value={i}>
-              {suggestionLabel(s, pending.tool_name)}
-            </option>
-          ))}
-        </Select>
-      )}
-      {canAllow && suggestions.length === 1 && <p className="muted always-what">Always: {suggestionLabel(suggestions[0], pending.tool_name)}</p>}
       {denying && (
         <form
           className="row"
@@ -2154,11 +2161,30 @@ function RequestBody({ event }: { event: AgentEvent }) {
       {!object && <pre className="tool-input command">{typeof event.input === "string" ? visible(event.input) : prettyJson(event.input)}</pre>}
       <RequestFields fields={fields} />
       {str(event.blocked_path) && (
-        <p className="permission-path muted">
-          path <code>{visible(str(event.blocked_path))}</code>
+        <p className="permission-path blocked-path muted">
+          <span>path</span>
+          <LongPath path={visible(str(event.blocked_path))} />
         </p>
       )}
     </>
+  );
+}
+
+/** A path on one line with its start cut, so the file name stays in view;
+ * a tap shows all of it. A path that climbs with ".." is always shown whole. */
+function LongPath({ path }: { path: string }) {
+  const [whole, setWhole] = useState(false);
+  if (/(^|\/)\.\.(\/|$)/.test(path)) return <code>{path}</code>;
+  return (
+    <Pressable
+      className={`long-path${whole ? " is-whole" : ""}`}
+      title={whole ? undefined : path}
+      aria-expanded={whole}
+      aria-label={whole ? undefined : `Path ${path}, show all of it`}
+      onClick={() => setWhole(!whole)}
+    >
+      <bdi>{path}</bdi>
+    </Pressable>
   );
 }
 

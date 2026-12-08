@@ -2720,6 +2720,47 @@ code {
 .permission-path {
   font-size: var(--fs-s);
 }
+/* The path a request touches: one line, cut at the start so the file name
+   shows; a tap shows all of it, wrapped. */
+.blocked-path {
+  display: flex;
+  align-items: baseline;
+  gap: var(--s-2);
+  min-width: 0;
+  margin: 0;
+}
+.blocked-path > span {
+  flex: none;
+}
+.long-path {
+  display: block;
+  flex: 0 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  padding: 0 var(--s-1);
+  border-radius: var(--r-sm);
+  background: var(--inset);
+  color: var(--text);
+  font: var(--t-xs) / 1.6 var(--f-mono);
+  text-align: left;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  direction: rtl;
+  cursor: pointer;
+}
+.long-path > bdi {
+  direction: ltr;
+  unicode-bidi: isolate;
+}
+.long-path.is-whole {
+  white-space: normal;
+  overflow-wrap: anywhere;
+  direction: ltr;
+}
+.long-path:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 1px;
+}
 .permission-actions {
   display: grid;
   gap: 0.5rem;
@@ -2736,23 +2777,79 @@ code {
   min-width: 0;
   height: 1.75rem;
 }
-.permission-actions .k-select {
+/* Always allow and the rule it remembers read as one control: the button,
+   then the rule (a menu when there are several) joined to its right. */
+.perm-always {
+  display: flex;
+  align-items: stretch;
+  gap: 2px;
   min-width: 0;
+  max-width: 100%;
 }
-.permission-actions .always-what,
+.perm-always > .always-btn {
+  flex: none;
+  border-top-right-radius: 0;
+  border-bottom-right-radius: 0;
+}
+.perm-always > .k-select,
+.perm-always > .always-what {
+  flex: 0 1 auto;
+  min-width: 0;
+  max-width: 20rem;
+  height: auto;
+  border-top-left-radius: 0;
+  border-bottom-left-radius: 0;
+}
+.perm-always > .always-what {
+  display: flex;
+  align-items: center;
+  overflow: hidden;
+  padding: 0 var(--s-2);
+  border-radius: 0 var(--r) var(--r) 0;
+  background: var(--inset);
+  box-shadow: inset 0 0 0 1px var(--line);
+  color: var(--text-2);
+  font-size: var(--fs-s);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
 .permission-actions .review-note {
   font-size: var(--fs-s);
 }
-/* Answering from a phone: every answer is a full touch target. */
+/* Answering from a phone: every answer is a full touch target. The rule
+   pair takes the first line, "input", Deny and Allow once the second. */
 @media (max-width: 720px), (pointer: coarse) and (max-height: 500px) {
+  .permission-actions > .row {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr) minmax(0, 1.4fr);
+    gap: var(--s-2);
+  }
   .permission-actions .row > * {
     min-height: var(--h-touch);
   }
-  .permission-actions > .row > .button {
-    flex: 1 1 auto;
+  .permission-actions > .row > .perm-always {
+    grid-column: 1 / -1;
+  }
+  .perm-always > .always-btn {
+    padding: 0 var(--s-3);
+  }
+  .perm-always > .k-select,
+  .perm-always > .always-what {
+    flex: 1 1 0;
+    max-width: none;
   }
   .permission-actions > .row > .spacer {
     display: none;
+  }
+  .permission-actions > .row > .deny-btn {
+    grid-column: 2;
+  }
+  .permission-actions > .row > .allow-btn {
+    grid-column: 3;
+  }
+  .permission .permission-actions .input-toggle {
+    grid-column: 1;
+    margin-left: 0;
   }
 }
 .permission-actions .error {
