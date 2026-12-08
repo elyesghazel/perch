@@ -334,6 +334,48 @@ export function providerShare(rows: UsageRow[], provider: string): number | null
   return known.length ? Math.max(...known) : null;
 }
 
+/** How long a window lasts, in seconds, when its kind says it. */
+export const WINDOW_LENGTH: Partial<Record<UsageWindow["kind"], number>> = { five_hour: 5 * 3600, weekly: 7 * 86_400 };
+
+/** From this share a usage bar turns amber, and red from the second. */
+export const WARN_AT = 75;
+export const BAD_AT = 90;
+
+/** A runs-out estimate needs this much used, and this share of the window
+ * passed at the time of the reading: earlier, a straight line says little. */
+export const ESTIMATE_FROM = 50;
+export const ESTIMATE_AFTER = 0.1;
+
+/** How a share of a limit is coloured: plain, amber or red. */
+export function usageTone(used: number): "warn" | "bad" | undefined {
+  return used >= BAD_AT ? "bad" : used >= WARN_AT ? "warn" : undefined;
+}
+
+/** The share of a window that has passed at `now`, 0 to 1 (the pace mark).
+ * Null without a reset time still ahead or for a window of unknown length.
+ * Unix seconds. */
+export function windowPassed(window: UsageWindow, now: number): number | null {
+  const length = WINDOW_LENGTH[window.kind];
+  if (!length || !window.resets_at || window.resets_at <= now) return null;
+  return Math.min(1, Math.max(0, (now - (window.resets_at - length)) / length));
+}
+
+/** When the limit is hit if use goes on at the rate of the reading at
+ * `readAt`, in Unix seconds; null unless that is before the reset and still
+ * ahead of `now`, at least `ESTIMATE_FROM` percent is used and at least
+ * `ESTIMATE_AFTER` of the window had passed when it was read. The rate is the
+ * reading's own, so an old reading doesn't look slower than it was. */
+export function runsOut(window: UsageWindow, readAt: number, now: number): number | null {
+  const length = WINDOW_LENGTH[window.kind];
+  const reset = window.resets_at;
+  if (!length || !reset || reset <= now || readAt <= 0 || readAt >= reset) return null;
+  if (window.used < ESTIMATE_FROM || window.used >= 100) return null;
+  const elapsed = readAt - (reset - length);
+  if (elapsed < length * ESTIMATE_AFTER) return null;
+  const out = Math.round(reset - length + (elapsed * 100) / window.used);
+  return out < reset && out > now ? out : null;
+}
+
 /** How long ago the numbers were read: "just now", "5 min ago", "3 h ago", "2 d ago". */
 export function ago(now: number, at: number): string {
   const s = Math.max(0, now - at);

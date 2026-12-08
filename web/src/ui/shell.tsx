@@ -234,9 +234,18 @@ export function TaskRow({ lead, title, where, preview, aside, time, actions, ton
   );
 }
 
-/** How far something is, as a thin bar: a plan's steps, a usage window. */
-export function ProgressBar({ value, max = 100, tone, label }: { value: number; max?: number; tone?: "bad"; label?: string }) {
-  const share = max > 0 ? Math.max(0, Math.min(1, value / max)) : 0;
+/** How far something is, as a thin bar: a plan's steps, a usage window.
+ * `mark`: a thin mark at that point (how much of a usage window has passed);
+ * `valueText` says what the bar shows, the mark included. */
+export function ProgressBar({ value, max = 100, tone, label, mark, valueText }: {
+  value: number;
+  max?: number;
+  tone?: "warn" | "bad";
+  label?: string;
+  mark?: number | null;
+  valueText?: string;
+}) {
+  const share = (n: number) => (max > 0 ? Math.max(0, Math.min(1, n / max)) : 0);
   return (
     <span
       className={cx("k-bar", tone && `is-${tone}`)}
@@ -245,21 +254,42 @@ export function ProgressBar({ value, max = 100, tone, label }: { value: number; 
       aria-valuemin={0}
       aria-valuemax={max}
       aria-valuenow={value}
+      aria-valuetext={valueText}
+      title={valueText}
     >
-      <i style={{ width: `${share * 100}%` }} />
+      <i style={{ width: `${share(value) * 100}%` }} />
+      {mark !== undefined && mark !== null && <b style={{ left: `${share(mark) * 100}%` }} />}
     </span>
   );
 }
 
-/** A label, a bar and its number in columns (Usage: "5 h ▬▬ 42%"). */
-export function MeterRow({ label, value, tone, note }: { label: string; value: number | null; tone?: "bad"; note?: string }) {
+/** A label, a bar and its number in columns (Usage: "5 h ▬▬ 42%"), with an
+ * optional time at the end and a line under the bar. Rows inside one
+ * `MeterGroup` share their columns. */
+export function MeterRow({ label, value, tone, note, mark, valueText, end, detail }: {
+  label: string;
+  value: number | null;
+  tone?: "warn" | "bad";
+  note?: string;
+  mark?: number | null;
+  valueText?: string;
+  end?: ReactNode;
+  detail?: { text: ReactNode; tone?: "warn" | "bad" };
+}) {
   return (
-    <div className="k-meter">
+    <div className={cx("k-meter", end !== undefined && "has-end")}>
       <span className="k-meter-l">{label}</span>
-      <ProgressBar value={value ?? 0} tone={tone} label={label} />
-      <span className="k-meter-n">{value === null ? (note ?? "–") : `${value}%`}</span>
+      <ProgressBar value={value ?? 0} tone={tone} label={label} mark={mark} valueText={valueText} />
+      <span className={cx("k-meter-n", tone && `is-${tone}`)}>{value === null ? (note ?? "–") : `${value}%`}</span>
+      {end !== undefined && <span className="k-meter-e">{end}</span>}
+      {detail && <span className={cx("k-meter-d", detail.tone && `is-${detail.tone}`)}>{detail.text}</span>}
     </div>
   );
+}
+
+/** Meter rows whose labels, bars, numbers and times line up. */
+export function MeterGroup({ className, ...rest }: ComponentPropsWithRef<"div">) {
+  return <div className={cx("k-meters", className)} {...rest} />;
 }
 
 /** A card's heading: a title and a quiet note or link on the right. */
