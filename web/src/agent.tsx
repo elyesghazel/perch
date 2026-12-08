@@ -41,7 +41,7 @@ import type { AgentDecision, AgentEvent, AgentLimit, MemoryAction, PaneId, PaneM
 import { QueueCards } from "./queue-cards";
 import { composerQueues } from "./queue";
 import { PlanCard } from "./plan-card";
-import { Meters, compactedHow, compactionSizes, contextPercent, useNow } from "./meters";
+import { Meters, MetersToggle, compactedHow, compactionSizes, contextPercent, useNow } from "./meters";
 import { offersContinue, pastContinueAt } from "./continuation";
 import { canPutAside } from "./threads";
 import type { PanePorts } from "./ports";
@@ -1232,6 +1232,7 @@ export function ChatView({
         )}
       </form>
       <div className="chat-foot">
+        <MetersToggle agent={agent} />
         <Meters agent={agent} className="m-foot" short />
         <span className="spacer" />
         <span className="chat-foot-mode" title={`Permission mode: ${modeLabel(agent.provider, agent.permission_mode)}`}>

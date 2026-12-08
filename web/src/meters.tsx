@@ -2,9 +2,10 @@
 // Everything but run time is what the provider reported; what it didn't
 // report is left out, never guessed.
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { providerName } from "./agent";
 import type { AgentMeta, AgentMeters } from "./protocol";
+import { Pressable } from "./ui";
 
 export function tokenCount(n: number): string {
   if (n < 1000) return String(n);
@@ -166,6 +167,13 @@ export function ContextHint({ meters, continueAt }: { meters: AgentMeters | unde
   );
 }
 
+/** Whether the provider reported anything `Meters` would show. */
+function hasMeters(agent: AgentMeta): boolean {
+  const m = agent.meters;
+  return !!agent.helperUsage || !!costText(agent) || (!!m && (m.context_tokens !== undefined || !!m.compaction ||
+    m.total_tokens !== undefined || m.last_turn_ms !== undefined || m.turn_started_ms !== undefined));
+}
+
 /** The meters of one agent in a line; nothing when nothing is known.
  * `short`: the status line under a composer, "ctx 61%" before its gauge. */
 export function Meters({ agent, className, short }: { agent: AgentMeta; className: string; short?: boolean }) {
@@ -173,9 +181,7 @@ export function Meters({ agent, className, short }: { agent: AgentMeta; classNam
   const helpers = agent.helperUsage;
   const cost = costText(agent);
   const at = percent(m.compact_at, m.context_window);
-  if (!helpers && m.context_tokens === undefined && !m.compaction && m.total_tokens === undefined && !cost && m.last_turn_ms === undefined && m.turn_started_ms === undefined) {
-    return null;
-  }
+  if (!hasMeters(agent)) return null;
   return (
     <span className={`meters ${className}`}>
       <Context meters={m} continueAt={agent.continue_at} short={short} />
@@ -200,6 +206,47 @@ export function Meters({ agent, className, short }: { agent: AgentMeta; classNam
         </span>
       )}
       <RunTime meters={m} />
+    </span>
+  );
+}
+
+/** The phone's line under the composer: the context gauge alone. A tap
+ * opens the rest of the meters in a small popover. */
+export function MetersToggle({ agent }: { agent: AgentMeta }) {
+  const [open, setOpen] = useState(false);
+  const box = useRef<HTMLSpanElement>(null);
+  useEffect(() => {
+    if (!open) return;
+    const away = (e: PointerEvent) => {
+      if (box.current && !box.current.contains(e.target as Node)) setOpen(false);
+    };
+    const esc = (e: KeyboardEvent) => {
+      if (e.key === "Escape") setOpen(false);
+    };
+    document.addEventListener("pointerdown", away);
+    document.addEventListener("keydown", esc);
+    return () => {
+      document.removeEventListener("pointerdown", away);
+      document.removeEventListener("keydown", esc);
+    };
+  }, [open]);
+  if (!hasMeters(agent)) return null;
+  const m = agent.meters;
+  const used = contextPercent(m);
+  const warn = !!m && (pastContinue(m, agent.continue_at) || nearCompaction(m));
+  const label = used !== null ? `ctx ${used}%` : m?.context_tokens !== undefined ? `ctx ${tokenCount(m.context_tokens)}` : "usage";
+  return (
+    <span className="m-toggle" ref={box}>
+      <Pressable className={`m-toggle-b${warn ? " warn" : ""}`} aria-haspopup="dialog" aria-expanded={open}
+        aria-label={`Context and usage: ${label}`} onClick={() => setOpen(!open)}>
+        <span>{label}</span>
+        {m && <Bar meters={m} warn={warn} />}
+      </Pressable>
+      {open && (
+        <div className="pop m-pop" role="dialog" aria-label="Context and usage">
+          <Meters agent={agent} className="m-list" />
+        </div>
+      )}
     </span>
   );
 }
