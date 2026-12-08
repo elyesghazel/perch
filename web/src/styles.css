@@ -535,9 +535,28 @@ code {
 }
 
 .body {
+  position: relative;
   display: grid;
-  grid-template-columns: 16rem minmax(0, 1fr);
+  /* The saved width, but never most of a narrow window. */
+  --side: min(var(--side-w, 16rem), 45vw);
+  grid-template-columns: var(--side) minmax(0, 1fr);
   min-height: 0;
+}
+.side-edge {
+  position: absolute;
+  z-index: 2;
+  top: 0;
+  bottom: 0;
+  left: calc(var(--side) - 0.25rem);
+  width: 0.5rem;
+  cursor: col-resize;
+  touch-action: none;
+}
+.side-edge:hover,
+.side-edge:active,
+.side-edge:focus-visible {
+  background: linear-gradient(to right, transparent 3px, var(--focus) 3px, var(--focus) 5px, transparent 5px);
+  outline: none;
 }
 
 .statusbar {
@@ -7035,6 +7054,9 @@ input[type="radio"] {
 ::highlight(perch-find-cur) {
   background-color: var(--need);
   color: var(--need-ink);
+}
+.body.side-hidden {
+  grid-template-columns: minmax(0, 1fr);
 }
 .body.side-hidden > .sidebar {
   display: none;

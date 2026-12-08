@@ -406,7 +406,7 @@ function SideFoot({ onSettings, archived, onRestore, clients, footer, threadCont
     <footer className="side-foot" ref={foot}>
       {shown && <Archived threads={archived} onRestore={onRestore} context={threadContext} />}
       <IconButton aria-label="Settings" title="Settings" onClick={onSettings}>
-        <Icon name="sliders" />
+        <Icon name="gear" />
       </IconButton>
       <Pressable
         className="foot-btn"
