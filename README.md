@@ -91,7 +91,8 @@ The image runs the daemon (`perch serve`) as a non-root user (uid 1000). Publish
 ```sh
 docker run -d --name perch \
   -p 127.0.0.1:7878:7878 \
-  -v perch-config:/config -v perch-state:/state -v "$HOME/work:/workspace" \
+  -v perch-config:/config -v perch-state:/state -v perch-home:/home/perch \
+  -v "$HOME/work:/workspace" \
   ghcr.io/elyesghazel/perch:edge
 docker exec perch perch pair --label laptop   # prints a link: open it on the host
 ```
@@ -112,18 +113,21 @@ services:
     volumes:
       - perch-config:/config   # config.toml
       - perch-state:/state     # paired devices, agent history, trusted folders
+      - perch-home:/home/perch # agent CLI sign-ins and settings
       - ./work:/workspace      # the folders agents work in
 volumes:
   perch-config:
   perch-state:
+  perch-home:
 ```
 
 - Pairing stays on and nothing in the image turns it off. The port speaks plain HTTP, so keep `127.0.0.1:` in front of the port mapping and reach the daemon from other devices through a reverse proxy or Tailscale: see [docs/server.md](docs/server.md).
 - Other containers on the same Docker network can reach the port, so pairing is what protects it. The daemon only listens on `0.0.0.0` because the image's entrypoint starts it with `PERCH_ALLOW_NON_LOOPBACK_LISTEN=1`. Panes and derived images do not inherit it, so an image or `command:` that runs `perch serve` itself has to set it. Without it that listen address is still refused, and the opt-in never applies to the connector listener.
 - The image has a shell, git and a pty, but no agent CLIs. Install `claude` or `codex` in an image of your own (`FROM ghcr.io/elyesghazel/perch:edge`) or mount them, and sign in inside the container. Never put credentials into an image.
+- Sign-ins (`claude`, `codex`) live in `/home/perch`: keep the `perch-home` volume, or every upgrade loses them. The volume is filled from the image only when it is new, so in your own image install the CLIs outside `/home/perch` (for example in `/usr/local`), or an upgrade keeps the old ones.
 - Agents run as the container user and can reach every mounted folder.
-- A bind-mounted folder keeps its owner from the host. Give each one to uid 1000 (`chown -R 1000:1000`), whether it is for `/config`, `/state` or `/workspace`; the container stops with a message when it cannot use `/config` or `/state`. Named volumes need nothing.
-- Back up the `/config` and `/state` volumes. Upgrading is pulling a new image and recreating the container.
+- A bind-mounted folder keeps its owner from the host. Give each one to uid 1000 (`chown -R 1000:1000`), whether it is for `/config`, `/state`, `/home/perch` or `/workspace`; the container stops with a message when it cannot use `/config` or `/state`. Named volumes need nothing.
+- Back up the `/config` and `/state` volumes (`/home/perch` holds credentials, so treat a copy of it as a secret). Upgrading is pulling a new image and recreating the container.
 - Build it yourself with `docker build -t perch .` (on a small machine add `--build-arg CARGO_BUILD_JOBS=2`).
 
 ## Supported agents
