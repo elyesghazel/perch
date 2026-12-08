@@ -49,7 +49,7 @@ import type { PanePorts } from "./ports";
 import { visible } from "./visible";
 import { ActivityRow, Badge, Button, Checkbox, IconButton, Pressable, RadioCard, Select, StatusTag } from "./ui";
 import { type Approval, PLAN_TOOL, decisionBadge, foldApprovals, otherFields, planOutcome, planParts } from "./approvals";
-import { runTitle, thoughtLine, toolView } from "./tool-view";
+import { runTitle, thoughtLine, toolLabel, toolView } from "./tool-view";
 
 const KEEP_EVENTS = 2000;
 /** How many events a window opened at an older event (a search result) loads
@@ -1043,7 +1043,11 @@ export function ChatView({
     </Fragment>
   );
 
-  const runningView = runningTool ? toolView(runningTool.name, runningTool.input, inputSummary(runningTool.input, runningTool.name)) : null;
+  const rows = foldRuns(items, planBefore);
+  // The running tool shows in its own row; the working row names it only
+  // when that row is folded away under a run.
+  const runningFolded = !!runningTool && rows.some((row) => Array.isArray(row) && row.includes(runningTool));
+  const runningView = runningFolded ? toolView(runningTool.name, runningTool.input, inputSummary(runningTool.input, runningTool.name)) : null;
   const chat = (
     <div
       className={`chat${dropping ? " dropping" : ""}`}
@@ -1095,7 +1099,7 @@ export function ChatView({
         }}
       >
         {items.length === 0 && <p className="empty muted">Ask {agent.provider} something.</p>}
-        {foldRuns(items, planBefore).map((row) => (
+        {rows.map((row) => (
           <Fragment key={Array.isArray(row) ? `g${row[0]!.id}` : row.id}>
             {Array.isArray(row) ? (
               <ToolRun tools={row}>{row.map((item) => renderItem(item))}</ToolRun>
@@ -1112,7 +1116,7 @@ export function ChatView({
           <div className="working-row" role="status" aria-live="polite">
             <span className="spin-ring" aria-hidden="true" />
             <span className="strong">
-              {runningView ? visible(runningView.label) : briefing ? "Writing handoff brief" : "Working"}
+              {runningView ? visible(toolLabel(runningView.label, "running")) : briefing ? "Writing handoff brief" : "Working"}
             </span>
             {runningView?.what && <span className="mono faint working-what">{visible(runningView.what)}</span>}
             <span className="faint working-time">{elapsed(since)}</span>
@@ -1577,7 +1581,9 @@ function ChatItem({
       const view = toolView(item.name, item.input, inputSummary(item.input, item.name));
       const decided = decisionBadge(item.approval?.decision);
       const badge = decided && <Badge tone={decided.tone}>{decided.label}</Badge>;
-      const state = item.result ? (item.result.error ? "failed" : "done") : "running";
+      // Denied or never answered: the call did not run, whatever came back.
+      const unrun = item.approval?.decision === "deny" || item.approval?.decision === "lost";
+      const state = item.result ? (item.result.error ? "failed" : "done") : unrun ? "done" : "running";
       const meta = item.result ? took(Math.max(0, item.result.ts - item.ts)) : undefined;
       const body = (
         <>
@@ -1601,7 +1607,7 @@ function ChatItem({
       ) : (
         <ActivityRow
           icon={<Icon name={view.icon} />}
-          title={visible(view.label)}
+          title={visible(toolLabel(view.label, unrun ? "unrun" : item.result ? "done" : "running"))}
           detail={visible(view.what)}
           badge={badge}
           meta={meta}
