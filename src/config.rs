@@ -946,12 +946,35 @@ pub fn edit_file(path: &Path, edits: &[(&str, Option<toml_edit::Value>)]) -> Res
     Ok(cfg)
 }
 
+/// `path` with its symlinks followed, to the file they end at (which may
+/// not exist yet). A loop of links is an error.
+fn resolve_links(path: &Path) -> Result<PathBuf> {
+    let mut path = path.to_path_buf();
+    for _ in 0..40 {
+        match std::fs::symlink_metadata(&path) {
+            Ok(meta) if meta.file_type().is_symlink() => {
+                let link = std::fs::read_link(&path)?;
+                path = match path.parent() {
+                    Some(dir) if link.is_relative() => dir.join(link),
+                    _ => link,
+                };
+            }
+            _ => return Ok(path),
+        }
+    }
+    anyhow::bail!("{} is a loop of links", path.display())
+}
+
 /// Write `body` to `path` atomically: a private temp file in the same
 /// folder, synced, then renamed over `path`, so no reader sees half a file
 /// (#35). The file keeps its mode; `private` (it holds a secret) makes it
 /// 0600 before a single byte is written.
 pub fn write_atomic(path: &Path, body: &str, private: bool) -> Result<()> {
     use std::io::Write;
+    // A config.toml linked from a dotfiles repo (stow) stays a link: the
+    // file it points at is the one replaced.
+    let real = resolve_links(path)?;
+    let path = real.as_path();
     let dir = path.parent().context("config path has no parent")?;
     std::fs::create_dir_all(dir)?;
     #[cfg(unix)]
