@@ -97,18 +97,18 @@ test("a recent thread's row has the provider's mark, named, and no word for it",
   const home = readFileSync(new URL("../src/home.tsx", import.meta.url), "utf8");
   const row = home.slice(home.indexOf('aria-label="Recent threads"'));
   assert.ok(row.includes("<Avatar pane={pane} label={providerName("));
-  assert.ok(row.includes("plainText(said)"));
+  assert.ok(row.includes("previewText(pane, "));
   assert.ok(!row.includes("ag-name"));
 });
 
 test("overview cards and inbox rows name the thread, and the mark names the provider", () => {
   for (const file of ["overview.tsx", "inbox.tsx"]) {
     const source = readFileSync(new URL(`../src/${file}`, import.meta.url), "utf8");
-    const heads = source.match(/<Avatar [^]*?<span className="title">[^<]*<\/span>/g) ?? [];
+    const heads = source.match(/<ProviderAvatar\s+mark=\{(?:pane\.)?agent \?[^]*?\{?titleOf\(pane\)\}?/g) ?? [];
     assert.ok(heads.length > 0, file);
     for (const head of heads) {
-      assert.ok(head.includes("label={pane.agent ? providerName(pane.agent.provider) : undefined}"), file);
-      assert.ok(head.includes("{titleOf(pane)}"), file);
+      assert.match(head, /label=\{(?:pane\.)?agent \? \[?providerName\((?:pane\.)?agent\.provider\)/, file);
+      assert.ok(head.includes("titleOf(pane)"), file);
     }
   }
 });

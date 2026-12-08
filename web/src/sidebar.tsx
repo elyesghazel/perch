@@ -12,6 +12,7 @@ import { type Activity, type ProjectView, type WorkspaceView, activity, activity
 import type { Account } from "./model-choice";
 import { BypassBadge } from "./modes";
 import type { PaneId, PaneMeta, SubAgent, WorkspaceMeta } from "./protocol";
+import { panePreview } from "./preview";
 import { PrBadge, type PrInfo } from "./ship";
 import {
   GROUP_BY,
@@ -311,7 +312,7 @@ function ThreadList(props: SidebarProps) {
                     sub
                     style={pad}
                     title={titleOf(h.pane)}
-                    hint={visible(h.pane.ring?.message || h.pane.last_message || "") || activityLabel[state]}
+                    hint={panePreview(h.pane) || activityLabel[state]}
                     selected={current(h.pane)}
                     ref={contextTarget(() => props.threadContext(h.pane))}
                     onClick={() => onPane(h.ws.ws.id, h.pane.id)}
@@ -347,7 +348,7 @@ function ThreadList(props: SidebarProps) {
     const { pane } = t;
     const state = activity(pane);
     const look = rowLook(pane, state);
-    const note = visible(pane.ring?.message || pane.last_message || "");
+    const note = panePreview(pane);
     const folder = group.kind === "all" ? (pane.cwd ? workspaceName(t.ws) : "No folder") : "";
     const meta = [folder, look && look.tone !== "work" ? note : ""].filter(Boolean).join(" · ");
     const color = colorOf(pane);
