@@ -389,6 +389,16 @@ impl Remote {
         self.devices().store.verify(token)
     }
 
+    /// The actor's periodic device pass (#180): see [`PairingStore::sweep`].
+    pub fn sweep(&self, attached: &[String]) -> Vec<String> {
+        self.devices().store.sweep(attached)
+    }
+
+    /// Devices found expired since the last call, to drop like revoked ones.
+    pub fn take_expired(&self) -> Vec<String> {
+        self.devices().store.take_expired()
+    }
+
     /// Whether the device still exists. The actor checks this on attach, so a
     /// revoke that races a handshake still drops the connection.
     pub fn active(&self, id: &str) -> bool {

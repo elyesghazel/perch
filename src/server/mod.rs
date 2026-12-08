@@ -362,6 +362,24 @@ fn serve_at(
     Ok(())
 }
 
+/// How often the actor looks for idle browser devices (#180).
+const DEVICE_SWEEP: Duration = Duration::from_secs(10 * 60);
+
+/// Drop expired browser devices exactly like revoked ones: connections,
+/// previews and push subscriptions go. `full` also runs the store's sweep,
+/// which counts open connections as use; otherwise only the devices a token
+/// check found expired since the last call.
+fn expire_devices(server: &mut Server, remote: &Remote, full: bool) {
+    let gone = if full {
+        remote.sweep(&server.attached_devices())
+    } else {
+        remote.take_expired()
+    };
+    for device in gone {
+        server.drop_device(&device);
+    }
+}
+
 fn run(
     server: &mut Server,
     events: Receiver<ServerEvent>,
@@ -370,6 +388,8 @@ fn run(
     const TICK: Duration = Duration::from_millis(100);
     const OUTPUT_INTERVAL: Duration = Duration::from_millis(8);
     let mut next_tick = Instant::now() + TICK;
+    // At once, then every few minutes: idle browser devices end (#180).
+    let mut next_sweep = Instant::now();
     let mut next_output = Instant::now() + OUTPUT_INTERVAL;
     loop {
         let now = Instant::now();
@@ -380,6 +400,13 @@ fn run(
         if now >= next_tick {
             server.tick();
             next_tick = now + TICK;
+            if let Some(remote) = remote {
+                let full = now >= next_sweep;
+                if full {
+                    next_sweep = now + DEVICE_SWEEP;
+                }
+                expire_devices(server, remote, full);
+            }
         }
         server.resize_due(Instant::now());
         let deadline = next_tick

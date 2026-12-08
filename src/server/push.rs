@@ -1339,6 +1339,66 @@ mod tests {
     }
 
     #[test]
+    fn an_idle_browser_device_is_dropped_like_a_revoked_one() {
+        use crate::server::remote::Remote;
+        let mut h = Harness::new("push-expire");
+        let devices = h.dir.join("devices.toml");
+        let mint = |label: &str| {
+            let mut store = crate::auth::PairingStore::open(&devices).unwrap();
+            let code = store.issue(crate::auth::Scope::Full).unwrap();
+            store.redeem_browser(&code, label).unwrap().1.id
+        };
+        let (idle, open, kept) = (mint("lost phone"), mint("open tab"), mint("recent"));
+        // Back-date two of them past the idle limit, as if 40 days passed.
+        let mut file: toml::Value =
+            toml::from_str(&std::fs::read_to_string(&devices).unwrap()).unwrap();
+        let old = now() - 40 * 24 * 60 * 60;
+        for device in file["devices"].as_array_mut().unwrap() {
+            if device["id"].as_str() != Some(kept.as_str()) {
+                device["created"] = toml::Value::Integer(old as i64);
+            }
+        }
+        std::fs::write(&devices, toml::to_string(&file).unwrap()).unwrap();
+
+        let (post, sent) = recorder(201);
+        h.server.push = Push::open(&h.dir, "test").with_poster(post);
+        for (n, device) in [&idle, &open, &kept].into_iter().enumerate() {
+            h.server
+                .push
+                .subscribe(Subscription {
+                    endpoint: format!("https://web.push.apple.com/{n}"),
+                    p256dh: UA_PUBLIC.into(),
+                    auth: AUTH.into(),
+                    device: Some(device.clone()),
+                })
+                .unwrap();
+        }
+        let remote = Remote::open(&h.server.cfg.server, &devices).unwrap();
+        // The sweep the actor runs, with only the open tab connected.
+        let gone = remote.sweep(std::slice::from_ref(&open));
+        assert_eq!(gone, std::slice::from_ref(&idle));
+        for id in gone {
+            h.server.drop_device(&id);
+        }
+        assert!(!remote.active(&idle));
+        assert!(remote.active(&open), "a connected device is in use");
+        assert!(remote.active(&kept));
+        assert_eq!(h.server.push.count(), 2);
+        let stored = std::fs::read_to_string(h.dir.join("push-test.json")).unwrap();
+        assert!(!stored.contains(&idle), "{stored}");
+
+        // A ring reaches the other two and nothing goes to the lost phone.
+        let reply = h.server.request(Request::NotifyTest);
+        assert_eq!(reply["push"], 2, "{reply}");
+        wait_for("both pushes went out", || lock(&sent).len() == 2);
+        thread::sleep(Duration::from_millis(100));
+        let paths: Vec<String> = lock(&sent).iter().map(|out| out.path.clone()).collect();
+        assert!(!paths.contains(&"/0".to_string()), "{paths:?}");
+        // The open tab's sweep counted as use, so a reconnect later is fine.
+        assert!(remote.sweep(&[]).is_empty());
+    }
+
+    #[test]
     fn revoking_a_device_drops_its_subscriptions() {
         let h = Harness::new("push-revoke");
         let push = Push::open(&h.dir, "test");

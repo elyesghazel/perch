@@ -11,6 +11,8 @@ const START_TIME: u64 = 1_800_000_000;
 struct TestClock {
     start: Instant,
     elapsed: Rc<Cell<Duration>>,
+    /// A jump of the wall clock alone, as when the system time is set.
+    jump: Rc<Cell<i64>>,
 }
 
 impl TestClock {
@@ -18,6 +20,7 @@ impl TestClock {
         Self {
             start: Instant::now(),
             elapsed: Rc::new(Cell::new(Duration::ZERO)),
+            jump: Rc::new(Cell::new(0)),
         }
     }
 
@@ -32,7 +35,7 @@ impl Clock for TestClock {
     }
 
     fn unix_seconds(&self) -> u64 {
-        START_TIME + self.elapsed.get().as_secs()
+        (START_TIME + self.elapsed.get().as_secs()).saturating_add_signed(self.jump.get())
     }
 }
 
@@ -242,10 +245,19 @@ fn browser_devices_expire_when_idle_and_use_keeps_them() {
     let reopened = PairingStore::with_clock(dir.path().join("devices.toml"), clock.clone());
     let mut store = reopened.unwrap();
 
-    // Left alone past the limit: refused, and the record goes.
+    // Left alone past the limit: refused, and the record goes, reported once
+    // so the daemon drops it like a revoked device.
     clock.advance(Duration::from_secs(BROWSER_IDLE_SECS + 1));
+    let id = store
+        .list()
+        .find(|d| d.label == "phone")
+        .unwrap()
+        .id
+        .clone();
     assert_eq!(store.renew_browser(&browser), Renewal::Expired);
     assert_eq!(store.renew_browser(&browser), Renewal::Unknown);
+    assert_eq!(store.take_expired(), [id]);
+    assert!(store.take_expired().is_empty());
     assert!(store.verify(&browser).is_none());
     assert_eq!(
         store.list().map(|d| d.label.as_str()).collect::<Vec<_>>(),
@@ -254,6 +266,63 @@ fn browser_devices_expire_when_idle_and_use_keeps_them() {
 
     // A token from `perch pair --redeem` never idles out.
     assert!(store.verify(&native).is_some());
+}
+
+#[test]
+fn the_sweep_keeps_connected_devices_and_drops_idle_ones() {
+    let (_dir, clock, mut store) = store();
+    let mut pair = |label: &str| {
+        let code = store.issue(Scope::Full).unwrap();
+        store.redeem_browser(&code, label).unwrap()
+    };
+    let (_, lost) = pair("lost");
+    let (open_token, open) = pair("open");
+    let code = store.issue(Scope::Full).unwrap();
+    let (_, native) = store.redeem_device(&code, "cli").unwrap();
+    let attached = [open.id.clone()];
+    // A tab connected for months: each sweep counts the connection as use.
+    for _ in 0..6 {
+        clock.advance(Duration::from_secs(BROWSER_IDLE_SECS / 2));
+        let gone = store.sweep(&attached);
+        assert!(gone.iter().all(|id| *id == lost.id), "{gone:?}");
+    }
+    let ids: Vec<_> = store.list().map(|d| d.id.clone()).collect();
+    assert_eq!(ids, [open.id.clone(), native.id.clone()]);
+    // Its next reconnect still works, and nothing is left to drop.
+    assert!(store.verify(&open_token).is_some());
+    assert!(store.sweep(&[]).is_empty());
+}
+
+#[test]
+fn a_clock_jump_refuses_idle_tokens_but_deletes_nothing() {
+    let (dir, clock, mut store) = store();
+    let code = store.issue(Scope::Full).unwrap();
+    let (token, device) = store.redeem_browser(&code, "phone").unwrap();
+    clock.advance(Duration::from_secs(60));
+    // The system time jumps a year ahead while the daemon runs.
+    clock.jump.set(365 * 24 * 60 * 60);
+    assert_eq!(store.renew_browser(&token), Renewal::Expired);
+    assert!(store.sweep(&[]).is_empty());
+    assert!(store.list().any(|d| d.id == device.id));
+    // Set right again: the device works as before.
+    clock.jump.set(0);
+    assert!(matches!(store.renew_browser(&token), Renewal::Renewed(_)));
+
+    // A daemon that starts with the clock far past the newest use on file
+    // doesn't trust it either.
+    clock.jump.set(2 * 365 * 24 * 60 * 60);
+    let mut reopened =
+        PairingStore::with_clock(dir.path().join("devices.toml"), clock.clone()).unwrap();
+    assert_eq!(reopened.renew_browser(&token), Renewal::Expired);
+    assert!(reopened.sweep(&[]).is_empty());
+    assert!(reopened.list().any(|d| d.id == device.id));
+
+    // A real month away with a sane clock does end it.
+    clock.jump.set(0);
+    clock.advance(Duration::from_secs(BROWSER_IDLE_SECS + 1));
+    let mut reopened =
+        PairingStore::with_clock(dir.path().join("devices.toml"), clock.clone()).unwrap();
+    assert_eq!(reopened.sweep(&[]), [device.id]);
 }
 
 #[test]
