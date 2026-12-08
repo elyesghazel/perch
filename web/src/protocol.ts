@@ -474,6 +474,8 @@ export type Request =
   | { op: "mcp_remove"; name: string }
   | { op: "skill_set"; name: string; hidden: boolean }
   | { op: "provider_suggest" }
+  | { op: "settings" }
+  | { op: "settings_set"; values: Record<string, string | number | boolean | string[] | null> }
   | { op: "small_model_status" }
   | { op: "small_model_generate"; task: SmallModelTask; text?: string }
   | {

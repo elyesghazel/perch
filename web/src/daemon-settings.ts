@@ -1,0 +1,78 @@
+// Daemon settings in config.toml (#173): read with `settings`, changed with
+// `settings_set`. The daemon checks every value and keeps the file's comments;
+// secrets never come back, only whether one is set.
+
+import { useCallback, useEffect, useState } from "react";
+import type { ReplyResult, Request } from "./protocol";
+
+type Ask = (req: Request) => Promise<ReplyResult>;
+
+export type SettingValue = string | number | boolean | string[] | null;
+
+export interface DaemonSettings {
+  values: Record<string, SettingValue>;
+  /** Keys changed on disk that wait for a restart of the daemon. */
+  restart: string[];
+  /** Enabled presets, for preset pickers. */
+  presets: string[];
+  /** What keeps the small model from working, if anything. */
+  small_model_problem: string | null;
+}
+
+/** The reply to `settings` or `settings_set`, or why there is none. */
+export function readSettings(result: ReplyResult): DaemonSettings | { error: string } {
+  if ("Err" in result) return { error: result.Err };
+  const body = result.Ok as Partial<DaemonSettings> & { ok?: boolean; error?: string } | null;
+  if (body?.ok !== true) return { error: body?.error ?? "perch did not answer" };
+  if (!body.values || typeof body.values !== "object") {
+    return { error: "Update the daemon to change these settings here." };
+  }
+  return {
+    values: body.values,
+    restart: Array.isArray(body.restart) ? body.restart : [],
+    presets: Array.isArray(body.presets) ? body.presets : [],
+    small_model_problem: typeof body.small_model_problem === "string" ? body.small_model_problem : null,
+  };
+}
+
+/** Text as the daemon keeps it: trimmed, and empty means unset. */
+export function textChange(typed: string, saved: SettingValue): string | null | undefined {
+  const next = typed.trim();
+  const before = typeof saved === "string" ? saved : "";
+  if (next === before) return undefined;
+  return next === "" ? null : next;
+}
+
+export function useDaemonSettings(request: Ask, live: boolean) {
+  const [settings, setSettings] = useState<DaemonSettings | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  useEffect(() => {
+    if (!live) return;
+    let current = true;
+    void request({ op: "settings" }).then((result) => {
+      if (!current) return;
+      const got = readSettings(result);
+      if ("error" in got) setError(got.error);
+      else {
+        setError(null);
+        setSettings(got);
+      }
+    });
+    return () => { current = false; };
+  }, [live, request]);
+  /** Save `values`; true when they were kept. */
+  const save = useCallback(async (values: Record<string, SettingValue>) => {
+    setBusy(true);
+    const got = readSettings(await request({ op: "settings_set", values }));
+    setBusy(false);
+    if ("error" in got) {
+      setError(got.error);
+      return false;
+    }
+    setError(null);
+    setSettings(got);
+    return true;
+  }, [request]);
+  return { settings, error, busy, save };
+}
