@@ -1049,6 +1049,7 @@ dependencies = [
  "subtle",
  "tempfile",
  "toml",
+ "toml_edit",
  "tungstenite",
  "unicode-width",
  "vt100",

@@ -1694,9 +1694,14 @@ The TUI keeps working after each step.
 
 ## Optional small model for drafts (#88)
 
-Set `[small_model]` in the daemon's `config.toml`, then restart the daemon. This
-example uses an Ollama server on the same host and a model already installed
-there.
+Set it up in Settings > Providers > Small model: provider, model, base URL,
+API key and thread titles apply at once, without a restart. An API key typed
+there is kept in `small-model.key` next to `config.toml` (mode 0600) and never
+shown again. Changing the provider or base URL there removes the saved key
+unless a new one comes with the change, so a key never goes to a host it
+wasn't given for. Or set `[small_model]` in the daemon's `config.toml` and restart
+the daemon. This example uses an Ollama server on the same host and a model
+already installed there.
 
 ```toml
 [small_model]

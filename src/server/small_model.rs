@@ -38,7 +38,7 @@ impl Drop for Slot {
     }
 }
 
-fn compatible_base(base: &str) -> bool {
+pub(super) fn compatible_base(base: &str) -> bool {
     if base.len() > 512
         || !base.bytes().all(|b| b.is_ascii_graphic())
         || base.contains(['@', '?', '#', '%', '\\', '{', '}'])
@@ -65,7 +65,7 @@ fn compatible_base(base: &str) -> bool {
 fn endpoint(cfg: &SmallModelConfig) -> Result<String, String> {
     use SmallModelProvider::*;
     if cfg.model.is_empty() || cfg.model.len() > 256 || cfg.model.chars().any(char::is_control) {
-        return Err("set a model in [small_model] on the daemon".into());
+        return Err("the small model has no model set".into());
     }
     let (base, route) = match cfg.provider {
         Anthropic => ("https://api.anthropic.com/v1", "messages"),
@@ -76,7 +76,7 @@ fn endpoint(cfg: &SmallModelConfig) -> Result<String, String> {
                 .as_deref()
                 .filter(|url| compatible_base(url))
                 .ok_or_else(|| {
-                    "set [small_model] base_url to HTTPS or a literal loopback HTTP address"
+                    "the small model needs a base URL: HTTPS, or plain HTTP to 127.0.0.1 or [::1]"
                         .to_string()
                 })?,
             "chat/completions",
@@ -84,14 +84,14 @@ fn endpoint(cfg: &SmallModelConfig) -> Result<String, String> {
     };
     if cfg.provider != Compatible {
         if cfg.base_url.is_some() {
-            return Err("choose the compatible provider for a custom base_url".into());
+            return Err("a custom base URL needs the OpenAI-compatible provider".into());
         }
         if cfg.api_key_file.is_none() {
-            return Err("set [small_model] api_key_file on the daemon".into());
+            return Err("the small model needs an API key".into());
         }
     }
     if base.starts_with("http://") && (!cfg.allow_loopback_http || cfg.api_key_file.is_some()) {
-        return Err("plain loopback needs allow_loopback_http = true and no API key".into());
+        return Err("plain HTTP needs \"Plain HTTP to this machine\" on and no API key".into());
     }
     if cfg
         .api_key_file
@@ -101,6 +101,17 @@ fn endpoint(cfg: &SmallModelConfig) -> Result<String, String> {
         return Err("set an absolute [small_model] api_key_file path".into());
     }
     Ok(format!("{}/{route}", base.trim_end_matches('/')))
+}
+
+/// What keeps the small model from working, for Settings (#173): the
+/// endpoint, or a key file that can't be read. Never the key itself.
+pub(super) fn problem(cfg: &SmallModelConfig) -> Option<String> {
+    if let Err(error) = endpoint(cfg) {
+        return Some(error);
+    }
+    cfg.api_key_file
+        .as_deref()
+        .and_then(|path| read_key(path).err())
 }
 
 fn read_key(path: &Path) -> Result<String, String> {

@@ -801,3 +801,109 @@ fn a_domain_of_ones_own_is_allowed_and_removed_when_turned_off() {
     assert_eq!(off["ok"], true, "{off}");
     assert_eq!(config(&daemon).server.public_url, None);
 }
+
+/// #173: settings change config.toml, which names programs the daemon runs,
+/// so only a full device outside every pane may read or change them.
+#[test]
+fn settings_need_a_full_device_outside_a_pane() {
+    let daemon = start(None);
+    let on = set(&daemon, true, Some("loopback"));
+    let addr = on["listen"].as_str().unwrap().to_owned();
+    let full = pair_at(&daemon, &addr, "full");
+    let view = pair_at(&daemon, &addr, "view");
+    let change = |model: &str| Request::SettingsSet {
+        values: [("small_model.model".to_string(), json!(model))].into(),
+    };
+
+    let mut socket = attach_with(&addr, &addr, &full, &[]);
+    let kept = request(&mut socket, 1, change("from-full"));
+    assert_eq!(kept["ok"], true, "{kept}");
+    assert_eq!(config(&daemon).small_model.model, "from-full");
+
+    let mut socket = attach_with(&addr, &addr, &view, &[]);
+    socket
+        .send(
+            transport::encode_client(&ClientMsg::Request {
+                id: 1,
+                req: change("from-view"),
+            })
+            .unwrap(),
+        )
+        .unwrap();
+    let refused = loop {
+        if let ServerMsg::Reply { id: 1, result } = receive(&mut socket) {
+            break result;
+        }
+    };
+    assert!(refused.unwrap_err().contains("view-only"));
+
+    // From inside a pane: over TCP with the full token, and the local socket.
+    let dir = dir(&daemon);
+    let requests = r#"[{"op": "remote_set", "enabled": False},
+                             {"op": "pair", "label": "agent"},
+                             {"op": "remote_status"}]"#;
+    assert!(PANE_CLIENT.contains(requests));
+    let script = dir.join("settings-client.py");
+    let out = dir.join("settings-client.out");
+    std::fs::write(
+        &script,
+        PANE_CLIENT.replace(
+            requests,
+            r#"[{"op": "settings_set", "values": {"small_model.model": "from-pane"}},
+                             {"op": "settings"}]"#,
+        ),
+    )
+    .unwrap();
+    let legacy = dir.join("settings-legacy.py");
+    let legacy_out = dir.join("settings-legacy.out");
+    std::fs::write(
+        &legacy,
+        r#"import socket, sys
+with open(sys.argv[2], "w") as out:
+    for line in ['{"op":"settings_set","values":{"small_model.model":"from-pane"}}',
+                 '{"op":"settings"}']:
+        s = socket.socket(socket.AF_UNIX)
+        s.connect(sys.argv[1])
+        s.sendall(line.encode() + b"\n")
+        out.write(s.makefile().readline())
+    out.write("end\n")
+"#,
+    )
+    .unwrap();
+    let command = format!(
+        "sh -c 'python3 -I \"{}\" \"{addr}\" \"{full}\" \"{}\" {PROTOCOL_VERSION}; \
+         python3 -I \"{}\" \"{}\" \"{}\"; exec sleep 30'",
+        script.display(),
+        out.display(),
+        legacy.display(),
+        daemon.socket.display(),
+        legacy_out.display(),
+    );
+    daemon.legacy(&json!({"op": "spawn", "command": command}).to_string());
+    let read = |path: &Path| {
+        let deadline = Instant::now() + TIMEOUT;
+        loop {
+            if let Ok(text) = std::fs::read_to_string(path)
+                && text.ends_with("end\n")
+            {
+                return text
+                    .lines()
+                    .filter(|line| *line != "end")
+                    .map(|line| serde_json::from_str::<Value>(line).unwrap())
+                    .collect::<Vec<_>>();
+            }
+            assert!(Instant::now() < deadline, "pane did not finish");
+            thread::sleep(Duration::from_millis(20));
+        }
+    };
+    let tcp: Vec<Value> = read(&out).into_iter().map(|r| r["Ok"].clone()).collect();
+    let local = read(&legacy_out);
+    assert_eq!(tcp.len() + local.len(), 4);
+    for refused in tcp.iter().chain(&local) {
+        assert_eq!(refused["ok"], false, "{refused}");
+        let error = refused["error"].as_str().unwrap();
+        assert!(error.contains("inside a perch pane"), "{refused}");
+        assert!(!refused.to_string().contains("from-full"), "{refused}");
+    }
+    assert_eq!(config(&daemon).small_model.model, "from-full");
+}

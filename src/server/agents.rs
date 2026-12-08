@@ -79,6 +79,8 @@ impl Server {
             | Request::McpRemove { .. }
             | Request::SkillSet { .. }
             | Request::ProviderSuggest
+            | Request::Settings
+            | Request::SettingsSet { .. }
             | Request::SmallModelStatus
             | Request::SmallModelGenerate { .. }
             | Request::ProviderInstall { .. }
@@ -279,6 +281,17 @@ impl Server {
                 err("provider listing goes through Server::answer")
             }
             Request::SmallModelStatus => self.small_model_status(),
+            Request::Settings => self.settings_status(),
+            Request::SettingsSet { values } => match self.settings_set(values) {
+                Ok(dropped) => {
+                    let mut status = self.settings_status();
+                    if dropped {
+                        status["key_dropped"] = serde_json::json!(true);
+                    }
+                    status
+                }
+                Err(e) => err(format!("{e:#}")),
+            },
             Request::SmallModelGenerate { .. } => err("small model generation needs a worker"),
             Request::Providers => err("providers requires an attached client"),
             Request::DictationSetup

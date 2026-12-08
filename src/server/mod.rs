@@ -9,6 +9,7 @@ mod chats;
 mod claude;
 mod client;
 mod composer;
+mod config_settings;
 mod connector;
 mod continuation;
 mod cron;

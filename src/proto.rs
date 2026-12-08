@@ -1577,6 +1577,14 @@ pub enum Request {
     /// Local model runtimes and agent CLIs on this machine, and the vetted
     /// packages that fit (#79). Attached clients only; refused in a pane.
     ProviderSuggest,
+    /// The daemon settings a client may change (#173), as they are in
+    /// config.toml. Secret values never come back. Refused inside a pane.
+    Settings,
+    /// Change daemon settings in config.toml (#173): setting key to its new
+    /// value, null for its default. All or nothing. Refused inside a pane.
+    SettingsSet {
+        values: BTreeMap<String, Value>,
+    },
     /// Read the configured text model, without credentials or URL.
     SmallModelStatus,
     /// Return editable text or test connectivity with a fixed message.
@@ -1836,6 +1844,8 @@ impl Request {
                 | Request::McpRemove { .. }
                 | Request::SkillSet { .. }
                 | Request::ProviderSuggest
+                | Request::Settings
+                | Request::SettingsSet { .. }
                 | Request::SmallModelStatus
                 | Request::SmallModelGenerate { .. }
                 | Request::ProviderInstall { .. }
