@@ -410,6 +410,13 @@ fn review_fixes_hold() {
         && e["behavior"] == "lost"
         && e["request_id"] == request.as_str()));
     done(&mut h, pane, "cancelled");
+    let end = h
+        .events(pane)
+        .into_iter()
+        .rfind(|e| e["kind"] == "turn_end")
+        .unwrap();
+    assert_eq!(end["stopped"], true);
+    assert!(h.server.panes[&pane].ring.is_none(), "it asks for nobody");
 }
 
 #[test]

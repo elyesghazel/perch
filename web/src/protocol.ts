@@ -327,6 +327,8 @@ export type ServerMsg =
       features?: string[];
       /** Where No folder chats live (#111); older daemons leave it out. */
       chats_dir?: string;
+      /** Something wrong that holds as long as the daemon runs. */
+      warning?: string;
     }
   | { t: "state"; rev: number; workspaces: WorkspaceMeta[]; panes: PaneMeta[]; usage?: ProviderUsage[]; clients?: number; appearance?: Appearance; default_modes?: Record<string, string> }
   | { t: "snapshot_begin"; pane: PaneId; epoch: number; offset: number; rows: number; cols: number }

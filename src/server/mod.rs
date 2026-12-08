@@ -110,7 +110,7 @@ enum ServerEvent {
     UsageProbe(String, Result<agent::usage::UsageReport, String>),
     /// A read of which sign-in an account uses finished (#135): the
     /// account's id and the hash, if any.
-    UsageIdentity(String, Result<Option<String>, String>),
+    UsageIdentity(String, u64, Result<Option<String>, String>),
     /// A worker thread finished a git worktree step (#40).
     Worktree(Box<worktree::Job>),
     /// A worker thread finished a watcher step (#30).
@@ -171,26 +171,36 @@ pub fn serve(env: String, local: bool, keep: bool) -> Result<()> {
     };
     // Agent panes keep their events here and come back after a restart. A
     // store that can't be opened leaves agents working, in memory only.
-    let store = ipc::private_state_dir()
-        .map(|dir| store::Store::path(&dir, &env))
-        .and_then(|path| store::Store::open(&path));
-    let store = match store {
-        Ok(store) => Some(store),
-        Err(error) => {
-            eprintln!(
-                "perch: agent store unavailable, agent history won't survive a restart: {error:#}"
-            );
-            None
-        }
-    };
+    let (store, warning) =
+        open_store(ipc::private_state_dir().map(|dir| store::Store::path(&dir, &env)));
     serve_at(
         cfg,
         env,
         socket,
         devices,
         store,
+        warning,
         crate::config::config_path(),
     )
+}
+
+/// What every client is told while a newer perch's store is left alone.
+const NEWER_STORE: &str = "History and automations were saved by a newer perch and are not shown. \
+     Nothing was deleted: update perch to get them back. New threads are not kept.";
+
+/// The agent store at `path`. Without one agents work in memory only; when
+/// that is because a newer perch wrote it, also the warning for the clients.
+fn open_store(path: Result<PathBuf>) -> (Option<store::Store>, Option<String>) {
+    match path.and_then(|path| store::Store::open(&path)) {
+        Ok(store) => (Some(store), None),
+        Err(error) => {
+            eprintln!(
+                "perch: agent store unavailable, agent history won't survive a restart: {error:#}"
+            );
+            let newer = error.is::<store::Newer>();
+            (None, newer.then(|| NEWER_STORE.to_string()))
+        }
+    }
 }
 
 /// Whether a daemon keeps paired devices and may open TCP: `perch serve`
@@ -207,6 +217,7 @@ fn serve_at(
     socket: PathBuf,
     devices: Option<PathBuf>,
     store: Option<store::Store>,
+    warning: Option<String>,
     config: PathBuf,
 ) -> Result<()> {
     let tcp = match (&cfg.server.listen, &devices) {
@@ -364,6 +375,7 @@ fn serve_at(
     let mut server = Server::new(cfg, events, socket, env, claude);
     server.staging = staging;
     server.config_file = config;
+    server.warning = warning;
     match ipc::private_state_dir() {
         Ok(dir) => {
             server.trust = trust::TrustedFolders::open(trust::TrustedFolders::path(&dir));
@@ -637,8 +649,8 @@ fn run(
                 server.thread_title_done(pane, &agent, title)
             }
             Ok(ServerEvent::UsageProbe(account, result)) => server.usage_probed(&account, result),
-            Ok(ServerEvent::UsageIdentity(account, result)) => {
-                server.usage_identified(&account, result)
+            Ok(ServerEvent::UsageIdentity(account, read, result)) => {
+                server.usage_identified(&account, read, result)
             }
             Ok(ServerEvent::Request(Request::KillServer, reply)) => {
                 return Some((reply, json!({"ok": true})));

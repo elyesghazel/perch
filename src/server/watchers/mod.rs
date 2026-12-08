@@ -1540,6 +1540,10 @@ impl Server {
             if end["is_error"] == true {
                 let why = agent::clip(end["text"].as_str().unwrap_or("").trim(), 300);
                 self.item_end(id, ItemStatus::Failed, Some(why));
+            } else if end["stopped"] == true {
+                // Half-done work is never published.
+                let why = super::schedules::STOPPED_REASON.into();
+                self.item_end(id, ItemStatus::Failed, Some(why));
             } else {
                 self.item_finished(id, pane);
             }

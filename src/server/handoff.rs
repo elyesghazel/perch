@@ -156,6 +156,10 @@ fn entry(event: &Value) -> Option<String> {
             "text": "the turn failed",
             "error": data(s("text"), 300),
         }),
+        "turn_end" if event["stopped"] == true => json!({
+            "role": "perch",
+            "text": "the user stopped the turn before it finished",
+        }),
         "limit" => json!({
             "role": "perch",
             "text": format!("{} stopped at a usage limit", provider_name(s("provider"))),

@@ -1166,6 +1166,9 @@ impl AgentPane {
                     "duration_ms": turn.get("durationMs").and_then(Value::as_u64),
                     "cost_usd": null,
                 });
+                if status == "interrupted" {
+                    event["stopped"] = true.into();
+                }
                 // Which error it was (e.g. a usage limit), for a later handoff.
                 let info = error.get("codexErrorInfo").filter(|v| !v.is_null());
                 if let Some(info) = info {
@@ -1516,6 +1519,8 @@ mod tests {
             }
             let events = agent.ingest(turn_completed("thread_1", "turn_1"));
             assert_eq!(events[0]["kind"], "turn_end");
+            assert_eq!(events[0]["stopped"] == true, status == "interrupted");
+            assert_eq!(events[0]["is_error"] == true, status == "failed");
             let point =
                 (status == "completed").then(|| json!({"thread": "thread_1", "turn": "turn_1"}));
             assert_eq!(events[0].get("codex_turn"), point.as_ref());

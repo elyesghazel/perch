@@ -13,7 +13,7 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 use anyhow::{Context, Result};
-use rusqlite::{Connection, params};
+use rusqlite::{Connection, OpenFlags, params};
 
 use super::agent::{AgentPane, AgentSpec, valid_session_id};
 
@@ -134,6 +134,37 @@ const BUSY: std::time::Duration = std::time::Duration::from_secs(5);
 /// (#133), 14 `agents.mode_chosen` (#137), 15 the models each provider
 /// account last reported (#174), 16 the token history (#220).
 const VERSION: i64 = 16;
+
+/// The store is from a newer perch. It may keep limits on an agent that this
+/// one would not read, and so would bring it back without them.
+#[derive(Debug)]
+pub struct Newer {
+    path: PathBuf,
+    version: i64,
+}
+
+impl Newer {
+    fn check(path: &Path, version: i64) -> Result<()> {
+        if version > VERSION {
+            let path = path.to_path_buf();
+            return Err(Self { path, version }.into());
+        }
+        Ok(())
+    }
+}
+
+impl std::fmt::Display for Newer {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(
+            f,
+            "{} was written by a newer perch (store version {}, this one reads up to {VERSION})",
+            self.path.display(),
+            self.version
+        )
+    }
+}
+
+impl std::error::Error for Newer {}
 /// Pre-profile daemons reject this provider instead of resuming the session
 /// with the ordinary Claude preset. Current readers require its binding.
 const PROFILE_PROVIDER: &str = "claude-profile";
@@ -190,10 +221,26 @@ impl Store {
         dir.join(format!("agents-{env}.sqlite"))
     }
 
+    /// The schema version of the store at `path`, read without changing it.
+    /// None when there is no file or it can't be read this way.
+    fn version_on_disk(path: &Path) -> Option<i64> {
+        if !std::fs::symlink_metadata(path).is_ok_and(|m| m.is_file()) {
+            return None;
+        }
+        let db = Connection::open_with_flags(path, OpenFlags::SQLITE_OPEN_READ_ONLY).ok()?;
+        db.busy_timeout(BUSY).ok()?;
+        db.query_row("PRAGMA user_version", [], |row| row.get(0))
+            .ok()
+    }
+
     /// Open or create the store. The file is created 0600 (or tightened to
     /// it) before SQLite opens it; SQLite gives its -wal and -shm files the
     /// same mode.
     pub fn open(path: &Path) -> Result<Self> {
+        // Looked at read-only first: nothing is written to a newer store.
+        if let Some(version) = Self::version_on_disk(path) {
+            Newer::check(path, version)?;
+        }
         let file = OpenOptions::new()
             .create(true)
             .truncate(false)
@@ -218,13 +265,7 @@ impl Store {
         // The search thread reads in parallel; a checkpoint waits for it.
         db.busy_timeout(BUSY)?;
         let version: i64 = db.query_row("PRAGMA user_version", [], |row| row.get(0))?;
-        // A newer perch may keep limits on an agent that this one would not
-        // read, and so would bring it back without them.
-        anyhow::ensure!(
-            version <= VERSION,
-            "{} was written by a newer perch (store version {version}, this one reads up to {VERSION})",
-            path.display()
-        );
+        Newer::check(path, version)?;
         db.execute_batch(SCHEMA)
             .context("creating the agent store")?;
         // Version 2 (#55): the providers a thread was handed between.
@@ -1289,12 +1330,31 @@ mod tests {
         let dir = super::super::agent_panes::tests::scratch("store-newer");
         let path = Store::path(&dir, "test");
         drop(Store::open(&path).unwrap());
-        Connection::open(&path)
-            .unwrap()
+        let newer = Connection::open(&path).unwrap();
+        // Not in WAL mode, as a newer perch might leave it: opening it as
+        // usual would rewrite its header.
+        newer.pragma_update(None, "journal_mode", "DELETE").unwrap();
+        newer
             .pragma_update(None, "user_version", VERSION + 1)
             .unwrap();
-        let error = Store::open(&path).err().unwrap().to_string();
-        assert!(error.contains("newer perch"), "{error}");
+        drop(newer);
+        let before = std::fs::read(&path).unwrap();
+        let error = Store::open(&path).err().unwrap();
+        assert!(error.is::<Newer>(), "{error}");
+        assert!(error.to_string().contains("newer perch"), "{error}");
+        assert_eq!(std::fs::read(&path).unwrap(), before, "nothing was written");
+        // The same with its newest version still only in the WAL.
+        let newer = Connection::open(&path).unwrap();
+        newer.pragma_update(None, "journal_mode", "WAL").unwrap();
+        newer
+            .pragma_update(None, "user_version", VERSION + 2)
+            .unwrap();
+        let wal = path.with_extension("sqlite-wal");
+        let before = (std::fs::read(&path).unwrap(), std::fs::read(&wal).unwrap());
+        assert!(Store::open(&path).err().unwrap().is::<Newer>());
+        let after = (std::fs::read(&path).unwrap(), std::fs::read(&wal).unwrap());
+        assert!(after == before, "nothing was written");
+        drop(newer);
         let _ = std::fs::remove_dir_all(dir);
     }
 

@@ -410,6 +410,73 @@ fn stopping_a_turn_holds_the_queue_until_the_user_acts() {
 }
 
 #[test]
+fn a_stopped_turn_is_not_a_failure_and_asks_for_nobody() {
+    let mut h = Harness::new("queue-stopped");
+    let pane = h.new_agent();
+    ready(&mut h, pane);
+    // Run `prompt`, stop it when `stop`, and return how the turn ended.
+    let turn = |h: &mut Harness, prompt: &str, stop: bool| {
+        let ends = |h: &Harness| h.kinds(pane).iter().filter(|k| *k == "turn_end").count();
+        let before = ends(h);
+        h.server.agent_prompt(pane, prompt).unwrap();
+        if stop {
+            h.server.agent_interrupt(pane).unwrap();
+        }
+        h.pump("turn end", |s| !s.panes[&pane].agent.as_ref().unwrap().busy);
+        assert_eq!(ends(h), before + 1, "{prompt}");
+        h.events(pane)
+            .into_iter()
+            .rfind(|e| e["kind"] == "turn_end")
+            .unwrap()
+    };
+    for prompt in ["work", "work, old CLI"] {
+        let end = turn(&mut h, prompt, true);
+        assert_eq!(
+            (&end["stopped"], &end["is_error"]),
+            (&true.into(), &false.into())
+        );
+        let p = &h.server.panes[&pane];
+        assert_eq!(p.state, AgentState::Done, "{prompt}");
+        assert!(p.ring.is_none(), "{prompt}");
+        assert_eq!(p.last_message.as_deref(), Some("stopped"));
+        assert!(p.reply.is_none(), "half a turn is no answer");
+    }
+    // Stopped at a permission prompt: the request closes with the turn.
+    h.server.agent_prompt(pane, "work, then ask").unwrap();
+    h.pump("a permission request", |s| {
+        !s.panes[&pane].agent.as_ref().unwrap().pending.is_empty()
+    });
+    h.server.agent_interrupt(pane).unwrap();
+    h.pump("turn end", |s| !s.panes[&pane].agent.as_ref().unwrap().busy);
+    assert!(
+        h.server.panes[&pane]
+            .agent
+            .as_ref()
+            .unwrap()
+            .pending
+            .is_empty()
+    );
+    assert_eq!(h.server.panes[&pane].state, AgentState::Done);
+    assert!(h.server.panes[&pane].ring.is_none());
+    let closed = h
+        .events(pane)
+        .into_iter()
+        .rfind(|e| e["kind"] == "decision");
+    assert_eq!(closed.unwrap()["behavior"], "lost");
+    // An error that raced the stop, and an abort nobody asked for, stay errors.
+    for (prompt, stop) in [("work, then fail", true), ("abort by itself", false)] {
+        let end = turn(&mut h, prompt, stop);
+        assert_eq!(end["is_error"], true, "{prompt}");
+        assert!(end.get("stopped").is_none(), "{prompt}");
+        let ring = h.server.panes[&pane].ring.as_ref().unwrap();
+        assert!(
+            ring.failed && ring.message.starts_with("turn failed"),
+            "{prompt}"
+        );
+    }
+}
+
+#[test]
 fn the_item_does_not_clash_with_the_request_id() {
     let json = r#"{"t":"cmd","id":3,"op":"agent_queue","pane":1,"action":"move","item":7,"to":1}"#;
     let message: ClientMsg = serde_json::from_str(json).unwrap();

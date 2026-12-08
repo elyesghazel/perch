@@ -258,6 +258,10 @@ pub struct App {
     pub overlay: Overlay,
     pub scroll_mode: bool,
     pub flash: Option<(String, Instant, bool)>,
+    /// The daemon's standing warning, and the rows it takes above the status
+    /// line.
+    pub warning: Option<String>,
+    pub warning_area: Rect,
     /// Last hotkey and what it did, shown when show_keys is on.
     /// Chords (each a list of keycaps), what they did, when.
     pub caption: Option<(Vec<Vec<String>>, String, Instant)>,
@@ -327,6 +331,8 @@ impl App {
             overlay: Overlay::None,
             scroll_mode: false,
             flash: None,
+            warning: None,
+            warning_area: Rect::default(),
             caption: None,
             quit: false,
             outer_focused: true,
@@ -717,8 +723,18 @@ impl App {
             height: status_h,
             ..body
         };
+        // A standing warning takes rows of its own, so no pane hides it.
+        let warning_h = self.warning.as_ref().map_or(0, |warning| {
+            let rows = crate::ui::warning_lines(self, warning, body.width).len() as u16;
+            rows.min((body.height - status_h) / 2)
+        });
+        self.warning_area = Rect {
+            y: self.status_area.y - warning_h,
+            height: warning_h,
+            ..body
+        };
         self.main_area = Rect {
-            height: body.height - status_h,
+            height: body.height - status_h - warning_h,
             ..body
         };
         self.sidebar_area = show_sidebar.then(|| Rect {
@@ -729,7 +745,7 @@ impl App {
             },
             width: sw,
             height: if self.narrow {
-                area.height - status_h
+                area.height - status_h - warning_h
             } else {
                 area.height
             },
@@ -933,9 +949,16 @@ impl App {
                     p.resize(epoch, rows, cols);
                 }
             }
-            ServerMsg::Welcome { env, features, .. } => {
+            ServerMsg::Welcome {
+                env,
+                features,
+                warning,
+                ..
+            } => {
                 self.env = env;
                 self.features = features;
+                self.warning = warning;
+                self.layout(self.area);
                 // Sent once per connection: follow the watchers and
                 // schedules on this one.
                 if self.has_feature("watchers") {

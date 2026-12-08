@@ -118,6 +118,7 @@ count = 0
 stuck = None
 brief_tool = False
 held = False
+working = None  # a "work..." turn: it runs until an interrupt
 for line in sys.stdin:
     message = json.loads(line)
     kind = message.get("type")
@@ -165,6 +166,20 @@ for line in sys.stdin:
             record({"interrupt": True})
             out({"type": "control_response", "response": {"subtype": "success",
                  "request_id": message["request_id"], "response": {}}})
+            if working == "work, then ask":
+                out({"type": "control_cancel_request", "request_id": "perm-work"})
+            if working:
+                # How Claude Code ends an interrupted turn: no `result` text.
+                end = {"type": "result", "subtype": "error_during_execution", "is_error": True,
+                       "terminal_reason": "aborted_streaming", "session_id": session,
+                       "duration_ms": 5, "total_cost_usd": spent["cost"]}
+                if working == "work, old CLI":
+                    del end["terminal_reason"]
+                if working == "work, then fail":
+                    end |= {"subtype": "success", "terminal_reason": "completed",
+                            "result": "API Error: 500"}
+                working = None
+                out(end)
     elif kind == "user":
         text = message["message"]["content"]
         record({"prompt": text})
@@ -181,6 +196,17 @@ for line in sys.stdin:
             continue
         if text == "hold":
             held = True  # the turn runs until the next message
+            continue
+        if text.startswith("work"):
+            working = text
+            if text == "work, then ask":
+                out({"type": "control_request", "request_id": "perm-work", "request": {
+                    "subtype": "can_use_tool", "tool_name": "Bash",
+                    "input": {"command": "touch made.txt"}}})
+            continue
+        if text == "abort by itself":
+            out({"type": "result", "subtype": "error_during_execution", "is_error": True,
+                 "terminal_reason": "aborted_tools", "session_id": session, "duration_ms": 5})
             continue
         if text.startswith("This task was started by a perch watcher"):
             # A test names what to do on a "FAKE-DO" line of the template.

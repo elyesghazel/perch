@@ -62,6 +62,15 @@ impl TestDaemon {
         tcp: bool,
         store: impl FnOnce(&Path) -> Option<store::Store>,
     ) -> Self {
+        Self::start_opened(configure, tcp, |dir| (store(dir), None))
+    }
+
+    /// `store` opens what `open_store` would: a store or the clients' warning.
+    fn start_opened(
+        configure: impl FnOnce(&Path) -> Config,
+        tcp: bool,
+        store: impl FnOnce(&Path) -> (Option<store::Store>, Option<String>),
+    ) -> Self {
         let stamp = SystemTime::now()
             .duration_since(UNIX_EPOCH)
             .unwrap()
@@ -72,13 +81,13 @@ impl TestDaemon {
         let mut cfg = configure(&dir);
         // No test daemon asks a model for thread titles.
         cfg.agents.auto_title = false;
-        let store = store(&dir);
+        let (store, warning) = store(&dir);
         let daemon = Self {
             socket,
             thread: Some(thread::spawn(move || {
                 let devices = tcp.then(|| path.with_file_name("devices.toml"));
                 let config = path.with_file_name("config.toml");
-                serve_at(cfg, "test".into(), path, devices, store, config)
+                serve_at(cfg, "test".into(), path, devices, store, warning, config)
             })),
         };
         let deadline = Instant::now() + TIMEOUT;
@@ -292,6 +301,7 @@ fn websocket_hello_output_and_legacy_requests_share_socket() {
             Config::default(),
             "test".into(),
             daemon.socket.clone(),
+            None,
             None,
             None,
             daemon.socket.with_file_name("config.toml"),
@@ -619,6 +629,54 @@ fn scripted_pty_output_matches_client_screen_across_resize_and_reattach() {
     restored.begin_snapshot(position, 18, 30);
     restored.apply_snapshot(position.offset, &bytes);
     assert_eq!(restored.parser.screen().contents(), server_text);
+}
+
+#[test]
+fn a_newer_store_is_left_alone_and_the_clients_say_so() {
+    let mut file = None;
+    let daemon = TestDaemon::start_opened(
+        |_| {
+            let mut cfg = Config::default();
+            cfg.server.exit_when_empty = false;
+            cfg
+        },
+        false,
+        |dir| {
+            std::fs::create_dir_all(dir).unwrap();
+            std::fs::set_permissions(dir, std::fs::Permissions::from_mode(0o700)).unwrap();
+            let path = store::Store::path(dir, "test");
+            rusqlite::Connection::open(&path)
+                .unwrap()
+                .execute_batch("PRAGMA user_version = 9999;")
+                .unwrap();
+            file = Some((path.clone(), std::fs::read(&path).unwrap()));
+            open_store(Ok(path))
+        },
+    );
+    let (send, events) = transport::attach(
+        UnixStream::connect(&daemon.socket).unwrap().into(),
+        transport::Endpoint::local("test", daemon.socket.clone()),
+    )
+    .unwrap();
+    let mut app = App::new(Config::default(), send);
+    app.layout(ratatui::layout::Rect::new(0, 0, 80, 24));
+    app.attach_state(&events).unwrap();
+    assert_eq!(app.warning.as_deref(), Some(NEWER_STORE));
+    // On screen, in rows no pane covers.
+    let mut terminal = ratatui::Terminal::new(ratatui::backend::TestBackend::new(80, 24)).unwrap();
+    terminal.draw(|f| crate::ui::draw(f, &app)).unwrap();
+    let buffer = terminal.backend().buffer();
+    let screen: String = buffer.content().iter().map(|c| c.symbol()).collect();
+    let words = screen.split_whitespace().collect::<Vec<_>>().join(" ");
+    assert!(words.contains("saved by a newer perch"), "{words}");
+    assert!(
+        words.contains("Nothing was deleted: update perch"),
+        "{words}"
+    );
+    assert!(app.warning_area.height > 0);
+    assert_eq!(app.main_area.bottom(), app.warning_area.y);
+    let (path, before) = file.unwrap();
+    assert_eq!(std::fs::read(path).unwrap(), before);
 }
 
 #[test]
@@ -1153,6 +1211,7 @@ mod tcp {
                 "test".into(),
                 socket.clone(),
                 Some(dir.path().join("devices.toml")),
+                None,
                 None,
                 dir.path().join("config.toml"),
             )

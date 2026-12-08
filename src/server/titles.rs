@@ -80,24 +80,61 @@ fn finish<'a>(words: impl Iterator<Item = &'a str>, max_words: usize) -> Option<
     Some(first.to_uppercase().chain(chars).collect())
 }
 
-/// A model's answer as a title: its first line without a "Title:" label,
-/// markdown, quotes or a trailing period, at most [`MAX_WORDS`] words.
-pub(super) fn tidy(raw: &str) -> Option<String> {
-    let line = raw
-        .lines()
-        .map(|l| l.chars().filter(|&c| shown(c)).collect::<String>())
-        .find(|l| !l.trim().is_empty())?;
-    let mut line = line
-        .trim()
-        .trim_start_matches(['#', '*', '-', '>', ' '])
-        .trim();
-    if let Some((label, rest)) = line.split_once(':')
-        && label.trim().eq_ignore_ascii_case("title")
-    {
-        line = rest.trim();
+/// Marks a model wraps a title or its label in.
+const WRAP: &[char] = &['"', '\'', '`', '*', '_', '“', '”', '‘', '’', '«', '»'];
+
+/// `line` without the label a model puts before its title ("Title:",
+/// "Thread title:", "Here is the title:"). Only those words make a label, so
+/// "Docker: fix DNS" or "Page title: wrong font" stay as they are.
+fn unlabel(line: &str) -> &str {
+    let Some((label, rest)) = line.split_once(':') else {
+        return line;
+    };
+    let label = label.to_lowercase();
+    let mut words = label.split_whitespace().map(|w| w.trim_matches(WRAP)).rev();
+    let named = match words.next() {
+        Some("title") => true,
+        Some("name") => matches!(words.clone().next(), Some("thread" | "chat")),
+        _ => false,
+    };
+    let filler = |w| {
+        matches!(
+            w,
+            "thread"
+                | "chat"
+                | "conversation"
+                | "session"
+                | "suggested"
+                | "proposed"
+                | "short"
+                | "the"
+                | "a"
+                | "here"
+                | "is"
+                | "here's"
+        )
+    };
+    if named && words.all(filler) {
+        rest.trim()
+    } else {
+        line
     }
-    const WRAP: &[char] = &['"', '\'', '`', '*', '_', '“', '”', '‘', '’', '«', '»'];
-    let line = line.trim_matches(|c: char| WRAP.contains(&c) || c.is_whitespace());
+}
+
+/// A model's answer as a title: its first line without a label, markdown,
+/// quotes or a trailing period, at most [`MAX_WORDS`] words.
+pub(super) fn tidy(raw: &str) -> Option<String> {
+    // A label alone on its line has the title below it.
+    let line = raw.lines().find_map(|l| {
+        let l: String = l.chars().filter(|&c| shown(c)).collect();
+        let l = unlabel(
+            l.trim()
+                .trim_start_matches(['#', '*', '-', '>', ' '])
+                .trim(),
+        );
+        let l = l.trim_matches(|c: char| WRAP.contains(&c) || c.is_whitespace());
+        (!l.is_empty()).then(|| l.to_string())
+    })?;
     let line = line.trim_end_matches('.').trim_matches(WRAP);
     finish(line.split_whitespace(), MAX_WORDS)
 }
@@ -234,6 +271,35 @@ mod tests {
         assert!(wide.chars().count() <= MAX_CHARS, "{wide}");
         assert_eq!(tidy("  \n \"\" \n"), None);
         assert_eq!(tidy("..."), None);
+    }
+
+    #[test]
+    fn a_label_before_a_title_goes_and_a_real_colon_stays() {
+        for raw in [
+            "Thread title: Touch recorded.txt file",
+            "**Thread title:** Touch recorded.txt file",
+            "**Thread Title**: Touch recorded.txt file",
+            "\"Chat title: Touch recorded.txt file\"",
+            "Here's a short title: Touch recorded.txt file",
+            "Thread name: touch recorded.txt file.",
+            "Thread title:\n\nTouch recorded.txt file",
+        ] {
+            assert_eq!(
+                tidy(raw).as_deref(),
+                Some("Touch recorded.txt file"),
+                "{raw:?}"
+            );
+        }
+        for real in [
+            "Docker: fix DNS lookups",
+            "Page title: wrong font",
+            "Fix title: casing in header",
+            "Rename title: and subtitle fields",
+            "Variable name: pick a better one",
+            "Subtitle: sync offsets",
+        ] {
+            assert_eq!(tidy(real).as_deref(), Some(real), "{real:?}");
+        }
     }
 
     #[test]

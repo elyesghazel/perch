@@ -92,6 +92,8 @@ impl Server {
         } else if let Some(end) = events.iter().rev().find(|e| e["kind"] == "turn_end") {
             if end["is_error"] == true {
                 "failed"
+            } else if end["stopped"] == true {
+                "stopped"
             } else {
                 "finished"
             }
@@ -105,6 +107,8 @@ impl Server {
             )
         } else if status == "needs approval" {
             "Open the helper's pane to review the request.".into()
+        } else if status == "stopped" {
+            "The helper was stopped before it finished.".into()
         } else {
             format!("The helper stopped: {status}.")
         };

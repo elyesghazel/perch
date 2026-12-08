@@ -102,6 +102,10 @@ pub fn draw(f: &mut Frame, app: &App) {
             }
         }
     }
+    if let Some(warning) = &app.warning {
+        let lines = warning_lines(app, warning, app.warning_area.width);
+        f.render_widget(Paragraph::new(lines), app.warning_area);
+    }
     draw_status(f, app, app.status_area);
     // Narrow: the sidebar is a peek over the panes.
     if let Some(sb) = app.sidebar_area
@@ -111,6 +115,17 @@ pub fn draw(f: &mut Frame, app: &App) {
     }
     draw_overlay(f, app);
     draw_caption(f, app);
+}
+
+/// The daemon's standing warning, wrapped to `width` cells.
+pub fn warning_lines(app: &App, warning: &str, width: u16) -> Vec<Line<'static>> {
+    let style = Style::default().fg(app.pal.error);
+    crate::markdown::wrap(
+        vec![Span::styled(chat_clean(warning), style)],
+        usize::from(width.saturating_sub(1)),
+        vec![Span::raw(" ")],
+        vec![Span::raw(" ")],
+    )
 }
 
 fn chat_clean(s: &str) -> String {

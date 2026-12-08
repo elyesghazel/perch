@@ -49,6 +49,7 @@ fn app(depth: Depth) -> (App, Sent) {
         .map(String::from)
         .to_vec(),
         chats_dir: None,
+        warning: None,
     });
     (app, sent)
 }
@@ -1175,6 +1176,7 @@ fn attaching_takes_the_welcome_before_the_state() {
         instance: "i".into(),
         features: vec!["watchers".into()],
         chats_dir: None,
+        warning: None,
     }))
     .unwrap();
     tx.send(AppEvent::Server(ServerMsg::State {

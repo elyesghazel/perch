@@ -312,6 +312,7 @@ fn display_event(source: &Value, kind: &str) -> Option<Value> {
             "kind": kind,
             "subtype": source["subtype"],
             "is_error": source["is_error"] == true,
+            "stopped": source["stopped"] == true,
             "text": source["text"].as_str(),
         })),
         _ => None,

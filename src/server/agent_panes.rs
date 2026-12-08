@@ -78,15 +78,15 @@ fn last_turn_message(tail: &[(u64, Arc<str>)]) -> Option<String> {
     let text = agent::clip(text.lines().last().unwrap_or(""), 200);
     Some(match end["is_error"] == true {
         true => format!("turn failed: {text}"),
+        false if end["stopped"] == true => "stopped".into(),
         false if text.is_empty() => "done".into(),
         false => text,
     })
 }
 
-fn lost_claude_question(event: &Value) -> bool {
-    event["kind"] == "decision"
-        && event["behavior"] == "lost"
-        && event["tool_name"] == "AskUserQuestion"
+/// A question or permission request that closed without an answer.
+fn lost_request(event: &Value) -> bool {
+    event["kind"] == "decision" && event["behavior"] == "lost"
 }
 
 /// Why the first prompt of a new task with files did not go out (#181).
@@ -1933,9 +1933,10 @@ impl Server {
         }
         if events
             .iter()
-            .any(|e| e["kind"] == "turn_end" && e["is_error"] == true)
+            .any(|e| e["kind"] == "turn_end" && (e["is_error"] == true || e["stopped"] == true))
         {
             // A failing turn holds the queue: the rest would fail the same way.
+            // A stopped one does too: the next prompt waits for the user (#80).
             self.queue_hold(pane);
         } else if events.iter().any(|e| e["kind"] == "turn_end") {
             self.queue_next(pane);
@@ -1972,6 +1973,7 @@ impl Server {
         let agent = p.agent.as_deref().unwrap();
         let mut ring = None;
         let mut failed = false;
+        let mut stopped = false;
         if let Some(limit) = events.iter().find(|e| e["kind"] == "limit") {
             let provider = limit["provider"].as_str().unwrap_or("the agent");
             ring = Some((
@@ -1984,27 +1986,33 @@ impl Server {
         } else if let Some(first) = agent.pending.first() {
             if events.iter().any(|e| e["kind"] == "permission") {
                 ring = Some((RingKind::Attention, pending_attention(first)));
-            } else if events.iter().any(lost_claude_question) {
+            } else if events.iter().any(lost_request) {
                 p.set_ring(RingKind::Attention, pending_attention(first));
                 changed = true;
             }
         } else if let Some(brief) = events.iter().find(|e| e["kind"] == "brief") {
-            ring = Some(match brief["state"].as_str() {
-                Some("ready") => (RingKind::Done, "handoff brief ready".into()),
-                _ => (
-                    RingKind::Attention,
-                    format!(
-                        "no handoff brief: {}",
-                        brief["reason"].as_str().unwrap_or("failed")
+            if brief["reason"] == "stopped" {
+                stopped = true;
+            } else {
+                ring = Some(match brief["state"].as_str() {
+                    Some("ready") => (RingKind::Done, "handoff brief ready".into()),
+                    _ => (
+                        RingKind::Attention,
+                        format!(
+                            "no handoff brief: {}",
+                            brief["reason"].as_str().unwrap_or("failed")
+                        ),
                     ),
-                ),
-            });
+                });
+            }
         } else if let Some(end) = events.iter().rev().find(|e| e["kind"] == "turn_end") {
             let text = end["text"].as_str().unwrap_or("").trim();
             let text = agent::clip(text.lines().last().unwrap_or(""), 200);
             if end["is_error"] == true {
                 ring = Some((RingKind::Attention, format!("turn failed: {text}")));
                 failed = true;
+            } else if end["stopped"] == true {
+                stopped = true;
             } else {
                 ring = Some((
                     RingKind::Done,
@@ -2012,11 +2020,15 @@ impl Server {
                 ));
             }
         } else if agent.busy && p.state != AgentState::Working {
-            if events.iter().any(lost_claude_question) {
+            if events.iter().any(lost_request) {
                 p.ring = None;
             }
             p.state = AgentState::Working;
             p.working = true;
+            changed = true;
+        }
+        if stopped {
+            p.set_stopped();
             changed = true;
         }
         if let Some((kind, message)) = &ring {
@@ -2578,8 +2590,8 @@ pub(super) mod tests {
                     Ok(ServerEvent::UsageProbe(account, result)) => {
                         self.server.usage_probed(&account, result)
                     }
-                    Ok(ServerEvent::UsageIdentity(account, result)) => {
-                        self.server.usage_identified(&account, result)
+                    Ok(ServerEvent::UsageIdentity(account, read, result)) => {
+                        self.server.usage_identified(&account, read, result)
                     }
                     _ => {}
                 }
@@ -3507,11 +3519,7 @@ pub(super) mod tests {
                 .pending
                 .is_empty()
         );
-        let lost = h
-            .events(pane)
-            .into_iter()
-            .find(lost_claude_question)
-            .unwrap();
+        let lost = h.events(pane).into_iter().find(lost_request).unwrap();
         assert_eq!(lost["request_id"], "question-request");
         assert!(answers(&h).is_empty());
     }
