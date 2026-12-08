@@ -262,6 +262,13 @@ for line in sys.stdin:
              "model_context_window": None, "model_auto_compact_token_limit": 150000,
              "model_auto_compact_token_limit_scope": None}
              | json.loads(os.environ.get("FAKE_CODEX_CONFIG") or "{}")}})
+    elif method == "model/list":
+        out({"id": message["id"], "result": {"nextCursor": None, "data": [
+             {"id": "gpt-6.2-sol", "model": "gpt-6.2-sol", "displayName": "GPT-6.2-Sol", "hidden": False,
+              "isDefault": True, "supportedReasoningEfforts": [
+                  {"reasoningEffort": "low", "description": ""}, {"reasoningEffort": "high", "description": ""}]},
+             {"id": "fake-hidden", "model": "fake-hidden", "displayName": "Hidden", "hidden": True,
+              "isDefault": False, "supportedReasoningEfforts": []}]}})
     elif method == "account/rateLimits/read":
         percent = 100 if resets_left is not None and not did_reset else 3
         out({"id": message["id"], "result": {"ordinaryUsageAllowed": percent < 100,

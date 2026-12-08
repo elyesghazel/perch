@@ -115,7 +115,17 @@ for line in sys.stdin:
                  "request_id": message["request_id"], "response": {"commands": [
                      {"name": "compact", "description": "Clear conversation history but keep a summary in context",
                       "argumentHint": "<optional custom summarization instructions>"},
-                     {"name": "review", "description": "Review a pull request", "argumentHint": ""}]}}})
+                     {"name": "review", "description": "Review a pull request", "argumentHint": ""}],
+                 "models": [
+                     {"value": "default", "resolvedModel": "claude-opus-5-5", "displayName": "Default (recommended)"},
+                     {"value": "opus", "resolvedModel": "claude-opus-5-5", "displayName": "Opus 5.5",
+                      "supportedEffortLevels": ["low", "medium", "high", "xhigh", "max"]},
+                     {"value": "sonnet", "resolvedModel": "claude-sonnet-5-5", "displayName": "Sonnet 5.5",
+                      "supportedEffortLevels": ["low", "medium", "high", "xhigh", "max"]},
+                     {"value": "haiku", "resolvedModel": "claude-haiku-5-5", "displayName": "Haiku 5.5",
+                      "supportedEffortLevels": ["low", "medium", "high"]},
+                     {"value": "claude-opus-5", "resolvedModel": "claude-opus-5", "displayName": "Opus 5",
+                      "overflow": True}]}}})
             out({"type": "system", "subtype": "init", "session_id": session,
                  "model": "fake-model", "permissionMode": arg("--permission-mode"),
                  "slash_commands": ["compact", "review", "context"]})

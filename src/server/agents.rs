@@ -319,28 +319,7 @@ impl Server {
             | Request::NtfySet { .. }
             | Request::NotifyTest
             | Request::NotifyKinds { .. }) => self.notify_request(req, None),
-            Request::Presets => {
-                let presets: Vec<Value> = self
-                    .cfg
-                    .presets
-                    .iter()
-                    .filter(|p| !p.disabled)
-                    .map(|p| {
-                        json!({
-                            "name": p.name,
-                            "command": p.command,
-                            "agent": p.agent,
-                            "permission_mode": p.permission_mode,
-                        })
-                    })
-                    .collect();
-                json!({
-                    "ok": true,
-                    "presets": presets,
-                    "default": self.cfg.default_preset,
-                    "default_modes": self.mode_defaults.json(),
-                })
-            }
+            Request::Presets => self.presets_reply(),
             Request::ChatToWorkspace { path, dest, check } => {
                 match self.chat_to_workspace(&path, &dest, check) {
                     Ok(path) => json!({ "ok": true, "path": path }),
@@ -867,6 +846,45 @@ impl Server {
             return Some((wi, leaf, split));
         }
         None
+    }
+}
+
+impl Server {
+    /// `presets`: every enabled preset, and for an agent preset what the
+    /// model picker shows (#174): its default and extra models, its colour,
+    /// and the models its provider reported last, or the fallback table's.
+    fn presets_reply(&self) -> Value {
+        let presets: Vec<Value> = self
+            .cfg
+            .presets
+            .iter()
+            .filter(|p| !p.disabled)
+            .map(|p| {
+                let mut out = json!({
+                    "name": p.name,
+                    "command": p.command,
+                    "agent": p.agent,
+                    "permission_mode": p.permission_mode,
+                });
+                if let Some(provider) = p.agent.as_deref() {
+                    let (source, models) = match self.model_reports.get(&p.name) {
+                        Some(models) => ("reported", models.clone()),
+                        None => ("fallback", crate::models::fallback(provider)),
+                    };
+                    out["model"] = json!(p.model);
+                    out["models"] = json!(p.models);
+                    out["color"] = json!(p.color.as_deref().filter(|c| crate::config::color_ok(c)));
+                    out["catalog"] = json!({ "source": source, "models": models });
+                }
+                out
+            })
+            .collect();
+        json!({
+            "ok": true,
+            "presets": presets,
+            "default": self.cfg.default_preset,
+            "default_modes": self.mode_defaults.json(),
+        })
     }
 }
 

@@ -1716,6 +1716,7 @@ impl Server {
             return;
         }
         let before = (agent.busy, agent.pending.len(), agent.session_id.clone());
+        let had_models = agent.reported_models.is_some();
         let queued = agent.queue.len();
         let meters = agent.meters.clone();
         let plan = agent.plan.clone();
@@ -1744,6 +1745,13 @@ impl Server {
                 events
             }
         };
+        // The provider's models (#174), kept for pickers after the pane goes.
+        let reported = match &agent.reported_models {
+            Some(models) if !had_models && !agent.preset.is_empty() => {
+                Some((agent.preset.clone(), models.clone()))
+            }
+            _ => None,
+        };
         let new_fork =
             agent.codex_fork.is_some() && before.2.is_none() && agent.session_id.is_some();
         let mut replacement = None;
@@ -1759,6 +1767,9 @@ impl Server {
             if saved {
                 replacement = agent.fork_replacement.take();
             }
+        }
+        if let Some((preset, models)) = reported {
+            self.model_reports.insert(preset, models);
         }
         let agent = self.agent_mut(pane).unwrap();
         let after = (agent.busy, agent.pending.len(), agent.session_id.clone());

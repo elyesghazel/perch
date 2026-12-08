@@ -648,6 +648,7 @@ impl AgentPane {
                     .map(|m| clip(m, 100))
                     .collect();
                 self.model = str_at(&result["models"], "currentModelId").map(|m| clip(m, 100));
+                self.reported_models = crate::models::from_acp(&result["models"]);
                 let required = self.acp_delegate_mode.clone();
                 let acp = self.acp();
                 acp.modes = modes;
