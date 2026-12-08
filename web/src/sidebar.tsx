@@ -26,6 +26,7 @@ import { PrBadge, type PrInfo } from "./ship";
 import type { RoomRow, WatchRow, WatchSelection } from "./side-rows";
 import { type GroupKey, groupOf, readClosed, toggleGroup } from "./side-groups";
 import { workspaceRow } from "./side-tree";
+import { splitSettled } from "./threads";
 import { useThreadTitle } from "./thread-titles";
 import { IconButton, Pressable } from "./ui";
 
@@ -114,7 +115,7 @@ export interface SidebarProps {
 export function Sidebar(props: SidebarProps) {
   const { items, approvals, view } = props;
   const agents = props.projects.reduce(
-    (n, p) => n + p.workspaces.reduce((m, w) => m + w.agents.length, 0),
+    (n, p) => n + p.workspaces.reduce((m, w) => m + splitSettled(w.agents).shown.length, 0),
     0,
   );
   const waiting = items.length + approvals.length;
@@ -451,26 +452,6 @@ function dragRow(pane: PaneId) {
       dragged.pane = null;
     },
   };
-}
-
-/** A workspace's agents split into the ones to list and the settled ones
- * (continued in another thread, #57), each with the helpers below it. */
-export function splitSettled(agents: AgentNode[]): { shown: AgentNode[]; settled: AgentNode[] } {
-  const shown: AgentNode[] = [];
-  const settled: AgentNode[] = [];
-  let under: number | null = null;
-  for (const node of agents) {
-    if (under !== null && node.depth > under) {
-      settled.push(node);
-      continue;
-    }
-    under = null;
-    if (node.pane.agent?.settled) {
-      under = node.depth;
-      settled.push(node);
-    } else shown.push(node);
-  }
-  return { shown, settled };
 }
 
 /** Archived threads (#32): in no workspace until restored. */

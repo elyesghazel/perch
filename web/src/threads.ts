@@ -1,5 +1,6 @@
 // Settle, archive and pin (#32): which actions a thread offers.
 
+import type { AgentNode } from "./model";
 import type { AgentMeta, PaneMeta, ThreadAction } from "./protocol";
 
 /** The daemon puts a thread aside only while nothing is going on in it. */
@@ -30,6 +31,27 @@ export function threadChoices(agent: AgentMeta): ThreadChoice[] {
       ? { action: "unpin", label: "Unpin thread", note: "Allow automatic archiving", disabled: false }
       : { action: "pin", label: "Pin thread", note: "Never archived automatically", disabled: false },
   ];
+}
+
+/** A workspace's agents split into the ones to list and the settled ones
+ * (put aside, or continued in another thread, #57), each with the helpers
+ * below it. The overview and its counts leave the settled ones out. */
+export function splitSettled(agents: AgentNode[]): { shown: AgentNode[]; settled: AgentNode[] } {
+  const shown: AgentNode[] = [];
+  const settled: AgentNode[] = [];
+  let under: number | null = null;
+  for (const node of agents) {
+    if (under !== null && node.depth > under) {
+      settled.push(node);
+      continue;
+    }
+    under = null;
+    if (node.pane.agent?.settled) {
+      under = node.depth;
+      settled.push(node);
+    } else shown.push(node);
+  }
+  return { shown, settled };
 }
 
 /** Archived threads, newest pane first. */
