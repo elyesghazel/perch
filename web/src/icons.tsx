@@ -230,6 +230,7 @@ const paths = {
       <path d="M12 19V5" />
     </>
   ),
+  stop: <rect x="7" y="7" width="10" height="10" rx="1.5" fill="currentColor" />,
   mic: (
     <>
       <path d="M12 2a3 3 0 0 0-3 3v7a3 3 0 0 0 6 0V5a3 3 0 0 0-3-3Z" />

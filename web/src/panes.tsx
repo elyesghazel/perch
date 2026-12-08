@@ -13,12 +13,13 @@ import {
   useState,
 } from "react";
 import { type AgentHost, ChatView, type PermissionActions, visible } from "./agent";
-import { Icon } from "./icons";
 import { type Activity, activity, activityLabel } from "./model";
-import { ModePicker } from "./modes";
+import { BYPASS, ModePicker } from "./modes";
 import { ThreadMenu } from "./thread-menu";
 import { canPutAside, closeChoices, nextTab, workspaceThreads } from "./threads";
-import { Button, IconButton, Pressable } from "./ui";
+import { Button, IconButton, Pressable, ProviderAvatar } from "./ui";
+import { Icon, ProviderMark } from "./icons";
+import type { Account } from "./model-choice";
 import { isChatFolder } from "./chats";
 import { PortPreview, PortTab, usePanePorts } from "./port-preview";
 import { Avatar } from "./sidebar";
@@ -167,12 +168,14 @@ interface PaneBoxProps {
  * opens another the way the sidebar does. Titles are text only. With
  * `onClose`, each tab has an × that asks whether to settle or archive the
  * thread (#149). */
-function ThreadTabs({ pane, state, threads, open, live, onAction }: {
+function ThreadTabs({ pane, state, threads, open, live, onAction, accounts }: {
   pane: PaneId;
   state: Activity;
   threads: PaneMeta[];
   open(pane: PaneId): void;
   live: boolean;
+  /** For the account's colour on each tab's mark. */
+  accounts?: Account[];
   /** Settles or archives a thread; no × without it. */
   onAction?: (meta: PaneMeta, action: ThreadAction) => void;
 }) {
@@ -197,20 +200,26 @@ function ThreadTabs({ pane, state, threads, open, live, onAction }: {
             <Icon name="x" />
           </IconButton>
         );
+        const s = on ? state : activity(t);
+        const mark = <TabMark meta={t} accounts={accounts} />;
+        const need = s === "needs" && <i className="pane-tab-need" aria-hidden="true" />;
         return (
           <span key={t.id} className={`pane-tab${on ? " is-on" : ""}${close ? " has-x" : ""}`}>
             {on ? (
               <span className="pane-tab-main" aria-current="page">
-                <Avatar pane={t} state={state} />
+                {mark}
                 <span className="title">{title}</span>
                 {t.agent?.model && <span className="faint pane-model">{visible(t.agent.model_name ?? t.agent.model)}</span>}
-                <span className="sr">, {activityLabel[state]}</span>
+                {need}
+                <span className="sr">, {activityLabel[s]}</span>
               </span>
             ) : (
               <Pressable className="pane-tab-main" title={`Open ${title}`} onClick={() => open(t.id)}>
-                <Avatar pane={t} />
+                {mark}
                 <span className="title">{title}</span>
-                <span className="sr">, {activityLabel[activity(t)]}</span>
+                {t.agent?.model && <span className="faint pane-model">{visible(t.agent.model_name ?? t.agent.model)}</span>}
+                {need}
+                <span className="sr">, {activityLabel[s]}</span>
               </Pressable>
             )}
             {close}
@@ -222,6 +231,15 @@ function ThreadTabs({ pane, state, threads, open, live, onAction }: {
       )}
     </nav>
   );
+}
+
+/** A thread tab's mark: the provider's, with the account's colour; a
+ * terminal's icon otherwise. */
+function TabMark({ meta, accounts }: { meta: PaneMeta; accounts?: Account[] }) {
+  const agent = meta.agent;
+  if (!agent) return <Avatar pane={meta} />;
+  const color = accounts?.find((a) => a.preset === agent.preset && a.provider === agent.provider)?.color ?? null;
+  return <ProviderAvatar bare mark={<ProviderMark provider={agent.provider} />} color={color} />;
 }
 
 /** The "..." menu of an agent thread: settle, archive, pin, and a split
@@ -289,6 +307,7 @@ export function PaneBox({ pane, meta, focused, host, onFocus, bare, threads }: P
   const settle = meta && agent && host.agents.thread && !agent.settled && canPutAside(agent) && (
     <Button size="small" className="pane-settle" disabled={!host.agents.live} title="Done for now: folds under Settled"
       onClick={() => host.agents.thread?.(meta, "settle")}>
+      <Icon name="moon" />
       Settle
     </Button>
   );
@@ -309,7 +328,7 @@ export function PaneBox({ pane, meta, focused, host, onFocus, bare, threads }: P
         <div className={`pane-head ${state}`} onMouseDown={() => onFocus(pane)}>
           {agent ? (
             <ThreadTabs pane={pane} state={state} threads={threads?.length ? threads : [meta!]} open={host.agents.openPane}
-              live={host.agents.live} onAction={host.agents.thread} />
+              live={host.agents.live} onAction={host.agents.thread} accounts={host.agents.accounts} />
           ) : (
             <span className="pane-tab">
               <Icon name="term" />
@@ -319,15 +338,18 @@ export function PaneBox({ pane, meta, focused, host, onFocus, bare, threads }: P
           )}
           {portTab}
           <span className="spacer" />
+          {/* An agent's mode is on its composer (04); a terminal says its state. */}
           {agent ? (
-            <ModePicker
-              provider={agent.provider}
-              mode={agent.permission_mode}
-              variant="badge"
-              disabled={!host.agents.live}
-              cwd={meta!.cwd}
-              onPick={(mode, confirm) => host.agents.setMode(pane, mode, confirm)}
-            />
+            agent.permission_mode === BYPASS && (
+              <ModePicker
+                provider={agent.provider}
+                mode={agent.permission_mode}
+                variant="badge"
+                disabled={!host.agents.live}
+                cwd={meta!.cwd}
+                onPick={(mode, confirm) => host.agents.setMode(pane, mode, confirm)}
+              />
+            )
           ) : (
             <span className="state">
               <span className="sd" aria-hidden="true" />
@@ -344,7 +366,7 @@ export function PaneBox({ pane, meta, focused, host, onFocus, bare, threads }: P
       {bare && (others.length > 0 || !!ports?.ports.length || previewPort !== null) && (
         <div className="bare-strip">
           {others.length > 0 && <ThreadTabs pane={pane} state={state} threads={others} open={host.agents.openPane}
-            live={host.agents.live} onAction={host.agents.thread} />}
+            live={host.agents.live} onAction={host.agents.thread} accounts={host.agents.accounts} />}
           {portTab}
           <span className="spacer" />
         </div>

@@ -17,7 +17,7 @@ import {
   modelName,
   validModel,
 } from "./model-choice";
-import { Chip, Pressable } from "./ui";
+import { Chip, Pressable, ProviderAvatar, Segmented } from "./ui";
 
 /** A provider's mark, with the account's colour as a dot when it has one. */
 export function AccountMark({ provider, color }: { provider: string; color: string | null }) {
@@ -29,6 +29,11 @@ export function AccountMark({ provider, color }: { provider: string; color: stri
       <ProviderMark provider={provider} />
     </span>
   );
+}
+
+/** "xhigh" as "XHigh", "low" as "Low". */
+function effortLabel(effort: string): string {
+  return effort === "xhigh" ? "XHigh" : effort.charAt(0).toUpperCase() + effort.slice(1);
 }
 
 export interface ModelPickerProps {
@@ -52,8 +57,16 @@ export interface ModelPickerProps {
   onPick(choice: ModelChoice, account: Account | null): Promise<string | null>;
 }
 
+/** The account's mark in the chip and over its models: the provider's mark,
+ * bare, with the account's colour as a dot. */
+function Mark({ provider, color }: { provider: string; color: string | null }) {
+  return <ProviderAvatar bare mark={<ProviderMark provider={provider} />} color={color} />;
+}
+
 export function ModelPicker({ accounts: given, preset, provider, choice, named, running, disabled, below, onOpen, onPick }: ModelPickerProps) {
   const [open, setOpen] = useState(false);
+  // In the phone layout the list is a sheet from the bottom edge (02).
+  const [sheet, setSheet] = useState(false);
   const [typed, setTyped] = useState("");
   const [error, setError] = useState<string | null>(null);
   const box = useRef<HTMLSpanElement>(null);
@@ -124,13 +137,10 @@ export function ModelPicker({ accounts: given, preset, provider, choice, named, 
 
   const key = (a: Account) => `${a.provider}:${a.preset}`;
   const own = (a: Account) => a.preset === account?.preset && a.provider === provider;
-  // Several accounts: one list open at a time, the picked account's first.
-  const [expanded, setExpanded] = useState<string | null>(null);
-  const openKey = expanded ?? (account ? key(account) : null);
   useLayoutEffect(() => {
     const el = pop.current;
     const chip = box.current;
-    if (!open || !el || !chip) {
+    if (!open || !el || !chip || sheet) {
       setPlace(null);
       return;
     }
@@ -157,24 +167,24 @@ export function ModelPicker({ accounts: given, preset, provider, choice, named, 
     const up = below ? need > roomBelow && roomAbove > roomBelow : !(need > roomAbove && roomBelow > roomAbove);
     const max = Math.max(160, Math.floor(up ? roomAbove : roomBelow));
     const w = el.getBoundingClientRect().width;
-    // Opened up it hangs from the chip's right edge, down from its left.
-    const left = up ? r.right - w : r.left;
+    // It hangs from the chip's left edge: the chips start the composer's row.
+    const left = r.left;
     let shift = Math.max(0, left + w - (vw - edge));
     if (left - shift < edge) shift = left - edge;
     setPlace({ up, max, shift });
-  }, [open, expanded, below, resized]);
+  }, [open, below, resized, sheet]);
 
-  // "Other model id" is for the account whose list is open.
-  const target = accounts.find((a) => key(a) === openKey) ?? account;
-  const targetName = target ? accountName(target) : who;
+  // "Other model id" is for the account the thread or task runs on.
+  const target = account;
 
   function rows(a: Account) {
     const here = own(a);
-    const models = listedModels(a);
+    const def = defaultName(a);
+    // The default model is the Default row: it is not listed a second time.
+    const models = listedModels(a).filter((m) => def === null || m.name !== def || (here && m.id === choice.model));
     const is = (m: { id: string; resolved?: string }) =>
       here && choice.model !== null && (m.id === choice.model || m.resolved === choice.model);
     const custom = here && choice.model !== null && !models.some(is);
-    const def = defaultName(a);
     const list = [...models, ...(custom ? [{ id: choice.model!, name: modelName(a, choice.model!) }] : [])];
     return (
       <>
@@ -182,12 +192,11 @@ export function ModelPicker({ accounts: given, preset, provider, choice, named, 
           role="option"
           aria-selected={here && choice.model === null}
           className="pop-o"
+          title={a.provider === "acp" ? "The model from the agent's own config" : undefined}
           onClick={() => void pick({ ...choice, model: null }, a, true)}
         >
-          Default
-          <span className="r faint">
-            {a.provider === "acp" ? "from its own config" : (def ?? "the preset's")}
-          </span>
+          {a.provider === "acp" ? "From its own config" : (def ?? "Default")}
+          <span className="r faint">Default</span>
           {here && choice.model === null && <Icon name="check" className="ok" />}
         </Pressable>
         {list.map((m) => (
@@ -200,30 +209,22 @@ export function ModelPicker({ accounts: given, preset, provider, choice, named, 
             onClick={() => void pick({ ...choice, model: m.id }, a, true)}
           >
             {m.name}
-            {is(m) && <Icon name="check" className="ok" />}
+            {is(m) && <Icon name="check" className="ok r-end" />}
           </Pressable>
         ))}
       </>
     );
   }
 
+  /** An account's models under its name: every account's list is open. */
   function group(a: Account) {
-    const open = openKey === key(a);
     return (
       <Fragment key={key(a)}>
-        <Pressable
-          className="pop-o model-acct"
-          aria-expanded={open}
-          onClick={() => setExpanded(key(a))}
-        >
-          <AccountMark provider={a.provider} color={a.color} />
+        <div className="pop-h model-grp">
+          <Mark provider={a.provider} color={a.color} />
           {accountName(a)}
-          {own(a) && !open && (
-            <span className="r faint">{choice.model === null ? (defaultName(a) ?? "Default") : modelName(a, choice.model)}</span>
-          )}
-          <Icon name={open ? "chevDown" : "chevRight"} className={own(a) && !open ? "cv" : "cv r-end"} />
-        </Pressable>
-        {open && <div className="model-rows">{rows(a)}</div>}
+        </div>
+        {rows(a)}
       </Fragment>
     );
   }
@@ -239,19 +240,20 @@ export function ModelPicker({ accounts: given, preset, provider, choice, named, 
         onClick={() => {
           if (!open) {
             onOpen?.();
-            setExpanded(null);
+            setSheet(!!box.current?.closest(".phone"));
           }
           setOpen(!open);
         }}
       >
-        <AccountMark provider={provider} color={account?.color ?? null} />
+        <Mark provider={provider} color={account?.color ?? null} />
         <span className="model-chip-name">{label}</span>
         <Icon name="chevDown" className="cv" />
       </Chip>
+      {open && sheet && <div className="sheet-scrim" aria-hidden="true" onPointerDown={() => setOpen(false)} />}
       {open && (
         <div
           ref={pop}
-          className={`pop mode-pop model-pop${(place ? place.up : !below) ? " up" : ""}`}
+          className={`pop mode-pop model-pop${sheet ? " is-sheet" : (place ? place.up : !below) ? " up" : ""}`}
           style={
             place
               ? { maxHeight: `min(32rem, ${place.max}px)`, transform: place.shift ? `translateX(${-place.shift}px)` : undefined }
@@ -260,18 +262,11 @@ export function ModelPicker({ accounts: given, preset, provider, choice, named, 
           role="listbox"
           aria-label="Model"
         >
+          {sheet && <div className="sheet-grab" aria-hidden="true" />}
+          {sheet && <div className="sheet-h">Model</div>}
           {/* An entry above the accounts goes here (#159: Auto model). */}
-          {several ? (
-            accounts.map(group)
-          ) : (
-            <>
-              <div className="pop-h model-head">
-                <AccountMark provider={provider} color={account?.color ?? null} />
-                {who}
-              </div>
-              {rows(accounts[0])}
-            </>
-          )}
+          {accounts.map(group)}
+          <div className="pop-sep" />
           {(target?.provider ?? provider) !== "acp" && (
             <form
               className="pop-in"
@@ -287,33 +282,26 @@ export function ModelPicker({ accounts: given, preset, provider, choice, named, 
                 void pick({ ...choice, model: id }, target ?? null, true);
               }}
             >
-              <Icon name="pencil" />
               <input
                 value={typed}
                 onChange={(e) => setTyped(e.target.value)}
-                placeholder={several ? `Other model id for ${targetName}` : "Other model id"}
+                placeholder={several ? `Other model id for ${who}` : "Other model id"}
                 aria-label="Other model id"
                 maxLength={100}
               />
+              <Icon name="pencil" />
             </form>
           )}
           {efforts.length > 0 && (
-            <>
-              <div className="pop-sep" />
-              <div className="pop-h">Reasoning effort</div>
-              <div className="effort-row" role="group" aria-label="Reasoning effort">
-                {[null, ...efforts].map((e) => (
-                  <Pressable
-                    key={e ?? "default"}
-                    className="effort-o"
-                    aria-pressed={e === choice.effort}
-                    onClick={() => void pick({ ...choice, effort: e }, null, false)}
-                  >
-                    {e ?? "default"}
-                  </Pressable>
-                ))}
-              </div>
-            </>
+            <div className="model-effort">
+              <span>Effort</span>
+              <Segmented
+                label="Reasoning effort"
+                value={choice.effort ?? ""}
+                options={[{ value: "", label: "Default" }, ...efforts.map((e) => ({ value: e, label: effortLabel(e) }))]}
+                onChange={(e) => void pick({ ...choice, effort: e || null }, null, false)}
+              />
+            </div>
           )}
         </div>
       )}

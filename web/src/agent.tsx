@@ -47,7 +47,7 @@ import { offersContinue, pastContinueAt } from "./continuation";
 import { canPutAside } from "./threads";
 import type { PanePorts } from "./ports";
 import { visible } from "./visible";
-import { ActivityRow, Badge, Button, Checkbox, IconButton, Pressable, RadioCard, Select } from "./ui";
+import { ActivityRow, Badge, Button, Checkbox, IconButton, Pressable, RadioCard, Select, StatusTag } from "./ui";
 import { type Approval, PLAN_TOOL, decisionBadge, foldApprovals, otherFields, planOutcome, planParts } from "./approvals";
 import { runTitle, thoughtLine, toolView } from "./tool-view";
 
@@ -740,24 +740,6 @@ export function ChatView({
   const [caret, setCaret] = useState(0);
   const picker = useRef<HTMLInputElement>(null);
   const box = useRef<HTMLTextAreaElement>(null);
-  // One line: text and controls share a row. Once the text needs a second
-  // line it takes a row of its own above the controls, until it is short again.
-  const [tall, setTall] = useState(false);
-  const tallAt = useRef(0);
-  useLayoutEffect(() => {
-    const el = box.current;
-    if (!el) return;
-    if (text === "" || (!text.includes("\n") && tall && text.length < tallAt.current)) {
-      setTall(false);
-      return;
-    }
-    if (tall) return;
-    const line = Number.parseFloat(getComputedStyle(el).lineHeight) || 20;
-    if (text.includes("\n") || el.scrollHeight > line * 1.6 + 8) {
-      tallAt.current = text.length;
-      setTall(true);
-    }
-  }, [text, tall]);
   const [dropping, setDropping] = useState(false);
   const canAttach = host.files && host.live;
   const sources = useMemo(
@@ -1056,7 +1038,7 @@ export function ChatView({
                 ]
               : null
         }
-        note={requestOf(item) !== undefined ? "also in the inbox" : undefined}
+        note={requestOf(item) !== undefined ? "Also in the inbox" : undefined}
       />
     </Fragment>
   );
@@ -1165,9 +1147,70 @@ export function ChatView({
         <PrBar agent={agent} live={host.live} act={(pr, action, confirm, mode, events) => host.prWatch!(pane, pr, action, confirm, mode, events)} />
       )}
       <QueueCards agent={agent} live={host.live} act={(action) => host.queue(pane, action)} />
-      <form className={tall ? "composer is-tall" : "composer"} onSubmit={send}>
+      {/* The text has a full-width line of its own, the controls a row under
+          it (02, 04): a narrow split pane never squeezes the text field. */}
+      <form className="composer" onSubmit={send}>
         <ComposerMenu menu={mentions} />
         <AttachmentList list={attached.list} onRemove={(key) => attached.remove([key])} />
+        {dictation.active && <DictationPanel dictation={dictation} />}
+        <textarea
+          hidden={dictation.active}
+          ref={box}
+          data-k="composer"
+          value={text}
+          onPaste={paste}
+          rows={Math.min(6, Math.max(1, text.split("\n").length))}
+          onChange={(e) => {
+            setText(e.target.value);
+            setCaret(e.target.selectionStart);
+          }}
+          onSelect={(e) => setCaret(e.currentTarget.selectionStart)}
+          onKeyDown={key}
+          placeholder={
+            briefing
+              ? "Writing the handoff brief: Stop it to send something else"
+              : queues
+                ? "Queue a message for after this turn"
+                : agent.running
+                ? room
+                  ? "Message, @ to mention, / for commands"
+                  : "Message, / for commands"
+                : `Message ${providerName(agent.provider)} (restarts it)`
+          }
+          aria-label={`Prompt for ${meta.title}`}
+          enterKeyHint="send"
+        />
+        {dictated && text !== "" && !dictation.active && (
+          <p className="dict-note faint">
+            <Icon name="mic" />
+            dictated, edit before sending
+          </p>
+        )}
+        <div className="composer-bar">
+        <ModelPicker
+          accounts={threadAccounts(host.accounts ?? [], agent.provider, agent.preset)}
+          preset={agent.preset ?? null}
+          provider={agent.provider}
+          choice={{ model: agent.picked_model ?? null, effort: agent.effort ?? null }}
+          named={agent.model_name ?? null}
+          running={agent.model ?? null}
+          onOpen={host.refreshModels}
+          disabled={!host.live}
+          onPick={async (choice) => {
+            const error = await host.setModel(pane, choice);
+            if (!error) rememberChoice(agent.provider, choice);
+            return error;
+          }}
+        />
+        <ModePicker
+          provider={agent.provider}
+          mode={agent.permission_mode}
+          variant="chip"
+          disabled={!host.live}
+          cwd={meta.cwd}
+          onPick={(mode, confirm) => host.setMode(pane, mode, confirm)}
+        />
+        <span className="spacer" />
         {host.files && (
           <>
             <IconButton
@@ -1195,71 +1238,26 @@ export function ChatView({
             </IconButton>
           </>
         )}
-        {dictation.active && <DictationPanel dictation={dictation} />}
-        <textarea
-          hidden={dictation.active}
-          ref={box}
-          data-k="composer"
-          value={text}
-          onPaste={paste}
-          rows={Math.min(6, Math.max(1, text.split("\n").length))}
-          onChange={(e) => {
-            setText(e.target.value);
-            setCaret(e.target.selectionStart);
-          }}
-          onSelect={(e) => setCaret(e.currentTarget.selectionStart)}
-          onKeyDown={key}
-          placeholder={
-            briefing
-              ? "Writing the handoff brief: Stop it to send something else"
-              : queues
-                ? "Queue a message for after this turn"
-                : agent.running
-                ? `Message ${agent.provider}`
-                : `Message ${agent.provider} (restarts it)`
-          }
-          aria-label={`Prompt for ${meta.title}`}
-          enterKeyHint="send"
-        />
-        <ModePicker
-          provider={agent.provider}
-          mode={agent.permission_mode}
-          variant="chip"
-          disabled={!host.live}
-          cwd={meta.cwd}
-          onPick={(mode, confirm) => host.setMode(pane, mode, confirm)}
-        />
-        <ModelPicker
-          accounts={threadAccounts(host.accounts ?? [], agent.provider, agent.preset)}
-          preset={agent.preset ?? null}
-          provider={agent.provider}
-          choice={{ model: agent.picked_model ?? null, effort: agent.effort ?? null }}
-          named={agent.model_name ?? null}
-          running={agent.model ?? null}
-          onOpen={host.refreshModels}
-          disabled={!host.live}
-          onPick={async (choice) => {
-            const error = await host.setModel(pane, choice);
-            if (!error) rememberChoice(agent.provider, choice);
-            return error;
-          }}
-        />
-        {agent.busy && (
-          <Button disabled={!host.live} onClick={() => void host.interrupt(pane)}>
-            Stop
-          </Button>
-        )}
         <MicButton dictation={dictation} disabled={!host.live} />
-        <Pressable type="submit" className="send" aria-label={queues ? "Queue" : "Send"} title={queues ? "Queue (Enter)" : "Send (Enter)"}
-          disabled={!host.live || sending || !sendable || dictation.active}>
-          <Icon name="arrowUp" />
-        </Pressable>
-        {dictated && text !== "" && !dictation.active && (
-          <p className="dict-note faint">
-            <Icon name="mic" />
-            dictated, edit before sending
-          </p>
+        {/* While the agent works the round button stops it; once there is
+            something to queue it sends, and Stop stays beside it. */}
+        {agent.busy && sendable && (
+          <IconButton className="stop-btn" label="Stop (Esc)" disabled={!host.live} onClick={() => void host.interrupt(pane)}>
+            <Icon name="stop" />
+          </IconButton>
         )}
+        {agent.busy && !sendable ? (
+          <Pressable className="send is-stop" aria-label="Stop" title="Stop (Esc)" disabled={!host.live}
+            onClick={() => void host.interrupt(pane)}>
+            <Icon name="stop" />
+          </Pressable>
+        ) : (
+          <Pressable type="submit" className="send" aria-label={queues ? "Queue" : "Send"} title={queues ? "Queue (Enter)" : "Send (Enter)"}
+            disabled={!host.live || sending || !sendable || dictation.active}>
+            <Icon name="arrowUp" />
+          </Pressable>
+        )}
+        </div>
       </form>
       <div className="chat-foot">
         <MetersToggle agent={agent} />
@@ -2010,20 +2008,11 @@ export function PermissionAnswer({
           The summary doesn't show all of this request: open the agent to see all of it before allowing.
         </p>
       )}
+      {/* Always allow on the left, Deny and the one-time allow on the right (05). */}
       <div className="row">
-        {canAllow ? (
-          <Button variant="primary" disabled={off} onClick={() => void send("allow")}>
-            {plan ? "Approve plan" : "Allow once"}
-          </Button>
-        ) : (
-          open && (
-            <Button variant="primary" onClick={open}>
-              Open to review
-            </Button>
-          )
-        )}
         {canAllow && suggestions.length > 0 && (
           <Button
+            className="always-btn"
             disabled={off}
             title={suggestionLabel(suggestions[pick], pending.tool_name)}
             onClick={() => void send("always", pick)}
@@ -2031,14 +2020,26 @@ export function PermissionAnswer({
             {plan ? planAlways(suggestions[pick]) : "Always allow"}
           </Button>
         )}
+        {toggle}
+        <span className="spacer" />
         <Button
-          variant={plan ? undefined : "deny"}
+          className="deny-btn"
           disabled={off}
           onClick={() => (denying ? void send("deny", undefined, reason.trim() || undefined) : setDenying(true))}
         >
           {plan ? "Keep planning" : "Deny"}
         </Button>
-        {toggle}
+        {canAllow ? (
+          <Button variant="primary" className="allow-btn" disabled={off} onClick={() => void send("allow")}>
+            {plan ? "Approve plan" : "Allow once"}
+          </Button>
+        ) : (
+          open && (
+            <Button variant="primary" className="allow-btn" onClick={open}>
+              Open to review
+            </Button>
+          )
+        )}
       </div>
       {canAllow && suggestions.length > 1 && (
         <Select
@@ -2085,6 +2086,16 @@ export function PermissionAnswer({
  * readable name, others as the agent calls them. Text only. */
 function requestTool(tool: string): string {
   return tool.startsWith("mcp__") ? toolView(tool, null, "").label : visible(tool);
+}
+
+/** What an open request asks for, in words: "Run a command", "Edit a file";
+ * other tools by name. Text only. */
+function requestAsk(tool: string): string {
+  if (tool === "Bash" || tool === "exec_command" || tool === "shell") return "Run a command";
+  if (tool === "Edit" || tool === "MultiEdit" || tool === "apply_patch") return "Edit a file";
+  if (tool === "Write") return "Write a file";
+  if (tool === "WebFetch") return "Fetch a page";
+  return `Use ${requestTool(tool)}`;
 }
 
 /** Every field of a request the command line above did not show, each one
@@ -2245,8 +2256,8 @@ export function PermissionCard({
   return (
     <div className={`permission open${plan ? " is-plan" : ""}`} data-event={event.id} data-request={str(event.request_id)}>
       <div className="permission-head">
-        <span className="permission-title">{plan ? "Plan ready for review" : "Approval needed"}</span>
-        {!plan && <span className="permission-tool">{requestTool(tool)}</span>}
+        <StatusTag tone="need" icon={<Icon name="needCircle" />}>Needs you</StatusTag>
+        <span className="permission-title">{plan ? "Review the plan" : requestAsk(tool)}</span>
         {note && <span className="permission-note">{note}</span>}
       </div>
       {body}
