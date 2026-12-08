@@ -878,6 +878,7 @@ code {
   min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
+  white-space: nowrap;
 }
 .pane-tab .faint {
   font-size: var(--t-xs);
@@ -1059,6 +1060,12 @@ code {
 }
 .m-card .m-bar {
   flex: 1;
+}
+/* High contrast: a grey track reads as filled next to the fill, so the
+   track is only outlined. */
+:root[data-theme="high_contrast"] .m-bar {
+  background: transparent;
+  box-shadow: inset 0 0 0 1px var(--line);
 }
 .m-fill {
   position: absolute;
@@ -7264,6 +7271,9 @@ input[type="radio"] {
 .set-opts {
   grid-template-columns: minmax(0, 1fr);
 }
+.k-group-card > .set-opts:first-child {
+  margin-top: var(--s-4);
+}
 .set-sub {
   min-width: 0;
 }
@@ -7698,9 +7708,20 @@ input[type="radio"] {
   width: 2.5rem;
   height: 2.5rem;
 }
+.phone .composer-bar {
+  gap: 0;
+}
+.phone .composer-bar > .icon-btn,
+.phone .composer-bar > .mic {
+  min-width: 2.5rem;
+}
 .phone .composer-bar > .mode-pick > .chip {
   height: 2.5rem;
   padding: 0 var(--s-1);
+}
+/* No room for the arrows at 360 px: the model's name comes first. */
+.phone .composer-bar > .mode-pick > .chip > .cv {
+  display: none;
 }
 .phone .composer-bar > .mode-pick {
   position: static;
@@ -7847,8 +7868,11 @@ input[type="radio"] {
 .pane-head .pane-tab-main {
   min-width: 0;
   padding: 0 var(--s-2);
+  overflow: hidden;
 }
+/* A narrow tab gives up the model name before the title. */
 .pane-head .pane-tab .pane-model {
+  flex: 0 100 auto;
   min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;

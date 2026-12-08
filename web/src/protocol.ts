@@ -767,6 +767,9 @@ export interface SearchQuery {
 export interface SearchHit {
   agent: string;
   label: string;
+  /** The thread's stored title (a rename, else the generated one); older
+   * daemons leave it out. */
+  title?: string | null;
   provider: string;
   kind: string;
   event: number;

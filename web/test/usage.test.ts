@@ -59,7 +59,8 @@ test("two accounts of a provider keep their own resets and parked agents", () =>
   const own = usage("codex", { account: "2222222222222222", label: "own", agents: [2], resets: 1 });
   const rows = usageRows([work, own], [parked(2, "codex")], NOW);
   assert.deepEqual(rows.map((r) => [r.suffix, r.resets, r.paused.length]), [["work", 3, 0], ["own", 1, 1]]);
-  assert.equal(rowName(rows[1], "Codex"), "Codex (own)");
+  assert.equal(rowName(rows[1], "Codex"), "Codex (Own)");
+  assert.equal(rowName({ ...rows[1], suffix: "codex-agent" }, "Codex"), "Codex");
   assert.equal(providerShare(rows, "codex"), 100);
   assert.match(confirmText(rows[1], "Codex").account, /"own" preset, used by 1 agent\./);
 });
@@ -259,7 +260,7 @@ test("two logins, or rows without one, stay apart", () => {
     }),
     NOW,
   );
-  assert.deepEqual(rows.map((r) => rowName(r, r.provider)), ["claude · pc", "claude (work) · vps", "claude (key) · vps", "codex · vps"]);
+  assert.deepEqual(rows.map((r) => rowName(r, r.provider)), ["claude · pc", "claude (Work) · vps", "claude (Key) · vps", "codex · vps"]);
   assert.equal(unmatched(rows), true, "the API key row");
   assert.equal(unmatched(rows.filter((r) => r.label !== "key")), false);
   assert.equal(unmatched(usageRows([usage("claude")], [], NOW)), false, "one environment shows nothing twice");

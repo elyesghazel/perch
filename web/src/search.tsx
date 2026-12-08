@@ -83,11 +83,14 @@ export function SearchView({
   live,
   request,
   onJump,
+  titleOf,
 }: {
   projects: ProjectView[];
   live: boolean;
   request(req: Request): Promise<ReplyResult>;
   onJump(hit: SearchHit): void;
+  /** The thread's title, when its pane is still known; else its label. */
+  titleOf(hit: SearchHit): string;
 }) {
   const [text, setText] = useState("");
   const [filters, setFilters] = useState<Filters>(none);
@@ -227,7 +230,7 @@ export function SearchView({
           const head = (
             <>
               <span className="search-meta">
-                <span className="strong search-label">{visible(hit.label)}</span>
+                <span className="strong search-label">{visible(titleOf(hit))}</span>
                 <span className="faint">{visible(where)}</span>
                 <span className="faint search-time">{when(hit.ts)}</span>
               </span>

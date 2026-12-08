@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { runTitle, shortPath, thoughtLine, toolView } from "../src/tool-view.ts";
+import { runTitle, shortPath, thoughtLine, toolLabel, toolView } from "../src/tool-view.ts";
 
 test("a web search shows its query, not its JSON", () => {
   const v = toolView("WebSearch", { query: "stealth-model Qwen4 hugging face" }, '{"query":"stealth-model Qwen4 hugging face"}');
@@ -47,4 +47,12 @@ test("a folded run is named by what its calls did", () => {
   assert.equal(runTitle(["Searched the web", "Searched the web", "Searched the web"]), "Ran 3 web searches");
   assert.equal(runTitle(["Read", "Read", "Read", "Read"]), "Read 4 files");
   assert.equal(runTitle(["Ran", "Read", "Ran"]), "Used 3 tools");
+});
+
+test("a call says whether it ran, runs or never ran", () => {
+  assert.equal(toolLabel("Ran", "running"), "Running");
+  assert.equal(toolLabel("Ran", "done"), "Ran");
+  assert.equal(toolLabel("Wrote", "unrun"), "Write");
+  assert.equal(toolLabel("Searched the web", "running"), "Searching the web");
+  assert.equal(toolLabel("Todo", "unrun"), "Todo");
 });

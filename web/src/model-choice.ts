@@ -70,10 +70,20 @@ export function brandName(provider: string): string {
   return own(BRANDS, provider) ? BRANDS[provider] : provider;
 }
 
+/** The part of a preset's name that tells it from its provider ("work" of
+ * `claude-work`); empty for the provider's default preset (`claude-agent`,
+ * `opencode-agent`), which goes by the provider's name alone. */
+function presetOwn(provider: string, preset: string): string {
+  const names = [provider, brandName(provider).toLowerCase()];
+  const prefix = names.find((n) => preset.toLowerCase().startsWith(`${n}-`));
+  const own = prefix ? preset.slice(prefix.length + 1) : preset;
+  return names.includes(own.toLowerCase()) || own.toLowerCase() === "agent" ? "" : own;
+}
+
 /** The part of a preset's name that tells it from its provider ("Work"). */
 export function presetLabel(provider: string, preset: string): string {
-  const own = preset.startsWith(`${provider}-`) ? preset.slice(provider.length + 1) : preset;
-  return own && own !== provider ? own.charAt(0).toUpperCase() + own.slice(1) : "";
+  const own = presetOwn(provider, preset);
+  return own.charAt(0).toUpperCase() + own.slice(1);
 }
 
 /** The agent presets of a `presets` reply, as accounts. Without one (an
@@ -103,10 +113,8 @@ export function accountsOf(presets: Presets | null): Account[] {
  * when it says more ("Claude · work" for preset `claude-work`). */
 export function accountName(account: Pick<Account, "preset" | "provider">): string {
   const brand = brandName(account.provider);
-  const suffix = account.preset.startsWith(`${account.provider}-`)
-    ? account.preset.slice(account.provider.length + 1)
-    : account.preset;
-  return !suffix || suffix === account.provider ? brand : `${brand} · ${suffix}`;
+  const suffix = presetOwn(account.provider, account.preset);
+  return suffix ? `${brand} · ${suffix}` : brand;
 }
 
 /** The name of model `id` for `account`: what its provider reported (by id

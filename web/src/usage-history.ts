@@ -3,6 +3,7 @@
 // from the daemon; a row it could not price stays unpriced here.
 
 import type { UsageHistory, UsageHistoryAccount, UsageHistoryRow, UtcOffset } from "./protocol.ts";
+import { presetLabel } from "./model-choice.ts";
 
 export type Period = "today" | "7d" | "30d" | "90d" | "all";
 
@@ -134,10 +135,14 @@ export function accountViews(history: Pick<UsageHistory, "rows" | "accounts">): 
   });
 }
 
-/** An account's preset names; the default folder without a preset is "default". */
+/** An account's preset names as the limits popup shows them ("Work"); the
+ * provider's default preset and folder add nothing to its name. */
 function suffixOf(a: UsageHistoryAccount): string {
-  const label = a.label.trim();
-  return !label || label === (BRAND[a.provider] ?? a.provider) ? "default" : label;
+  return a.label
+    .split(",")
+    .map((name) => presetLabel(a.provider, name.trim()))
+    .filter(Boolean)
+    .join(", ");
 }
 
 // ---- Models -------------------------------------------------------------------

@@ -803,8 +803,9 @@ only that agent.
   - Filters: provider, agent id, pane (narrows to its agent), workspace (id or name: its agent panes),
     `since` / `until` in Unix ms. Newest first, `limit` 20 by default and at most 50, `next` is a
     `ts-doc` keyset cursor for the following page.
-  - A result: `{agent, label, provider, kind, event, ts, cwd, closed, pane, workspace:{id, name}, snippet,
-    marks}`; `marks` are `[start, end)` UTF-16 offsets of the matches in `snippet` (FTS5 markers stripped),
+  - A result: `{agent, label, title, provider, kind, event, ts, cwd, closed, pane, workspace:{id, name},
+    archived, snippet, marks}`; `title` is the thread's stored title (a rename, else the generated one) or
+    null, so closed and archived threads have a heading too; `marks` are `[start, end)` UTF-16 offsets of the matches in `snippet` (FTS5 markers stripped),
     so clients highlight with text spans, never HTML. `pane` and `workspace` are null for a closed agent.
   - Searches run on their own thread with a read-only connection (WAL readers don't block the actor), at
     most 8 queued; more get `too many searches running, try again`. Without a store the reply is an error.

@@ -52,7 +52,7 @@ test("the chip names the model and effort", () => {
   assert.equal(choiceLabel({ model: "opus", effort: "high" }), "opus · high");
 });
 
-import { accountName, accountsOf, defaultName, listedModels, modelEfforts, modelName } from "../src/model-choice.ts";
+import { accountName, accountsOf, defaultName, listedModels, modelEfforts, modelName, presetLabel } from "../src/model-choice.ts";
 import type { Presets } from "../src/protocol.ts";
 
 const reported: Presets = {
@@ -94,7 +94,7 @@ test("agent presets become accounts with the daemon's names and checked colours"
   assert.deepEqual(main.extra, ["claude-opus-5"]);
   assert.equal(accountName(main), "Claude");
   assert.equal(accountName(work), "Claude · work");
-  assert.equal(accountName(acp), "OpenCode · opencode");
+  assert.equal(accountName(acp), "OpenCode");
   // Names come from the report, by id or by the full id an alias stands for.
   assert.equal(modelName(main, "opus"), "Opus 5.5");
   assert.equal(modelName(main, "claude-opus-5-5"), "Opus 5.5");
@@ -120,4 +120,17 @@ test("without a presets reply each provider is one account with no names", () =>
   const accounts = accountsOf(null);
   assert.deepEqual(accounts.map((a) => a.provider), ["claude", "codex", "acp"]);
   assert.equal(modelName(accounts[0], "opus"), "opus");
+});
+
+test("a default preset goes by the provider's name, other accounts keep theirs", () => {
+  assert.equal(presetLabel("claude", "claude-agent"), "");
+  assert.equal(presetLabel("codex", "codex-agent"), "");
+  assert.equal(presetLabel("acp", "opencode-agent"), "");
+  assert.equal(presetLabel("claude", "claude"), "");
+  assert.equal(presetLabel("claude", "Claude"), "");
+  assert.equal(presetLabel("claude", "claude-work"), "Work");
+  assert.equal(presetLabel("acp", "opencode-local"), "Local");
+  assert.equal(presetLabel("claude", "review"), "Review");
+  assert.equal(accountName({ provider: "claude", preset: "claude-agent" }), "Claude");
+  assert.equal(accountName({ provider: "acp", preset: "opencode-agent" }), "OpenCode");
 });

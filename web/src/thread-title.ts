@@ -3,7 +3,7 @@
 // the first message. Until there is one, the first words of that message when
 // this page has it, else the preset's name the daemon sends.
 
-import type { AgentEvent, PaneMeta } from "./protocol";
+import type { AgentEvent, PaneMeta, SearchHit } from "./protocol";
 
 /** The first few words of `text` on one line, with … when cut. */
 export function firstWords(text: string, words = 6, max = 48): string {
@@ -40,4 +40,17 @@ export function hasOwnTitle(pane: PaneMeta, presets: ReadonlySet<string> = new S
 export function threadTitle(pane: PaneMeta, prompt: string | null | undefined, presets?: ReadonlySet<string>): string {
   if (prompt?.trim() && !hasOwnTitle(pane, presets)) return firstWords(prompt);
   return pane.title;
+}
+
+/** A search hit's heading. A thread with a pane goes by its title; one that
+ * has only its preset's name so far (often an archived one) or no pane any
+ * more takes the title the daemon stored with it, else its label. */
+export function searchHitTitle(
+  hit: Pick<SearchHit, "label" | "title">,
+  pane: PaneMeta | undefined,
+  titleOf: (pane: PaneMeta) => string,
+  presets?: ReadonlySet<string>,
+): string {
+  if (pane && hasOwnTitle(pane, presets)) return titleOf(pane);
+  return hit.title || (pane ? titleOf(pane) : hit.label);
 }

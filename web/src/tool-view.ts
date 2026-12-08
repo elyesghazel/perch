@@ -107,6 +107,24 @@ export function toolView(name: string, input: unknown, summary: string): ToolVie
   return { icon: "bolt", label: name || "Tool", what: summary === "{}" ? "" : summary };
 }
 
+const TENSES: Record<string, [running: string, unrun: string]> = {
+  Ran: ["Running", "Run"],
+  Read: ["Reading", "Read"],
+  Wrote: ["Writing", "Write"],
+  Edited: ["Editing", "Edit"],
+  Searched: ["Searching", "Search"],
+  "Searched the web": ["Searching the web", "Search the web"],
+  Opened: ["Opening", "Open"],
+};
+
+/** A call's label as it stands: "Running" while it runs, "Write" for one
+ * that never ran (denied or never answered), else the past tense. */
+export function toolLabel(label: string, stage: "done" | "running" | "unrun"): string {
+  const tenses = TENSES[label];
+  if (!tenses || stage === "done") return label;
+  return stage === "running" ? tenses[0] : tenses[1];
+}
+
 /** A thought's first line, without markdown emphasis, for its collapsed row. */
 export function thoughtLine(text: string): string {
   const line = text.split(/\r?\n/).map((l) => l.trim()).find(Boolean) ?? "";
