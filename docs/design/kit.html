@@ -1247,6 +1247,7 @@ button.is-loading::after {
 
 .k-group {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   padding-bottom: var(--s-4);
 }
 .k-group-t {
@@ -1961,6 +1962,7 @@ summary.act-head:focus-visible > .act-chev,
 .k-group-card {
   --bgc: var(--card);
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   padding: 0 var(--s-4);
   border-radius: var(--r-lg);
   background: var(--card);
@@ -2177,6 +2179,10 @@ summary.act-head:focus-visible > .act-chev,
   border-radius: var(--r-pill);
   corner-shape: round;
   background: var(--line-2);
+}
+:root[data-theme="high_contrast"] .k-bar {
+  background: transparent;
+  box-shadow: inset 0 0 0 1px var(--line);
 }
 .k-bar > i {
   position: absolute;
