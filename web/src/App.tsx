@@ -7,7 +7,7 @@ import { DictationEnv, DictationOffer, DictationShown } from "./dictate";
 import { DictationInstall } from "./dictate-install";
 import { archivedThreads, threadChoices, workspaceThreads } from "./threads";
 import { ThreadTitles, useTitleOf } from "./thread-titles";
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { type CSSProperties, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { type AgentHost, AgentLogs, PermissionAnswer, QuestionAnswer, visible } from "./agent";
 import { Connection, type Status } from "./connection";
 import { type ContinueDraft, continueDraft } from "./continuation";
@@ -65,6 +65,7 @@ import { Home, type HomeStart } from "./home";
 import { Icon, type IconName, Logo } from "./icons";
 import { SearchView } from "./search";
 import { type DeskView, Sidebar, type SidebarProps, shortPath } from "./sidebar";
+import { SideEdge, useSideSize } from "./side-resize";
 import { type WatchSelection, roomRows, watchRows } from "./side-rows";
 import { askMention } from "./mention-ask";
 import { useMemoryCount } from "./memory";
@@ -359,7 +360,7 @@ function Session({ name, openHome, systemLight, onRetry, onPaired }: SessionProp
   const [diffOpen, setDiffOpen] = useState(false);
   // Keymap state (#111): sidebar hidden, find bar, closed thread views, and a
   // bump that tells Home to open its folder list (chat: No folder picked).
-  const [sideHidden, setSideHidden] = useState(false);
+  const side = useSideSize();
   const [findOpen, setFindOpen] = useState(false);
   const [closed, setClosed] = useState<PaneId[]>([]);
   const [contextDialog, setContextDialog] = useState<
@@ -1305,7 +1306,7 @@ function Session({ name, openHome, systemLight, onRetry, onPaired }: SessionProp
         setHomeKey({ chat: hit.action === "new-chat" });
         return;
       case "toggle-sidebar":
-        setSideHidden((h) => !h);
+        side.toggle();
         return;
       case "overview":
         show("overview");
@@ -1481,7 +1482,7 @@ function Session({ name, openHome, systemLight, onRetry, onPaired }: SessionProp
     { id: "key-next-needs", icon: "inbox", group: "View", label: "Next agent that needs you", keys: kb("next-needs-you"), opens: true, run: () => runKey(hitFor("next-needs-you"), true) },
     { id: "key-prev-thread", icon: "arrowUp", group: "View", label: "Previous thread", keys: kb("prev-thread"), opens: true, run: () => runKey(hitFor("prev-thread"), true) },
     { id: "key-next-thread", icon: "chevDown", group: "View", label: "Next thread", keys: kb("next-thread"), opens: true, run: () => runKey(hitFor("next-thread"), true) },
-    { id: "key-sidebar", icon: "split", group: "View", label: sideHidden ? "Show sidebar" : "Hide sidebar", keys: kb("toggle-sidebar"), run: () => runKey(hitFor("toggle-sidebar"), true) },
+    { id: "key-sidebar", icon: "split", group: "View", label: side.hidden ? "Show sidebar" : "Hide sidebar", keys: kb("toggle-sidebar"), run: () => runKey(hitFor("toggle-sidebar"), true) },
     { id: "key-composer", icon: "chat", group: "View", label: "Focus the composer", keys: kb("focus-composer"), opens: true, run: () => runKey(hitFor("focus-composer"), true) },
     { id: "key-model", icon: "sliders", group: "Workspace", label: "Model and effort", keys: kb("model-picker"), opens: true, run: () => runKey(hitFor("model-picker"), true) },
     { id: "key-find", icon: "eye", group: "View", label: "Find in the thread", keys: kb("find"), opens: true, run: () => runKey(hitFor("find"), true) },
@@ -2345,7 +2346,7 @@ function Session({ name, openHome, systemLight, onRetry, onPaired }: SessionProp
             </Button>
           </div>
         </header>
-        <div className={sideHidden ? "body side-hidden" : "body"}>
+        <div className={side.hidden ? "body side-hidden" : "body"} style={{ "--side-w": `${side.width}rem` } as CSSProperties}>
           <Sidebar
             {...sidebar}
             onWorkspace={(id) => {
@@ -2354,6 +2355,7 @@ function Session({ name, openHome, systemLight, onRetry, onPaired }: SessionProp
             }}
             onView={(view) => (view === "watchers" ? showWatchers(null) : setDeskView(view))}
           />
+          {!side.hidden && <SideEdge width={side.width} onWidth={side.setWidth} />}
 
           <section className="main" ref={mainBox}>
             {findOpen && <FindBar root={() => mainBox.current} onClose={() => setFindOpen(false)} />}
