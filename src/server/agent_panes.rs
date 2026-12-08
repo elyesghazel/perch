@@ -169,7 +169,7 @@ impl Server {
     }
 
     /// Whether thread `id` was started by a watcher or a schedule.
-    fn automation_agent(&self, id: &str) -> bool {
+    pub(super) fn automation_agent(&self, id: &str) -> bool {
         self.watcher_agent(id)
             || self
                 .schedules

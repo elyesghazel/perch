@@ -250,16 +250,20 @@ pub enum Command {
     },
     /// A pull request that wakes this thread (#182): link, stop or resume
     /// watching, deliver what waits now, or let events wake the thread while
-    /// it runs in Auto or Bypass (`confirm`: the person confirmed that outside
-    /// text then reaches an agent that doesn't ask). `pr` is a pull request
-    /// URL or `owner/repo#number`. A command, so only a full-scope client
-    /// outside every pane sends it.
+    /// it runs in Auto, Accept edits or Bypass (`confirm`: the person
+    /// confirmed that outside text then reaches an agent that doesn't ask).
+    /// `mode`: the thread's mode the person saw when they confirmed; Deliver
+    /// and AllowElevated in such a mode are refused if it changed since. `pr`
+    /// is a pull request URL or `owner/repo#number`. A command, so only a
+    /// full-scope client outside every pane sends it.
     PrWatch {
         pane: PaneId,
         pr: String,
         action: PrAction,
         #[serde(default, skip_serializing_if = "std::ops::Not::not")]
         confirm: bool,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        mode: Option<String>,
     },
     /// Send a user prompt to an agent pane.
     AgentPrompt {
@@ -2000,10 +2004,30 @@ pub struct PrLinkMeta {
     /// Why waiting events are not sent on their own.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub held: Option<String>,
-    /// Comments and reviews skipped because their author has no repo access.
+    /// Comments and reviews skipped because their author can't write to the
+    /// repository, or is a bot.
     pub ignored: u32,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub error: Option<String>,
+    /// What waits, clipped, so a person sees it before sending it on.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub pending: Vec<PrPendingMeta>,
+}
+
+/// One waiting pull request event (#182). Every string but `kind` may come
+/// from GitHub.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct PrPendingMeta {
+    pub kind: String,
+    pub author: String,
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub state: String,
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub body: String,
+    /// Written by the daemon's own GitHub account outside the work of any
+    /// perch thread.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub own: bool,
 }
 
 /// A schedule as a client creates or edits it (#26): an agent preset, a

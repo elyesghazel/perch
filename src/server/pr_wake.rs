@@ -2,18 +2,22 @@
 //! request with `gh pr create` watches it from then on; a person can link
 //! one by hand too. A worker polls each watched pull request every couple of
 //! minutes and keeps what is new: comments, reviews and review comments by
-//! people with access to the repository, the CI result of each head commit,
+//! people who can write to the repository (bots never), the CI result of
+//! each head commit (only a count of failed checks for a fork's commit),
 //! a merge conflict, the merge or close. Once the newest event has settled
 //! and the thread is idle, they go to it as one short message; GitHub text
 //! sits inside a fence it can't close, clipped. Merged or closed ends the
 //! watch.
 //!
-//! No loops: comments the daemon's GitHub account posted while the thread was
-//! working are its own and never wake it; CI wakes once per head commit; a
-//! pull request wakes a thread at most `MAX_WAKES_PER_DAY` times a day. A
-//! thread in Auto or Bypass keeps its mode, and the events wait for a person
-//! unless they let events wake it in that very mode, with a confirm. Nothing
-//! here ever changes a thread's mode.
+//! No loops: comments the daemon's GitHub account posted while any perch
+//! thread was working are perch's own and never wake one; CI wakes once per
+//! head commit; a pull request wakes a thread at most `MAX_WAKES_PER_DAY`
+//! times a day. A thread in Auto, Accept edits or Bypass keeps its mode, and
+//! the events wait for a person unless they let events wake it in that very
+//! mode, with a confirm; the daemon account's other comments (another thread
+//! could have written them) wait for a person even then. "Send now" holds
+//! only for the mode it was clicked in. Nothing here ever changes a
+//! thread's mode.
 
 use std::collections::HashMap;
 use std::path::PathBuf;
@@ -23,7 +27,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 
 use crate::layout::PaneId;
-use crate::proto::{PrAction, PrLinkMeta};
+use crate::proto::{PrAction, PrLinkMeta, PrPendingMeta};
 
 use super::state::Server;
 use super::watchers::publish::gh_get;
@@ -46,8 +50,14 @@ const MAX_SEEN: usize = 400;
 const MAX_BODY: usize = 2000;
 /// Longest message.
 const MAX_MESSAGE: usize = 16 << 10;
-/// Author associations that count as access to the repository.
-const ACCESS: &[&str] = &["OWNER", "MEMBER", "COLLABORATOR"];
+/// Repository permissions that let an author wake a thread.
+const WRITE: &[&str] = &["admin", "maintain", "write"];
+/// Most authors whose permission one poll looks up.
+const MAX_AUTHOR_CHECKS: usize = 20;
+/// Longest piece of waiting text a client is shown.
+const MAX_PREVIEW: usize = 600;
+/// The tools that run shell commands, by provider.
+const SHELL_TOOLS: &[&str] = &["Bash", "shell", "execute"];
 /// A comment by the daemon's account this close to a turn of the thread is
 /// the thread's own.
 const OWN_BEFORE_MS: u64 = 10_000;
@@ -91,8 +101,10 @@ pub struct PrLink {
     pub ignored: u32,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub held: Option<String>,
-    /// A person asked for the batch: it goes at the next idle moment.
-    pub force: bool,
+    /// A person asked for the batch in this mode of the thread: it goes at
+    /// the next idle moment, if the thread still runs in it.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub send_in: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub error: Option<String>,
     #[serde(skip)]
@@ -112,6 +124,16 @@ pub struct PrEvent {
     pub state: String,
     pub body: String,
     pub url: String,
+    /// By the daemon's own account, outside the work of every perch thread.
+    pub own: bool,
+    /// Failed checks of a fork's head commit, whose names are left out.
+    pub count: u32,
+}
+
+/// The thread asks for few or no tools, so text in its next turn steers what
+/// it does unasked.
+pub fn unattended(provider: &str, mode: &str) -> bool {
+    provider != "codex" && matches!(mode, "auto" | "bypassPermissions" | "acceptEdits")
 }
 
 impl PrLink {
@@ -136,6 +158,17 @@ impl PrLink {
             held: self.held.clone(),
             ignored: self.ignored,
             error: self.error.clone(),
+            pending: self
+                .pending
+                .iter()
+                .map(|e| PrPendingMeta {
+                    kind: e.kind.clone(),
+                    author: one_line(&e.author, 60),
+                    state: one_line(&e.state, 200),
+                    body: clean(&e.body, MAX_PREVIEW),
+                    own: e.own,
+                })
+                .collect(),
         }
     }
 
@@ -188,6 +221,9 @@ struct Fetched {
     reviews: Value,
     review_comments: Value,
     checks: Option<Value>,
+    /// Authors of new comments and reviews, and whether they can write to
+    /// the repository.
+    writers: HashMap<String, bool>,
 }
 
 /// `https://github.com/o/r/pull/7` (anything after the number is ignored)
@@ -214,20 +250,45 @@ pub fn parse_pr(text: &str) -> Option<(String, u64)> {
     valid_repo(&repo).then_some((repo, number))
 }
 
-/// The first pull request URL in tool output.
+/// The pull request `gh pr create` printed: its output ends with the URL.
 fn find_pr_url(text: &str) -> Option<(String, u64)> {
-    let mut rest = text;
-    while let Some(at) = rest.find("https://github.com/") {
-        let tail = &rest[at..];
-        let end = tail
-            .find(|c: char| c.is_whitespace() || "\"'<>)]".contains(c))
-            .unwrap_or(tail.len());
-        if let Some(found) = parse_pr(&tail[..end]) {
-            return Some(found);
-        }
-        rest = &tail["https://github.com/".len()..];
+    let last = text.lines().rev().find(|l| !l.trim().is_empty())?.trim();
+    if !last.starts_with("https://github.com/") || last.contains(char::is_whitespace) {
+        return None;
     }
-    None
+    parse_pr(last)
+}
+
+/// A shell tool call whose whole command is `gh pr create ...`, nothing
+/// chained, piped or substituted.
+fn creates_pr(event: &Value) -> bool {
+    let name = event["name"].as_str().unwrap_or("");
+    if !SHELL_TOOLS.contains(&name) {
+        return false;
+    }
+    let command = match &event["input"]["command"] {
+        Value::String(c) => c.clone(),
+        Value::Array(parts) => parts
+            .iter()
+            .map(|p| p.as_str().unwrap_or(""))
+            .collect::<Vec<_>>()
+            .join(" "),
+        _ => return false,
+    };
+    let command = command.trim();
+    let words: Vec<&str> = command.split_whitespace().collect();
+    words.len() >= 3
+        && words[..3] == ["gh", "pr", "create"]
+        && !command.contains(|c: char| ";&|`$()<>\n\r".contains(c))
+}
+
+/// A GitHub login perch may put in an API path. Bots never count.
+fn person_login(login: &str) -> bool {
+    !login.is_empty()
+        && login.len() <= 39
+        && login
+            .bytes()
+            .all(|b| b.is_ascii_alphanumeric() || b == b'-')
 }
 
 fn ms_of(text: &str) -> Option<u64> {
@@ -274,8 +335,11 @@ fn one_line(text: &str, max: usize) -> String {
     clean(&text.replace(['\n', '\r', '\t'], " "), max)
 }
 
-/// The folder's remotes name `repo` on github.com.
+/// The folder's remotes name `repo` on github.com. No folder names none.
 fn remote_names(cwd: &PathBuf, repo: &str) -> bool {
+    if cwd.as_os_str().is_empty() || !cwd.is_absolute() || !cwd.is_dir() {
+        return false;
+    }
     let Ok(out) = std::process::Command::new("git")
         .arg("-C")
         .arg(cwd)
@@ -310,6 +374,7 @@ fn fetch(
     since: u64,
     need_login: bool,
     check_remote: Option<PathBuf>,
+    seen: &[String],
 ) -> Result<Fetched, String> {
     let mut out = Fetched::default();
     if let Some(cwd) = check_remote {
@@ -345,6 +410,31 @@ fn fetch(
     if need_login {
         out.login = gh_get(gh, "user", &[])?["login"].as_str().map(String::from);
     }
+    // Write access, asked of GitHub for each new author: an association
+    // (MEMBER of the organisation) doesn't mean they may push here.
+    let lists = [
+        (&out.comments, "c"),
+        (&out.reviews, "r"),
+        (&out.review_comments, "rc"),
+    ];
+    let mut authors = Vec::new();
+    for (list, prefix) in lists {
+        for item in list.as_array().into_iter().flatten() {
+            let key = format!("{prefix}{}", item["id"].as_u64().unwrap_or(0));
+            let login = item["user"]["login"].as_str().unwrap_or("");
+            if !seen.contains(&key) && person_login(login) && !authors.iter().any(|a| a == login) {
+                authors.push(login.to_string());
+            }
+        }
+    }
+    for login in authors.into_iter().take(MAX_AUTHOR_CHECKS) {
+        let write =
+            gh_get(gh, &format!("{base}/collaborators/{login}/permission"), &[]).is_ok_and(|v| {
+                v["permission"].as_str().is_some_and(|p| WRITE.contains(&p))
+                    || v["role_name"].as_str().is_some_and(|p| WRITE.contains(&p))
+            });
+        out.writers.insert(login, write);
+    }
     Ok(out)
 }
 
@@ -360,6 +450,7 @@ impl Server {
         pr: &str,
         action: PrAction,
         confirm: bool,
+        seen_mode: Option<String>,
     ) -> Result<(), String> {
         let (repo, number) =
             parse_pr(pr).ok_or("name a pull request: its github.com URL or owner/repo#number")?;
@@ -367,6 +458,19 @@ impl Server {
         let thread = self.active_agent_mut(pane)?;
         let mode = thread.spec.permission_mode.clone();
         let provider = thread.spec.provider.clone();
+        let label = agent::mode_label(&provider, &mode);
+        let elevated = unattended(&provider, &mode);
+        // What the person confirmed was for the mode they saw.
+        let same_mode = || {
+            if seen_mode.as_deref() == Some(mode.as_str()) {
+                Ok(())
+            } else {
+                Err(format!(
+                    "this thread runs in {label} now, not the mode you confirmed for: look again \
+                     and confirm for {label}"
+                ))
+            }
+        };
         let links = &mut thread.links.pull_requests;
         let index = links.iter().position(|l| l.named(&repo, number));
         let missing = || format!("this thread has no link to {repo}#{number}");
@@ -411,23 +515,33 @@ impl Server {
                 if link.pending.is_empty() {
                     return Err("nothing is waiting".into());
                 }
-                link.force = true;
+                if elevated {
+                    if !confirm {
+                        return Err(format!(
+                            "what waits on {repo}#{number} is text written on GitHub; in {label} it \
+                             can steer an agent that doesn't ask: read it and confirm"
+                        ));
+                    }
+                    same_mode()?;
+                }
+                // Only in this mode: switched to another before it goes, it
+                // waits again.
+                link.send_in = Some(mode);
             }
             PrAction::AllowElevated => {
                 let link = &mut links[index.ok_or_else(missing)?];
-                if provider == "codex" || !agent::ELEVATED_MODES.contains(&mode.as_str()) {
+                if !elevated {
                     return Err(format!(
-                        "this thread runs in {}, which asks before tools: events wake it already",
-                        agent::mode_label(&provider, &mode)
+                        "this thread runs in {label}, which asks before tools: events wake it already"
                     ));
                 }
                 if !confirm {
                     return Err(format!(
-                        "comments and reviews on {repo}#{number} are text other people wrote; in {} \
-                         it can steer an agent that doesn't ask: it needs an explicit confirm",
-                        agent::mode_label(&provider, &mode)
+                        "comments and reviews on {repo}#{number} are text other people wrote; in \
+                         {label} it can steer an agent that doesn't ask: it needs an explicit confirm"
                     ));
                 }
+                same_mode()?;
                 link.allowed_mode = Some(mode);
                 link.held = None;
             }
@@ -449,6 +563,11 @@ impl Server {
             return;
         };
         let id = agent.id.clone();
+        // Only a thread a person runs, in a folder, links what it opens; a
+        // schedule's or watcher's run doesn't.
+        let may_link = !agent.links.watcher_managed
+            && agent.spec.workdir().is_some()
+            && !self.automation_agent(&id);
         if agent.busy || !events.is_empty() {
             let windows = self.pr.windows.entry(id).or_default();
             match windows.last_mut() {
@@ -465,9 +584,8 @@ impl Server {
         for event in events {
             let tool = event["tool_use_id"].as_str().unwrap_or("").to_string();
             match event["kind"].as_str() {
-                Some("tool_use") if !tool.is_empty() => {
-                    let input = event["input"].to_string();
-                    if input.contains("gh pr create") {
+                Some("tool_use") if !tool.is_empty() && may_link => {
+                    if creates_pr(event) {
                         let ids = self.pr.creating.entry(pane).or_default();
                         ids.push(tool);
                         if ids.len() > 16 {
@@ -507,7 +625,7 @@ impl Server {
             return;
         }
         let text = format!(
-            "watching {repo}#{number}: reviews, comments and CI results from people with access \
+            "watching {repo}#{number}: reviews, comments and CI results from people who can push \
              to the repository, and the merge, continue this thread"
         );
         links.push(PrLink {
@@ -546,6 +664,9 @@ impl Server {
             let Some(agent) = p.agent.as_deref_mut() else {
                 continue;
             };
+            if agent.links.archived {
+                continue;
+            }
             agents.push(*pane);
             let cwd = agent.spec.cwd.clone();
             let id = agent.id.clone();
@@ -559,10 +680,11 @@ impl Server {
                     .then(|| cwd.clone().unwrap_or_default());
                 let (gh, repo, number, since) =
                     (gh.clone(), link.repo.clone(), link.number, link.since_ms);
+                let seen = link.seen.clone();
                 let events = events.clone();
                 let agent = id.clone();
                 thread::spawn(move || {
-                    let result = fetch(&gh, &repo, number, since, need_login, check);
+                    let result = fetch(&gh, &repo, number, since, need_login, check, &seen);
                     let poll = Poll {
                         agent,
                         repo,
@@ -610,12 +732,9 @@ impl Server {
             self.pr.login = Some(login.clone());
         }
         let login = self.pr.login.clone();
-        let windows = self
-            .pr
-            .windows
-            .get(&poll.agent)
-            .cloned()
-            .unwrap_or_default();
+        // Work periods of every perch thread: what the account wrote then is
+        // perch's, whichever thread it was.
+        let windows: Vec<(u64, u64)> = self.pr.windows.values().flatten().copied().collect();
         let started = self.pr.started_ms;
         let Ok(agent) = self.agent_mut(pane) else {
             return;
@@ -648,13 +767,13 @@ impl Server {
             self.publish_state();
             return;
         }
-        // The daemon's account wrote it while the thread was at work.
-        let own = |author: &str, at: u64| {
-            login.as_deref() == Some(author)
-                && (at < started
-                    || windows
-                        .iter()
-                        .any(|(s, e)| at + OWN_BEFORE_MS >= *s && at <= e + OWN_AFTER_MS))
+        let account = |author: &str| login.as_deref() == Some(author);
+        // The daemon's account wrote it while a thread was at work.
+        let perchs = |at: u64| {
+            at < started
+                || windows
+                    .iter()
+                    .any(|(s, e)| at + OWN_BEFORE_MS >= *s && at <= e + OWN_AFTER_MS)
         };
         let mut new = Vec::new();
         let people = [
@@ -682,14 +801,13 @@ impl Server {
                     continue;
                 }
                 let author = item["user"]["login"].as_str().unwrap_or("");
-                let access = item["author_association"]
-                    .as_str()
-                    .is_some_and(|a| ACCESS.contains(&a));
-                if !access {
+                let bot = item["user"]["type"] == "Bot" || !person_login(author);
+                if bot || fetched.writers.get(author) != Some(&true) {
                     link.ignored += 1;
                     continue;
                 }
-                if own(author, at) {
+                let own = account(author);
+                if own && perchs(at) {
                     continue;
                 }
                 let state = match kind {
@@ -708,10 +826,19 @@ impl Server {
                     state,
                     body: item["body"].as_str().unwrap_or("").into(),
                     url: item["html_url"].as_str().unwrap_or("").into(),
+                    own,
+                    count: 0,
                 });
             }
         }
         let sha = fetched.pr["head"]["sha"].as_str().unwrap_or("").to_string();
+        // A fork's commit: whoever owns the fork names its checks.
+        let head_repo = fetched.pr["head"]["repo"]["full_name"].as_str();
+        let base_repo = fetched.pr["base"]["repo"]["full_name"].as_str();
+        let fork = match (head_repo, base_repo) {
+            (Some(head), Some(base)) => !head.eq_ignore_ascii_case(base),
+            _ => true,
+        };
         let short: String = sha.chars().take(7).collect();
         if let Some(checks) = &fetched.checks {
             let runs = checks["check_runs"].as_array().cloned().unwrap_or_default();
@@ -744,7 +871,12 @@ impl Server {
                         "failed"
                     }
                     .into(),
-                    body: failed.join(", "),
+                    body: if fork {
+                        String::new()
+                    } else {
+                        failed.join(", ")
+                    },
+                    count: failed.len() as u32,
                     author: short.clone(),
                     ..Default::default()
                 });
@@ -803,19 +935,30 @@ impl Server {
         }
         let mode = thread.spec.permission_mode.clone();
         let provider = thread.spec.provider.clone();
-        let elevated = provider != "codex" && agent::ELEVATED_MODES.contains(&mode.as_str());
+        let elevated = unattended(&provider, &mode);
         let mut notice = None;
         let mut send = None;
         for link in thread.links.pull_requests.iter_mut() {
             if link.pending.is_empty() {
                 continue;
             }
-            if !link.force && now < link.last_event_ms + SETTLE_MS {
+            // "Send now" holds for the mode it was clicked in only.
+            if link.send_in.as_deref().is_some_and(|m| m != mode) {
+                link.send_in = None;
+            }
+            let forced = link.send_in.is_some();
+            if !forced && now < link.last_event_ms + SETTLE_MS {
                 continue;
             }
             link.wakes.retain(|t| t + 86_400_000 > now);
-            let hold = if link.force {
+            let hold = if forced {
                 None
+            } else if elevated && link.pending.iter().any(|e| e.own) {
+                Some(format!(
+                    "this thread runs in {} and a comment by perch's own GitHub account, which \
+                     another thread could have written, waits for you",
+                    agent::mode_label(&provider, &mode)
+                ))
             } else if elevated && link.allowed_mode.as_deref() != Some(mode.as_str()) {
                 Some(format!(
                     "this thread runs in {}: events wait for you",
@@ -884,7 +1027,7 @@ impl Server {
                     link.pending.clear();
                     link.dropped = 0;
                     link.held = None;
-                    link.force = false;
+                    link.send_in = None;
                     link.wakes.push(now);
                 }
             }
@@ -896,7 +1039,7 @@ impl Server {
                         .iter_mut()
                         .find(|l| l.named(&repo, number))
                 {
-                    link.force = false;
+                    link.send_in = None;
                     link.held = Some(clean(&error, 300));
                 }
             }
@@ -948,6 +1091,12 @@ pub fn message(link: &PrLink, nonce: &str) -> String {
             "ci" if event.state == "passed" => {
                 format!("- CI passed on {}", one_line(&event.author, 12))
             }
+            "ci" if event.body.is_empty() => format!(
+                "- CI failed on {}: {} failed checks (their names are left out: the commit comes \
+                 from a fork)",
+                one_line(&event.author, 12),
+                event.count
+            ),
             "ci" => format!(
                 "- CI failed on {}: {}",
                 one_line(&event.author, 12),

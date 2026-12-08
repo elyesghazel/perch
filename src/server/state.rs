@@ -853,7 +853,8 @@ impl Server {
                 pr,
                 action,
                 confirm,
-            } => self.pr_watch(pane, &pr, action, confirm)?,
+                mode,
+            } => self.pr_watch(pane, &pr, action, confirm, mode)?,
             Command::AgentDefaultMode {
                 provider,
                 mode,

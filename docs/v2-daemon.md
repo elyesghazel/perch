@@ -1249,21 +1249,27 @@ prints the full JSON spec for `watch edit ID FILE|-`. `watch add FILE|-` takes a
 ID or revision. Both commands reject unknown JSON fields. New webhook secrets appear only in the save reply.
 
 ### Pull requests that wake their thread (#182)
-- **Link.** A thread whose `gh pr create` tool call (Claude, Codex or ACP) prints a github.com pull request
-  URL watches that pull request from then on, with a notice in the thread. Before the first fetch, the
-  daemon checks that one of the folder's git remotes names the repository; if none does, the link is
-  dropped with a notice and nothing is fetched. A person can link one by hand ("Watch a pull request" in the
-  thread menu). `cmd{op:"pr_watch", pane, pr, action, confirm?}` links, unlinks, stops, resumes, sends what
-  waits now (`deliver`), or allows and denies wakes in Auto or Bypass. It is a command (view devices
+- **Link.** A thread whose shell tool call (Claude's Bash, Codex's shell, ACP's execute) is a plain
+  `gh pr create ...` (nothing chained, piped, redirected or substituted) and whose output ends with a
+  github.com pull request URL watches that pull request from then on, with a notice in the thread. Threads
+  started by a schedule or watcher, and threads without a folder, never link on their own. Before the first
+  fetch, the daemon checks that one of the folder's git remotes names the repository; if none does (or there
+  is no folder), the link is dropped with a notice and nothing is fetched. A person can link one by hand
+  ("Watch a pull request" in the thread menu). `cmd{op:"pr_watch", pane, pr, action, confirm?, mode?}`
+  links, unlinks, stops, resumes, sends what waits now (`deliver`), or allows and denies wakes in an
+  unattended mode (Auto, Accept edits, Bypass). In such a mode `deliver` and `allow_elevated` need
+  `confirm` and `mode`, the mode the person saw, and are refused if the thread runs in another. It is a command (view devices
   refused), refused from inside a pane, and has no request, CLI or MCP/connector tool. A thread links at
   most 8. Links live with the thread's links in the agent store, so they survive a restart.
 - **Poll.** Each watched pull request is polled every 120 s through `[watchers] gh` (`gh api`): the pull
   request, issue comments and review comments since the link, reviews, and the head commit's check runs (one
-  page of 100 each). New comments and reviews count only when GitHub marks their author OWNER, MEMBER or
-  COLLABORATOR; the rest is counted as ignored. Comments by the daemon's GitHub account (`gh api user`)
-  posted while the thread was working (from 10 s before a work period to 90 s after it), or before the
-  daemon started, are the thread's own and never wake it. CI counts once per head commit, when every check
-  run has completed. A conflict (`mergeable_state: dirty`) counts once per head commit. Merged or closed
+  page of 100 each). New comments and reviews count only when their author can push to the repository
+  (`collaborators/{login}/permission` is admin, maintain or write; up to 20 new authors a poll) and is not a
+  bot; the rest is counted as ignored. Comments by the daemon's GitHub account (`gh api user`) posted while
+  any perch thread was working (from 10 s before a work period to 90 s after it), or before the daemon
+  started, are perch's own and never wake a thread; its other comments are marked as the account's. CI
+  counts once per head commit, when every check run has completed; for a commit from a fork only the number
+  of failed checks goes in, not their names. A conflict (`mergeable_state: dirty`) counts once per head commit. Merged or closed
   counts once and ends the watch.
 - **Wake.** Once the newest event has been quiet for 20 s and the thread is idle (no open request, usage
   limit, brief, queued prompt, and not archived), one message goes in as a prompt from neither a person nor
@@ -1272,10 +1278,13 @@ ID or revision. Both commands reject unknown JSON fields. New webhook secrets ap
   string (authors, states, URLs, check names, bodies) inside that fence. Control and invisible characters are
   spelled out, each body is clipped to 2000 bytes, the message to 16 KiB, a batch to 10 events (older ones
   are counted). A pull request wakes its thread at most 12 times in 24 hours; then events wait for a person.
-- **Modes.** A thread in Auto or Bypass keeps its mode: nothing here changes a mode. Its events wait, with a
-  notice and a row above the message box, until a person sends them ("Send now") or allows wakes in that mode with a confirm
-  saying that outside text then reaches an agent that doesn't ask. The allowance names the mode, so a
-  thread switched from Auto to Bypass (or back) waits again.
+- **Modes.** A thread in Auto, Accept edits or Bypass keeps its mode: nothing here changes a mode. Its events
+  wait, with a notice and a row above the message box, until a person sends them ("Send now", which there
+  opens a confirm showing the waiting text) or allows wakes in that mode with a confirm saying that outside
+  text then reaches an agent that doesn't ask. The allowance names the mode, so a thread switched from Auto
+  to Bypass (or back) waits again. Comments by the daemon's account outside every thread's work wait for a
+  person even then: another thread could have written them. "Send now" holds only for the mode it was
+  clicked in: if the thread is switched before the batch goes, it waits again.
 
 ### Remote MCP connector (#39)
 
@@ -1535,15 +1544,18 @@ The daemon is a remote shell. One auth or Origin bug means remote code execution
 - **Pull requests that wake their thread (#182).** Threats: someone without access steers a thread through a
   comment; an agent makes a thread watch a pull request in a foreign repository to pull outside text in; a
   thread wakes itself in a loop through its own comments or pushes; outside text reaches an agent that
-  doesn't ask. Mitigations: only authors GitHub marks OWNER, MEMBER or COLLABORATOR count; a link the agent
-  made is dropped unless the folder's remotes name the repository; the daemon account's comments made while
-  the thread works never wake it, CI wakes once per head commit, a pull request wakes a thread at most 12
+  doesn't ask; one thread steers another through the shared GitHub account. Mitigations: only authors who
+  can push to the repository count, never bots; a fork's check names stay out; a link the agent made needs a
+  plain `gh pr create` and is dropped unless the folder's remotes name the repository, and automations never
+  link; the daemon account's comments made while any thread works never wake one, and its other comments
+  never reach an unattended thread without a person, CI wakes once per head commit, a pull request wakes a thread at most 12
   times a day, and merge or close ends the watch; GitHub text is fenced with a random nonce, spelled out and
   clipped; linking, delivering and allowing are commands from a full-scope client outside every pane; in
-  Auto or Bypass events wait unless a person allowed that mode with a confirm, and no event changes a mode.
-  Residual risk: a person with repository access (or whoever controls their account) can still steer the
-  thread with a comment, within the thread's mode; comments the daemon's account posts while the thread
-  works are taken as the thread's, even when a person typed them, and ones posted while the daemon was down
+  Auto, Accept edits or Bypass events wait unless a person allowed that mode with a confirm (bound to the
+  mode they saw), "Send now" there shows the text and holds for that mode only, and no event changes a mode.
+  Residual risk: a person who can push (or whoever controls their account) can still steer the thread with
+  a comment, within the thread's mode; comments the daemon's account posts while any thread works are taken
+  as perch's, even when a person typed them, and ones posted while the daemon was down
   are skipped; one page of 100 items per poll, so a flood can push events past it.
 - **TCP is off by default.** It is enabled with `[server] listen = "127.0.0.1:7878"`. The recommended remote path is `tailscale serve`: real TLS (iOS needs a secure context for notifications and the clipboard), and it stays inside the tailnet. No TLS in the daemon for v2.0.
 - **TLS client.** The CLI/TUI client speaks TLS itself (rustls with the webpki roots, blocking IO, verification always on, no insecure flag): `https://` for the pairing POST, `wss://` for attach; an environment `url = "https://host"` attaches to `wss://host/`, like `http` maps to `ws`. Plain `http://` / `ws://` is refused before any network IO unless the host is 127.0.0.1, ::1 or localhost (and a plain connection only goes to loopback addresses), so the device token never crosses a network in the clear. Idle detection, connect timeout, reconnect with backoff and token re-auth run unchanged over TLS.
