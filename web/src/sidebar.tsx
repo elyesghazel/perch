@@ -471,7 +471,7 @@ function Archived({ threads, onRestore, context }: { threads: PaneMeta[]; onRest
         {threads.map((pane) => (
           <li key={pane.id}>
             <Pressable
-              className="ag flat is-settled"
+              className="ag thread flat is-settled"
               ref={contextTarget(() => context(pane))}
               onClick={() => onRestore(pane)}
               title={`Restore ${titleOf(pane)}`}
@@ -610,7 +610,7 @@ function AgentTree(props: TreeProps) {
                         return (
                           <li key={pane.id}>
                             <Pressable
-                              className={`ag ${state}${current ? " selected" : ""}${depth > 0 ? " sub" : !own && !headed ? " flat" : ""}`}
+                              className={`ag thread ${state}${current ? " selected" : ""}${depth > 0 ? " sub" : !own && !headed ? " flat" : ""}`}
                               ref={contextTarget(() => props.threadContext(pane))}
                               style={depth > 1 ? { paddingLeft: `${2.125 + depth * 1.125}rem` } : undefined}
                               onClick={() => onPane(workspaceByPane.get(pane.id) ?? w.ws.id, pane.id)}
@@ -619,11 +619,13 @@ function AgentTree(props: TreeProps) {
                             >
                               <Avatar pane={pane} state={state} />
                               <span className="ag-name">{titleOf(pane)}</span>
-                              <BypassBadge mode={pane.agent?.permission_mode} />
-                              {helpers > 0 && <span className="ag-ctx">+{helpers} {helpers === 1 ? "helper" : "helpers"}</span>}
+                              <span className="ag-tail">
+                                <BypassBadge mode={pane.agent?.permission_mode} />
+                                {helpers > 0 && <span className="ag-ctx">+{helpers} {helpers === 1 ? "helper" : "helpers"}</span>}
+                                <ContextHint meters={pane.agent?.meters} continueAt={pane.agent?.continue_at} />
+                              </span>
                               <span className="ag-msg">{note || activityLabel[state]}</span>
                               {note && <span className="sr">{activityLabel[state]}</span>}
-                              <ContextHint meters={pane.agent?.meters} continueAt={pane.agent?.continue_at} />
                             </Pressable>
                             <SubAgents
                               pane={pane}
@@ -662,7 +664,7 @@ function AgentTree(props: TreeProps) {
                   {settled.map(({ ws, node: { pane } }) => (
                     <li key={pane.id}>
                       <Pressable
-                        className={`ag sub is-settled${ws === selectedWs && pane.id === focused ? " selected" : ""}`}
+                        className={`ag thread sub is-settled${ws === selectedWs && pane.id === focused ? " selected" : ""}`}
                         ref={contextTarget(() => props.threadContext(pane))}
                         onClick={() => onPane(ws, pane.id)}
                         title={pane.agent?.continued_to ? `Continued in ${visible(pane.agent.continued_to.title)}` : titleOf(pane)}
