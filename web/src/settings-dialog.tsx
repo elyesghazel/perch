@@ -30,7 +30,7 @@ import { SmallModelSettings } from "./small-model";
 import { desktopTray } from "./tray";
 import { TraySection } from "./tray-settings";
 import {
-  Button, Dialog, EmptyState, IconButton, Input, Pressable, SavedContext, Segmented, SettingRow, SettingsGroup, Toast,
+  Button, Dialog, EmptyState, IconButton, Input, Kbd, Pressable, SavedContext, Segmented, SettingRow, SettingsGroup, Toast,
 } from "./ui";
 
 interface SettingsProps {
@@ -62,19 +62,20 @@ interface SettingsProps {
 }
 
 const sections = [
-  { id: "appearance", name: "Appearance", icon: "sliders" },
-  { id: "general", name: "General", icon: "frame" },
-  { id: "providers", name: "Providers", icon: "users" },
-  { id: "agents", name: "Agents", icon: "brain" },
-  { id: "profiles", name: "Profiles", icon: "users" },
-  { id: "mcp", name: "MCP and skills", icon: "link" },
-  { id: "dictation", name: "Dictation", icon: "mic" },
-  { id: "memory", name: "Memory", icon: "book" },
-  { id: "remote", name: "Remote access", icon: "globe" },
-  { id: "devices", name: "Devices", icon: "phone" },
-  { id: "notifications", name: "Notifications", icon: "inbox" },
-  { id: "tray", name: "Tray", icon: "monitor" },
-  { id: "shortcuts", name: "Shortcuts", icon: "keyboard" },
+  { id: "appearance", name: "Appearance", icon: "sliders", desc: "How perch looks on this device: theme, fonts, code style, density and zoom." },
+  { id: "general", name: "General", icon: "frame", desc: "Panes, schedules, worktrees and the server on this machine." },
+  { id: "providers", name: "Providers", icon: "users",
+    desc: "The agent accounts perch can start. Signing in happens in a terminal with the CLI's own login, so perch never sees the token. A colour tells two accounts of one provider apart in the model picker, the sidebar and Usage." },
+  { id: "agents", name: "Agents", icon: "brain", desc: "What agents may do to perch, how threads behave, usage limits and idle detection." },
+  { id: "profiles", name: "Profiles", icon: "users", desc: "Named agents with their own instructions, to mention in a thread." },
+  { id: "mcp", name: "MCP and skills", icon: "link", desc: "MCP servers and skills the agents get, for every thread or per preset." },
+  { id: "dictation", name: "Dictation", icon: "mic", desc: "Speech to text on this machine, for the composer." },
+  { id: "memory", name: "Memory", icon: "book", desc: "What agents remember across threads, and where each memory came from." },
+  { id: "remote", name: "Remote access", icon: "globe", desc: "Reach this perch from other devices, over your network or a tunnel." },
+  { id: "devices", name: "Devices", icon: "phone", desc: "Paired devices and pairing a new one." },
+  { id: "notifications", name: "Notifications", icon: "inbox", desc: "What tells you an agent needs you or is done, and where it arrives." },
+  { id: "tray", name: "Tray", icon: "monitor", desc: "The tray icon of the desktop app." },
+  { id: "shortcuts", name: "Shortcuts", icon: "keyboard", desc: "Keyboard shortcuts; press a shortcut to change it." },
 ] as const;
 
 type SectionId = (typeof sections)[number]["id"];
@@ -244,7 +245,13 @@ export function Settings({
 
   const shown = sections.filter((s) => s.id !== "tray" || desktopTray());
   const title = (id: SectionId) => sections.find((s) => s.id === id)!.name;
-  const head = (id: SectionId) => <h3 id={`set-${id}`}>{title(id)}</h3>;
+  const desc = (id: SectionId) => <p className="set-desc">{sections.find((s) => s.id === id)!.desc}</p>;
+  const head = (id: SectionId) => (
+    <>
+      <h3 id={`set-${id}`}>{title(id)}</h3>
+      {desc(id)}
+    </>
+  );
 
   return (
     <Dialog label="Settings" onClose={() => void leave()} className="settings app-settings">
@@ -266,6 +273,11 @@ export function Settings({
         </div>
         <div className="set-body">
           <div className="set-side">
+            <Pressable className="set-leave" onClick={() => void leave()}>
+              <Icon name="chevLeft" />
+              <span>Back to app</span>
+              <Kbd>Esc</Kbd>
+            </Pressable>
             <Input
               type="search"
               className="set-search"
@@ -383,6 +395,7 @@ export function Settings({
               </section>
               <section data-sec="remote devices" data-title="Remote access and devices">
                 <h3 id="set-remote">{open === "devices" && !query ? "Devices" : "Remote access"}</h3>
+                {desc(open === "devices" && !query ? "devices" : "remote")}
                 <RemoteSettings request={ask} live={live} env={env} />
               </section>
               <section data-sec="notifications" data-title="Notifications">

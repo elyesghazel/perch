@@ -4572,6 +4572,117 @@ button.search-hit:hover {
   }
 }
 
+/* Settings as a page in the shell (06, #162): the sections take the
+   sidebar's place under the top bar, the section reads as one column of
+   cards. A press on the top bar leaves it like Esc does. */
+.backdrop:has(> .app-settings) {
+  padding: 0;
+  background: transparent;
+  animation: none;
+}
+.dialog.app-settings {
+  position: fixed;
+  inset: var(--h-bar) 0 2.25rem;
+  width: auto;
+  max-height: none;
+  border-radius: 0;
+  background: var(--canvas);
+  box-shadow: none;
+  animation: none;
+}
+.app-settings > div {
+  padding: 0;
+}
+.app-settings .set-head {
+  display: none;
+  margin: 0;
+}
+.app-settings .set-body {
+  grid-template-columns: 16rem minmax(0, 1fr);
+  margin: 0;
+}
+.app-settings .set-side {
+  gap: var(--s-1);
+  padding: var(--s-3);
+  background: var(--chrome);
+}
+.set-leave {
+  display: flex;
+  align-items: center;
+  gap: var(--s-2);
+  min-height: var(--h-lg);
+  margin-bottom: var(--s-2);
+  padding: 0 var(--s-2);
+  border-radius: var(--r);
+  color: var(--text-2);
+  font-size: var(--fs);
+}
+.set-leave:hover {
+  background: var(--hover);
+  color: var(--text);
+}
+.set-leave > span {
+  flex: 1;
+  text-align: left;
+}
+.set-leave .icon {
+  width: var(--i);
+  height: var(--i);
+}
+.app-settings .set-search {
+  margin-bottom: var(--s-2);
+}
+.app-settings .set-nav button {
+  gap: var(--s-3);
+  min-height: var(--h-lg);
+  padding: 0 var(--s-2);
+  font-size: var(--fs);
+}
+.app-settings .set-nav .icon {
+  width: var(--i);
+  height: var(--i);
+}
+.app-settings .set-main {
+  padding: var(--s-8) 2.5rem 3rem;
+}
+.app-settings .set-main > * {
+  max-width: 48rem;
+}
+.app-settings .set-main h3 {
+  margin: 0 0 var(--s-2);
+  font-size: var(--t-xl);
+  font-weight: 600;
+}
+.set-desc {
+  margin: 0 0 var(--s-2);
+  color: var(--text-2);
+  font-size: var(--fs);
+  line-height: 1.5;
+}
+@media (max-width: 720px), (pointer: coarse) and (max-height: 500px) {
+  .dialog.app-settings {
+    inset: 0;
+  }
+  .app-settings .set-head {
+    display: flex;
+    height: var(--h-bar);
+    border-bottom: 0;
+  }
+  .app-settings .set-head h2 {
+    font-size: var(--t-2xl);
+    font-weight: 600;
+  }
+  .set-leave {
+    display: none;
+  }
+  .app-settings .set-side {
+    background: transparent;
+  }
+  .app-settings .set-main {
+    padding: 0 var(--s-4) 3rem;
+  }
+}
+
 /* Permission modes (21-23): the picker, the Bypass confirm and red badge. */
 .mode-pick {
   position: relative;
@@ -6015,15 +6126,43 @@ input[type="radio"] {
 .prov {
   display: grid;
   gap: 0.75rem;
-  padding: 0.5rem 0 0.75rem;
+  padding: 0 0 var(--s-4);
+}
+.prov > .k-group-t {
+  margin-bottom: calc(-1 * var(--s-2));
 }
 .prov-card {
   display: grid;
   gap: 0.5rem;
-  padding: 0.75rem;
-  border: 1px solid var(--line);
-  border-radius: var(--r);
-  background: var(--raised);
+  padding: 0.75rem var(--s-4);
+  border-radius: var(--r-lg);
+  background: var(--card);
+  box-shadow: inset 0 0 0 1px var(--line), var(--card-shadow);
+}
+/* An account (06): its head, then colour and details under a hairline. */
+.prov-acct {
+  gap: 0;
+  padding: 0;
+}
+.prov-acct > .prov-head {
+  padding: var(--s-3) var(--s-4);
+}
+.prov-body {
+  display: grid;
+  gap: var(--s-3);
+  padding: var(--s-3) var(--s-4);
+  border-top: 1px solid var(--line);
+}
+.prov-body > p {
+  margin: 0;
+}
+.prov-label {
+  margin-right: var(--s-2);
+  color: var(--text-2);
+  font-size: var(--fs-s);
+}
+.prov-title b {
+  font-weight: 600;
 }
 .prov-head {
   display: flex;
@@ -6299,6 +6438,7 @@ input[type="radio"] {
   padding: 0;
   list-style: none;
   max-height: 12rem;
+  --bgc: var(--card);
   overflow-y: auto;
 }
 .queue-card {

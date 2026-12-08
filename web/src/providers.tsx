@@ -5,9 +5,8 @@
 
 import { type CSSProperties, useCallback, useEffect, useState } from "react";
 
-import { Icon } from "./icons";
+import { Icon, ProviderMark } from "./icons";
 import { COLOR } from "./model-choice";
-import { AccountMark } from "./model-picker";
 import { SuggestedProviders } from "./provider-install";
 import type {
   ProviderCard,
@@ -15,7 +14,7 @@ import type {
   ReplyResult,
   Request,
 } from "./protocol";
-import { Button, IconButton, Input, Pressable, RowStatus, Skeleton, Toggle } from "./ui";
+import { Button, IconButton, Input, Pressable, ProviderAvatar, RowStatus, Skeleton, Toggle } from "./ui";
 
 /** Colours an account can take in the model picker (#174): distinct from
  * each other in light and dark, none of them a provider's own. */
@@ -97,12 +96,7 @@ export function ProvidersSettings({
 
   return (
     <div className="prov">
-      <p className="muted small">
-        Each agent preset is one account. perch probes the CLI on this machine;
-        signing in happens in a terminal pane with the CLI&apos;s own login, so
-        perch never sees the token.
-      </p>
-      <SuggestedProviders request={request} live={live} onInstalled={() => void check()} />
+      <h4 className="k-group-t">Accounts</h4>
       {!cards && (error ? <RowStatus tone="bad">{error}</RowStatus> : <Skeleton label="Checking this machine" />)}
       {cards?.map((card) => (
         <Card key={card.preset} card={card} onSave={save} onSignIn={onSignIn} />
@@ -127,6 +121,7 @@ export function ProvidersSettings({
           {checking ? "Checking..." : "Check again"}
         </Button>
       </div>
+      <SuggestedProviders request={request} live={live} onInstalled={() => void check()} />
     </div>
   );
 }
@@ -196,9 +191,9 @@ function Card({
   const id = `prov-${card.preset}`;
   const color = typeof card.color === "string" && COLOR.test(card.color) ? card.color.toLowerCase() : null;
   return (
-    <section className="prov-card" aria-labelledby={id} data-row="">
+    <section className="prov-card prov-acct" aria-labelledby={id} data-row="">
       <div className="prov-head">
-        <AccountMark provider={card.provider} color={color} />
+        <ProviderAvatar mark={<ProviderMark provider={card.provider} />} color={color} size="large" />
         <span className="prov-title">
           <b id={id}>{card.preset}</b>
           <span className="faint">
@@ -223,20 +218,21 @@ function Card({
         ) : (
           <span className={`prov-state ${s.tone}`}>{s.text}</span>
         )}
-        <label className="prov-toggle">
+        <label className="prov-toggle" title={card.enabled ? "Enabled" : "Off"}>
           <Toggle
+            aria-label={`${card.preset} enabled`}
             checked={card.enabled}
             disabled={busy}
             onChange={(e) =>
               void run(() => onSave(card.preset, { enabled: e.target.checked }))
             }
           />
-          <span>Enabled</span>
         </label>
       </div>
+      <div className="prov-body">
       {s.next && <p className="muted small">{s.next}</p>}
       <div className="prov-colors" role="group" aria-label={`Colour of ${card.preset} in the model picker`}>
-        <span className="faint small">Colour in the model picker</span>
+        <span className="prov-label">Colour</span>
         <Pressable
           className="swatch none"
           aria-pressed={color === null}
@@ -387,6 +383,7 @@ function Card({
       {error && (
         <RowStatus tone="bad">{error}</RowStatus>
       )}
+      </div>
     </section>
   );
 }
