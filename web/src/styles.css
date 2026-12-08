@@ -6993,6 +6993,9 @@ input[type="radio"] {
   background-color: var(--need);
   color: var(--need-ink);
 }
+.body.side-hidden {
+  grid-template-columns: minmax(0, 1fr);
+}
 .body.side-hidden > .sidebar {
   display: none;
 }
