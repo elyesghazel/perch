@@ -431,7 +431,7 @@ fn hits(
              )
              SELECT page.doc, page.agent, page.event, page.ts, page.kind, page.provider,
                     a.label, a.cwd, a.closed_ms,
-                    snippet(search, 0, char(2), char(3), '', 32)
+                    snippet(search, 0, char(2), char(3), '', 32), a.links
              FROM page CROSS JOIN search ON search.rowid = page.doc
              LEFT JOIN agents a ON a.id = page.agent
              WHERE search MATCH ?1
@@ -449,6 +449,7 @@ fn hits(
         cwd: Option<String>,
         closed: Option<i64>,
         snippet: String,
+        links: Option<String>,
     }
     let mut rows = select
         .query_map(
@@ -474,6 +475,7 @@ fn hits(
                     cwd: row.get(7)?,
                     closed: row.get(8)?,
                     snippet: row.get(9)?,
+                    links: row.get(10)?,
                 })
             },
         )
@@ -492,6 +494,7 @@ fn hits(
         results.push(json!({
             "agent": row.agent,
             "label": row.label,
+            "title": stored_title(row.links.as_deref()),
             "provider": row.provider,
             "kind": row.kind,
             "event": row.event,
@@ -508,6 +511,18 @@ fn hits(
         }));
     }
     Ok((results, next))
+}
+
+/// The thread's title as stored with it: a rename, else the generated one.
+/// Closed and archived threads have no pane title to show instead.
+fn stored_title(links: Option<&str>) -> Option<String> {
+    let links: Value = serde_json::from_str(links?).ok()?;
+    ["custom_title", "title"]
+        .iter()
+        .filter_map(|k| links[k].as_str())
+        .map(str::trim)
+        .find(|t| !t.is_empty())
+        .map(str::to_owned)
 }
 
 /// SQLite's message, for a query the user can fix: FTS5 reports a bad
@@ -1037,7 +1052,9 @@ mod tests {
         assert_eq!(q(&|q| q.since = Some(110)), 2);
         assert_eq!(q(&|q| q.until = Some(110)), 2);
 
-        // The result carries the agent, time and a highlighted snippet.
+        // The result carries the agent, its stored title, time and a
+        // highlighted snippet.
+        assert!(store.set_links("a1", r#"{"title":"Deploy the web app"}"#));
         let reply = run(
             &mut store.db,
             &Query {
@@ -1055,6 +1072,7 @@ mod tests {
         );
         let hit = &reply["results"][0];
         assert_eq!(hit["label"], "claude-agent");
+        assert_eq!(hit["title"], "Deploy the web app");
         assert_eq!(hit["provider"], "claude");
         assert_eq!(hit["kind"], "tool_result");
         assert_eq!(hit["ts"], 130);
@@ -1064,6 +1082,21 @@ mod tests {
         assert_eq!(hit["snippet"], "deployed revision zeta42");
         assert_eq!(hit["marks"], json!([[18, 24]]));
         let _ = std::fs::remove_dir_all(dir);
+    }
+
+    #[test]
+    fn a_rename_wins_over_the_generated_title() {
+        assert_eq!(
+            stored_title(Some(r#"{"title":"Generated","custom_title":"Renamed"}"#)).as_deref(),
+            Some("Renamed")
+        );
+        assert_eq!(
+            stored_title(Some(r#"{"title":"Generated","custom_title":" "}"#)).as_deref(),
+            Some("Generated")
+        );
+        assert_eq!(stored_title(Some(r#"{"archived":true}"#)), None);
+        assert_eq!(stored_title(Some("not json")), None);
+        assert_eq!(stored_title(None), None);
     }
 
     #[test]
