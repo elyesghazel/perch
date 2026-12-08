@@ -2406,7 +2406,11 @@ function Session({ name, openHome, systemLight, onRetry, onPaired }: SessionProp
   const diffPanel = (ws: number) => (
     <DiffPanel ws={ws} live={live} request={request} onClose={() => setDiffOpen(false)} onPr={notePr} />
   );
-  const search = <SearchView projects={projects} live={live} request={request} onJump={jump} />;
+  const hitTitle = (hit: SearchHit) => {
+    const meta = hit.pane !== null ? panes.get(hit.pane) : undefined;
+    return meta?.agent?.id === hit.agent ? titleOf(meta) : hit.label;
+  };
+  const search = <SearchView projects={projects} live={live} request={request} onJump={jump} titleOf={hitTitle} />;
 
   const banners = (
     <>
