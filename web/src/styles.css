@@ -422,7 +422,7 @@ code {
 
 .app {
   display: grid;
-  grid-template-rows: 2.75rem minmax(0, 1fr) 1.75rem;
+  grid-template-rows: var(--h-bar) minmax(0, 1fr) 2.25rem;
   height: 100%;
   background: var(--canvas);
 }
@@ -457,24 +457,54 @@ code {
   font-size: var(--t-m);
   font-weight: 500;
 }
-.crumbs {
+
+.mark .logo {
+  width: 1.125rem;
+  height: 1.125rem;
+}
+.top-search {
+  gap: 0.5rem;
+  color: var(--text-2);
+}
+.top-search kbd {
+  margin-left: 0.25rem;
+}
+
+/* New task and Search head the sidebar (#162). */
+.side-new {
+  width: 100%;
+  justify-content: flex-start;
+  gap: 0.5rem;
+}
+.side-new kbd {
+  margin-left: auto;
+  background: color-mix(in srgb, currentColor 18%, transparent);
+  box-shadow: none;
+  color: inherit;
+  opacity: 0.8;
+}
+.side-search {
   display: flex;
   align-items: center;
   gap: 0.5rem;
-  min-width: 0;
-  overflow: hidden;
+  height: var(--h-row);
+  margin-top: 0.25rem;
+  padding: 0 0.5rem;
+  border-radius: var(--r);
+  color: var(--text-2);
+  font-size: var(--fs);
+}
+.side-search:hover {
+  background: var(--hover);
+  color: var(--text);
+}
+.side-search .icon {
+  width: var(--i);
+  height: var(--i);
   color: var(--text-3);
 }
-.crumb-ws {
-  color: var(--text-2);
-}
-.crumb-cur {
-  color: var(--text);
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-.sep {
-  opacity: 0.6;
+.side-search kbd {
+  margin-left: auto;
 }
 
 .seg {
@@ -512,27 +542,6 @@ code {
   box-shadow: var(--shadow-sm);
 }
 
-.zoom {
-  display: inline-flex;
-  align-items: center;
-  color: var(--text-2);
-  font-size: var(--fs-s);
-  font-variant-numeric: tabular-nums;
-}
-.zoom .icon-btn .icon {
-  width: 0.875rem;
-  height: 0.875rem;
-}
-.zoom-label {
-  min-width: 2.5rem;
-  height: 1.5rem;
-  border-radius: var(--r-sm);
-  text-align: center;
-}
-.zoom-label:hover {
-  background: var(--hover);
-  color: var(--text);
-}
 
 .body {
   position: relative;
@@ -601,61 +610,9 @@ code {
   border-right: 1px solid var(--line);
   background: var(--chrome);
 }
-.search {
-  display: flex;
-  align-items: center;
-  gap: 0.5rem;
-  width: 100%;
-  height: 2rem;
-  flex: none;
-  padding: 0 0.375rem 0 0.5rem;
-  margin-bottom: 0.5rem;
-  border-radius: var(--r);
-  background: var(--raised);
-  color: var(--text-3);
-  text-align: left;
-  transition: background-color 140ms var(--ease);
-}
-.search:hover {
-  background: var(--raised-2);
-}
-.search span {
-  flex: 1;
-}
-.nav {
-  display: grid;
-  gap: 2px;
-}
-.nav-row {
-  display: flex;
-  align-items: center;
-  gap: 0.5rem;
-  width: 100%;
-  height: var(--row);
-  padding: 0 0.5rem;
-  border-radius: var(--r);
-  color: var(--text-2);
-  text-align: left;
-}
-.nav-row .icon,
-.search .icon {
-  margin: 0 1px;
-  color: var(--text-3);
-}
-.nav-row .nav-name {
-  flex: 1;
-  color: var(--text);
-}
-.nav-row .faint {
-  font-size: var(--fs-s);
-}
-.nav-row:hover,
 .ag:hover,
 .wt-h:hover {
   background: var(--hover);
-}
-.nav-row[aria-current="page"] {
-  background: var(--sel);
 }
 .group-h {
   display: flex;
@@ -3198,23 +3155,12 @@ code {
   font-weight: 600;
   letter-spacing: -0.01em;
 }
-.ph-env {
-  display: inline-flex;
-  align-items: center;
-  gap: 0.375rem;
-  color: var(--text-2);
-  font-size: var(--fs);
-  min-width: 0;
-  overflow: hidden;
-  white-space: nowrap;
-}
-.ph-env .logo {
-  width: 0.875rem;
-  height: 0.875rem;
-}
 .ph-head .icon-btn .icon {
   width: 1.125rem;
   height: 1.125rem;
+}
+.ph-new {
+  margin-left: 0.25rem;
 }
 .ph-head-term {
   padding: max(0.5rem, env(safe-area-inset-top)) 0.5rem 0.5rem 0.25rem;
@@ -3271,9 +3217,9 @@ code {
 }
 .ph-tabs {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(0, 1fr));
+  grid-template-columns: repeat(4, minmax(0, 1fr));
   flex: none;
-  padding: 0.5rem 0.25rem max(0.5rem, env(safe-area-inset-bottom));
+  padding: 0.375rem 0.25rem max(0.5rem, env(safe-area-inset-bottom));
   border-top: 1px solid var(--line);
   background: var(--chrome);
 }
@@ -3306,8 +3252,8 @@ code {
   min-width: 0;
   padding: 0.125rem 0;
   color: var(--text-3);
-  /* Seven labels share a 360px phone. */
-  font-size: var(--t-2xs);
+  font-size: var(--t-xs);
+  font-weight: 500;
   white-space: nowrap;
 }
 .ph-tabs button.active {
@@ -3522,11 +3468,14 @@ code {
   display: grid;
   gap: var(--gap);
 }
+/* Schedule and watcher cards sit on the kit's card surface (#162). */
 .sched-card,
 .sched-form {
+  --bgc: var(--card);
   padding: var(--pad);
-  border-radius: var(--r);
-  background: var(--raised);
+  border-radius: var(--r-lg);
+  background: var(--card);
+  box-shadow: inset 0 0 0 1px var(--line), var(--card-shadow);
   min-width: 0;
 }
 .sched-card.off {
@@ -3641,7 +3590,7 @@ button.run:hover {
   display: grid;
   gap: 0.75rem;
   margin-bottom: 0.75rem;
-  box-shadow: inset 0 0 0 1px var(--line-2);
+  box-shadow: inset 0 0 0 1px var(--line-2), var(--card-shadow);
 }
 .sched-form label {
   display: grid;

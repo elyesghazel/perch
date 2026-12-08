@@ -23,12 +23,12 @@ import type { PaneId, PaneMeta } from "./protocol";
 import { ContextHint } from "./meters";
 import { BypassBadge } from "./modes";
 import { PrBadge, type PrInfo } from "./ship";
-import type { RoomRow, WatchRow, WatchSelection } from "./side-rows";
+import type { RoomRow } from "./side-rows";
 import { type GroupKey, groupOf, readClosed, toggleGroup } from "./side-groups";
 import { workspaceRow } from "./side-tree";
 import { splitSettled } from "./threads";
 import { useThreadTitle } from "./thread-titles";
-import { IconButton, Pressable } from "./ui";
+import { Button, IconButton, Kbd, Pressable } from "./ui";
 
 /** The last two folders of a path: "~/src/perch" stays, "/a/b/c/d" is "…/c/d". */
 export function shortPath(path: string): string {
@@ -67,18 +67,6 @@ export interface WaitingItem {
   title: string;
 }
 
-/** The Watchers section; null when the daemon has neither watchers nor schedules. */
-export interface WatchSection {
-  rows: WatchRow[];
-  /** The watcher whose detail is open. */
-  selected: WatchSelection | null;
-  onOpen(row: WatchRow): void;
-  context(row: WatchRow): ContextAction[];
-  onNew(): void;
-  /** Absent when the daemon cannot draft a watcher from words. */
-  onDescribe?(): void;
-}
-
 export interface SidebarProps {
   /** The machine this page is attached to, shown first (machines first). */
   env: string;
@@ -102,13 +90,11 @@ export interface SidebarProps {
   onNewTask(): void;
   /** A chat without a folder; absent when the daemon has none. */
   onNewChat?(): void;
-  /** How many memories are saved; null while unknown or not readable. */
-  memories: number | null;
-  onMemory(): void;
   /** Threads with profiles in them; null when the daemon has no rooms. */
   rooms: RoomRow[] | null;
   onNewRoom(): void;
-  watch: WatchSection | null;
+  /** Shortcut labels for the New task button and Search. */
+  keys?: { newTask: string; search: string };
   onSettings(): void;
   /** Connections attached to the daemon; null when it does not say. */
   clients: number | null;
@@ -122,10 +108,6 @@ export interface SidebarProps {
 
 export function Sidebar(props: SidebarProps) {
   const { items, approvals, view } = props;
-  const agents = props.projects.reduce(
-    (n, p) => n + p.workspaces.reduce((m, w) => m + splitSettled(w.agents).shown.length, 0),
-    0,
-  );
   const waiting = items.length + approvals.length;
   const groups = useClosedGroups();
   const titleOf = useThreadTitle();
@@ -139,28 +121,23 @@ export function Sidebar(props: SidebarProps) {
           </span>
         </div>
       )}
-      <Pressable className="search" onClick={props.onSearch}>
+      <Button
+        variant="primary"
+        size="large"
+        className="side-new"
+        data-view="home"
+        aria-current={view === "home" ? "page" : undefined}
+        onClick={props.onNewTask}
+      >
+        <Icon name="plus" />
+        New task
+        {props.keys?.newTask && <Kbd>{props.keys.newTask}</Kbd>}
+      </Button>
+      <Pressable className="side-search" onClick={props.onSearch}>
         <Icon name="search" />
         <span>Search</span>
-        <kbd>Ctrl K</kbd>
+        {props.keys?.search && <Kbd>{props.keys.search}</Kbd>}
       </Pressable>
-      <nav className="nav" aria-label="Views">
-        <Pressable
-          className="nav-row"
-          data-view="overview"
-          aria-current={view === "overview" ? "page" : undefined}
-          onClick={() => props.onView(view === "overview" ? "panes" : "overview")}
-        >
-          <Icon name="grid" />
-          <span className="nav-name">Overview</span>
-          <span className="faint num">{agents}</span>
-        </Pressable>
-        <Pressable className="nav-row" data-view="memory" onClick={props.onMemory}>
-          <Icon name="book" />
-          <span className="nav-name">Memory</span>
-          {props.memories !== null && <span className="faint num">{props.memories}</span>}
-        </Pressable>
-      </nav>
       <section className={`needs-list${waiting ? "" : " quiet"}`} aria-label="Needs you">
         <h2 className="group-h">
           Needs you{waiting > 0 && <span className="count">{waiting}</span>}
@@ -213,7 +190,6 @@ export function Sidebar(props: SidebarProps) {
           />
         )}
       </div>
-      {props.watch && <WatchList watch={props.watch} open={view === "watchers"} groups={groups} />}
       <SideFoot {...props} />
     </aside>
   );
@@ -336,50 +312,6 @@ function Rooms({ rooms, focused, onPane, onNew, groups, context }: {
           })}
         </>
       )}
-    </section>
-  );
-}
-
-function WatchList({ watch, open, groups }: { watch: WatchSection; open: boolean; groups: Groups }) {
-  const shown = !groups.closed.includes("watchers");
-  return (
-    <section className={`side-watch${shown ? "" : " is-closed"}`} aria-label="Watchers">
-      <SectionHead
-        group="watchers"
-        title="Watchers"
-        groups={groups}
-        count={watch.rows.length}
-        state={watch.rows.some((row) => row.dot === "needs") ? "needs" : undefined}
-        add="New watcher"
-        onAdd={watch.onNew}
-      />
-      {shown && <div className="side-watch-list">
-        {watch.rows.map((row) => {
-          const selected = open && watch.selected?.kind === row.kind && watch.selected.id === row.id;
-          return (
-            <Pressable
-              key={`${row.kind}-${row.id}`}
-              className={`srow ${row.dot}${selected ? " selected" : ""}`}
-              data-watch={`${row.kind}-${row.id}`}
-              ref={contextTarget(() => watch.context(row))}
-              aria-current={selected ? "page" : undefined}
-              onClick={() => watch.onOpen(row)}
-              title={`${visible(row.name)}: ${row.meta}`}
-            >
-              <span className={`sd ${row.dot}`} aria-hidden="true" />
-              <span className="srow-name">{visible(row.name)}</span>
-              <span className="srow-meta">{row.meta}</span>
-            </Pressable>
-          );
-        })}
-        {watch.onDescribe && (
-          <Pressable className="srow srow-new" onClick={watch.onDescribe}>
-            <Icon name="plus" />
-            <span className="srow-name">New watcher - describe it in words</span>
-          </Pressable>
-        )}
-        {!watch.onDescribe && watch.rows.length === 0 && <p className="side-none">No watchers yet</p>}
-      </div>}
     </section>
   );
 }
