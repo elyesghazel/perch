@@ -78,7 +78,8 @@
 
   /* Surfaces in the page: the box itself is masked, so hover and state
      colours work as they are. */
-  .k-card {
+  .k-card,
+  .k-list {
     border-radius: 0;
     -webkit-mask-box-image: var(--sq-fill) 50 fill / 14px stretch;
   }

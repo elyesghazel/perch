@@ -13,16 +13,19 @@ button {
   outline-offset: 1px;
 }
 
+/* A key as a keycap: a soft tile with a hairline, never a mono font. */
 kbd {
   display: inline-flex;
   align-items: center;
+  flex: none;
   height: 1.25rem;
   padding: 0 0.375rem;
-  border-radius: var(--r-sm);
-  background: var(--raised-2);
-  box-shadow: inset 0 -1px 0 var(--line-2);
+  border-radius: var(--r-xs);
+  background: var(--hover);
+  box-shadow: inset 0 0 0 1px var(--line);
   color: var(--text-3);
-  font: 0.6875rem var(--f-ui);
+  font: 500 var(--t-s) / 1 var(--f-ui);
+  font-variant-numeric: tabular-nums;
 }
 
 /* Agent avatar: the ring is the state. */
@@ -206,9 +209,10 @@ kbd {
   gap: 0.375rem;
   height: var(--h);
   padding: 0 var(--s-2);
-  border-radius: var(--r-sm);
+  border-radius: var(--r);
   color: var(--text-2);
-  font-size: var(--t-s);
+  font-size: var(--fs);
+  font-weight: 500;
   white-space: nowrap;
   transition: background-color var(--fast) var(--ease);
 }
@@ -597,7 +601,7 @@ button.is-loading::after {
 /* Popovers and menus. A screen places them (position, width); the kit
    draws them. */
 .pop {
-  padding: var(--s-1);
+  padding: 0.375rem;
   border-radius: var(--r-lg);
   background: var(--float);
   box-shadow: var(--shadow);
@@ -619,9 +623,9 @@ button.is-loading::after {
 .pop-o {
   display: flex;
   align-items: center;
-  gap: var(--s-2);
+  gap: 0.625rem;
   width: 100%;
-  height: var(--h);
+  height: var(--h-menu);
   padding: 0 var(--s-2);
   border-radius: var(--r-sm);
   text-align: left;
@@ -630,7 +634,7 @@ button.is-loading::after {
 .pop-o:hover,
 .pop-o[aria-selected="true"],
 .k-menu .pop-o:focus-visible {
-  background: var(--hover);
+  background: var(--sel);
 }
 .pop-o:disabled:hover {
   background: transparent;
@@ -651,10 +655,19 @@ button.is-loading::after {
 .pop-o .ok {
   color: var(--ok);
 }
-/* A menu item's key (#172), muted on danger items too. */
+/* A menu item's key (#172) as a keycap, muted on danger items too. */
 .pop-o .menu-key {
-  padding-left: var(--s-3);
+  display: inline-flex;
+  align-items: center;
+  flex: none;
+  height: 1.25rem;
+  margin-left: auto;
+  padding: 0 0.375rem;
+  border-radius: var(--r-xs);
+  background: var(--hover);
+  box-shadow: inset 0 0 0 1px var(--line);
   color: var(--text-3);
+  font-weight: 500;
 }
 /* A row with a second line of help. */
 .pop-o.tall {
@@ -824,9 +837,10 @@ button.is-loading::after {
   margin-left: auto;
 }
 .k-card {
-  padding: var(--s-3) var(--s-4);
+  padding: 0.875rem var(--s-4) var(--s-4);
   border-radius: var(--r-lg);
-  background: var(--raised);
+  background: var(--card);
+  box-shadow: inset 0 0 0 1px var(--line), var(--card-shadow);
 }
 .k-empty {
   display: grid;
@@ -1164,4 +1178,326 @@ summary.act-head:focus-visible > .act-chev,
   line-height: 1.55;
   white-space: pre-wrap;
   overflow-wrap: anywhere;
+}
+
+/* ---------------------------------------------------------------- shell parts (#162, shell.tsx) */
+
+/* Provider avatar: the logo on a soft tile, the account colour as a dot. */
+.k-pav {
+  position: relative;
+  display: inline-grid;
+  place-items: center;
+  flex: none;
+  width: 1.5rem;
+  height: 1.5rem;
+  border-radius: var(--r-sm);
+  background: var(--raised-2);
+  color: var(--text-2);
+}
+.k-pav .pmark,
+.k-pav .icon {
+  width: var(--i-sm);
+  height: var(--i-sm);
+}
+.k-pav.is-small {
+  width: 1.125rem;
+  height: 1.125rem;
+  border-radius: var(--r-xs);
+}
+.k-pav.is-small .pmark,
+.k-pav.is-small .icon {
+  width: 0.6875rem;
+  height: 0.6875rem;
+}
+.k-pav.is-large {
+  width: 1.75rem;
+  height: 1.75rem;
+}
+.k-pav-dot {
+  position: absolute;
+  right: -2px;
+  bottom: -2px;
+  width: 0.5625rem;
+  height: 0.5625rem;
+  border-radius: 50%;
+  corner-shape: round;
+  background: var(--acct);
+  box-shadow: 0 0 0 2px var(--bgc, var(--canvas));
+}
+.k-pav.is-small .k-pav-dot {
+  width: 0.4375rem;
+  height: 0.4375rem;
+}
+.k-acct-dot {
+  display: inline-block;
+  flex: none;
+  width: 0.375rem;
+  height: 0.375rem;
+  border-radius: 50%;
+  corner-shape: round;
+  background: var(--acct);
+}
+
+/* A state in words: colour is for state only. */
+.k-st {
+  display: inline-flex;
+  align-items: center;
+  flex: none;
+  gap: var(--s-1);
+  font-size: var(--t-s);
+  font-weight: 500;
+  white-space: nowrap;
+}
+.k-st .icon {
+  width: var(--i-sm);
+  height: var(--i-sm);
+  stroke-width: 1.75;
+}
+.k-st.need {
+  color: var(--need);
+}
+.k-st.work {
+  color: var(--text-2);
+}
+.k-st.done {
+  color: var(--ok);
+}
+.k-st.bad {
+  color: var(--bad);
+}
+.k-st.pause {
+  color: var(--text-3);
+}
+.k-spin {
+  animation: k-spin 1.4s linear infinite;
+}
+@keyframes k-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .k-spin {
+    animation: none;
+  }
+}
+
+/* The top bar's views: one segmented control. */
+.k-navtabs {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  padding: 3px;
+  border-radius: var(--r-lg);
+  background: var(--hover);
+  box-shadow: inset 0 0 0 1px var(--line);
+}
+.k-navtab {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.375rem;
+  height: 1.875rem;
+  padding: 0 0.625rem;
+  border-radius: var(--r);
+  color: var(--text-2);
+  font-size: var(--fs);
+  font-weight: 500;
+  white-space: nowrap;
+  transition:
+    background-color var(--fast) var(--ease),
+    color var(--fast) var(--ease);
+}
+.k-navtab .icon {
+  width: var(--i);
+  height: var(--i);
+}
+.k-navtab:hover {
+  color: var(--text);
+}
+.k-navtab[aria-current="page"] {
+  background: var(--card);
+  box-shadow: var(--shadow-sm), inset 0 0 0 1px var(--line);
+  color: var(--text);
+}
+:root:not([data-color-scheme="light"]) .k-navtab[aria-current="page"] {
+  background: var(--raised-2);
+}
+.k-navtab-n {
+  color: var(--text-3);
+  font-size: var(--t-s);
+  font-variant-numeric: tabular-nums;
+}
+.k-navtab-n.need {
+  color: var(--need);
+}
+
+/* A sidebar list's label with its small buttons. */
+.k-slabel {
+  display: flex;
+  align-items: center;
+  gap: var(--s-1);
+  height: 1.5rem;
+  margin: var(--s-4) 0 var(--s-1);
+  padding: 0 var(--s-1) 0 var(--s-2);
+}
+.k-slabel h2 {
+  flex: 1;
+  margin: 0;
+  color: var(--text-3);
+  font-size: var(--t-s);
+  font-weight: 500;
+}
+.k-slabel-acts {
+  display: flex;
+  gap: 2px;
+}
+.k-slabel-acts .icon-btn {
+  width: 1.375rem;
+  height: 1.375rem;
+  border-radius: var(--r-sm);
+  color: var(--text-3);
+}
+.k-slabel-acts .icon-btn .icon {
+  width: 0.9375rem;
+  height: 0.9375rem;
+}
+
+/* A thread row (sidebar variant C, #162): two lines while it wants
+   attention, one quiet line once seen; helpers one compact line. */
+.k-thread {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 2px;
+  width: 100%;
+  min-height: var(--h-row);
+  margin-bottom: 2px;
+  padding: 0.4375rem var(--s-2);
+  border-radius: var(--r);
+  color: var(--text);
+  text-align: left;
+  transition: background-color var(--fast) var(--ease);
+}
+.k-thread:hover {
+  background: var(--hover);
+}
+.k-thread.is-selected {
+  background: var(--sel);
+}
+.k-thread-l1,
+.k-thread-l2 {
+  display: flex;
+  align-items: center;
+  gap: var(--s-2);
+  min-width: 0;
+}
+.k-thread-ttl {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  font-weight: 500;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.k-thread-l2 {
+  gap: 0.375rem;
+  color: var(--text-3);
+  font-size: var(--t-s);
+}
+.k-thread-meta {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.k-thread-meta::before {
+  content: "·";
+  margin-right: 0.375rem;
+}
+.k-thread-end {
+  display: inline-flex;
+  align-items: center;
+  flex: none;
+  gap: var(--s-1);
+  margin-left: auto;
+}
+.k-thread-end .pmark,
+.k-thread-l1 .pmark {
+  width: 0.75rem;
+  height: 0.75rem;
+}
+.k-thread.is-quiet {
+  padding-top: 0.375rem;
+  padding-bottom: 0.375rem;
+}
+.k-thread.is-quiet .k-thread-ttl {
+  color: var(--text-2);
+  font-weight: 400;
+}
+.k-thread.is-quiet.is-selected .k-thread-ttl {
+  color: var(--text);
+}
+.k-thread.is-quiet .k-thread-l1 > :not(.k-thread-ttl) {
+  flex: none;
+  color: var(--text-3);
+  font-size: var(--t-s);
+}
+.k-thread.is-sub {
+  min-height: 1.75rem;
+  padding-top: 0.25rem;
+  padding-bottom: 0.25rem;
+  font-size: var(--t-s);
+}
+.k-thread.is-sub .k-thread-ttl {
+  font-weight: 400;
+}
+
+/* A folder or project heading in a list. */
+.k-group-row {
+  display: flex;
+  align-items: center;
+  gap: var(--s-2);
+  width: 100%;
+  height: 1.75rem;
+  margin-top: var(--s-2);
+  padding: 0 var(--s-2);
+  border-radius: var(--r);
+  color: var(--text-2);
+  font-weight: 500;
+  text-align: left;
+}
+.k-group-row:hover {
+  background: var(--hover);
+}
+.k-group-row > .icon {
+  width: var(--i);
+  height: var(--i);
+  flex: none;
+  color: var(--text-3);
+}
+.k-group-row-name {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.k-group-row-n {
+  margin-left: auto;
+  color: var(--text-3);
+  font-size: var(--t-s);
+  font-weight: 400;
+  font-variant-numeric: tabular-nums;
+}
+
+/* Rows on one card with hairlines between them. */
+.k-list {
+  --bgc: var(--card);
+  overflow: hidden;
+  border-radius: var(--r-lg);
+  background: var(--card);
+  box-shadow: inset 0 0 0 1px var(--line), var(--card-shadow);
+}
+.k-list > * + * {
+  border-top: 1px solid var(--line);
 }

@@ -3,9 +3,9 @@
 // docs/design/kit.html. Phone sizes apply to the whole page when it is narrow.
 
 import type { ReactNode } from "react";
-import { Icon } from "../icons.tsx";
+import { Icon, ProviderMark } from "../icons.tsx";
 import {
-  ActivityRow,
+  AccountDot, ActivityRow, GroupRow, ListCard, NavTabs, ProviderAvatar, SectionLabel, StatusTag, ThreadRow,
   Badge, Button, ButtonLink, Card, Checkbox, Chip, Count, Dialog, EmptyState, Field, IconButton, Input, Kbd, ListRow, Menu,
   MenuItem, MenuSeparator, Popover, Pressable, RadioCard, RingAvatar, RowStatus, Segmented, Select, SettingRow,
   SettingsGroup, Skeleton, SwitchRow, Tabs, Textarea, Toast, Toggle, Tooltip,
@@ -239,6 +239,52 @@ function Components({ id }: { id: string }) {
         <Card>A card groups what belongs together.</Card>
         <EmptyState title="Nothing here yet" action={<Button>New task</Button>}>Say what would fill it.</EmptyState>
         <Skeleton />
+      </Section>
+      <Section title="Shell: tabs, status words, avatars (#162)">
+        <NavTabs label={`Views ${id}`} value="overview" onChange={noop} tabs={[
+          { value: "overview", label: "Overview", icon: <Icon name="grid" /> },
+          { value: "inbox", label: "Inbox", icon: <Icon name="inbox" />, count: 1, need: true },
+          { value: "automations", label: "Automations", icon: <Icon name="bolt" /> },
+          { value: "memory", label: "Memory", icon: <Icon name="book" /> },
+        ]} />
+        <Line label="Status words">
+          <StatusTag tone="need" icon={<Icon name="needCircle" />}>Needs you</StatusTag>
+          <StatusTag tone="work" icon={<Icon name="arc" className="k-spin" />}>Working</StatusTag>
+          <StatusTag tone="done" icon={<Icon name="doneCircle" />}>Done</StatusTag>
+          <StatusTag tone="bad" icon={<Icon name="failCircle" />}>Failed</StatusTag>
+          <StatusTag tone="pause" icon={<Icon name="pauseCircle" />}>15:40</StatusTag>
+        </Line>
+        <Line label="Avatars">
+          <ProviderAvatar mark={<ProviderMark provider="claude" />} color="#0090ff" label="Claude, Work" />
+          <ProviderAvatar mark={<ProviderMark provider="claude" />} color="#8e4ec6" />
+          <ProviderAvatar mark={<ProviderMark provider="codex" />} />
+          <ProviderAvatar size="small" mark={<ProviderMark provider="claude" />} color="#0090ff" />
+          <ProviderAvatar size="large" mark={<Icon name="clock" />} />
+          <AccountDot color="#0090ff" />
+        </Line>
+      </Section>
+      <Section title="Shell: sidebar rows (variant C)">
+        <div style={{ background: "var(--chrome)", padding: "var(--s-2)", borderRadius: "var(--r-lg)" }}>
+          <SectionLabel actions={<IconButton label="Group and sort" size="small"><Icon name="filter" /></IconButton>}>Threads</SectionLabel>
+          <GroupRow icon={<Icon name="folder" />} label="harbor" count={3} open onClick={noop} />
+          <ThreadRow title="Add rate limiting to the upload endpoint" onClick={noop}
+            status={<StatusTag tone="need" icon={<Icon name="needCircle" />}>Needs you</StatusTag>} meta="lumen-api"
+            end={<><AccountDot color="#0090ff" /><ProviderMark provider="claude" /></>} />
+          <ThreadRow title="Fix flaky checkout test" selected onClick={noop}
+            status={<StatusTag tone="work" icon={<Icon name="arc" />}>Working</StatusTag>} meta="harbor"
+            end={<ProviderMark provider="codex" />} />
+          <ThreadRow sub title="Read the checkout tests" onClick={noop} end={<StatusTag tone="work" icon={<Icon name="arc" />} />} />
+          <ThreadRow title="Write release notes" onClick={noop}
+            status={<StatusTag tone="done" icon={<Icon name="doneCircle" />}>Done</StatusTag>} meta="orbit-cli" />
+          <ThreadRow title="Regex for log timestamps" onClick={noop} end={<span>1 h</span>} />
+          <ThreadRow title="Port the CLI parser" onClick={noop} end={<StatusTag tone="pause" icon={<Icon name="pauseCircle" />}>15:40</StatusTag>} />
+          <GroupRow icon={<Icon name="folder" />} label="fieldnotes (closed)" count={4} open={false} onClick={noop}
+            note={<StatusTag tone="need" icon={<Icon name="needCircle" />} />} />
+        </div>
+        <ListCard label="List card">
+          <ListRow lead={<ProviderAvatar mark={<ProviderMark provider="claude" />} color="#0090ff" />} title="One row" note="on a card" />
+          <ListRow lead={<ProviderAvatar mark={<ProviderMark provider="codex" />} />} title="Another row" note="a hairline between" />
+        </ListCard>
       </Section>
       <Section title="Settings rows and statuses">
         <SettingsGroup title="Group" note="A short note under the heading.">
