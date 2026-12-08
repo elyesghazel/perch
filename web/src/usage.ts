@@ -1,6 +1,12 @@
 // Plan usage per account (#65): what the top bar, the popover and the tray
 // show. The numbers are the provider's own report; a window whose reset time
 // has passed says nothing any more and is left out until the next report.
+//
+// In the desktop app the other environments' accounts are shown too (#135),
+// from what their pages last handed the shell. Nothing a daemon reports says
+// which provider login an account is, so two environments' rows are one
+// account only when they carry the same daemon id of it: both names lead to
+// the same daemon. Every other row stays its own, named by its environment.
 
 import type { PaneMeta, ProviderUsage, UsageWindow } from "./protocol.ts";
 
@@ -32,6 +38,12 @@ export interface UsageRow {
   updatedAt: number;
   /** Why there are no numbers, or why the last read failed. */
   note: string | null;
+  /** The environment it is shown under; null while only this one has rows. */
+  env: string | null;
+  /** Reported by another environment's page: nothing can be done from here. */
+  remote: boolean;
+  /** That environment doesn't answer now. */
+  offline: boolean;
 }
 
 function current(usage: ProviderUsage | undefined, kind: string, now: number): UsageWindow | null {
@@ -84,13 +96,175 @@ export function usageRows(usage: ProviderUsage[], panes: PaneMeta[], now: number
         attempt: report?.reset ?? null,
         updatedAt: report?.updated_at ?? 0,
         note: report?.note ?? null,
+        env: null,
+        remote: false,
+        offline: false,
       };
     });
 }
 
 /** The provider's name, with the account's preset when there are several. */
-export function rowName(row: UsageRow, provider: string): string {
+export function accountName(row: UsageRow, provider: string): string {
   return row.suffix ? `${provider} (${row.suffix})` : provider;
+}
+
+/** The account's name, with its environment when there is more than one. */
+export function rowName(row: UsageRow, provider: string): string {
+  const name = accountName(row, provider);
+  return row.env ? `${name} · ${row.env}` : name;
+}
+
+/** One account as the shell passes it between environments: only what the
+ * popup shows, never agents, credentials or paths. */
+export interface SharedRow {
+  provider: string;
+  account: string;
+  label: string;
+  windows: UsageWindow[];
+  updated_at: number;
+  note?: string;
+}
+
+export interface SharedEnv {
+  name: string;
+  state: "online" | "offline" | "unknown";
+  rows: SharedRow[];
+}
+
+/** The shell's answer: this environment's name and the others' last report. */
+export interface SharedUsage {
+  here: string;
+  others: SharedEnv[];
+}
+
+/** This environment's accounts for the shell: rows of an account only. */
+export function shareRows(rows: UsageRow[]): SharedRow[] {
+  return rows
+    .filter((r) => !r.remote && r.account !== null)
+    .map((r) => ({
+      provider: r.provider,
+      account: r.account!,
+      label: r.label,
+      windows: [r.fiveHour, r.weekly].filter((w): w is UsageWindow => w !== null),
+      updated_at: r.updatedAt,
+      ...(r.note ? { note: r.note } : {}),
+    }));
+}
+
+const word = (v: unknown) => (typeof v === "string" && /^[A-Za-z0-9_-]{1,32}$/.test(v) ? v : null);
+const seconds = (v: unknown) => (typeof v === "number" && Number.isFinite(v) && v > 0 ? Math.floor(v) : 0);
+
+function sharedRow(raw: unknown): SharedRow[] {
+  const r = raw as Record<string, unknown> | null;
+  const provider = word(r?.provider);
+  const account = word(r?.account);
+  if (!r || !provider || !account) return [];
+  const windows = (Array.isArray(r.windows) ? r.windows : []).flatMap((w: Record<string, unknown> | null) => {
+    if (!w || !["five_hour", "weekly", "other"].includes(w.kind as string)) return [];
+    if (typeof w.used !== "number" || !Number.isFinite(w.used)) return [];
+    const at = seconds(w.resets_at);
+    return [{ kind: w.kind as UsageWindow["kind"], used: Math.min(100, Math.max(0, Math.round(w.used))), ...(at ? { resets_at: at } : {}) }];
+  });
+  return [
+    {
+      provider,
+      account,
+      label: typeof r.label === "string" ? r.label : "",
+      windows,
+      updated_at: seconds(r.updated_at),
+      ...(typeof r.note === "string" && r.note ? { note: r.note } : {}),
+    },
+  ];
+}
+
+/** The shell's answer, taken apart field by field; null when it makes no sense
+ * (an older app answers nothing at all). */
+export function sharedUsage(reply: unknown): SharedUsage | null {
+  const r = reply as { here?: unknown; others?: unknown } | null;
+  if (!r || typeof r.here !== "string" || !r.here) return null;
+  const others = (Array.isArray(r.others) ? r.others : []).flatMap((o: Record<string, unknown> | null) => {
+    if (!o || typeof o.name !== "string" || !o.name || o.name === r.here || !Array.isArray(o.rows)) return [];
+    const state = o.state === "online" || o.state === "offline" ? o.state : "unknown";
+    return [{ name: o.name, state: state as SharedEnv["state"], rows: o.rows.flatMap(sharedRow) }];
+  });
+  return { here: r.here, others };
+}
+
+/** This environment's rows with the other environments' accounts: one row per
+ * account, the newest read winning, in the provider order of `usageRows`.
+ * `label` turns an environment's name into what is shown. */
+export function withEnvironments(
+  own: UsageRow[],
+  shared: SharedUsage | null,
+  now: number,
+  label: (name: string) => string = (n) => n,
+): UsageRow[] {
+  if (!shared || !shared.others.length) return own;
+  const key = (provider: string, account: string) => `${provider}\u0000${account}`;
+  const rows = own.map((r) => ({ ...r }));
+  const at = new Map(rows.flatMap((r, i) => (r.account === null ? [] : [[key(r.provider, r.account), i] as const])));
+  for (const env of shared.others) {
+    for (const report of env.rows) {
+      const fiveHour = current({ windows: report.windows } as ProviderUsage, "five_hour", now);
+      const weekly = current({ windows: report.windows } as ProviderUsage, "weekly", now);
+      const same = at.get(key(report.provider, report.account));
+      if (same !== undefined) {
+        // The same daemon under two names: its newer read is shown, with the
+        // age of that read; agents and resets stay this window's own.
+        const row = rows[same];
+        if (report.updated_at > row.updatedAt) {
+          rows[same] = {
+            ...row,
+            fiveHour,
+            weekly,
+            updatedAt: report.updated_at,
+            note: report.note ?? null,
+            atLimit: row.paused.length > 0 || (fiveHour?.used ?? 0) >= 100 || (weekly?.used ?? 0) >= 100,
+          };
+        }
+        continue;
+      }
+      at.set(key(report.provider, report.account), rows.length);
+      rows.push({
+        provider: report.provider,
+        account: report.account,
+        label: report.label,
+        suffix: "",
+        members: 0,
+        fiveHour,
+        weekly,
+        atLimit: (fiveHour?.used ?? 0) >= 100 || (weekly?.used ?? 0) >= 100,
+        paused: [],
+        resumesAt: null,
+        resets: 0,
+        attempt: null,
+        updatedAt: report.updated_at,
+        note: report.note ?? null,
+        env: label(env.name),
+        remote: true,
+        offline: env.state === "offline",
+      });
+    }
+  }
+  if (rows.length === own.length) return rows;
+  const here = label(shared.here);
+  const named = rows.map((r) => (r.remote ? r : { ...r, env: here }));
+  const order = (p: string) => {
+    const i = (RINGS as readonly string[]).indexOf(p);
+    return i < 0 ? RINGS.length : i;
+  };
+  return named
+    .sort(
+      (a, b) =>
+        order(a.provider) - order(b.provider) ||
+        a.provider.localeCompare(b.provider) ||
+        Number(a.remote) - Number(b.remote) ||
+        (a.env ?? "").localeCompare(b.env ?? ""),
+    )
+    .map((r, _, all) => {
+      const several = all.filter((o) => o.provider === r.provider && o.env === r.env).length > 1;
+      return { ...r, suffix: several ? r.label || "other" : "" };
+    });
 }
 
 /** The share a row's ring shows: its 5-hour window, full at a limit. */

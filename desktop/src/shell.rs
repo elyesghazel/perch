@@ -6,8 +6,9 @@
 //! An environment that doesn't answer gets the app's own page saying so; the
 //! app never opens another one in its place.
 //!
-//! The daemon's page may ask two things: the list (names, reachability and
-//! round trip, never a URL) and to switch to a name on it.
+//! The daemon's page may ask three things: the list (names, reachability and
+//! round trip, never a URL), to switch to a name on it, and to swap its
+//! accounts' usage for the other environments' (see `usage`).
 
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
@@ -26,7 +27,7 @@ use tauri::{AppHandle, Manager, Url, WebviewUrl, WebviewWindow, WebviewWindowBui
 
 use crate::protocol_version::PROTOCOL_VERSION;
 use crate::target::{self, BrowserLimit, Catalog, Target};
-use crate::{health, local, notify, setup, tray, update};
+use crate::{health, local, notify, setup, tray, update, usage};
 
 /// The scheme of the app's own pages.
 pub const SCHEME: &str = "perch-shell";
@@ -131,6 +132,8 @@ struct State {
     here: Option<(usize, PathBuf)>,
     /// The credential issued over the Unix socket for the next local window.
     login_next: Option<(usize, String)>,
+    /// The accounts each environment's page reported last, this run only.
+    usage: BTreeMap<usize, Vec<usage::Row>>,
 }
 
 /// Who asked for a switch.
@@ -239,6 +242,34 @@ impl Shell {
         View { list }
     }
 
+    /// Keep what the page of environment `at` reports and give it what the
+    /// others reported last, with whether they answer now.
+    fn swap_usage(&self, at: usize, rows: Vec<usage::Row>, now: Instant) -> usage::Shared {
+        let view = self.view(now);
+        let mut state = self.state();
+        state.usage.insert(at, usage::checked(rows));
+        let others = state
+            .usage
+            .iter()
+            .filter(|(i, rows)| **i != at && !rows.is_empty())
+            .filter_map(|(i, rows)| {
+                let entry = view.list.get(*i)?;
+                Some(usage::Other {
+                    name: entry.name.clone(),
+                    state: match entry.state {
+                        "online" | "offline" => entry.state,
+                        _ => "unknown",
+                    },
+                    rows: rows.clone(),
+                })
+            })
+            .collect();
+        usage::Shared {
+            here: self.targets[at].name.clone(),
+            others,
+        }
+    }
+
     /// The names for the tray, and which one is shown.
     pub fn menu_entries(&self) -> Vec<(String, bool)> {
         let state = self.state();
@@ -284,18 +315,20 @@ pub fn window(app: &AppHandle) -> Option<WebviewWindow> {
 /// Whether `label` is the window on screen, shows a daemon and is still on that
 /// daemon's origin: only that one is listened to.
 pub fn is_daemon_window(app: &AppHandle, label: &str) -> bool {
-    let Some(shell) = app.try_state::<Shell>() else {
-        return false;
+    shown_daemon(app, label).is_some()
+}
+
+/// The environment the window `label` shows, if `is_daemon_window`.
+fn shown_daemon(app: &AppHandle, label: &str) -> Option<usize> {
+    let shell = app.try_state::<Shell>()?;
+    let (at, daemon) = match &shell.state().window {
+        Some((l, Content::Daemon(at))) if l == label => (*at, shell.targets[*at].url.clone().ok()?),
+        _ => return None,
     };
-    let daemon = match &shell.state().window {
-        Some((l, Content::Daemon(at))) if l == label => shell.targets[*at].url.clone().ok(),
-        _ => None,
-    };
-    daemon.is_some_and(|daemon| {
-        app.get_webview_window(label)
-            .and_then(|window| window.url().ok())
-            .is_some_and(|url| target::same_origin(&daemon, &url))
-    })
+    app.get_webview_window(label)
+        .and_then(|window| window.url().ok())
+        .is_some_and(|url| target::same_origin(&daemon, &url))
+        .then_some(at)
 }
 
 /// Open the app: the start environment, or the page asking for a choice.
@@ -1026,7 +1059,8 @@ pub fn grant(app: &AppHandle, targets: &[Target]) -> Result<()> {
         .local(false)
         .window(format!("{WINDOW}*"))
         .permission("allow-environments")
-        .permission("allow-switch-environment");
+        .permission("allow-switch-environment")
+        .permission("allow-share-usage");
     let mut any = false;
     for url in targets.iter().filter_map(|t| t.url.as_ref().ok()) {
         if let Some(pattern) = tray::origin_pattern(url) {
@@ -1066,6 +1100,17 @@ pub fn switch_environment(
         }
     }
     switch(&app, &name, By::Page).map_err(|e| format!("{e:#}"))
+}
+
+/// The page's accounts in, the other environments' out (see `usage`).
+#[tauri::command]
+pub fn share_usage(
+    app: AppHandle,
+    window: tauri::Window,
+    rows: Vec<usage::Row>,
+) -> Result<usage::Shared, String> {
+    let at = shown_daemon(&app, window.label()).ok_or("not the window on screen")?;
+    Ok(app.state::<Shell>().swap_usage(at, rows, Instant::now()))
 }
 
 fn page_may_switch(last: &mut Option<Instant>, now: Instant) -> bool {
@@ -1343,6 +1388,46 @@ mod tests {
             url: target::parse_url(url).map_err(|e| e.to_string()),
             default: false,
         }
+    }
+
+    #[test]
+    fn each_page_gets_the_other_environments_usage_and_never_its_own() {
+        let shell = Shell::new(
+            vec![
+                target("pc", "http://127.0.0.1:7001"),
+                target("vps", "https://vps.example.net"),
+                target("spare", "https://spare.example.net"),
+            ],
+            PathBuf::new(),
+        );
+        let report = |account: &str| -> Vec<usage::Row> {
+            serde_json::from_value(serde_json::json!([{
+                "provider": "claude", "account": account, "label": "claude",
+                "windows": [{"kind": "five_hour", "used": 40, "resets_at": 2_000_000_000u64}],
+                "updated_at": 1_900_000_000u64,
+            }]))
+            .unwrap()
+        };
+        let now = Instant::now();
+        let first = shell.swap_usage(0, report("00000000000000aa"), now);
+        assert_eq!(first.here, "pc");
+        assert!(first.others.is_empty());
+        shell.state().health.entry(0).or_default().online = Some(false);
+        let second = shell.swap_usage(1, report("00000000000000bb"), now);
+        assert_eq!(second.here, "vps");
+        assert_eq!(second.others.len(), 1);
+        assert_eq!(second.others[0].name, "pc");
+        assert_eq!(second.others[0].state, "offline");
+        assert_eq!(second.others[0].rows, report("00000000000000aa"));
+        // A page with nothing to report clears its environment's rows.
+        shell.swap_usage(0, Vec::new(), now);
+        assert!(
+            shell
+                .swap_usage(2, Vec::new(), now)
+                .others
+                .iter()
+                .all(|o| o.name == "vps")
+        );
     }
 
     #[test]

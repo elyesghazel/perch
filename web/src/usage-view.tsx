@@ -2,10 +2,59 @@
 
 import { useEffect, useRef, useState } from "react";
 import { providerName } from "./agent";
+import { desktopUsage } from "./environments";
 import { Icon, ProviderMark } from "./icons";
 import type { ReplyResult } from "./protocol";
-import { RINGS, type UsageRow, ago, agents, confirmText, providerShare, ringShare, rowName } from "./usage";
-import { Button, Pressable } from "./ui";
+import {
+  RINGS,
+  type SharedUsage,
+  type UsageRow,
+  accountName,
+  ago,
+  agents,
+  confirmText,
+  providerShare,
+  ringShare,
+  rowName,
+  shareRows,
+  sharedUsage,
+} from "./usage";
+import { Button, Pressable, Tag } from "./ui";
+
+const SHARE_EVERY_MS = 30_000;
+
+/** In the desktop app: hands the shell this environment's accounts whenever
+ * they change, and keeps what the other environments reported (#135). Null in
+ * a browser, under an older app, and until `ready`. */
+export function useSharedUsage(rows: UsageRow[], ready: boolean): SharedUsage | null {
+  const share = useRef(desktopUsage());
+  const [shared, setShared] = useState<SharedUsage | null>(null);
+  const mine = JSON.stringify(shareRows(rows));
+  useEffect(() => {
+    const send = share.current;
+    if (!send || !ready) return;
+    let stop = false;
+    let timer = 0;
+    const ask = async () => {
+      let next: SharedUsage | null = null;
+      try {
+        next = sharedUsage(await send(JSON.parse(mine)));
+      } catch {
+        // An older app, or this window is being replaced: asked again only
+        // when this environment's accounts change.
+      }
+      if (stop) return;
+      setShared(next);
+      if (next) timer = window.setTimeout(() => void ask(), SHARE_EVERY_MS);
+    };
+    void ask();
+    return () => {
+      stop = true;
+      window.clearTimeout(timer);
+    };
+  }, [mine, ready]);
+  return shared;
+}
 
 /** "16:00" today, "Mon 18:00" on another day. */
 export function resetTime(seconds: number): string {
@@ -55,7 +104,8 @@ function Row({ row, now, onUse }: { row: UsageRow; now: number; onUse(): void })
       <div className="u-pt">
         <b>
           <ProviderMark provider={row.provider} />
-          {rowName(row, providerName(row.provider))}
+          {accountName(row, providerName(row.provider))}
+          {row.env && <Tag title={row.remote ? "Another environment's account" : "This environment"}>{row.env}</Tag>}
         </b>
         {row.atLimit ? (
           <span className="u-amb">At the limit{row.resumesAt ? `, resumes ${resetTime(row.resumesAt)}` : ""}</span>
@@ -70,7 +120,13 @@ function Row({ row, now, onUse }: { row: UsageRow; now: number; onUse(): void })
             Weekly {row.weekly.used}%{row.weekly.resets_at ? `, resets ${resetTime(row.weekly.resets_at)}` : ""}
           </span>
         )}
-        {row.updatedAt > 0 && <span className="faint">Read {ago(now, row.updatedAt)}</span>}
+        {row.updatedAt > 0 && (
+          <span className="faint">
+            Read {ago(now, row.updatedAt)}
+            {row.remote ? `, last reported by ${row.env}${row.offline ? ", now offline" : ""}` : ""}
+          </span>
+        )}
+        {row.remote && row.updatedAt === 0 && row.offline && <span className="faint">{row.env} is offline</span>}
         {row.note && row.updatedAt > 0 && <span className="u-amb">{row.note}</span>}
       </div>
       <span className="u-n">{share === null ? "–" : `${share}%`}</span>
@@ -106,7 +162,7 @@ export function Usage({ rows, now, live, open, onOpen, onReset }: UsageProps) {
   const box = useRef<HTMLDivElement>(null);
   const [error, setError] = useState<string | null>(null);
   const asked = typeof open === "object" ? open.confirm : null;
-  const confirm = rows.find((r) => r.account !== null && r.account === asked && r.resets > 0) ?? null;
+  const confirm = rows.find((r) => !r.remote && r.account !== null && r.account === asked && r.resets > 0) ?? null;
   const confirmName = confirm ? rowName(confirm, providerName(confirm.provider)) : "";
   const text = confirm ? confirmText(confirm, providerName(confirm.provider)) : null;
   // The count the confirm was first shown with: a change means reading it
@@ -178,7 +234,7 @@ export function Usage({ rows, now, live, open, onOpen, onReset }: UsageProps) {
           )}
           {rows.map((row) => (
             <Row
-              key={row.account ?? row.provider}
+              key={`${row.remote ? row.env : ""}:${row.account ?? row.provider}`}
               row={row}
               now={now}
               onUse={() => row.account && onOpen({ confirm: row.account })}
@@ -220,6 +276,8 @@ export function Usage({ rows, now, live, open, onOpen, onReset }: UsageProps) {
             <div className="u-pop-f">
               Outer ring Claude, inner ring Codex. Free resets are shown where a provider lets perch use them: Claude
               Code offers its own only in its terminal.
+              {rows.some((r) => r.remote) &&
+                " Other environments show what they last reported in this app. A login set up on two machines is shown once per machine: perch can't tell it is the same."}
             </div>
           )}
         </div>

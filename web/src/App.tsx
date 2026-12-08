@@ -16,8 +16,8 @@ import { type ContinueDraft, continueDraft } from "./continuation";
 import { Inbox, type InboxActions } from "./inbox";
 import { type OpenRequest, openMessage, openPlace, takeOpenLink } from "./notify-open";
 import { WatcherApproval, type WatcherCreate, waitingWatcherItems } from "./watchers";
-import { Usage, resetTime, useNow } from "./usage-view";
-import { usageRows } from "./usage";
+import { Usage, resetTime, useNow, useSharedUsage } from "./usage-view";
+import { usageRows, withEnvironments } from "./usage";
 import { desktopNotify } from "./tray";
 import { ringOptions } from "./notify-kinds";
 import { useTray } from "./use-tray";
@@ -917,7 +917,13 @@ function Session({ name, openHome, systemLight, onRetry, onPaired }: SessionProp
   );
 
   const now = useNow();
-  const rows = useMemo(() => usageRows(usage, [...panes.values()], now), [usage, panes, now]);
+  const ownRows = useMemo(() => usageRows(usage, [...panes.values()], now), [usage, panes, now]);
+  // In the desktop app, with the other environments' accounts (#135).
+  const sharedUsage = useSharedUsage(ownRows, features.includes("usage"));
+  const rows = useMemo(
+    () => withEnvironments(ownRows, sharedUsage, now, environmentLabel),
+    [ownRows, sharedUsage, now],
+  );
   // Opening the popup asks the daemon to read the accounts that have no
   // running agent; it answers with the next state, and limits how often.
   const usageShown = usageOpen !== false;
@@ -2235,7 +2241,7 @@ function Session({ name, openHome, systemLight, onRetry, onPaired }: SessionProp
       actions={inboxActions}
       context={threadContext}
       accounts={accounts}
-      usage={features.includes("usage") ? rows : null}
+      usage={features.includes("usage") ? ownRows : null}
       feed={feed}
       automations={automationLine(schedules, watchers)}
       onAutomations={() => showWatchers(null)}

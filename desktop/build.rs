@@ -8,6 +8,7 @@ fn main() {
             "tray_update",
             "environments",
             "switch_environment",
+            "share_usage",
         ]));
     tauri_build::try_build(attributes).expect("perch-desktop: build script");
 }
