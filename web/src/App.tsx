@@ -2302,14 +2302,8 @@ function Session({ name, openHome, systemLight, onRetry, onPaired }: SessionProp
     machines: envs.list.length ? <Machines envs={envs} live={status.kind === "live"} /> : undefined,
     live: status.kind === "live",
     projects,
-    items,
-    approvals: approvals.map(({ watcher, item, status }) => ({
-      key: `${item.id}-${status}`,
-      name: watcher.name,
-      title: item.title,
-    })),
+    accounts,
     view: deskView,
-    selectedWs: wsId,
     focused,
     onWorkspace: (id) => {
       setWsId(id);
@@ -2321,12 +2315,6 @@ function Session({ name, openHome, systemLight, onRetry, onPaired }: SessionProp
     onView: (view) => (view === "watchers" ? showWatchers(null) : show(view)),
     onSearch: () => setDialog("palette"),
     onNewTask: () => show("home"),
-    onNewChat: features.includes("chats")
-      ? () => {
-          show("home");
-          setHomeKey({ chat: true });
-        }
-      : undefined,
     rooms: features.includes("rooms") ? roomRows(projects, activity, moreUrgent) : null,
     onNewRoom: () => void newRoom(),
     keys: { newTask: kb("new-task"), search: kb("palette") },

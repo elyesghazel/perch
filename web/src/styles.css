@@ -104,7 +104,6 @@ pre,
 .code-boxes span,
 .path,
 .dlg-in input,
-.wt-tree,
 .tool-what,
 .tool-input,
 .tool-output,
@@ -542,7 +541,6 @@ code {
   box-shadow: var(--shadow-sm);
 }
 
-
 .body {
   position: relative;
   display: grid;
@@ -603,70 +601,17 @@ code {
   display: flex;
   flex-direction: column;
   min-height: 0;
-  padding: 0.5rem 0.5rem 0;
+  padding: 0.75rem 0.5rem 0;
   /* Only the middle scrolls; the whole bar does on a very short window. */
   overflow-y: auto;
   scrollbar-width: none;
   border-right: 1px solid var(--line);
   background: var(--chrome);
 }
-.ag:hover,
-.wt-h:hover {
+.ag:hover {
   background: var(--hover);
 }
-.group-h {
-  display: flex;
-  align-items: center;
-  gap: 0.5rem;
-  height: 1.5rem;
-  margin: 1rem 0 0;
-  padding: 0 0.25rem 0 0.5rem;
-  color: var(--text-3);
-  font-size: var(--fs-s);
-  font-weight: 500;
-}
-.group-h .count {
-  margin-left: auto;
-}
-.needs-list {
-  display: grid;
-  gap: 2px;
-}
 
-.tree {
-  flex: none;
-  padding-bottom: 0.75rem;
-}
-.tree ul {
-  list-style: none;
-  margin: 0;
-  padding: 0;
-}
-.proj {
-  padding: 0 0 0.25rem;
-}
-.proj + .proj {
-  margin-top: 0.25rem;
-}
-.proj-h {
-  display: flex;
-  align-items: center;
-  gap: 0.5rem;
-  height: var(--row);
-  margin: 0;
-  padding: 0 0.5rem;
-  color: var(--text);
-  font-size: var(--fs);
-  font-weight: 500;
-  white-space: nowrap;
-  min-width: 0;
-}
-.proj-h .icon {
-  color: var(--text-2);
-}
-.proj-name {
-  flex: none;
-}
 .path {
   margin-left: auto;
   min-width: 0;
@@ -677,42 +622,7 @@ code {
   font-size: var(--t-xs);
   font-weight: 400;
 }
-.wt {
-  margin: 2px 0;
-  border-radius: var(--r);
-  transition: background-color 180ms var(--ease);
-}
-.wt.active {
-  background: var(--raised);
-}
-.wt-h {
-  display: flex;
-  align-items: center;
-  gap: 0.5rem;
-  width: 100%;
-  height: var(--row);
-  padding: 0 0.5rem 0 1.125rem;
-  border-radius: var(--r);
-  text-align: left;
-  white-space: nowrap;
-  min-width: 0;
-}
-.wt-name {
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  color: var(--text);
-  font-size: var(--fs);
-}
-.wt-meta {
-  margin-left: auto;
-  padding-left: 0.5rem;
-  color: var(--text-3);
-  font-size: var(--t-xs);
-}
-.needs > .wt-meta {
-  color: var(--need);
-}
+
 .ag {
   display: flex;
   align-items: center;
@@ -726,19 +636,11 @@ code {
   min-width: 0;
   transition: background-color 140ms var(--ease);
 }
-.ag.sub {
-  padding-left: 3.25rem;
-}
+
 .ag.flat {
   padding-left: 0.5rem;
 }
-.ag-name {
-  flex: none;
-  max-width: 55%;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  color: var(--text);
-}
+
 .ag-msg {
   min-width: 0;
   overflow: hidden;
@@ -746,14 +648,9 @@ code {
   color: var(--text-3);
   font-size: var(--fs-s);
 }
-.needs-list .ag-msg {
-  color: var(--text-2);
-}
+
 .ag.selected {
   background: var(--sel);
-}
-.ag.selected .ag-name {
-  font-weight: 500;
 }
 
 .side-foot {
@@ -1827,33 +1724,6 @@ code {
   margin: 0.75rem 0 0;
   color: var(--bad);
   overflow-wrap: anywhere;
-}
-.wt-name.wt-branch .icon {
-  width: 0.75rem;
-  height: 0.75rem;
-  margin-right: 0.3125rem;
-  vertical-align: -0.0625rem;
-  color: var(--text-3);
-}
-.wt-tree {
-  display: inline-flex;
-  align-items: center;
-  gap: 0.25rem;
-  min-width: 0;
-  max-width: 50%;
-  flex-shrink: 1;
-  color: var(--text-3);
-  font-family: var(--f-mono);
-  font-size: var(--t-xs);
-}
-.wt-tree .icon {
-  flex-shrink: 0;
-  width: 0.75rem;
-  height: 0.75rem;
-}
-.wt-tree span {
-  overflow: hidden;
-  text-overflow: ellipsis;
 }
 
 /* ------------------------------------------------------------------ agent panes: chat */
@@ -3322,28 +3192,20 @@ code {
   padding: 0.25rem 0.5rem 0.25rem 1.25rem;
   white-space: nowrap;
 }
-.phone-agents .ag.sub {
-  padding-left: 2.5rem;
-}
+
 .phone-agents .ag .av {
   grid-row: 1 / 3;
   width: 1.75rem;
   height: 1.75rem;
 }
-.phone-agents .ag-name {
-  max-width: none;
-  font-size: var(--t-l);
-  font-weight: 500;
-}
+
 .phone-agents .ag-msg {
   font-size: var(--t-s);
 }
 .phone-agents li + li > .ag {
   box-shadow: 0 -1px 0 var(--line);
 }
-.phone-agents .wt-h {
-  height: 2.25rem;
-}
+
 .phone-term {
   flex: 1;
   min-height: 0;
@@ -4280,21 +4142,10 @@ button.search-hit:hover {
 }
 
 /* Needs you: amber heading, amber cards. */
-.needs-list .group-h {
-  color: var(--need);
-}
-.needs-list .count,
+
 [data-view="inbox"] .count {
   background: var(--need);
   color: var(--need-ink);
-}
-.needs-list .ag.needs {
-  padding-left: 0.5rem;
-  border-radius: var(--r);
-  background: var(--need-soft);
-}
-.needs-list .ag.needs .ag-msg {
-  color: color-mix(in srgb, var(--need) 80%, var(--text-2));
 }
 
 /* Usage pill next to Inbox and its popover (05, 05b, #65). */
@@ -4545,7 +4396,6 @@ button.search-hit:hover {
     grid-template-columns: 1fr;
   }
 }
-
 
 /* Pane header (05): avatar with its ring, mode chip, model, then the meters. */
 .pane-tab .av {
@@ -5226,34 +5076,7 @@ button.search-hit:hover {
   font-size: var(--fs-s);
   line-height: 1.6;
 }
-.settled-h {
-  display: flex;
-  align-items: center;
-  gap: 0.375rem;
-  width: 100%;
-  height: var(--row);
-  padding: 0 0.5rem 0 1.125rem;
-  border-radius: var(--r);
-  color: var(--text-3);
-  font-size: var(--fs-s);
-  text-align: left;
-}
-.settled-h .icon {
-  width: 0.75rem;
-  height: 0.75rem;
-  transform: rotate(-90deg);
-  transition: transform 140ms var(--ease);
-}
-.settled-h[aria-expanded="true"] .icon {
-  transform: none;
-}
-.settled-h:hover {
-  background: var(--hover, var(--raised));
-}
-.ag.is-settled .ag-name,
-.ag.is-settled .ag-msg {
-  color: var(--text-3);
-}
+
 .brief-label {
   flex: none;
 }
@@ -5528,14 +5351,7 @@ button.search-hit:hover {
   display: flex;
   gap: 0.375rem;
 }
-.ag-act {
-  display: inline-flex;
-  align-items: center;
-  gap: 0.25rem;
-  margin-left: auto;
-  color: var(--text-3);
-  font-size: var(--t-xs);
-}
+
 .search-restore {
   display: block;
   margin-top: 0.25rem;
@@ -5547,14 +5363,6 @@ button.search-hit:hover {
   position: relative;
   z-index: 20;
   overflow: visible;
-}
-.phone-agents .ag.is-settled .ag-act {
-  grid-column: 3;
-  grid-row: 1 / 3;
-  align-self: center;
-}
-.phone-agents .ag.is-settled {
-  grid-template-columns: auto minmax(0, 1fr) auto;
 }
 
 .memory-card,
@@ -6676,11 +6484,151 @@ input[type="radio"] {
   overflow-wrap: anywhere;
 }
 
+/* ------------------------------------------- one thread list (#162) */
+
+.side-list-menu {
+  position: relative;
+  display: block;
+}
+.side-menu {
+  position: absolute;
+  z-index: 6;
+  top: calc(100% - 0.25rem);
+  right: 0;
+  min-width: 12.5rem;
+}
+.side-menu .pop-h {
+  display: block;
+}
+.side-menu .icon.is-off {
+  visibility: hidden;
+}
+.side-grp-in {
+  padding-left: 1rem;
+}
+.side-threads > .side-grp-in {
+  padding-left: 0;
+}
+.side-th,
+.side-block,
+.side-grp {
+  display: block;
+}
+/* A workspace inside a project that says more than the project's name: a
+   worktree, a named workspace. Its menu has the workspace's actions. */
+.side-ws {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  width: 100%;
+  height: 1.625rem;
+  margin-top: 0.25rem;
+  padding: 0 0.5rem;
+  border-radius: var(--r);
+  color: var(--text-2);
+  font-size: var(--t-s);
+  text-align: left;
+}
+.side-ws:hover {
+  background: var(--hover);
+}
+.side-ws .icon {
+  flex: none;
+  width: var(--i-sm);
+  height: var(--i-sm);
+  color: var(--text-3);
+}
+.side-ws-name {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.side-ws-meta {
+  min-width: 0;
+  overflow: hidden;
+  color: var(--text-3);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.side-block > .k-thread {
+  padding-left: 1.875rem;
+}
+
+/* A thread's sub-agents, as in Orca: a count that opens an indented list. */
+.side-subs {
+  display: flex;
+  align-items: center;
+  gap: 0.375rem;
+  width: 100%;
+  height: 1.5rem;
+  margin: -0.125rem 0 0.125rem;
+  padding: 0 0.5rem 0 1.25rem;
+  border-radius: var(--r-sm);
+  color: var(--text-3);
+  font-size: var(--t-xs);
+  text-align: left;
+}
+.side-subs:hover {
+  background: var(--hover);
+  color: var(--text-2);
+}
+.side-subs .cv {
+  width: 0.75rem;
+  height: 0.75rem;
+  transition: transform var(--fast) var(--ease);
+}
+.side-subs[aria-expanded="false"] .cv {
+  transform: rotate(-90deg);
+}
+.side-subs-n {
+  color: var(--work);
+}
+.side-subs-n.need {
+  color: var(--need);
+}
+.side-settled .side-subs-n {
+  color: var(--text-3);
+}
+.side-settled {
+  margin-top: 0.25rem;
+  padding-left: 0.5rem;
+}
+.side-sublist {
+  position: relative;
+  margin-left: 1rem;
+  padding-left: 0.25rem;
+}
+.side-sublist::before {
+  content: "";
+  position: absolute;
+  top: 0.125rem;
+  bottom: 0.375rem;
+  left: 0;
+  width: 1px;
+  background: var(--line-2);
+}
+.side-sublist .k-thread.is-native .k-thread-ttl {
+  color: var(--text-2);
+}
+.side-history .k-thread-ttl {
+  color: var(--text-3);
+}
+.side-rooms {
+  margin-top: 0.5rem;
+}
+.side-archived-btn {
+  gap: 0.375rem;
+}
+.side-archived-btn .num {
+  font-variant-numeric: tabular-nums;
+}
+
 /* ------------------------------------------------- grouped sidebar (#99) */
 
 .sidebar > .mx,
-.sidebar > .search,
-.sidebar > .nav {
+.sidebar > .side-new,
+.sidebar > .side-search {
   flex: none;
 }
 .side-scroll {
@@ -6690,155 +6638,16 @@ input[type="radio"] {
   scrollbar-width: none;
   padding-bottom: 0.5rem;
 }
-.side-scroll .tree {
-  padding-bottom: 0;
-}
-.sidebar .group-h {
-  flex: none;
-}
-/* A group's heading stays while its rows scroll. */
-.side-scroll {
-  margin-top: 1rem;
-}
-.side-group + .side-group,
-.side-scroll .tree + .side-group {
-  margin-top: 1rem;
-}
-.side-group > .group-h {
-  position: sticky;
-  top: 0;
-  z-index: 1;
-  margin-top: 0;
-  background: var(--chrome);
-}
-.sidebar .group-h h2 {
-  margin: 0;
-  font: inherit;
-}
-.side-add {
-  width: 1.5rem;
-  height: 1.5rem;
-  margin-left: auto;
-}
-.side-add[aria-current="page"] {
-  background: var(--sel);
-  color: var(--text);
-}
+
+
+
 .side-none {
   margin: 0;
   padding: 0.125rem 0.5rem;
   color: var(--text-3);
   font-size: var(--fs-s);
 }
-.sidebar > .needs-list {
-  flex: 0 1 auto;
-  display: flex;
-  flex-direction: column;
-  min-height: 3.5rem;
-  max-height: 30%;
-  overflow-y: auto;
-  scrollbar-width: none;
-}
-.needs-list > * {
-  flex: none;
-}
-.needs-list.quiet .group-h {
-  color: var(--text-3);
-}
-.side-watch {
-  display: flex;
-  flex: 0 1 auto;
-  flex-direction: column;
-  min-height: 6rem;
-  max-height: 34%;
-  margin: 0 -0.5rem;
-  padding: 0 0.5rem 0.25rem;
-  border-top: 1px solid var(--line);
-}
-.side-watch > .group-h {
-  margin-top: 0.375rem;
-}
-.side-watch-list {
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-  min-height: 0;
-  overflow-y: auto;
-  scrollbar-width: none;
-}
-.srow {
-  display: flex;
-  flex: none;
-  align-items: center;
-  gap: 0.5rem;
-  width: 100%;
-  height: var(--row);
-  padding: 0 0.5rem;
-  border-radius: var(--r);
-  text-align: left;
-  white-space: nowrap;
-  min-width: 0;
-}
-.srow:hover {
-  background: var(--hover);
-}
-.srow.selected {
-  background: var(--sel);
-}
-.srow-name {
-  flex: 0 1 auto;
-  min-width: 3rem;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  color: var(--text);
-}
-.srow-meta {
-  flex: 0 1 auto;
-  min-width: 0;
-  margin-left: auto;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  color: var(--text-3);
-  font-size: var(--fs-s);
-}
-.srow.needs .srow-meta {
-  color: var(--need);
-}
-.srow .sd.failed {
-  background: var(--bad);
-}
-.srow-new .icon {
-  width: 0.75rem;
-  height: 0.75rem;
-  color: var(--text-3);
-}
-.srow-new .srow-name {
-  color: var(--text-3);
-  font-size: var(--fs-s);
-}
-.settled-more .icon {
-  width: 0.875rem;
-  height: 0.875rem;
-  margin: 0 0.125rem;
-  color: var(--text-3);
-}
-.side-foot .foot-btn {
-  display: inline-flex;
-  align-items: center;
-  gap: var(--s-2);
-  height: var(--h);
-  padding: 0 var(--s-2);
-  border-radius: var(--r);
-  color: var(--text-2);
-  transition: background-color 140ms var(--ease);
-}
-.side-foot .foot-btn:hover:not(:disabled) {
-  background: var(--hover);
-  color: var(--text);
-}
-.side-foot .foot-btn:disabled {
-  opacity: 0.45;
-}
+
 .side-clients {
   white-space: nowrap;
 }
@@ -6855,11 +6664,6 @@ input[type="radio"] {
   background: var(--float);
   box-shadow: var(--shadow);
   z-index: 5;
-}
-.side-archived ul {
-  margin: 0;
-  padding: 0;
-  list-style: none;
 }
 .watch-back {
   display: flex;
@@ -6880,113 +6684,31 @@ input[type="radio"] {
   min-height: 0;
   overflow: visible;
 }
-.phone-agents .sidebar > .needs-list,
-.phone-agents .side-watch {
-  flex: none;
-  max-height: none;
-  min-height: 0;
-}
-.phone-agents .tree {
-  padding: 0;
-}
-.phone-agents .side-watch {
-  margin-top: 0.75rem;
-}
+
 .phone-agents .side-foot {
   margin-top: auto;
 }
-.phone-agents .srow,
-.phone-agents .nav-row {
-  height: 2.75rem;
+
+/* The phone's header has New and History, its tab bar the views; the list
+   keeps only its grouping button. */
+.phone-agents :is(.side-new, .side-search) {
+  display: none;
 }
-.phone-agents .search {
-  height: 2.75rem;
+.phone-agents .side-threads > .side-list-menu .k-slabel {
+  margin-top: 0;
 }
-.phone-agents .search kbd {
+.phone-agents .side-threads > .side-list-menu .k-slabel h2 {
+  visibility: hidden;
+}
+.phone-agents .side-threads > .side-list-menu .k-slabel-acts > :last-child {
   display: none;
 }
 .phone-agents .side-scroll {
   margin-top: 0;
 }
-.phone-agents .side-group > .group-h {
-  position: static;
-  margin-top: 1rem;
-  background: none;
-}
-.phone-agents .side-add {
-  width: 2.25rem;
-  height: 2.25rem;
-}
-.phone-agents .sidebar .group-h {
-  height: 2.25rem;
-}
 
 /* Collapsible groups and sub-agents (#121). */
-.group-toggle {
-  display: flex;
-  align-items: center;
-  gap: 0.375rem;
-  height: 100%;
-  color: inherit;
-  font: inherit;
-  text-align: left;
-}
-.sidebar .group-h h2 {
-  height: 100%;
-}
-.group-toggle .cv {
-  width: 0.75rem;
-  height: 0.75rem;
-  opacity: 0;
-  transition: transform 140ms var(--ease), opacity 140ms var(--ease);
-}
-.group-h:hover .cv,
-.group-toggle:focus-visible .cv {
-  opacity: 1;
-}
-.group-toggle[aria-expanded="false"] .cv {
-  opacity: 1;
-  transform: rotate(-90deg);
-}
-.group-toggle .sd {
-  width: 0.5rem;
-  height: 0.5rem;
-  border-width: 1.75px;
-}
-.side-watch.is-closed {
-  flex: none;
-  min-height: 0;
-}
-.subagents {
-  margin: 0;
-  padding: 0;
-  list-style: none;
-}
-.ag.native .sd {
-  width: 0.5rem;
-  height: 0.5rem;
-  margin: 0 0.25rem;
-  flex: none;
-  border-width: 1.75px;
-}
-.ag.native .sd.failed {
-  border-color: var(--bad);
-}
-.ag.native .ag-name {
-  max-width: 70%;
-  flex: 0 1 auto;
-  color: var(--text-2);
-  font-size: var(--fs-s);
-}
-.ag.native .ag-msg {
-  flex: none;
-  margin-left: auto;
-}
-.phone-agents .ag .ag-name {
-  grid-column: 2;
-  grid-row: 1;
-  justify-self: start;
-}
+
 .phone-agents .ag .ag-msg {
   grid-column: 2;
   grid-row: 2;
@@ -6999,64 +6721,6 @@ input[type="radio"] {
 /* A thread's row is its title. The message is on the row's hover title, so
  * the sidebar only keeps it for screen readers; the phone has no hover and a
  * second line for it. */
-.ag.thread .ag-name {
-  flex: 1 1 auto;
-  min-width: 0;
-  max-width: none;
-}
-.ag.thread .ag-msg {
-  position: absolute;
-  width: 1px;
-  height: 1px;
-  overflow: hidden;
-  clip: rect(0 0 0 0);
-}
-.ag-tail {
-  display: inline-flex;
-  flex: none;
-  align-items: center;
-  gap: 0.375rem;
-}
-.ag-tail:empty {
-  display: none;
-}
-.phone-agents .ag.thread {
-  grid-template-columns: auto minmax(0, 1fr) auto;
-}
-.phone-agents .ag.thread .ag-name {
-  max-width: 100%;
-}
-.phone-agents .ag.thread .ag-tail {
-  grid-column: 3;
-  grid-row: 1;
-}
-.phone-agents .ag.thread .ag-msg {
-  position: static;
-  width: auto;
-  height: auto;
-  clip: auto;
-}
-.phone-agents .ag.thread .ag-tail ~ .ag-msg {
-  grid-column: 2 / -1;
-}
-.phone-agents .ag.native {
-  display: flex;
-  min-height: 2.75rem;
-}
-.phone-agents .ag.native .ag-name {
-  flex: 0 1 auto;
-  max-width: none;
-  font-size: var(--t-m);
-  font-weight: 400;
-}
-.phone-agents .group-toggle {
-  min-width: 6rem;
-}
-@media (hover: none) {
-  .group-toggle .cv {
-    opacity: 1;
-  }
-}
 
 /* Installing dictation (#72). */
 .dict-install {
@@ -7290,7 +6954,6 @@ input[type="radio"] {
   border-radius: var(--r-xl) var(--r-xl) 0 0;
   padding-bottom: max(8px, env(safe-area-inset-bottom));
 }
-
 
 .context-error {
   position: fixed;
