@@ -7848,8 +7848,11 @@ input[type="radio"] {
 .pane-head .pane-tab-main {
   min-width: 0;
   padding: 0 var(--s-2);
+  overflow: hidden;
 }
+/* A narrow tab gives up the model name before the title. */
 .pane-head .pane-tab .pane-model {
+  flex: 0 100 auto;
   min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
