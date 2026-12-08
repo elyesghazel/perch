@@ -2265,6 +2265,7 @@ impl Server {
 
 #[cfg(test)]
 pub(super) mod tests {
+    use std::cell::RefCell;
     use std::os::unix::net::UnixStream;
     use std::path::Path;
     use std::sync::Arc;
@@ -2335,6 +2336,9 @@ pub(super) mod tests {
         clients: Vec<(UnixStream, Receiver<Packet>, Arc<AtomicBool>)>,
     }
 
+    /// A fresh folder for one test, removed when the test's thread ends: pass
+    /// or fail, and only after what the test owns (its server or daemon too)
+    /// is gone. `PERCH_TEST_KEEP=1` keeps it. Call it on the test's thread.
     pub fn scratch(name: &str) -> PathBuf {
         let stamp = SystemTime::now()
             .duration_since(UNIX_EPOCH)
@@ -2342,7 +2346,53 @@ pub(super) mod tests {
             .as_nanos();
         let dir = std::env::temp_dir().join(format!("perch-{name}-{}-{stamp}", std::process::id()));
         std::fs::create_dir_all(&dir).unwrap();
+        SCRATCHED.with_borrow_mut(|s| s.0.push(dir.clone()));
         dir
+    }
+
+    /// The scratch folders of one test thread.
+    struct Scratched(Vec<PathBuf>);
+
+    thread_local! {
+        static SCRATCHED: RefCell<Scratched> = const { RefCell::new(Scratched(Vec::new())) };
+    }
+
+    impl Drop for Scratched {
+        fn drop(&mut self) {
+            if std::env::var_os("PERCH_TEST_KEEP").is_some() {
+                return;
+            }
+            for dir in &self.0 {
+                // A process the test just killed may still be writing here.
+                let deadline = Instant::now() + Duration::from_secs(5);
+                while let Err(error) = std::fs::remove_dir_all(dir) {
+                    if error.kind() == std::io::ErrorKind::NotFound {
+                        break;
+                    }
+                    if Instant::now() >= deadline {
+                        eprintln!("could not remove {}: {error}", dir.display());
+                        break;
+                    }
+                    std::thread::sleep(Duration::from_millis(10));
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn a_scratch_folder_goes_with_its_test_even_when_it_fails() {
+        let (tx, rx) = mpsc::channel();
+        let test = std::thread::spawn(move || {
+            let dir = scratch("cleanup");
+            std::fs::create_dir(dir.join("nested")).unwrap();
+            std::fs::write(dir.join("nested/file"), "x").unwrap();
+            tx.send(dir).unwrap();
+            // A failure, without the panic message.
+            std::panic::resume_unwind(Box::new(()));
+        });
+        assert!(test.join().is_err());
+        let dir = rx.recv().unwrap();
+        assert_eq!(dir.exists(), std::env::var_os("PERCH_TEST_KEEP").is_some());
     }
 
     pub fn fake_preset(log: &Path) -> Preset {
