@@ -5,7 +5,7 @@ import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { automationNeedsConfirm } from "./automation-mode";
 import { Icon, type IconName } from "./icons";
-import { Button, Chip, Dialog, Pressable, RowStatus, Segmented, Select, SettingRow, SettingsGroup, useSaved } from "./ui";
+import { Button, Chip, Dialog, Pressable, RowStatus, Segmented, Select, SettingRow, SettingsGroup, Tag, useSaved } from "./ui";
 
 export const BYPASS = "bypassPermissions";
 
@@ -382,18 +382,21 @@ export function DefaultModeSettings({
 /** A schedule's or watcher's mode (#183): absent is Ask, the preset's own. */
 export type AutomationKind = "schedule" | "watcher";
 
-/** The red badge of a schedule or watcher a person let run in Auto or Bypass. */
-export function AutomationBadge({ mode }: { mode: string | null | undefined }) {
-  if (mode !== "auto" && mode !== BYPASS) return null;
-  const label = mode === BYPASS ? "Bypass" : "Auto";
+/** The red badge of a schedule or watcher a person let run in Auto or Bypass;
+ * with `ask`, a plain "Ask" tag otherwise (the Automations list). */
+export function AutomationBadge({ mode, ask }: { mode: string | null | undefined; ask?: boolean }) {
+  if (mode !== "auto" && mode !== BYPASS) {
+    return ask ? <Tag title="Asks as its preset does">Ask</Tag> : null;
+  }
+  const bypass = mode === BYPASS;
   return (
-    <span
-      className="mode-badge is-bypass"
-      title={`Runs unattended in ${label}: ${mode === BYPASS ? "every tool runs without asking" : "Claude's classifier decides what asks"}`}
+    <Tag
+      tone={bypass ? "bad" : "bad-soft"}
+      icon={<Icon name={bypass ? "shield" : "alert"} />}
+      title={`Runs unattended in ${bypass ? "Bypass" : "Auto"}: ${bypass ? "every tool runs without asking" : "Claude's classifier decides what asks"}`}
     >
-      <Icon name="alert" />
-      {label}
-    </span>
+      {bypass ? "Bypass" : "Auto"}
+    </Tag>
   );
 }
 

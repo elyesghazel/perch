@@ -1,16 +1,16 @@
-import { contextTarget, type ContextAction } from "./context-menu";
-// Scheduled agents (#26): the list with next run and enable toggle, a form to
-// create or edit one, and each schedule's run history. A run opens its pane.
-
+// Scheduled agents (#26): a row each on the Automations page with next run,
+// last run and enable switch, a form to create or edit one, and each
+// schedule's run history. A run opens its pane.
+import type { ContextAction } from "./context-menu";
 import { type FormEvent, type ReactNode, useEffect, useRef, useState } from "react";
 
 import { visible } from "./agent";
-import { Icon } from "./icons";
 import { shortTime } from "./model";
 import { parseTime, TIME_ERROR } from "./time";
 import { TimeField } from "./time-field";
 import type { PaneId, RunMeta, RunStatus, ScheduleMeta, ScheduleSpec } from "./protocol";
-import { AutomationBadge, AutomationMode } from "./modes";
+import { AutomationMode } from "./modes";
+import { AutomationRow, nearTime, type Outcome, OutcomeTag } from "./automation-row";
 import { Button, Pressable, Select } from "./ui";
 
 export interface ScheduleActions {
@@ -28,7 +28,7 @@ export interface ScheduleActions {
   open(pane: PaneId): void;
 }
 
-interface Props {
+export interface ScheduleListProps {
   schedules: ScheduleMeta[] | null;
   /** Agent presets a schedule can start. */
   presets: string[];
@@ -36,6 +36,8 @@ interface Props {
   modes: Record<string, string | null>;
   /** Each agent preset's provider. */
   providers: Record<string, string>;
+  /** Each agent preset's account colour, if it has one. */
+  colors: Record<string, string | null | undefined>;
   live: boolean;
   actions: ScheduleActions;
   /** Set to open an empty form (palette "New schedule"). */
@@ -47,9 +49,8 @@ interface Props {
   /** One schedule's detail: just its card, all runs. null: none (a watcher's
    * detail), keeping only an open form. */
   only?: number | null;
-  /** The watchers, listed above the schedules. */
-  children?: ReactNode;
 }
+type Props = ScheduleListProps;
 
 const statusLabel: Record<RunStatus, string> = {
   running: "running",
@@ -110,7 +111,9 @@ function dateTime(ms: number): string {
   return new Date(ms).toLocaleString([], { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit" });
 }
 
-export function Schedules({ schedules, presets, modes, providers, live, actions, create, onCreated, only, children, editId, onEditDone, context }: Props) {
+/** The schedules for the Automations page: an open form (`panel`), one row
+ * per schedule, and a way to open an empty form. */
+export function useSchedules({ schedules, presets, modes, providers, colors, live, actions, create, onCreated, only, editId, onEditDone, context }: Props) {
   const [editing, setEditing] = useState<ScheduleSpec | null>(null);
   const blank = (): ScheduleSpec => ({
     name: "",
@@ -129,61 +132,72 @@ export function Schedules({ schedules, presets, modes, providers, live, actions,
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [create]);
 
-  // The form opens below the watchers: bring it into view.
+  // The form opens above the list: bring it into view.
   const form = useRef<HTMLDivElement>(null);
   const open = editing !== null;
   useEffect(() => {
     if (open) form.current?.scrollIntoView({ block: "nearest" });
   }, [open]);
 
-  if (schedules === null) {
-    return <p className="empty muted">This perch has no schedules (update the daemon).</p>;
-  }
-  const shown = only === undefined ? schedules : schedules.filter((s) => s.id === only);
-  return (
-    <div className="schedules">
-      {children}
-      {only === undefined && <div className="sched-bar">
-        <span className="faint">
-          {schedules.length === 0 ? "No schedules yet." : `${schedules.length} schedule${schedules.length > 1 ? "s" : ""}`}
-        </span>
-        <Button
-          variant="primary"
-          disabled={!live || editing !== null}
-          onClick={() => setEditing(blank())}
-        >
-          <Icon name="plus" />
-          New schedule
-        </Button>
-      </div>}
-      <div ref={form}>
-        {editing && (
-          <ScheduleForm
-            initial={editing}
-            presets={presets}
-            modes={modes}
-            live={live}
-            onSave={async (spec) => {
-              const error = await actions.save(spec);
-              if (!error) setEditing(null);
-              return error;
-            }}
-            onCancel={() => setEditing(null)}
-          />
-        )}
-      </div>
-      <ul className="sched-list">
-        {shown.map((s) => (
-          <ScheduleCard key={s.id} schedule={s} provider={providers[s.preset]} live={live} actions={actions} onEdit={setEditing} detail={only === s.id} editRequested={editId === s.id} onEditDone={onEditDone} context={context} />
-        ))}
-      </ul>
+  const shown = only === undefined ? schedules ?? [] : (schedules ?? []).filter((s) => s.id === only);
+  const panel = editing && (
+    <div ref={form}>
+      <ScheduleForm
+        initial={editing}
+        presets={presets}
+        modes={modes}
+        live={live}
+        onSave={async (spec) => {
+          const error = await actions.save(spec);
+          if (!error) setEditing(null);
+          return error;
+        }}
+        onCancel={() => setEditing(null)}
+      />
     </div>
   );
+  const rows = shown.map((s) => ({
+    key: `s${s.id}`,
+    kind: "schedule" as const,
+    name: s.name,
+    node: (
+      <ScheduleRow key={`s${s.id}`} schedule={s} provider={providers[s.preset]} color={colors[s.preset]} live={live} actions={actions}
+        onEdit={setEditing} detail={only === s.id} editRequested={editId === s.id} onEditDone={onEditDone} context={context} />
+    ),
+  }));
+  return {
+    panel,
+    rows,
+    /** Opens an empty form; false while one is open or perch is away. */
+    canNew: live && editing === null,
+    startNew: () => setEditing(blank()),
+  };
 }
 
-function ScheduleCard({
+/** The last run as the list says it: "Done 02:04", "Fired 13:12 · running". */
+function lastRun(run: RunMeta | undefined): ReactNode {
+  if (!run) return <span className="faint">Never ran</span>;
+  const at = nearTime(run.started_ms);
+  const outcome = runOutcome[run.status];
+  const text = run.status === "running" || run.status === "needs_you" ? `Fired ${at} · ${outcome.word}` : `${outcome.word} ${at}`;
+  return <OutcomeTag outcome={outcome} title={run.reason ?? undefined}>{text}</OutcomeTag>;
+}
+
+const runOutcome: Record<RunStatus, Outcome> = {
+  running: { tone: "work", icon: "arc", word: "running", spin: true },
+  needs_you: { tone: "need", icon: "needCircle", word: "needs you" },
+  done: { tone: "done", icon: "doneCircle", word: "Done" },
+  failed: { tone: "bad", icon: "failCircle", word: "Failed" },
+  limit: { tone: "pause", icon: "pauseCircle", word: "Usage limit" },
+  skipped: { tone: "pause", icon: "pauseCircle", word: "Skipped" },
+};
+
+export { runOutcome };
+
+function ScheduleRow({
   schedule: s,
   provider,
+  color,
   live,
   actions,
   onEdit,
@@ -198,6 +212,7 @@ function ScheduleCard({
   context: Props["context"];
   schedule: ScheduleMeta;
   provider: string | undefined;
+  color: string | null | undefined;
   live: boolean;
   actions: ScheduleActions;
   onEdit(spec: ScheduleSpec): void;
@@ -205,6 +220,7 @@ function ScheduleCard({
   const [error, setError] = useState<string | null>(null);
   const [confirm, setConfirm] = useState(false);
   const [all, setAll] = useState(false);
+  const [opened, setOpened] = useState(false);
   async function act(p: Promise<string | null>) {
     setError(null);
     setError(await p);
@@ -226,21 +242,26 @@ function ScheduleCard({
   const { runs, next_run } = s;
   const shown = all || detail ? runs : runs.slice(0, 5);
   return (
-    <li className={`sched-card${s.enabled ? "" : " off"}`} data-schedule={s.id} tabIndex={0} ref={contextTarget(() => context(s.id, () => void edit()))}>
-      <div className="sched-head">
-        <Icon name="clock" />
-        <span className="title">{visible(s.name)}</span>
-        <AutomationBadge mode={s.permission_mode} />
-        <label className="switch">
-          <input
-            type="checkbox"
-            checked={s.enabled}
-            disabled={!live}
-            onChange={(e) => void act(actions.enable(s.id, e.target.checked, s.rev ?? 0))}
-          />
-          <span>{s.enabled ? "On" : "Off"}</span>
-        </label>
-      </div>
+    <AutomationRow
+      kind="schedule"
+      id={s.id}
+      icon="clock"
+      title={visible(s.name)}
+      sub={describeCron(s.cron)}
+      preset={visible(s.preset)}
+      provider={provider}
+      color={color}
+      cwd={visible(s.cwd)}
+      mode={s.permission_mode}
+      next={s.enabled ? (next_run ? `Next ${nearTime(next_run)}` : "No next run") : "Paused"}
+      last={lastRun(runs[0])}
+      enabled={s.enabled}
+      switchDisabled={!live}
+      onEnable={(on) => void act(actions.enable(s.id, on, s.rev ?? 0))}
+      open={opened || detail}
+      onOpen={setOpened}
+      context={() => context(s.id, () => void edit())}
+    >
       <p className="sched-when">
         <span>{describeCron(s.cron)}</span>
         <span className="faint">
@@ -294,7 +315,7 @@ function ScheduleCard({
           {all ? "Fewer runs" : `All ${runs.length} runs`}
         </Pressable>
       )}
-    </li>
+    </AutomationRow>
   );
 }
 

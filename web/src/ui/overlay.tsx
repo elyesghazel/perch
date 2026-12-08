@@ -1,8 +1,8 @@
 // Things that sit above the page (#109): dialogs and sheets, popovers and
 // menus, toasts, tooltips and tabs. Menus are the base for context menus (#108).
 
-import { type ComponentPropsWithRef, type KeyboardEvent, type ReactNode, useEffect } from "react";
-import { type PressProps, Pressable } from "./button.tsx";
+import { type ComponentPropsWithRef, type KeyboardEvent, type ReactNode, useEffect, useRef, useState } from "react";
+import { Button, type ButtonVariant, type PressProps, Pressable } from "./button.tsx";
 import { cx } from "./cx.ts";
 
 /** A modal panel over a scrim; on a phone the same panel is a sheet. With a
@@ -84,6 +84,51 @@ export function MenuItem({ danger, hint, className, children, ...rest }: PressPr
       {children}
       {hint && <span className="r menu-key" aria-hidden="true">{hint}</span>}
     </Pressable>
+  );
+}
+
+/** A button that opens a menu under it; a press outside or Esc closes it.
+ * `children` gets `close` to call once an item ran. */
+export function MenuButton({ label, content, variant, align = "end", className, disabled, children }: {
+  /** Names the button and its menu. */
+  label: string;
+  /** What the button shows. */
+  content: ReactNode;
+  variant?: ButtonVariant;
+  /** Which edge of the button the menu lines up with. */
+  align?: "start" | "end";
+  className?: string;
+  disabled?: boolean;
+  children(close: () => void): ReactNode;
+}) {
+  const [open, setOpen] = useState(false);
+  const box = useRef<HTMLSpanElement>(null);
+  useEffect(() => {
+    if (!open) return;
+    const away = (e: PointerEvent) => {
+      if (box.current && !box.current.contains(e.target as Node)) setOpen(false);
+    };
+    const esc = (e: globalThis.KeyboardEvent) => {
+      if (e.key === "Escape") setOpen(false);
+    };
+    document.addEventListener("pointerdown", away);
+    document.addEventListener("keydown", esc);
+    return () => {
+      document.removeEventListener("pointerdown", away);
+      document.removeEventListener("keydown", esc);
+    };
+  }, [open]);
+  return (
+    <span className={cx("k-menubtn", className)} ref={box}>
+      <Button variant={variant} aria-haspopup="menu" aria-expanded={open} aria-label={label} disabled={disabled} onClick={() => setOpen(!open)}>
+        {content}
+      </Button>
+      {open && (
+        <Menu label={label} className={cx("k-menubtn-pop", align === "start" && "is-start")}>
+          {children(() => setOpen(false))}
+        </Menu>
+      )}
+    </span>
   );
 }
 

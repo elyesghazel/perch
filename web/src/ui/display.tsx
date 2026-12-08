@@ -69,6 +69,22 @@ export function Skeleton({ lines = 3, label = "Loading" }: { lines?: number; lab
   );
 }
 
+/** A short label in a thin outline: a mode, a kind. `bad` is filled red, for
+ * what runs without asking; `bad-soft` is a red tint of the same warning. */
+export function Tag({ tone, icon, title, children }: {
+  tone?: "bad" | "bad-soft";
+  icon?: ReactNode;
+  title?: string;
+  children: ReactNode;
+}) {
+  return (
+    <span className={cx("k-tag", tone && `is-${tone}`)} title={title}>
+      {icon}
+      {children}
+    </span>
+  );
+}
+
 export function Kbd({ children }: { children: ReactNode }) {
   return <kbd>{children}</kbd>;
 }

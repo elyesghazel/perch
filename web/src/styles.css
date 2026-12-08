@@ -4572,6 +4572,117 @@ button.search-hit:hover {
   }
 }
 
+/* Settings as a page in the shell (06, #162): the sections take the
+   sidebar's place under the top bar, the section reads as one column of
+   cards. A press on the top bar leaves it like Esc does. */
+.backdrop:has(> .app-settings) {
+  padding: 0;
+  background: transparent;
+  animation: none;
+}
+.dialog.app-settings {
+  position: fixed;
+  inset: var(--h-bar) 0 2.25rem;
+  width: auto;
+  max-height: none;
+  border-radius: 0;
+  background: var(--canvas);
+  box-shadow: none;
+  animation: none;
+}
+.app-settings > div {
+  padding: 0;
+}
+.app-settings .set-head {
+  display: none;
+  margin: 0;
+}
+.app-settings .set-body {
+  grid-template-columns: 16rem minmax(0, 1fr);
+  margin: 0;
+}
+.app-settings .set-side {
+  gap: var(--s-1);
+  padding: var(--s-3);
+  background: var(--chrome);
+}
+.set-leave {
+  display: flex;
+  align-items: center;
+  gap: var(--s-2);
+  min-height: var(--h-lg);
+  margin-bottom: var(--s-2);
+  padding: 0 var(--s-2);
+  border-radius: var(--r);
+  color: var(--text-2);
+  font-size: var(--fs);
+}
+.set-leave:hover {
+  background: var(--hover);
+  color: var(--text);
+}
+.set-leave > span {
+  flex: 1;
+  text-align: left;
+}
+.set-leave .icon {
+  width: var(--i);
+  height: var(--i);
+}
+.app-settings .set-search {
+  margin-bottom: var(--s-2);
+}
+.app-settings .set-nav button {
+  gap: var(--s-3);
+  min-height: var(--h-lg);
+  padding: 0 var(--s-2);
+  font-size: var(--fs);
+}
+.app-settings .set-nav .icon {
+  width: var(--i);
+  height: var(--i);
+}
+.app-settings .set-main {
+  padding: var(--s-8) 2.5rem 3rem;
+}
+.app-settings .set-main > * {
+  max-width: 48rem;
+}
+.app-settings .set-main h3 {
+  margin: 0 0 var(--s-2);
+  font-size: var(--t-xl);
+  font-weight: 600;
+}
+.set-desc {
+  margin: 0 0 var(--s-2);
+  color: var(--text-2);
+  font-size: var(--fs);
+  line-height: 1.5;
+}
+@media (max-width: 720px), (pointer: coarse) and (max-height: 500px) {
+  .dialog.app-settings {
+    inset: 0;
+  }
+  .app-settings .set-head {
+    display: flex;
+    height: var(--h-bar);
+    border-bottom: 0;
+  }
+  .app-settings .set-head h2 {
+    font-size: var(--t-2xl);
+    font-weight: 600;
+  }
+  .set-leave {
+    display: none;
+  }
+  .app-settings .set-side {
+    background: transparent;
+  }
+  .app-settings .set-main {
+    padding: 0 var(--s-4) 3rem;
+  }
+}
+
 /* Permission modes (21-23): the picker, the Bypass confirm and red badge. */
 .mode-pick {
   position: relative;
@@ -5395,6 +5506,301 @@ button.search-hit:hover {
   font: inherit;
 }
 
+/* Automations (10, #162): a head with one New button, a filter by kind,
+   one card of rows and the last day's runs. */
+.automations {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  padding: var(--s-8) var(--s-8) 3rem;
+}
+.automations > * {
+  max-width: 64rem;
+  margin-inline: auto;
+}
+.automations > * + * {
+  margin-top: var(--s-4);
+}
+.auto-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: var(--s-4);
+}
+.auto-head h1 {
+  margin: 0;
+  font-size: var(--t-2xl);
+  font-weight: 600;
+}
+.auto-head p {
+  margin: var(--s-2) 0 0;
+  color: var(--text-2);
+  font-size: var(--fs);
+}
+.auto-head .button {
+  height: var(--h-lg);
+  padding-inline: var(--s-4);
+}
+.auto-bar .auto-new-short {
+  display: none;
+}
+.auto-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--s-4);
+}
+.auto-bar-note {
+  color: var(--text-2);
+  font-size: var(--t-s);
+}
+.auto-row-head {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto auto;
+  align-items: center;
+  gap: var(--s-3);
+  padding-right: var(--s-3);
+}
+.auto-row-main {
+  display: grid;
+  grid-template-columns: 1.75rem minmax(0, 1fr) minmax(0, 12rem) 5.5rem minmax(0, 12rem);
+  align-items: center;
+  gap: var(--s-3);
+  min-height: 4rem;
+  padding: var(--s-3) 0 var(--s-3) var(--s-4);
+  text-align: left;
+}
+.auto-row-head:hover {
+  background: var(--hover);
+}
+.auto-row-ic {
+  display: grid;
+  place-items: center;
+  width: 1.75rem;
+  height: 1.75rem;
+  border-radius: var(--r);
+  background: var(--raised-2);
+  color: var(--text-2);
+}
+.auto-row-ic .icon {
+  width: var(--i);
+  height: var(--i);
+}
+.auto-row-text,
+.auto-row-state {
+  display: grid;
+  gap: 2px;
+  min-width: 0;
+}
+.auto-row-text b {
+  overflow: hidden;
+  font-weight: 500;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.auto-row-sub,
+.auto-row-next {
+  overflow: hidden;
+  color: var(--text-2);
+  font-size: var(--t-s);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.auto-row-agent {
+  display: flex;
+  align-items: center;
+  gap: var(--s-2);
+  min-width: 0;
+  color: var(--text-2);
+  font-size: var(--t-s);
+}
+.auto-row-where {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.auto-row-last {
+  display: flex;
+  min-width: 0;
+  overflow: hidden;
+  font-size: var(--t-s);
+}
+.auto-row-last .k-st {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.auto-row-mode {
+  display: flex;
+}
+.auto-row.is-off .auto-row-main > :not(.auto-row-state),
+.auto-row.is-off .auto-row-next {
+  opacity: 0.55;
+}
+.auto-row.is-open .auto-row-head {
+  background: var(--hover);
+}
+.auto-row-body {
+  display: grid;
+  gap: var(--s-2);
+  padding: var(--s-3) var(--s-4) var(--s-4) 3.75rem;
+  border-top: 1px solid var(--line);
+}
+.auto-row-body p {
+  margin: 0;
+}
+.auto-row-body .actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--s-2);
+}
+.auto-row-body .runs {
+  margin-top: 0;
+}
+.auto-runs {
+  margin-top: var(--s-6);
+}
+.auto-runs-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  padding: 0 var(--s-1) var(--s-2);
+}
+.auto-runs-head h2 {
+  margin: 0;
+  font-size: var(--t-l);
+  font-weight: 600;
+}
+.auto-runs-head span {
+  color: var(--text-2);
+  font-size: var(--t-s);
+}
+.auto-run {
+  display: grid;
+  grid-template-columns: var(--i) minmax(0, 14rem) minmax(0, 1fr) auto;
+  align-items: center;
+  gap: var(--s-3);
+  width: 100%;
+  min-height: 2.75rem;
+  padding: 0 var(--s-4);
+  text-align: left;
+}
+button.auto-run:hover {
+  background: var(--hover);
+}
+.auto-run b {
+  overflow: hidden;
+  font-weight: 500;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.auto-run-text {
+  overflow: hidden;
+  color: var(--text-2);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.auto-run-time {
+  color: var(--text-2);
+  font-size: var(--t-s);
+  font-variant-numeric: tabular-nums;
+}
+/* Narrow desktops: the folder and account move under the title. */
+@media (max-width: 64rem) {
+  .auto-row-main {
+    grid-template-columns: 1.75rem minmax(0, 1fr) 5.5rem minmax(0, 11rem);
+  }
+  .auto-row-agent {
+    display: none;
+  }
+}
+/* Phones (10): each row stacks title, trigger, then account, mode and state. */
+@media (max-width: 720px), (pointer: coarse) and (max-height: 500px) {
+  .automations {
+    padding: var(--s-3) var(--s-4) 3rem;
+  }
+  .auto-head,
+  .auto-bar-note {
+    display: none;
+  }
+  /* The kinds and New share one line inside the gutter; with long counts
+     the kinds scroll instead of pushing New off the screen. */
+  .auto-bar {
+    gap: var(--s-2);
+  }
+  .auto-bar > .k-navtabs {
+    min-width: 0;
+    overflow-x: auto;
+    scrollbar-width: none;
+  }
+  .auto-bar .auto-new-short {
+    display: inline-flex;
+    flex: none;
+  }
+  .auto-bar .auto-new-short > .button {
+    padding-inline: var(--s-2);
+  }
+  .automations > .auto-head + .auto-bar {
+    margin-top: 0;
+  }
+  .auto-row-head {
+    position: relative;
+    grid-template-columns: minmax(0, 1fr);
+    padding: 0;
+  }
+  .auto-row-main {
+    grid-template-columns: 1.75rem auto auto minmax(0, 1fr);
+    gap: var(--s-2) var(--s-3);
+    padding: var(--s-3) var(--s-4);
+  }
+  .auto-row-ic {
+    grid-row: 1 / 3;
+    align-self: start;
+  }
+  .auto-row-text {
+    grid-column: 2 / -1;
+    padding-right: 3.5rem;
+  }
+  .auto-row-agent,
+  .auto-row-mode,
+  .auto-row-state {
+    grid-row: 2;
+  }
+  .auto-row-agent {
+    display: flex;
+    grid-column: 2;
+  }
+  .auto-row-preset {
+    display: none;
+  }
+  .auto-row-mode {
+    grid-column: 3;
+  }
+  .auto-row-state {
+    grid-column: 4;
+    justify-items: end;
+  }
+  .auto-row-next {
+    display: none;
+  }
+  .auto-row-switch {
+    position: absolute;
+    top: var(--s-3);
+    right: var(--s-4);
+  }
+  .auto-row-more {
+    display: none;
+  }
+  .auto-row-body {
+    padding: var(--s-3) var(--s-4) var(--s-4);
+  }
+  .auto-run {
+    grid-template-columns: var(--i) minmax(0, 1fr) auto;
+  }
+  .auto-run-text {
+    display: none;
+  }
+}
+
 /* Above the schedules (#99); alone in a watcher's detail. */
 .watchers:not(:last-child) {
   margin-bottom: 1.25rem;
@@ -6015,15 +6421,44 @@ input[type="radio"] {
 .prov {
   display: grid;
   gap: 0.75rem;
-  padding: 0.5rem 0 0.75rem;
+  padding: 0 0 var(--s-4);
+}
+.prov > .k-group-t {
+  margin-bottom: calc(-1 * var(--s-2));
 }
 .prov-card {
+  --bgc: var(--card);
   display: grid;
   gap: 0.5rem;
-  padding: 0.75rem;
-  border: 1px solid var(--line);
-  border-radius: var(--r);
-  background: var(--raised);
+  padding: 0.75rem var(--s-4);
+  border-radius: var(--r-lg);
+  background: var(--card);
+  box-shadow: inset 0 0 0 1px var(--line), var(--card-shadow);
+}
+/* An account (06): its head, then colour and details under a hairline. */
+.prov-acct {
+  gap: 0;
+  padding: 0;
+}
+.prov-acct > .prov-head {
+  padding: var(--s-3) var(--s-4);
+}
+.prov-body {
+  display: grid;
+  gap: var(--s-3);
+  padding: var(--s-3) var(--s-4);
+  border-top: 1px solid var(--line);
+}
+.prov-body > p {
+  margin: 0;
+}
+.prov-label {
+  margin-right: var(--s-2);
+  color: var(--text-2);
+  font-size: var(--fs-s);
+}
+.prov-title b {
+  font-weight: 600;
 }
 .prov-head {
   display: flex;

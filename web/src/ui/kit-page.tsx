@@ -8,7 +8,7 @@ import {
   AccountDot, ActivityRow, GroupRow, ListCard, NavTabs, ProviderAvatar, SectionLabel, StatusTag, ThreadRow,
   Badge, Button, ButtonLink, Card, Checkbox, Chip, Count, Dialog, EmptyState, Field, IconButton, Input, Kbd, ListRow, Menu,
   MenuItem, MenuSeparator, Popover, Pressable, RadioCard, RingAvatar, RowStatus, Segmented, Select, SettingRow,
-  SettingsGroup, Skeleton, SwitchRow, Tabs, Textarea, Toast, Toggle, Tooltip,
+  SettingsGroup, Skeleton, SwitchRow, Tabs, Tag, Textarea, Toast, Toggle, Tooltip, MenuButton,
 } from "./index.ts";
 import tokens from "./tokens.css?raw";
 
@@ -173,6 +173,11 @@ function Components({ id }: { id: string }) {
             <MenuItem loading>Loading</MenuItem>
           </Popover>
         </div>
+        <Line label="menu button">
+          <MenuButton label="New automation" variant="primary" content={<><Icon name="plus" />New automation</>}>
+            {(close) => <MenuItem onClick={close}><Icon name="clock" />New schedule</MenuItem>}
+          </MenuButton>
+        </Line>
         <Line label="tooltip (hover or focus)">
           <Tooltip text="Opens the palette"><Button>Hover me</Button></Tooltip>
         </Line>
@@ -253,6 +258,11 @@ function Components({ id }: { id: string }) {
           <StatusTag tone="done" icon={<Icon name="doneCircle" />}>Done</StatusTag>
           <StatusTag tone="bad" icon={<Icon name="failCircle" />}>Failed</StatusTag>
           <StatusTag tone="pause" icon={<Icon name="pauseCircle" />}>15:40</StatusTag>
+        </Line>
+        <Line label="Tags">
+          <Tag>Ask</Tag>
+          <Tag tone="bad-soft" icon={<Icon name="alert" />}>Auto</Tag>
+          <Tag tone="bad" icon={<Icon name="shield" />}>Bypass</Tag>
         </Line>
         <Line label="Avatars">
           <ProviderAvatar mark={<ProviderMark provider="claude" />} color="#0090ff" label="Claude, Work" />

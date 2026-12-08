@@ -16,7 +16,7 @@ export function SettingsGroup({ title, note, children }: { title?: string; note?
         </h4>
       )}
       {note && <p className="k-group-note">{note}</p>}
-      {children}
+      <div className="k-group-card">{children}</div>
     </div>
   );
 }
