@@ -58,8 +58,10 @@ export function ModelPicker({ accounts: given, preset, provider, choice, named, 
   const [error, setError] = useState<string | null>(null);
   const box = useRef<HTMLSpanElement>(null);
   const pop = useRef<HTMLDivElement>(null);
-  // Shift the list left by what it runs past the window's right edge.
-  const [shift, setShift] = useState(0);
+  // Where the list fits (#174): up or down, as high as the room there, moved
+  // sideways to stay inside the window. Measured before the first paint.
+  const [place, setPlace] = useState<{ up: boolean; max: number; shift: number } | null>(null);
+  const [resized, setResized] = useState(0);
 
   useEffect(() => {
     if (!open) return;
@@ -77,15 +79,15 @@ export function ModelPicker({ accounts: given, preset, provider, choice, named, 
     };
   }, [open]);
 
-  useLayoutEffect(() => {
-    if (!open || !pop.current) {
-      setShift(0);
-      return;
-    }
-    // Measured before any shift: the shift resets when the list closes.
-    const r = pop.current.getBoundingClientRect();
-    const over = r.right - (document.documentElement.clientWidth - 8);
-    if (over > 0) setShift(Math.min(over, Math.max(0, r.left - 8)));
+  useEffect(() => {
+    if (!open) return;
+    const again = () => setResized((n) => n + 1);
+    window.addEventListener("resize", again);
+    window.visualViewport?.addEventListener("resize", again);
+    return () => {
+      window.removeEventListener("resize", again);
+      window.visualViewport?.removeEventListener("resize", again);
+    };
   }, [open]);
 
   // No account known (an older daemon): the provider's Default still shows.
@@ -125,6 +127,43 @@ export function ModelPicker({ accounts: given, preset, provider, choice, named, 
   // Several accounts: one list open at a time, the picked account's first.
   const [expanded, setExpanded] = useState<string | null>(null);
   const openKey = expanded ?? (account ? key(account) : null);
+  useLayoutEffect(() => {
+    const el = pop.current;
+    const chip = box.current;
+    if (!open || !el || !chip) {
+      setPlace(null);
+      return;
+    }
+    const edge = 8;
+    const gap = 6;
+    const r = chip.getBoundingClientRect();
+    const vw = document.documentElement.clientWidth;
+    // The visible band: the window, cut to the first ancestor that scrolls
+    // or clips (it ends above a status bar or a phone's tab bar).
+    let top = 0;
+    let bottom = window.visualViewport?.height ?? window.innerHeight;
+    for (let p = chip.parentElement; p && p !== document.body; p = p.parentElement) {
+      if (getComputedStyle(p).overflowY !== "visible") {
+        const c = p.getBoundingClientRect();
+        top = Math.max(top, c.top);
+        bottom = Math.min(bottom, c.bottom);
+        break;
+      }
+    }
+    const roomBelow = bottom - r.bottom - gap - edge;
+    const roomAbove = r.top - top - gap - edge;
+    const need = el.scrollHeight;
+    // The side asked for while the list fits there, else the roomier one.
+    const up = below ? need > roomBelow && roomAbove > roomBelow : !(need > roomAbove && roomBelow > roomAbove);
+    const max = Math.max(160, Math.floor(up ? roomAbove : roomBelow));
+    const w = el.getBoundingClientRect().width;
+    // Opened up it hangs from the chip's right edge, down from its left.
+    const left = up ? r.right - w : r.left;
+    let shift = Math.max(0, left + w - (vw - edge));
+    if (left - shift < edge) shift = left - edge;
+    setPlace({ up, max, shift });
+  }, [open, expanded, below, resized]);
+
   // "Other model id" is for the account whose list is open.
   const target = accounts.find((a) => key(a) === openKey) ?? account;
   const targetName = target ? accountName(target) : who;
@@ -212,8 +251,12 @@ export function ModelPicker({ accounts: given, preset, provider, choice, named, 
       {open && (
         <div
           ref={pop}
-          className={`pop mode-pop model-pop${below ? "" : " up"}`}
-          style={shift ? { transform: `translateX(-${shift}px)` } : undefined}
+          className={`pop mode-pop model-pop${(place ? place.up : !below) ? " up" : ""}`}
+          style={
+            place
+              ? { maxHeight: `min(32rem, ${place.max}px)`, transform: place.shift ? `translateX(${-place.shift}px)` : undefined }
+              : undefined
+          }
           role="listbox"
           aria-label="Model"
         >
