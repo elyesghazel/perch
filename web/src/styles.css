@@ -781,6 +781,9 @@ code {
   display: flex;
   min-height: 0;
   min-width: 0;
+  /* A pane shorter than its head, banner and composer would spill them over
+   * the status bar, and under the full-page settings they show through. */
+  overflow: hidden;
 }
 .layout[hidden] {
   display: none;
