@@ -931,6 +931,27 @@ mod tests {
     }
 
     #[test]
+    fn a_scheduled_runs_mode_switched_by_hand_does_not_outlive_the_daemon() {
+        let mut h = harness("sched-mode-hand", true);
+        let id = add(&mut h, "keep", "0 8 * * *", "persist");
+        at(&mut h, T0);
+        wait_status(&mut h, id, RunStatus::Done);
+        let pane = runs(&h, id).pop().unwrap().pane.unwrap();
+        h.server.agent_set_mode(pane, "auto", false).unwrap();
+        let agent = h.server.panes[&pane].agent.as_deref().unwrap();
+        assert_eq!(agent.spec.permission_mode, "auto", "for this daemon");
+        let h = h.restart();
+        let agent = h
+            .server
+            .panes
+            .values()
+            .find_map(|p| p.agent.as_deref())
+            .unwrap();
+        assert_eq!(agent.spec.permission_mode, "default", "its preset's again");
+        assert!(!agent.spec.chosen_mode);
+    }
+
+    #[test]
     fn a_run_waits_for_approval_in_the_inbox_and_blocks_the_next() {
         let mut h = harness("sched-ask", false);
         let id = add(&mut h, "ask", "*/5 * * * *", "touch made.txt");

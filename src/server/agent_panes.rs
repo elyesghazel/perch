@@ -160,6 +160,16 @@ impl Server {
         spec
     }
 
+    /// Whether thread `id` was started by a watcher or a schedule.
+    fn automation_agent(&self, id: &str) -> bool {
+        self.watcher_agent(id)
+            || self
+                .schedules
+                .runs
+                .iter()
+                .any(|run| run.agent.as_deref() == Some(id))
+    }
+
     /// Whether the folder `spec` runs in is trusted, read fresh from disk.
     pub(super) fn folder_trusted(&mut self, spec: &AgentSpec) -> bool {
         self.trust.reload();
@@ -363,8 +373,13 @@ impl Server {
         agent.spec = spec;
         agent.memory.drop_candidate();
         let id = agent.id.clone();
+        let watcher_managed = agent.links.watcher_managed;
+        // A watcher's or a schedule's pane switched by hand keeps the mode
+        // for this daemon only: after a restart it runs in its preset's
+        // again. Opting automations into Auto or Bypass is #183's.
+        let picked = !(watcher_managed || self.automation_agent(&id));
         if let Some(store) = self.store.as_mut() {
-            store.set_mode(&id, mode);
+            store.set_mode(&id, mode, picked);
         }
         self.agent_emit(
             pane,

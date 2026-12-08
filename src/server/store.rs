@@ -522,10 +522,12 @@ impl Store {
 
     /// The permission mode a client switched `agent` to (#62). A restored
     /// agent keeps it while its preset is still there (#137).
-    pub fn set_mode(&mut self, agent: &str, mode: &str) {
+    /// `picked`: the mode comes back after a restart (#137); otherwise the
+    /// thread's preset decides again.
+    pub fn set_mode(&mut self, agent: &str, mode: &str, picked: bool) {
         let result = self.db.execute(
-            "UPDATE agents SET permission_mode = ?2, mode_chosen = 1 WHERE id = ?1",
-            params![agent, mode],
+            "UPDATE agents SET permission_mode = ?2, mode_chosen = ?3 WHERE id = ?1",
+            params![agent, mode, picked],
         );
         self.check("saving a permission mode", result);
     }
@@ -1183,7 +1185,10 @@ mod tests {
         };
         store.add_agent("picked", "claude-agent", &picked, 2);
         store.add_agent("switched", "claude-agent", &spec(), 3);
-        store.set_mode("switched", "auto");
+        store.set_mode("switched", "auto", true);
+        // A watcher's pane switched by hand: not picked for good.
+        store.add_agent("watched", "claude-agent", &spec(), 4);
+        store.set_mode("watched", "auto", false);
         drop(store);
         let mut store = Store::open(&path).unwrap();
         let modes: Vec<_> = store
@@ -1197,6 +1202,7 @@ mod tests {
                 ("preset".into(), "default".into(), false),
                 ("picked".into(), "bypassPermissions".into(), true),
                 ("switched".into(), "auto".into(), true),
+                ("watched".into(), "auto".into(), false),
             ]
         );
         drop(store);
