@@ -155,6 +155,9 @@ for line in sys.stdin:
     elif kind == "user":
         text = message["message"]["content"]
         record({"prompt": text})
+        if isinstance(text, list):
+            # Text and image blocks (#181): the text block is the prompt.
+            text = next(b["text"] for b in text if b.get("type") == "text")
         if held:
             # A message during a held turn joins it, as Claude takes one (#80).
             held = False

@@ -181,7 +181,10 @@ for line in sys.stdin:
         if params["threadId"] != thread:
             fail("turn for another thread")
         for part in params["input"]:
-            need(part, "type", "text", "text_elements")
+            if part.get("type") == "localImage":
+                need(part, "type", "path")  # an image Codex reads itself (#181)
+            else:
+                need(part, "type", "text", "text_elements")
         if params.get("effort", "medium") not in ("minimal", "low", "medium", "high", "xhigh"):
             fail(f"effort {params.get('effort')!r}")
         text = params["input"][0]["text"]

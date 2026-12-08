@@ -933,6 +933,7 @@ mod tests {
                     confirm_bypass: false,
                     continue_from: None,
                     chat: None,
+                    attachments: Vec::new(),
                 },
             )
             .unwrap();

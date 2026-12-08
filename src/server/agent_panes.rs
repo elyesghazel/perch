@@ -17,7 +17,7 @@ use crate::proto::{
 use crate::transport;
 
 use super::ClientId;
-use super::agent::{self, AgentPane, AgentSpec, Line, Typed};
+use super::agent::{self, AgentPane, AgentSpec, Line, PromptImage, Typed};
 use super::files::AgentFolder;
 use super::profiles::{Binding, Profile};
 use super::session::Session;
@@ -1177,7 +1177,7 @@ impl Server {
     /// handing over to each other until the user speaks again (#36).
     pub fn agent_prompt(&mut self, pane: PaneId, text: &str) -> Result<(), String> {
         self.room_stop(pane);
-        self.send_agent_prompt(pane, text, None, None, false)
+        self.send_agent_prompt(pane, text, None, None, false, Vec::new())
     }
 
     /// `perch send` from a shell outside every pane: the user's words, so
@@ -1185,7 +1185,7 @@ impl Server {
     /// else changes from `agent_prompt`.
     pub(super) fn outside_agent_prompt(&mut self, pane: PaneId, text: &str) -> Result<(), String> {
         self.room_stop(pane);
-        self.send_agent_prompt(pane, text, None, None, true)
+        self.send_agent_prompt(pane, text, None, None, true, Vec::new())
     }
 
     pub(super) fn user_agent_prompt(&mut self, pane: PaneId, text: &str) -> Result<(), String> {
@@ -1199,19 +1199,68 @@ impl Server {
         title_input: &str,
     ) -> Result<(), String> {
         self.room_stop(pane);
-        self.send_agent_prompt(pane, prompt, Some(true), Some(title_input), true)
+        self.send_agent_prompt(
+            pane,
+            prompt,
+            Some(true),
+            Some(title_input),
+            true,
+            Vec::new(),
+        )
     }
 
     /// A handoff brief a person sends on: it gets the folder's memory, but an
     /// agent wrote it, so nothing in it is saved.
     pub(super) fn brief_agent_prompt(&mut self, pane: PaneId, text: &str) -> Result<(), String> {
         self.room_stop(pane);
-        self.send_agent_prompt(pane, text, Some(false), None, false)
+        self.send_agent_prompt(pane, text, Some(false), None, false, Vec::new())
     }
 
     /// Start or add to a turn, leaving the room as it is.
     pub(super) fn send_prompt(&mut self, pane: PaneId, text: &str) -> Result<(), String> {
-        self.send_agent_prompt(pane, text, None, None, false)
+        self.send_agent_prompt(pane, text, None, None, false, Vec::new())
+    }
+
+    /// The first prompt of a new task with files (#181): they move from the
+    /// staging folder into the agent's uploads folder, the prompt names their
+    /// paths as the thread composer does, and images go along as images.
+    pub(super) fn new_task_files(
+        &mut self,
+        pane: PaneId,
+        device: Option<&str>,
+        ids: &[String],
+        text: Option<&str>,
+    ) -> Result<(), String> {
+        let folder = self.agent_folder(pane).ok_or("not an agent pane")?;
+        let dir = folder.dir.ok_or("this agent has no folder")?;
+        let placed = self.staging.place(device, ids, &dir, &folder.agent)?;
+        let words = text.unwrap_or("").trim_end();
+        let note = std::iter::once("Attached files:".to_string())
+            .chain(placed.iter().map(|p| format!("- {}", p.path.display())))
+            .collect::<Vec<_>>()
+            .join("\n");
+        let prompt = match words.trim().is_empty() {
+            true => note,
+            false => format!("{words}\n\n{note}"),
+        };
+        let images = placed
+            .into_iter()
+            .filter_map(|p| {
+                p.image.map(|mime| PromptImage {
+                    path: p.path,
+                    mime,
+                    data: p.data.map(Arc::new),
+                })
+            })
+            .collect();
+        let title = if words.trim().is_empty() {
+            prompt.as_str()
+        } else {
+            words
+        };
+        let title = title.to_owned();
+        self.room_stop(pane);
+        self.send_agent_prompt(pane, &prompt, Some(true), Some(&title), true, images)
     }
 
     /// `person`: sent by a client outside panes; true when the words are theirs.
@@ -1223,6 +1272,7 @@ impl Server {
         person: Option<bool>,
         title_input: Option<&str>,
         replies: bool,
+        images: Vec<PromptImage>,
     ) -> Result<(), String> {
         self.active_agent_mut(pane)?;
         if text.trim().is_empty() {
@@ -1240,7 +1290,7 @@ impl Server {
         };
         let agent = self.agent_mut(pane)?;
         let parked = agent.limit.is_some();
-        let event = agent.prompt_with_context(text, &context, replies)?;
+        let event = agent.prompt_with_images(text, &context, replies, images)?;
         if let Some(own_words) = person {
             self.memory_track(pane, folder, context, text, own_words);
         }
@@ -2396,6 +2446,7 @@ pub(super) mod tests {
                         confirm_bypass: false,
                         continue_from: None,
                         chat: None,
+                        attachments: Vec::new(),
                     },
                 )
                 .unwrap();
@@ -3729,6 +3780,7 @@ pub(super) mod tests {
             confirm_bypass: false,
             continue_from: None,
             chat: None,
+            attachments: Vec::new(),
         };
         assert!(h.server.command(7, new_agent).is_err());
         assert_eq!(h.server.panes.len(), 1, "no agent was started");
@@ -4194,6 +4246,7 @@ pub(super) mod tests {
                 confirm_bypass: false,
                 continue_from: None,
                 chat: None,
+                attachments: Vec::new(),
             };
             let none = h.server.command(0, new(None)).unwrap_err();
             assert!(none.contains("needs a folder"), "{none}");

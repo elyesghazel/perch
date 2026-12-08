@@ -85,7 +85,8 @@ pub(super) struct Codex {
     calls: HashMap<String, Call>,
     /// The thread exists: prompts go out as `turn/start` at once.
     ready: bool,
-    queued: VecDeque<String>,
+    /// Prompts waiting, each with the images that go along (#181).
+    queued: VecDeque<(String, Vec<PathBuf>)>,
     /// A `turn/start` went out or a turn runs: further prompts wait in
     /// `queued` until `turn/completed`.
     turn_active: bool,
@@ -387,11 +388,15 @@ impl AgentPane {
     /// A turn's params. The model and effort go with every turn, so a
     /// switch in a client (#77) takes effect on the next turn without a
     /// restart.
-    fn codex_turn_params(&self, thread: String, text: &str) -> Value {
-        let mut params = json!({
-            "threadId": thread,
-            "input": [{"type": "text", "text": text, "text_elements": []}],
-        });
+    fn codex_turn_params(&self, thread: String, text: &str, images: &[PathBuf]) -> Value {
+        let mut input = vec![json!({"type": "text", "text": text, "text_elements": []})];
+        // Codex reads and sizes a local image itself (#181).
+        input.extend(
+            images
+                .iter()
+                .map(|path| json!({"type": "localImage", "path": path})),
+        );
+        let mut params = json!({"threadId": thread, "input": input});
         if let Some(model) = &self.spec.model {
             params["model"] = model.clone().into();
         }
@@ -401,7 +406,7 @@ impl AgentPane {
         params
     }
 
-    fn codex_turn(&mut self, text: &str) -> Result<(), String> {
+    fn codex_turn(&mut self, text: &str, images: &[PathBuf]) -> Result<(), String> {
         let thread = self
             .session_id
             .clone()
@@ -410,16 +415,16 @@ impl AgentPane {
         self.codex_call(
             Call::Turn,
             "turn/start",
-            self.codex_turn_params(thread, text),
+            self.codex_turn_params(thread, text, images),
         )
     }
 
     /// Send a prompt as a turn, or hold it while the thread opens or a turn
     /// runs (it goes out when that turn completes).
-    pub(super) fn codex_prompt(&mut self, text: &str) -> Result<(), String> {
+    pub(super) fn codex_prompt(&mut self, text: &str, images: Vec<PathBuf>) -> Result<(), String> {
         let codex = self.codex();
         if codex.ready && !codex.turn_active {
-            return self.codex_turn(text);
+            return self.codex_turn(text, &images);
         }
         if codex.queued.len() >= MAX_QUEUED {
             return Err(if codex.ready {
@@ -428,7 +433,7 @@ impl AgentPane {
                 "Codex is still starting; try again in a moment".into()
             });
         }
-        codex.queued.push_back(text.to_owned());
+        codex.queued.push_back((text.to_owned(), images));
         Ok(())
     }
 
@@ -498,9 +503,9 @@ impl AgentPane {
 
     /// Send the next prompt that waited for the thread or the last turn.
     fn codex_next_prompt(&mut self, out: &mut Vec<Value>) {
-        if let Some(text) = self.codex().queued.pop_front() {
+        if let Some((text, images)) = self.codex().queued.pop_front() {
             self.busy = true;
-            if let Err(e) = self.codex_turn(&text) {
+            if let Err(e) = self.codex_turn(&text, &images) {
                 self.codex().turn_active = false;
                 out.push(notice("error", &e));
             }
@@ -1564,7 +1569,10 @@ mod tests {
             let mut result = reply.clone();
             if let Some(path) = path {
                 *result.pointer_mut(path).unwrap() = bad;
-                agent.codex().queued.push_back("replacement".into());
+                agent
+                    .codex()
+                    .queued
+                    .push_back(("replacement".into(), Vec::new()));
             }
 
             let mut events = agent.ingest(json!({"id": "fork", "result": result}));
@@ -1853,7 +1861,7 @@ mod tests {
         assert_eq!(events[0]["kind"], "notice");
         assert!(a.busy, "only turn/completed ends the turn");
         // A prompt while a turn runs waits for it instead of going out.
-        a.codex_prompt("next").unwrap();
+        a.codex_prompt("next", Vec::new()).unwrap();
         assert_eq!(a.codex().queued.len(), 1);
     }
 

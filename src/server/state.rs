@@ -1,8 +1,9 @@
 use std::collections::{BTreeMap, HashMap};
 use std::io;
 use std::os::unix::process::CommandExt;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::process::{Command as ProcessCommand, ExitStatus, Stdio};
+use std::sync::Arc;
 use std::sync::mpsc::SyncSender;
 use std::thread;
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
@@ -135,6 +136,8 @@ pub(super) struct Server {
     pub(super) settings_at_start: BTreeMap<&'static str, serde_json::Value>,
     /// Web Push subscriptions and the sender for them and ntfy (#35).
     pub(super) push: super::push::Push,
+    /// Files for a task with no agent yet (#181), shared with the listeners.
+    pub(super) staging: Arc<super::files::staging::Staging>,
 }
 
 /// What this daemon can do, for clients to offer.
@@ -155,6 +158,7 @@ fn features() -> Vec<String> {
         "composer",
         "folder_commands",
         "chats",
+        "new_task_files",
         "move_pane",
         "appearance",
     ]
@@ -181,6 +185,7 @@ impl Server {
             false => crate::config::config_path(),
         };
         let whisper = super::dictation::setup::Setup::new(&cfg.dictation, &config_file);
+        let socket_dir = socket.parent().map(Path::to_path_buf).unwrap_or_default();
         Self {
             whisper,
             cfg,
@@ -232,6 +237,9 @@ impl Server {
             config_file,
             settings_at_start: Default::default(),
             push: Default::default(),
+            staging: Arc::new(super::files::staging::Staging::new(
+                socket_dir.join("staged-files"),
+            )),
         }
     }
 
@@ -665,7 +673,18 @@ impl Server {
                 confirm_bypass,
                 continue_from,
                 chat,
+                attachments,
             } => {
+                let device = self
+                    .clients
+                    .get(&client)
+                    .and_then(|c| c.device().map(String::from));
+                if !attachments.is_empty() {
+                    if continue_from.is_some() {
+                        return Err("a continued thread starts with its brief only".into());
+                    }
+                    self.staging.check(device.as_deref(), &attachments)?;
+                }
                 let area = Rect::from(area);
                 let r = inner(area);
                 // Never the daemon's own folder (often home): the given
@@ -699,6 +718,13 @@ impl Server {
                 let (name, mut spec) = self
                     .resolve_agent(provider, preset, cwd, model)
                     .map_err(fail)?;
+                if !attachments.is_empty()
+                    && let Some(dir) = spec.workdir()
+                {
+                    self.staging
+                        .check_folder(&dir)
+                        .map_err(|e| fail(format!("files can't go to this folder: {e}")))?;
+                }
                 spec.effort = effort.filter(|e| !e.is_empty());
                 // No mode named: the preset's. The saved default (#137) is
                 // never applied here: a client shows it and sends it as the
@@ -740,7 +766,15 @@ impl Server {
                 if let Some((from, _)) = place {
                     self.continue_link(from, pane);
                 }
-                if let Some(text) = prompt.as_deref().filter(|text| !text.trim().is_empty()) {
+                if !attachments.is_empty() {
+                    sent = self.new_task_files(
+                        pane,
+                        device.as_deref(),
+                        &attachments,
+                        prompt.as_deref(),
+                    );
+                } else if let Some(text) = prompt.as_deref().filter(|text| !text.trim().is_empty())
+                {
                     sent = match place {
                         Some(_) => self.brief_agent_prompt(pane, text),
                         None => self.user_agent_prompt(pane, text),

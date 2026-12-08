@@ -645,6 +645,8 @@ pub struct Files {
     stopping: AtomicBool,
     /// Dictation (#63) shares the listeners' transfer rules.
     pub(super) dictation: Dictation,
+    /// Files for a task that has no agent yet (#181).
+    staging: Arc<staging::Staging>,
 }
 
 /// One of the running transfers, released on drop.
@@ -674,7 +676,17 @@ impl Files {
             running: Mutex::new(HashMap::new()),
             stopping: AtomicBool::new(false),
             dictation: Dictation::default(),
+            // Replaced by the daemon's own (`with_staging`).
+            staging: Arc::new(staging::Staging::new(
+                std::env::temp_dir().join("perch-staged-unused"),
+            )),
         }
+    }
+
+    /// Keep files for new tasks here, shared with the daemon's actor.
+    pub fn with_staging(mut self, staging: Arc<staging::Staging>) -> Self {
+        self.staging = staging;
+        self
     }
 
     /// Also take recordings for dictation.
@@ -713,7 +725,7 @@ impl Files {
     pub fn parse(&self, head: &[u8], peer: Peer) -> Checked<Request> {
         let head = request_head(head)?;
         let (method, target) = (head.method, head.target);
-        let device = authorize(&head, method == "PUT", peer)?;
+        let device = authorize(&head, !matches!(method, "GET" | "HEAD"), peer)?;
         // Everything below is for an authenticated client only.
         let length = head.content_length()?;
         let drain = length
@@ -746,13 +758,16 @@ impl Files {
         chunked: bool,
     ) -> Checked<(PaneId, Op)> {
         let bad = |why: &str| Refusal::new(400, why);
-        if !matches!(method, "PUT" | "GET" | "HEAD") {
-            return Err(Refusal::new(405, "method not allowed"));
-        }
         let rest = target
             .strip_prefix(PREFIX)
             .ok_or_else(|| Refusal::new(404, "not found"))?;
         let (pane, query) = rest.split_once('?').unwrap_or((rest, ""));
+        if pane == staging::TARGET {
+            return self.staged_operation(method, query, length, chunked);
+        }
+        if !matches!(method, "PUT" | "GET" | "HEAD") {
+            return Err(Refusal::new(405, "method not allowed"));
+        }
         let pane: PaneId = pane
             .parse()
             .map_err(|_| Refusal::new(404, "no such pane"))?;
@@ -805,6 +820,52 @@ impl Files {
             return Err(bad("unknown query parameter"));
         }
         Ok((pane, op))
+    }
+}
+
+impl Files {
+    /// `PUT /files/new?name=` keeps a file for a task not started yet;
+    /// `DELETE /files/new?id=` drops one (#181).
+    fn staged_operation(
+        &self,
+        method: &str,
+        query: &str,
+        length: Option<u64>,
+        chunked: bool,
+    ) -> Checked<(PaneId, Op)> {
+        let bad = |why: &str| Refusal::new(400, why);
+        let mut params = parse_query(query).ok_or_else(|| bad("bad query"))?;
+        let op = match method {
+            "PUT" => {
+                let name = params
+                    .remove("name")
+                    .ok_or_else(|| bad("name is missing"))?;
+                if chunked {
+                    return Err(bad("send the file with a Content-Length, not chunked"));
+                }
+                let length =
+                    length.ok_or_else(|| Refusal::new(411, "Content-Length is missing"))?;
+                let limit = self.upload_limit.min(staging::MAX_BYTES);
+                if length > limit {
+                    return Err(Refusal::new(
+                        413,
+                        format!("a file for a new task can be {} at most", size(limit)),
+                    ));
+                }
+                Op::Stage {
+                    name: clean_name(&name),
+                    length,
+                }
+            }
+            "DELETE" => Op::Unstage {
+                id: params.remove("id").ok_or_else(|| bad("id is missing"))?,
+            },
+            _ => return Err(Refusal::new(405, "method not allowed")),
+        };
+        if !params.is_empty() {
+            return Err(bad("unknown query parameter"));
+        }
+        Ok((0, op))
     }
 }
 
@@ -922,6 +983,14 @@ enum Op {
     Download {
         path: String,
         head: bool,
+    },
+    /// A file for a new task (#181).
+    Stage {
+        name: String,
+        length: u64,
+    },
+    Unstage {
+        id: String,
     },
 }
 
@@ -1228,13 +1297,91 @@ pub fn run(
         expect_continue,
     } = request;
     let drain = match &op {
-        Op::Upload { length, .. } => *length,
-        Op::Download { .. } => 0,
+        Op::Upload { length, .. } | Op::Stage { length, .. } => *length,
+        Op::Download { .. } | Op::Unstage { .. } => 0,
     };
     let refuse_after = |conn: Stream, mut refusal: Refusal| {
         refusal.drain = drain;
         refuse(conn, rest.len(), refusal)
     };
+    match op {
+        Op::Stage { name, length } => {
+            let upload = files.staging.begin(device.clone(), &name, length);
+            let mut upload = match upload {
+                Ok(upload) => upload,
+                Err(refusal) => return refuse_after(conn, refusal),
+            };
+            let mut link = Link::new(conn, &files, alive)?;
+            if expect_continue {
+                link.send(b"HTTP/1.1 100 Continue\r\n\r\n")?;
+            }
+            let received = receive(&mut link, &mut upload.file, rest, length);
+            // The partial file goes before the client hears of it.
+            let finished = match received {
+                Ok(()) if alive() => upload.finish(),
+                Ok(()) => {
+                    drop(upload);
+                    Err(Refusal::new(401, "the device was revoked"))
+                }
+                Err(error) => {
+                    drop(upload);
+                    Err(Refusal::new(400, format!("upload failed: {error}")))
+                }
+            };
+            let (status, body) = match finished {
+                Ok((id, image)) => (
+                    200,
+                    json!({"ok": true, "id": id, "name": name, "bytes": length, "image": image}),
+                ),
+                Err(refusal) => (
+                    refusal.status,
+                    json!({"ok": false, "error": refusal.message}),
+                ),
+            };
+            link.conn.set_write_timeout(Some(DRAIN_IDLE))?;
+            link.conn.write_all(&json_response(status, &body))?;
+            link.conn.flush()?;
+            link.conn.shutdown(Shutdown::Write)
+        }
+        Op::Unstage { id } => {
+            let mut conn = conn;
+            let found = files.staging.discard(device.as_deref(), &id);
+            let (status, body) = match found {
+                true => (200, json!({"ok": true})),
+                false => (404, json!({"ok": false, "error": "no such file"})),
+            };
+            conn.write_all(&json_response(status, &body))?;
+            conn.flush()?;
+            conn.shutdown(Shutdown::Write)
+        }
+        op => run_in_pane(
+            files,
+            conn,
+            pane,
+            op,
+            device,
+            expect_continue,
+            rest,
+            events,
+            alive,
+            refuse_after,
+        ),
+    }
+}
+
+#[allow(clippy::too_many_arguments)]
+fn run_in_pane(
+    files: Arc<Files>,
+    conn: Stream,
+    pane: PaneId,
+    op: Op,
+    device: Option<String>,
+    expect_continue: bool,
+    rest: &[u8],
+    events: &SyncSender<ServerEvent>,
+    alive: &dyn Fn() -> bool,
+    refuse_after: impl Fn(Stream, Refusal) -> io::Result<()>,
+) -> io::Result<()> {
     let (dir, agent) = match agent_folder(events, pane) {
         Ok(found) => found,
         Err(refusal) => return refuse_after(conn, refusal),
@@ -1322,6 +1469,7 @@ pub fn run(
             link.conn.flush()?;
             link.conn.shutdown(Shutdown::Write)
         }
+        Op::Stage { .. } | Op::Unstage { .. } => unreachable!("handled in run"),
     }
 }
 
@@ -1343,5 +1491,6 @@ fn receive(link: &mut Link, file: &mut File, rest: &[u8], length: u64) -> io::Re
     Ok(())
 }
 
+pub mod staging;
 #[cfg(test)]
 mod tests;

@@ -66,6 +66,7 @@ fn new_claude(h: &Harness, model: Option<&str>, effort: Option<&str>) -> Command
         confirm_bypass: false,
         continue_from: None,
         chat: None,
+        attachments: Vec::new(),
     }
 }
 
