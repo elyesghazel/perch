@@ -7,6 +7,7 @@ import { Avatar } from "./sidebar";
 import { Children, type FormEvent, type ReactNode, useEffect, useState } from "react";
 import { type Answer, type AnswerQuestion, PermissionAnswer, PermissionCard, QuestionAnswer, pendingEvent, providerName, resetsAt, visible } from "./agent";
 import { terminalApproves } from "./approve";
+import { useThreadTitle } from "./thread-titles";
 import { type InboxItem } from "./model";
 import type { PaneId, ReplyResult, Request } from "./protocol";
 import { Button } from "./ui";
@@ -74,6 +75,7 @@ function Ask({ item, live, actions }: { item: InboxItem; live: boolean; actions:
 /** An agent pane: its open permission requests, or what it said last. */
 function AgentAsk({ item, live, actions }: { item: InboxItem; live: boolean; actions: InboxActions }) {
   const { pane, wsLabel } = item;
+  const titleOf = useThreadTitle();
   const pending = pane.agent?.pending ?? [];
   const answer = actions.answer(pane.id);
   const limit = pane.agent?.limit;
@@ -100,8 +102,9 @@ function AgentAsk({ item, live, actions }: { item: InboxItem; live: boolean; act
   return (
     <li className="ask needs agent-ask" data-pane={pane.id}>
       <div className="ask-head">
-        <Avatar pane={pane} state={limit && pending.length === 0 ? "parked" : "needs"} />
-        <span className="title">{pane.title}</span>
+        <Avatar pane={pane} state={limit && pending.length === 0 ? "parked" : "needs"}
+          label={pane.agent ? providerName(pane.agent.provider) : undefined} />
+        <span className="title">{titleOf(pane)}</span>
         <span className="where muted">{wsLabel}</span>
       </div>
       {pending.length === 0 && !limit && (
@@ -166,6 +169,7 @@ function AgentAsk({ item, live, actions }: { item: InboxItem; live: boolean; act
 
 function TerminalAsk({ item, live, actions }: { item: InboxItem; live: boolean; actions: InboxActions }) {
   const { pane, wsLabel } = item;
+  const titleOf = useThreadTitle();
   const [screen, setScreen] = useState<string | null>(null);
   const [text, setText] = useState("");
   const [busy, setBusy] = useState(false);
@@ -211,8 +215,8 @@ function TerminalAsk({ item, live, actions }: { item: InboxItem; live: boolean; 
   return (
     <li className="ask needs" data-pane={pane.id}>
       <div className="ask-head">
-        <Avatar pane={pane} state="needs" />
-        <span className="title">{pane.title}</span>
+        <Avatar pane={pane} state="needs" label={pane.agent ? providerName(pane.agent.provider) : undefined} />
+        <span className="title">{titleOf(pane)}</span>
         <span className="where muted">{wsLabel}</span>
       </div>
       <p className="question">{visible(asked)}</p>
@@ -222,7 +226,7 @@ function TerminalAsk({ item, live, actions }: { item: InboxItem; live: boolean; 
           value={text}
           onChange={(event) => setText(event.target.value)}
           placeholder="Reply"
-          aria-label={`Reply to ${pane.title}`}
+          aria-label={`Reply to ${titleOf(pane)}`}
           autoComplete="off"
           enterKeyHint="send"
         />

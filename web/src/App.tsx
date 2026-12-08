@@ -1685,7 +1685,7 @@ function Session({ name, openHome, systemLight, onRetry, onPaired }: SessionProp
           id: `pane-${pane.id}`,
           group: "Agents",
           pane,
-          label: visible(pane.title),
+          label: titleOf(pane),
           hint: `${visible(w.label)} · ${activityLabel[activity(pane)]}`,
           opens: true,
           run: () => openPane(pane.id),
@@ -2451,7 +2451,7 @@ function Session({ name, openHome, systemLight, onRetry, onPaired }: SessionProp
               <div className="wsbar">
                 <span className="wsbar-i">
                   <Icon name={current.agent ? "chat" : "term"} />
-                  <span className="strong">{current.title}</span>
+                  <span className="strong">{titleOf(current)}</span>
                 </span>
                 {current.branch && (
                   <span className="wsbar-i">
