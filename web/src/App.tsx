@@ -15,6 +15,7 @@ import { Connection, type Status } from "./connection";
 import { type ContinueDraft, continueDraft } from "./continuation";
 import { Inbox, type InboxActions } from "./inbox";
 import { type OpenRequest, openMessage, openPlace, takeOpenLink } from "./notify-open";
+import { parsePlace, placeHash, placeOf, viewsOf } from "./place";
 import { WatcherApproval, type WatcherCreate, waitingWatcherItems } from "./watchers";
 import { Usage, resetTime, useNow, useSharedUsage } from "./usage-view";
 import { usageRows, withEnvironments } from "./usage";
@@ -311,8 +312,20 @@ function Session({ name, openHome, systemLight, onRetry, onPaired }: SessionProp
     };
   }, [appearance]);
   const bindings = useMemo(() => keymapFor(prefs.shortcuts), [prefs.shortcuts]);
-  const [phoneView, setPhoneView] = useState<PhoneView>(openHome ? "home" : "overview");
-  const [deskView, setDeskView] = useState<DeskView>(openHome ? "home" : "panes");
+  // The place in the address bar (place.ts): a reload opens it again.
+  const [startPlace] = useState(() => (openHome ? null : parsePlace(location.hash)));
+  const [phoneView, setPhoneView] = useState<PhoneView>(() => {
+    if (openHome) return "home";
+    const view = startPlace ? viewsOf(startPlace).phone : "overview";
+    return view === "term" ? "agents" : view;
+  });
+  const [deskView, setDeskView] = useState<DeskView>(() => (openHome ? "home" : startPlace ? viewsOf(startPlace).desk : "panes"));
+  // A thread from the address bar, opened once the daemon's state is in.
+  const restorePane = useRef<PaneId | null>(startPlace?.pane ?? null);
+  // How the next place change goes into the history: a new entry, or in
+  // place of the current one (the first place, after Back, a focus click).
+  const placeMode = useRef<"push" | "replace">("replace");
+  const placePhone = useRef<boolean | null>(null);
   const [schedules, setSchedules] = useState<ScheduleMeta[] | null>(null);
   const [newSchedule, setNewSchedule] = useState(false);
   const [newWatcher, setNewWatcher] = useState<WatcherCreate | null>(null);
@@ -857,6 +870,52 @@ function Session({ name, openHome, systemLight, onRetry, onPaired }: SessionProp
     } else setNotice(place.note);
   }, [toOpen, status.kind, stateIn, env, workspaces, items, openPane]);
 
+  // Keep the address bar on the place shown (place.ts). Waits for the state
+  // and for a thread from the address bar, so neither is overwritten early.
+  useEffect(() => {
+    const switched = placePhone.current !== null && placePhone.current !== phone;
+    placePhone.current = phone;
+    if (!stateIn || restorePane.current !== null) return;
+    const mode = placeMode.current;
+    placeMode.current = "push";
+    const next = placeHash(placeOf(phone, phoneView, deskView, focused));
+    if (next === location.hash) return;
+    // An entry that names no thread yet (the state just came in) is no step.
+    const shown = parsePlace(location.hash);
+    const vague = !shown || (shown.view === "thread" && shown.pane === undefined);
+    if (mode === "replace" || switched || vague) history.replaceState(history.state, "", next);
+    else history.pushState(null, "", next);
+  }, [stateIn, phone, phoneView, deskView, focused]);
+
+  useEffect(() => {
+    const pane = restorePane.current;
+    if (pane === null || status.kind !== "live" || !stateIn) return;
+    restorePane.current = null;
+    placeMode.current = "replace";
+    // A tapped notification wins over the place of the reload.
+    if (toOpen) return;
+    if (workspaceOf(workspaces, pane)) openPane(pane);
+    else setDeskView("panes");
+  }, [status.kind, stateIn, toOpen, workspaces, openPane]);
+
+  // Back and Forward: show the place the entry names.
+  useEffect(() => {
+    const onPop = () => {
+      const place = parsePlace(location.hash);
+      if (!place) return;
+      placeMode.current = "replace";
+      if (place.view === "thread" && place.pane !== undefined && workspaceOf(workspaces, place.pane)) {
+        openPane(place.pane);
+        return;
+      }
+      const views = viewsOf(place);
+      setDeskView(views.desk);
+      setPhoneView(views.phone === "term" ? "agents" : views.phone);
+    };
+    window.addEventListener("popstate", onPop);
+    return () => window.removeEventListener("popstate", onPop);
+  }, [workspaces, openPane]);
+
   const panesRef = useRef(panes);
   panesRef.current = panes;
   const inboxActions: InboxActions = useMemo(
@@ -1127,6 +1186,8 @@ function Session({ name, openHome, systemLight, onRetry, onPaired }: SessionProp
 
   function focusPane(pane: PaneId) {
     if (wsId === null) return;
+    // Clicking into a pane of a split is no step for Back.
+    if (pane !== focused) placeMode.current = "replace";
     setFocusByWs((m) => (m.get(wsId) === pane ? m : new Map(m).set(wsId, pane)));
   }
 
