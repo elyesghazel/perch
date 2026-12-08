@@ -348,7 +348,7 @@ export function Home({ projects, env, onStart, onOpen, draft, onDiscard, pickFol
         className="cmp-t"
         value={text}
         rows={draft ? 14 : 4}
-        placeholder="Describe the task. Shift+Enter for a new line."
+        placeholder={draft ? "The brief for the new thread" : "Describe a task for an agent"}
         aria-label={draft ? "Handoff brief for the new thread" : "Task for the new agent"}
         onChange={(e) => {
           setText(e.target.value);

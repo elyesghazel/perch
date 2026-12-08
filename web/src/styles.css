@@ -7769,3 +7769,38 @@ input[type="radio"] {
   box-shadow: inset 0 0 0 1px var(--line-2);
   color: var(--text-2);
 }
+
+/* The new-task box (01, 02): the composer's card, a bigger text, the chips
+   and a rounded-square Send under it. */
+.cmp.home-cmp {
+  --bgc: var(--card);
+  border-radius: var(--r-xl);
+  background: var(--card);
+  box-shadow: inset 0 0 0 1px var(--line-2), var(--card-shadow);
+}
+.cmp.home-cmp:focus-within {
+  box-shadow: inset 0 0 0 1px var(--line-2), 0 0 0 3px var(--hover), var(--card-shadow);
+}
+.home-cmp .cmp-t {
+  min-height: 4.5rem;
+  padding: var(--s-4) var(--s-4) var(--s-1);
+}
+.home-cmp .cmp-b {
+  gap: 2px;
+  padding: var(--s-1) var(--s-3) var(--s-3);
+}
+.home-cmp .cmp-b > .chip,
+.home-cmp .cmp-b > .mode-pick > .chip {
+  height: 2rem;
+}
+.home-cmp .send {
+  flex: none;
+  width: 2.25rem;
+  height: 2.125rem;
+  margin-left: var(--s-1);
+  border-radius: var(--r);
+}
+.phone .home-cmp .send {
+  width: 2.5rem;
+  height: 2.5rem;
+}
