@@ -3,6 +3,8 @@ on:
   push:
     branches: [main]
   pull_request:
+  # docker.yml runs this before it tags an image.
+  workflow_call:
 jobs:
   test:
     runs-on: ubuntu-24.04

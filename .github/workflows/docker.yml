@@ -1,7 +1,8 @@
-# Builds the container image (Dockerfile). Pull requests that touch it only
-# build; `main` pushes ghcr.io/<repo>:edge and a v* tag pushes vX.Y.Z, X.Y and
-# latest. Each architecture builds on a native runner (a cargo release build
-# under QEMU takes hours) and the two images are joined into one manifest.
+# Builds the container image (Dockerfile). Pull requests that touch what goes
+# into it only build; `main` pushes ghcr.io/<repo>:edge and a v* tag pushes
+# vX.Y.Z, X.Y and latest, each only after the tests pass. Each architecture
+# builds on a native runner (a cargo release build under QEMU takes hours) and
+# the two images are joined into one manifest.
 name: docker
 on:
   push:
@@ -12,7 +13,17 @@ on:
       - Dockerfile
       - .dockerignore
       - contrib/docker/**
+      - Cargo.*
+      - build.rs
+      - src/**
+      - web/**
       - .github/workflows/docker.yml
+# One run per ref at a time, so an older commit never takes :edge back from a
+# newer one: the newest push waits for the running one. Pull requests drop the
+# run they replace.
+concurrency:
+  group: docker-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 # Read-only by default: only the jobs that push get a token that can write.
 permissions:
   contents: read
@@ -66,9 +77,14 @@ jobs:
           path: /tmp/digests/*
           if-no-files-found: error
           retention-days: 1
+  # Pull requests run ci.yml on their own.
+  test:
+    if: github.event_name != 'pull_request'
+    uses: ./.github/workflows/ci.yml
+  # The only job that adds tags: it needs the tests as well as both images.
   merge:
     if: github.event_name != 'pull_request'
-    needs: build
+    needs: [build, test]
     runs-on: ubuntu-24.04
     permissions:
       contents: read
