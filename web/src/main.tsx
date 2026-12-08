@@ -7,9 +7,11 @@ import "./styles.css";
 import "./ui/squircle.css";
 import { App } from "./App";
 import { ContextMenus } from "./context-menu";
+import { initCodeStyle } from "./code-style";
 import { guardDrops } from "./files";
 
 guardDrops();
+initCodeStyle();
 const root = createRoot(document.getElementById("root")!);
 // The design kit's reference page (#109); dev builds only.
 if (import.meta.env.DEV && location.pathname === "/kit") {
