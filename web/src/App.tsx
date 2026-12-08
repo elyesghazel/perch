@@ -9,6 +9,7 @@ import { DictationEnv, DictationOffer, DictationShown } from "./dictate";
 import { DictationInstall } from "./dictate-install";
 import { archivedThreads, splitSettled, threadChoices, workspaceThreads } from "./threads";
 import { ThreadTitles, useTitleOf } from "./thread-titles";
+import { searchHitTitle } from "./thread-title";
 import { type CSSProperties, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { type AgentHost, AgentLogs, PermissionAnswer, QuestionAnswer, visible } from "./agent";
 import { Connection, type Status } from "./connection";
@@ -817,6 +818,7 @@ function Session({ name, openHome, systemLight, onRetry, onPaired }: SessionProp
 
   const projects = useMemo(() => buildTree(workspaces, panes, chatsDir), [workspaces, panes, chatsDir]);
   const titleOf = useTitleOf(agentLogs, panes, presets);
+  const presetNames = useMemo(() => new Set((presets?.presets ?? []).map((p) => p.name)), [presets]);
   const items = useMemo(() => inboxItems(projects, dismissed), [projects, dismissed]);
   // Rings and state changes for the overview's Activity card, kept while the
   // other views are open.
@@ -2408,7 +2410,7 @@ function Session({ name, openHome, systemLight, onRetry, onPaired }: SessionProp
   );
   const hitTitle = (hit: SearchHit) => {
     const meta = hit.pane !== null ? panes.get(hit.pane) : undefined;
-    return meta?.agent?.id === hit.agent ? titleOf(meta) : hit.label;
+    return searchHitTitle(hit, meta?.agent?.id === hit.agent ? meta : undefined, titleOf, presetNames);
   };
   const search = <SearchView projects={projects} live={live} request={request} onJump={jump} titleOf={hitTitle} />;
 
