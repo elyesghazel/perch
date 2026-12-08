@@ -123,12 +123,19 @@ function recentFolders(projects: ProjectView[]): Folder[] {
   return [...seen.values()].slice(0, 8);
 }
 
+/** What was typed in a new-task box (the Overview's or New task) and not sent
+ * yet. Both boxes share it, and it stays when a box goes away on a view change. */
+let unsent = "";
+
 export function Home({ projects, env, onStart, onOpen, draft, onDiscard, pickFolder: keyPick, onPickDone, noFolder = false, commands, defaultModes, accounts, onRefreshModels, attach = false, compact = false }: HomeProps) {
   const folders = useMemo(() => recentFolders(projects), [projects]);
   const titleOf = useThreadTitle();
   // The brief goes in as the value of a textarea: text, never markup, with
   // invisible characters shown.
-  const [text, setText] = useState(() => (draft ? visible(draft.text) : ""));
+  const [text, setText] = useState(() => (draft ? visible(draft.text) : unsent));
+  useEffect(() => {
+    if (!draft) unsent = text;
+  }, [draft, text]);
   const [folder, setFolder] = useState<Folder | null>(() =>
     draft?.cwd ? { path: draft.cwd, branch: draft.branch } : null,
   );
@@ -348,7 +355,7 @@ export function Home({ projects, env, onStart, onOpen, draft, onDiscard, pickFol
         className="cmp-t"
         value={text}
         rows={draft ? 14 : 4}
-        placeholder="Describe the task. Shift+Enter for a new line."
+        placeholder={draft ? "The brief for the new thread" : "Describe a task for an agent"}
         aria-label={draft ? "Handoff brief for the new thread" : "Task for the new agent"}
         onChange={(e) => {
           setText(e.target.value);

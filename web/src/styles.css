@@ -1011,7 +1011,7 @@ code {
   gap: var(--s-1) var(--s-3);
   flex-wrap: wrap;
   flex: none;
-  width: min(42.5rem, calc(100% - 2rem));
+  width: min(var(--chat-w), calc(100% - 2rem));
   margin: 0 auto;
   padding: 0 var(--s-3) max(var(--s-2), env(safe-area-inset-bottom));
   color: var(--text-3);
@@ -1954,12 +1954,12 @@ code {
   flex-direction: column;
   background: var(--canvas);
 }
-/* One centred column, at most 42.5rem wide. */
+/* One centred column, at most --chat-w wide. */
 .chat-log {
   flex: 1;
   min-height: 0;
   overflow-y: auto;
-  padding: 1rem max(1.25rem, calc((100% - 42.5rem) / 2)) 0.75rem;
+  padding: 1rem max(1.25rem, calc((100% - var(--chat-w)) / 2)) 0.75rem;
   display: flex;
   flex-direction: column;
   gap: 0.75rem;
@@ -2498,32 +2498,27 @@ code {
   gap: 0.5rem;
   padding: 0.75rem;
 }
+/* The card that waits on you (05): on the card surface, edged in the
+   needs-you colour. */
 .permission.open {
-  padding: var(--s-3) var(--s-4);
+  --bgc: var(--card);
+  padding: var(--s-3) var(--s-3) var(--s-3) var(--s-4);
   border-radius: var(--r-lg);
-  background: color-mix(in srgb, var(--need) 5%, var(--raised));
-  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--need) 40%, transparent);
+  background: var(--card);
+  box-shadow: inset 0 0 0 1px var(--need-line), var(--card-shadow);
 }
 .permission-head {
   display: flex;
-  align-items: baseline;
-  gap: 0.5rem;
+  align-items: center;
+  gap: var(--s-2);
   min-width: 0;
 }
 /* The approval card (09, #136): what is asked once, then the answers. */
 .permission-title {
-  color: var(--need);
-  font-weight: 500;
-}
-.permission-tool {
   min-width: 0;
-  color: var(--text-2);
+  color: var(--text);
+  font-weight: var(--w-h);
   overflow-wrap: anywhere;
-}
-.permission-tool::before {
-  content: "·";
-  margin-right: var(--s-2);
-  color: var(--text-3);
 }
 .permission-note {
   flex: none;
@@ -2677,16 +2672,6 @@ code {
   gap: var(--s-2);
   padding: var(--s-1) var(--s-3) var(--s-3);
 }
-.permission.open .permission-head::before {
-  content: "";
-  flex: none;
-  align-self: center;
-  width: 0.5rem;
-  height: 0.5rem;
-  border-radius: 50%;
-  corner-shape: round;
-  background: var(--need);
-}
 .permission.open .tool-name {
   color: var(--need);
 }
@@ -2735,6 +2720,47 @@ code {
 .permission-path {
   font-size: var(--fs-s);
 }
+/* The path a request touches: one line, cut at the start so the file name
+   shows; a tap shows all of it, wrapped. */
+.blocked-path {
+  display: flex;
+  align-items: baseline;
+  gap: var(--s-2);
+  min-width: 0;
+  margin: 0;
+}
+.blocked-path > span {
+  flex: none;
+}
+.long-path {
+  display: block;
+  flex: 0 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  padding: 0 var(--s-1);
+  border-radius: var(--r-sm);
+  background: var(--inset);
+  color: var(--text);
+  font: var(--t-xs) / 1.6 var(--f-mono);
+  text-align: left;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  direction: rtl;
+  cursor: pointer;
+}
+.long-path > bdi {
+  direction: ltr;
+  unicode-bidi: isolate;
+}
+.long-path.is-whole {
+  white-space: normal;
+  overflow-wrap: anywhere;
+  direction: ltr;
+}
+.long-path:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 1px;
+}
 .permission-actions {
   display: grid;
   gap: 0.5rem;
@@ -2751,20 +2777,79 @@ code {
   min-width: 0;
   height: 1.75rem;
 }
-.permission-actions .k-select {
+/* Always allow and the rule it remembers read as one control: the button,
+   then the rule (a menu when there are several) joined to its right. */
+.perm-always {
+  display: flex;
+  align-items: stretch;
+  gap: 2px;
   min-width: 0;
+  max-width: 100%;
 }
-.permission-actions .always-what,
+.perm-always > .always-btn {
+  flex: none;
+  border-top-right-radius: 0;
+  border-bottom-right-radius: 0;
+}
+.perm-always > .k-select,
+.perm-always > .always-what {
+  flex: 0 1 auto;
+  min-width: 0;
+  max-width: 20rem;
+  height: auto;
+  border-top-left-radius: 0;
+  border-bottom-left-radius: 0;
+}
+.perm-always > .always-what {
+  display: flex;
+  align-items: center;
+  overflow: hidden;
+  padding: 0 var(--s-2);
+  border-radius: 0 var(--r) var(--r) 0;
+  background: var(--inset);
+  box-shadow: inset 0 0 0 1px var(--line);
+  color: var(--text-2);
+  font-size: var(--fs-s);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
 .permission-actions .review-note {
   font-size: var(--fs-s);
 }
-/* Answering from a phone: every answer is a full touch target. */
+/* Answering from a phone: every answer is a full touch target. The rule
+   pair takes the first line, "input", Deny and Allow once the second. */
 @media (max-width: 720px), (pointer: coarse) and (max-height: 500px) {
+  .permission-actions > .row {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr) minmax(0, 1.4fr);
+    gap: var(--s-2);
+  }
   .permission-actions .row > * {
     min-height: var(--h-touch);
   }
-  .permission-actions > .row > .button {
-    flex: 1 1 auto;
+  .permission-actions > .row > .perm-always {
+    grid-column: 1 / -1;
+  }
+  .perm-always > .always-btn {
+    padding: 0 var(--s-3);
+  }
+  .perm-always > .k-select,
+  .perm-always > .always-what {
+    flex: 1 1 0;
+    max-width: none;
+  }
+  .permission-actions > .row > .spacer {
+    display: none;
+  }
+  .permission-actions > .row > .deny-btn {
+    grid-column: 2;
+  }
+  .permission-actions > .row > .allow-btn {
+    grid-column: 3;
+  }
+  .permission .permission-actions .input-toggle {
+    grid-column: 1;
+    margin-left: 0;
   }
 }
 .permission-actions .error {
@@ -2804,6 +2889,11 @@ code {
   padding-top: 0.75rem;
   border-top: 1px solid var(--line);
   border-radius: 0;
+}
+/* The inbox card's head already says "Needs you"; the request under it
+   names only what it asks. */
+.agent-ask .permission-head > .k-st {
+  display: none;
 }
 .turn,
 .notice {
@@ -2865,51 +2955,7 @@ code {
   color: var(--text-3);
 }
 
-.composer {
-  display: flex;
-  gap: 0.5rem;
-  align-items: flex-end;
-  flex: none;
-  width: min(42.5rem, calc(100% - 2rem));
-  margin: 0 auto max(0.75rem, env(safe-area-inset-bottom));
-  padding: 0.375rem 0.375rem 0.375rem 0.75rem;
-  border-radius: var(--r);
-  background: var(--raised);
-  box-shadow: inset 0 0 0 1px var(--line-2);
-  transition: box-shadow 140ms var(--ease);
-}
-.composer:focus-within {
-  box-shadow:
-    inset 0 0 0 1px var(--line-2),
-    0 0 0 3px var(--hover);
-}
-.composer textarea {
-  flex: 1;
-  min-width: 0;
-  align-self: center;
-  resize: none;
-  padding: 0.25rem 0;
-  border: 0;
-  background: none;
-  color: var(--text);
-  outline: none;
-  line-height: 1.5;
-}
-.composer textarea::placeholder {
-  color: var(--text-3);
-}
-.composer {
-  flex-wrap: wrap;
-}
-.composer .attach {
-  flex: none;
-  margin-left: -0.375rem;
-}
-/* As tall as Send beside it, and a full touch target. */
-.phone .composer .attach {
-  width: 2.5rem;
-  height: 2.5rem;
-}
+/* The composer: see "thread view and composer" at the end. */
 .attach:disabled {
   opacity: 0.5;
   cursor: default;
@@ -3019,6 +3065,25 @@ code {
 .trust-banner > span {
   flex: 1;
 }
+.trust-short {
+  display: none;
+}
+/* On a phone the notice is one short line beside a small button. */
+.phone .trust-banner {
+  gap: var(--s-2);
+  padding: var(--s-1) var(--s-2) var(--s-1) var(--s-3);
+  font-size: var(--t-xs);
+  line-height: 1.35;
+}
+.phone .trust-banner > .trust-long {
+  display: none;
+}
+.phone .trust-banner > .trust-short {
+  display: block;
+}
+.phone .trust-banner .icon-btn {
+  margin-left: calc(-1 * var(--s-1));
+}
 .chat-error {
   margin: 0;
   padding: 0 1rem 0.5rem;
@@ -3072,7 +3137,7 @@ code {
   gap: 0.5rem;
   align-items: center;
   justify-content: center;
-  width: min(42.5rem, calc(100% - 2rem));
+  width: min(var(--chat-w), calc(100% - 2rem));
   margin: 0 auto 0.5rem;
   font-size: var(--fs-s);
 }
@@ -4136,12 +4201,6 @@ button.search-hit:hover {
   box-shadow: inset 0 0 0 1px var(--line-2);
 }
 
-/* Composer (24): one rounded box like the home prompt. */
-.composer {
-  border-radius: var(--r-lg);
-  background: var(--raised);
-  box-shadow: inset 0 0 0 1px var(--line);
-}
 
 /* ------------------------------------------------------------------ shell (04) */
 
@@ -4659,8 +4718,10 @@ button.search-hit:hover {
 
 /* Settings as a page in the shell (06, #162): the sections take the
    sidebar's place under the top bar, the section reads as one column of
-   cards. A press on the top bar leaves it like Esc does. */
+   cards. The top bar stays live above it: a press there leaves settings
+   and does what it pressed. */
 .backdrop:has(> .app-settings) {
+  top: var(--h-bar);
   padding: 0;
   background: transparent;
   animation: none;
@@ -4745,6 +4806,9 @@ button.search-hit:hover {
   line-height: 1.5;
 }
 @media (max-width: 720px), (pointer: coarse) and (max-height: 500px) {
+  .backdrop:has(> .app-settings) {
+    top: 0;
+  }
   .dialog.app-settings {
     inset: 0;
   }
@@ -5163,7 +5227,7 @@ button.search-hit:hover {
   align-items: center;
   gap: 0.25rem 0.75rem;
   flex: none;
-  width: min(42.5rem, calc(100% - 2rem));
+  width: min(var(--chat-w), calc(100% - 2rem));
   margin: 0 auto 0.375rem;
   color: var(--text-3);
   font-size: var(--t-xs);
@@ -5308,10 +5372,6 @@ button.search-hit:hover {
   opacity: 0.5;
   cursor: default;
 }
-.phone .composer .mic {
-  width: 2.5rem;
-  height: 2.5rem;
-}
 .composer textarea[hidden],
 .cmp-t[hidden] {
   display: none;
@@ -5367,23 +5427,6 @@ button.search-hit:hover {
 .phone .dict-touch {
   display: inline;
 }
-/* A dictated paragraph is read before it is sent (27): the box grows with it. */
-.composer:has(.mic) textarea {
-  field-sizing: content;
-  max-height: 9rem;
-}
-/* With a mic there is no room beside the text on a phone (27): it gets a row. */
-.phone .composer:has(.mic) textarea {
-  flex: 0 0 100%;
-  order: -1;
-  padding-top: 0.5rem;
-}
-.phone .composer:has(.mic) :is(.attachments, .dict) {
-  order: -2;
-}
-.phone .composer:has(.mic) .mic {
-  margin-left: auto;
-}
 .wave {
   flex: 1 1 6rem;
   min-width: 0;
@@ -5411,8 +5454,7 @@ button.search-hit:hover {
   font-size: var(--t-xs);
 }
 .composer .dict-note {
-  flex: 0 0 100%;
-  order: 10;
+  padding: 0 var(--s-2);
 }
 .cmp .dict-note {
   padding: 0 1rem;
@@ -6038,64 +6080,6 @@ button.auto-run:hover {
   corner-shape: round;
 }
 
-/* ------------------------------------------------- composer alignment (#69) */
-/* One line: every control and the text share one vertical centre, all 2rem
-   tall. Once the text needs a second line (.is-tall) it gets a row of its
-   own and the controls stay in a bottom row, as in the screens (05, 24). */
-.composer {
-  align-items: center;
-  gap: 0.25rem;
-  padding: 0.375rem;
-}
-.composer > .icon-btn,
-.composer > .mic,
-.composer > .button {
-  height: 2rem;
-}
-.composer > .icon-btn,
-.composer > .mic {
-  width: 2rem;
-}
-.composer .attach {
-  margin-left: 0;
-}
-.composer > .mode-pick > .chip {
-  height: 2rem;
-}
-.composer textarea {
-  align-self: center;
-  margin: 0;
-  padding: 0.3125rem 0.25rem;
-  font-size: var(--chat-font-size);
-  line-height: max(1.375rem, 1.4em);
-}
-@media (max-width: 720px), (pointer: coarse) {
-  .composer textarea { font-size: max(var(--t-input), var(--chat-font-size)) !important; }
-}
-.composer.is-tall textarea {
-  flex: 0 0 100%;
-  order: -1;
-  padding: 0.375rem 0.375rem 0.25rem;
-}
-.composer.is-tall :is(.attachments, .dict) {
-  order: -2;
-}
-.composer.is-tall > .mode-pick {
-  margin-right: auto;
-}
-.phone .composer > .icon-btn,
-.phone .composer > .mic,
-.phone .composer > .button {
-  height: 2.5rem;
-}
-.phone .composer > .icon-btn,
-.phone .composer > .mic {
-  width: 2.5rem;
-}
-.phone .composer > .mode-pick > .chip {
-  height: 2.5rem;
-}
-
 /* Time of day without a native picker (#70): type it or pick it. */
 .time-label {
   display: grid;
@@ -6193,10 +6177,6 @@ button.auto-run:hover {
    the composer sends with the round arrow of the home prompt (05). */
 .dialog.palette {
   width: min(36.25rem, 100%);
-}
-.phone .composer > .send {
-  width: 2.5rem;
-  height: 2.5rem;
 }
 /* Native checks in the off-white of the primary button, not the browser's blue. */
 input[type="checkbox"],
@@ -6804,7 +6784,7 @@ input[type="radio"] {
 /* Queued messages (#80): cards above the composer, next one first. */
 .queue {
   flex: none;
-  width: min(42.5rem, calc(100% - 2rem));
+  width: min(var(--chat-w), calc(100% - 2rem));
   margin: 0 auto 0.5rem;
 }
 .queue-head {
@@ -7561,45 +7541,13 @@ input[type="radio"] {
   min-height: var(--h);
 }
 
-/* The composer's controls stay in one row on a phone: the chevrons and the
-   mode chip's icon go, the model chip takes what is left and shortens its
-   name, and the lists open across the composer. */
-.phone .composer {
-  flex-wrap: wrap;
-  column-gap: 0.125rem;
-}
-.phone .composer > .mode-pick {
-  position: static;
-}
-.phone .composer > .mode-pick > .chip {
-  padding: 0 var(--s-1);
-}
-.phone .composer > .mode-pick > .chip .cv,
-.phone .composer > .mode-pick:not(:has(> [data-k="model"])) > .chip .icon {
-  display: none;
-}
-.phone .composer > .mode-pick:has(> [data-k="model"]) {
-  flex: 1 1 0;
-  min-width: 0;
-}
-.phone .composer > .mode-pick > [data-k="model"] {
-  max-width: 100%;
-  overflow: hidden;
-}
-.phone .composer .pop.mode-pop.up {
-  right: 0;
-  left: 0;
-  width: auto;
-  max-width: none;
-}
-
 /* Pull requests that wake their thread (#182). */
 .pr-bar {
   display: flex;
   flex-direction: column;
   gap: 0.25rem;
   flex: none;
-  width: min(42.5rem, calc(100% - 2rem));
+  width: min(var(--chat-w), calc(100% - 2rem));
   margin: 0 auto 0.375rem;
   font-size: var(--t-xs);
   color: var(--text-3);
@@ -7638,4 +7586,347 @@ input[type="radio"] {
   white-space: pre-wrap;
   overflow-wrap: anywhere;
   font-size: var(--t-xs);
+}
+
+/* ------------------------------------- thread view and composer (02, 04, 05) */
+
+/* The thread's column: the log, the cards over the composer and the
+   composer share one width. */
+.chat {
+  --chat-w: 45rem;
+}
+
+/* The composer: the text on a full-width line of its own, the controls in a
+   row under it, so a narrow split pane never squeezes the text field. */
+.composer {
+  --bgc: var(--card);
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: var(--s-1);
+  flex: none;
+  width: min(var(--chat-w), calc(100% - 2rem));
+  margin: 0 auto max(var(--s-3), env(safe-area-inset-bottom));
+  padding: var(--s-2) var(--s-2) var(--s-1);
+  border-radius: var(--r-xl);
+  background: var(--card);
+  box-shadow: inset 0 0 0 1px var(--line-2), var(--card-shadow);
+  transition: box-shadow var(--fast) var(--ease);
+}
+.composer:focus-within {
+  box-shadow: inset 0 0 0 1px var(--line-2), 0 0 0 3px var(--hover), var(--card-shadow);
+}
+.composer textarea {
+  display: block;
+  width: 100%;
+  min-width: 0;
+  max-height: 12rem;
+  margin: 0;
+  padding: var(--s-1) var(--s-2) 0;
+  border: 0;
+  background: none;
+  color: var(--text);
+  outline: none;
+  resize: none;
+  field-sizing: content;
+  font-size: var(--chat-font-size);
+  line-height: max(1.375rem, 1.4em);
+}
+.composer textarea::placeholder {
+  color: var(--text-3);
+}
+@media (max-width: 720px), (pointer: coarse) {
+  .composer textarea {
+    font-size: max(var(--t-input), var(--chat-font-size)) !important;
+  }
+}
+.composer > .attachments,
+.composer > .dict {
+  padding: 0 var(--s-1);
+}
+.composer-bar {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  min-width: 0;
+}
+.composer-bar > .spacer {
+  flex: 1 1 0;
+  min-width: var(--s-1);
+}
+.composer-bar > .mode-pick {
+  flex: 0 1 auto;
+  min-width: 0;
+}
+.composer-bar > .mode-pick > .chip {
+  max-width: 100%;
+  height: 2rem;
+  overflow: hidden;
+}
+.composer-bar > .mode-pick > .chip > :not(.icon, .k-pav) {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.composer-bar > .mode-pick > .chip .k-pav {
+  margin-right: 0.125rem;
+}
+.composer-bar > .icon-btn,
+.composer-bar > .mic {
+  flex: none;
+  width: 2rem;
+  height: 2rem;
+}
+/* Send is a rounded square, Stop a circle (04, 05). */
+.composer .send {
+  flex: none;
+  width: 2.125rem;
+  height: 2rem;
+  margin-left: var(--s-1);
+  border-radius: var(--r);
+}
+.composer .send.is-stop {
+  width: 2rem;
+  border-radius: 50%;
+  corner-shape: round;
+}
+.composer .send.is-stop .icon,
+.composer .stop-btn .icon {
+  width: 0.875rem;
+  height: 0.875rem;
+}
+/* The lists of the pickers in the row open from the chip's left edge. */
+.composer-bar .pop.mode-pop.up {
+  right: auto;
+  left: 0;
+}
+.phone .composer {
+  width: calc(100% - 1.5rem);
+  padding: var(--s-2) var(--s-1) var(--s-1) var(--s-2);
+}
+.phone .composer-bar > .icon-btn,
+.phone .composer-bar > .mic,
+.phone .composer .send {
+  width: 2.5rem;
+  height: 2.5rem;
+}
+.phone .composer-bar > .mode-pick > .chip {
+  height: 2.5rem;
+  padding: 0 var(--s-1);
+}
+.phone .composer-bar > .mode-pick {
+  position: static;
+}
+.phone .composer .pop.mode-pop.up {
+  right: 0;
+  left: 0;
+  width: auto;
+  max-width: none;
+}
+
+/* The model picker (02): every account's models under its name, Default on
+   the default model, the effort as one segmented row. */
+.model-pop {
+  --bgc: var(--float);
+}
+.pop.mode-pop.model-pop {
+  width: min(19.5rem, calc(100vw - 2rem));
+}
+.pop.mode-pop.model-pop:has(.model-effort) {
+  width: min(24.5rem, calc(100vw - 2rem));
+}
+.model-grp {
+  display: flex;
+  align-items: center;
+  gap: var(--s-2);
+  padding-top: var(--s-2);
+}
+.model-grp:first-child {
+  padding-top: 0.25rem;
+}
+.model-pop .r-end {
+  margin-left: auto;
+}
+.model-pop .pop-o .r + .ok {
+  margin-left: 0;
+}
+.model-pop .pop-in {
+  height: var(--h-menu);
+  margin: 0;
+  border-bottom: 0;
+}
+.model-pop .pop-in .icon {
+  color: var(--text-3);
+}
+.model-effort {
+  display: flex;
+  align-items: center;
+  gap: var(--s-2);
+  padding: var(--s-1) var(--s-2) 0.125rem;
+  color: var(--text-3);
+  font-size: var(--t-xs);
+}
+.model-effort > .segmented {
+  margin-left: auto;
+  background: var(--hover);
+  box-shadow: inset 0 0 0 1px var(--line);
+}
+.model-effort .segmented .button {
+  padding: 0 var(--s-2);
+}
+/* On a phone the list is a sheet from the bottom edge. */
+.sheet-scrim {
+  position: fixed;
+  inset: 0;
+  z-index: var(--z-backdrop);
+  background: var(--scrim);
+}
+.pop.mode-pop.model-pop.is-sheet {
+  position: fixed;
+  top: auto;
+  right: 0;
+  bottom: 0;
+  left: 0;
+  z-index: var(--z-float);
+  width: auto;
+  max-width: none;
+  max-height: calc(85 * var(--vh1));
+  padding: var(--s-2) var(--s-3) max(var(--s-6), env(safe-area-inset-bottom));
+  border-radius: var(--r-xl) var(--r-xl) 0 0;
+  font-size: var(--t-l);
+}
+.sheet-grab {
+  width: 2.25rem;
+  height: 0.3125rem;
+  margin: 0 auto var(--s-3);
+  border-radius: var(--r-pill);
+  corner-shape: round;
+  background: var(--line-2);
+}
+.sheet-h {
+  padding: var(--s-1) var(--s-2) var(--s-2);
+  font-size: var(--t-l);
+  font-weight: var(--w-h);
+}
+.model-pop.is-sheet .pop-o {
+  height: 2.5rem;
+}
+.model-pop.is-sheet .model-grp {
+  font-size: var(--t-m);
+}
+
+/* The pane's head (04): a tab per thread in the folder, the current one
+   underlined; Settle on the right. */
+.pane-head:has(> .pane-tabs) {
+  gap: var(--s-1);
+  height: 2.75rem;
+  padding: 0 var(--s-3) 0 var(--s-2);
+}
+.pane-head > .pane-tabs {
+  align-self: stretch;
+  gap: 2px;
+}
+.pane-box .pane-head .pane-tabs > .pane-tab {
+  position: relative;
+  flex: 0 1 auto;
+  min-width: 5.5rem;
+  height: 100%;
+  max-width: 16rem;
+  border-radius: 0;
+  background: none;
+  color: var(--text-2);
+  font-size: var(--fs);
+}
+.pane-box .pane-head .pane-tabs > .pane-tab:hover {
+  background: none;
+  color: var(--text);
+}
+.pane-box .pane-head .pane-tabs > .pane-tab.is-on {
+  color: var(--text);
+}
+.pane-head .pane-tab.is-on::after {
+  content: "";
+  position: absolute;
+  right: var(--s-2);
+  bottom: 0;
+  left: var(--s-2);
+  height: 2px;
+  background: var(--text);
+}
+.pane-box:not(.focused) .pane-head .pane-tab.is-on::after {
+  background: var(--text-3);
+}
+.pane-head .pane-tab-main {
+  min-width: 0;
+  padding: 0 var(--s-2);
+}
+.pane-head .pane-tab .pane-model {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.pane-head .pane-tab .title {
+  font-weight: 500;
+}
+.pane-tab .pane-model {
+  flex: none;
+  color: var(--text-3);
+  font-size: var(--t-xs);
+}
+.pane-tab-need {
+  flex: none;
+  width: 0.375rem;
+  height: 0.375rem;
+  border-radius: 50%;
+  corner-shape: round;
+  background: var(--need);
+}
+.pane-head .pane-settle .icon {
+  width: var(--i-sm);
+  height: var(--i-sm);
+}
+/* The other threads of the folder on a phone: chips under the header (04). */
+.bare-strip .pane-tabs > .pane-tab {
+  height: 1.875rem;
+  padding: 0;
+  border-radius: var(--r-pill);
+  corner-shape: round;
+  background: none;
+  box-shadow: inset 0 0 0 1px var(--line-2);
+  color: var(--text-2);
+}
+
+/* The new-task box (01, 02): the composer's card, a bigger text, the chips
+   and a rounded-square Send under it. */
+.cmp.home-cmp {
+  --bgc: var(--card);
+  border-radius: var(--r-xl);
+  background: var(--card);
+  box-shadow: inset 0 0 0 1px var(--line-2), var(--card-shadow);
+}
+.cmp.home-cmp:focus-within {
+  box-shadow: inset 0 0 0 1px var(--line-2), 0 0 0 3px var(--hover), var(--card-shadow);
+}
+.home-cmp .cmp-t {
+  min-height: 4.5rem;
+  padding: var(--s-4) var(--s-4) var(--s-1);
+}
+.home-cmp .cmp-b {
+  gap: 2px;
+  padding: var(--s-1) var(--s-3) var(--s-3);
+}
+.home-cmp .cmp-b > .chip,
+.home-cmp .cmp-b > .mode-pick > .chip {
+  height: 2rem;
+}
+.home-cmp .send {
+  flex: none;
+  width: 2.25rem;
+  height: 2.125rem;
+  margin-left: var(--s-1);
+  border-radius: var(--r);
+}
+.phone .home-cmp .send {
+  width: 2.5rem;
+  height: 2.5rem;
 }

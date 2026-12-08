@@ -1,6 +1,7 @@
 import { profilesOf, runningAgents } from "./mentions";
 import { prName } from "./pr-links";
 import { Dismiss } from "./dismiss";
+import { plainText } from "./markdown";
 import { watcherMenu, scheduleMenu } from "./watch-menu";
 import { type ContextAction, copyContextText } from "./context-menu";
 import { safeModes } from "./modes";
@@ -2466,7 +2467,17 @@ function Session({ name, openHome, systemLight, onRetry, onPaired }: SessionProp
     <DictationEnv.Provider value={env}>
       <DictationOffer.Provider value={openDictation}>
       <div className="app">
-        <header className="topbar">
+        <header
+          className="topbar"
+          onClickCapture={() => {
+            // Settings is a page under the bar: a press up here leaves it
+            // and still does what it pressed (a tab switches in one step).
+            if (dialog === "settings") {
+              setSettingsAt(null);
+              setDialog(null);
+            }
+          }}
+        >
           <div className="top-left">
             <IconButton
               aria-label={side.hidden ? "Show sidebar" : "Hide sidebar"}
@@ -2483,7 +2494,7 @@ function Session({ name, openHome, systemLight, onRetry, onPaired }: SessionProp
           </div>
           <NavTabs
             label="Views"
-            value={deskTab(deskView)}
+            value={dialog === "settings" ? null : deskTab(deskView)}
             onChange={(tab) => {
               if (tab === "memory") return openMemory();
               setDeskView(tab === "automations" ? "watchers" : tab);
@@ -2555,7 +2566,7 @@ function Session({ name, openHome, systemLight, onRetry, onPaired }: SessionProp
               <div className={`banner ring dismissable ${current.ring.kind}`}>
                 <span>
                   {current.ring.kind === "attention" ? "Needs you" : "Done"}
-                  {current.ring.message ? `: ${visible(current.ring.message)}` : ""}
+                  {current.ring.message ? `: ${ringText(current)}` : ""}
                 </span>
                 {/* A waiting question stays up until it is answered, on every device. */}
                 {!current.agent?.pending.length && (
@@ -2666,4 +2677,12 @@ export function StatusLine({ status }: { status: Status }) {
     case "failed":
       return <span className="status off">{status.reason}</span>;
   }
+}
+
+/** A ring's message as the banner's plain text: an agent's prose loses its
+ * Markdown marks, a terminal's waiting prompt stays exactly as written. */
+function ringText(pane: Pick<PaneMeta, "agent" | "ring" | "state">): string {
+  const said = pane.ring?.message ?? "";
+  const asking = !pane.agent && (pane.ring?.kind === "attention" || pane.state === "needs_input");
+  return visible(asking ? said : plainText(said));
 }

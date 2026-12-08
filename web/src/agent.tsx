@@ -47,7 +47,7 @@ import { offersContinue, pastContinueAt } from "./continuation";
 import { canPutAside } from "./threads";
 import type { PanePorts } from "./ports";
 import { visible } from "./visible";
-import { ActivityRow, Badge, Button, Checkbox, IconButton, Pressable, RadioCard, Select } from "./ui";
+import { ActivityRow, Badge, Button, Checkbox, IconButton, Pressable, RadioCard, Select, StatusTag } from "./ui";
 import { type Approval, PLAN_TOOL, decisionBadge, foldApprovals, otherFields, planOutcome, planParts } from "./approvals";
 import { runTitle, thoughtLine, toolView } from "./tool-view";
 
@@ -740,24 +740,6 @@ export function ChatView({
   const [caret, setCaret] = useState(0);
   const picker = useRef<HTMLInputElement>(null);
   const box = useRef<HTMLTextAreaElement>(null);
-  // One line: text and controls share a row. Once the text needs a second
-  // line it takes a row of its own above the controls, until it is short again.
-  const [tall, setTall] = useState(false);
-  const tallAt = useRef(0);
-  useLayoutEffect(() => {
-    const el = box.current;
-    if (!el) return;
-    if (text === "" || (!text.includes("\n") && tall && text.length < tallAt.current)) {
-      setTall(false);
-      return;
-    }
-    if (tall) return;
-    const line = Number.parseFloat(getComputedStyle(el).lineHeight) || 20;
-    if (text.includes("\n") || el.scrollHeight > line * 1.6 + 8) {
-      tallAt.current = text.length;
-      setTall(true);
-    }
-  }, [text, tall]);
   const [dropping, setDropping] = useState(false);
   const canAttach = host.files && host.live;
   const sources = useMemo(
@@ -1056,7 +1038,7 @@ export function ChatView({
                 ]
               : null
         }
-        note={requestOf(item) !== undefined ? "also in the inbox" : undefined}
+        note={requestOf(item) !== undefined ? "Also in the inbox" : undefined}
       />
     </Fragment>
   );
@@ -1075,14 +1057,12 @@ export function ChatView({
     >
       {agent.untrusted === true && !trustHidden && (
         <div className="trust-banner" role="status">
-          <span>
-            {agent.provider === "codex"
-              ? "This folder is not trusted in perch: Codex runs read-only, without its .codex/config.toml, hooks and exec policies."
-              : agent.provider === "acp"
-              ? "This folder is not trusted in perch: perch refuses the agent's file writes and asks for every edit."
-              : "Project settings of this folder are not loaded (hooks, permission rules, MCP servers): it is not trusted in perch."}
+          {/* The phone shows the short line; the long one is its tooltip. */}
+          <span className="trust-long">{trustNote(agent.provider).long}</span>
+          <span className="trust-short" title={trustNote(agent.provider).long}>
+            {trustNote(agent.provider).short}
           </span>
-          <Button disabled={!host.live} onClick={() => void trust()}>
+          <Button size="small" disabled={!host.live} onClick={() => void trust()}>
             Trust folder
           </Button>
           <Dismiss label="Hide this notice" onClick={() => setTrustHidden(true)} />
@@ -1165,9 +1145,70 @@ export function ChatView({
         <PrBar agent={agent} live={host.live} act={(pr, action, confirm, mode, events) => host.prWatch!(pane, pr, action, confirm, mode, events)} />
       )}
       <QueueCards agent={agent} live={host.live} act={(action) => host.queue(pane, action)} />
-      <form className={tall ? "composer is-tall" : "composer"} onSubmit={send}>
+      {/* The text has a full-width line of its own, the controls a row under
+          it (02, 04): a narrow split pane never squeezes the text field. */}
+      <form className="composer" onSubmit={send}>
         <ComposerMenu menu={mentions} />
         <AttachmentList list={attached.list} onRemove={(key) => attached.remove([key])} />
+        {dictation.active && <DictationPanel dictation={dictation} />}
+        <textarea
+          hidden={dictation.active}
+          ref={box}
+          data-k="composer"
+          value={text}
+          onPaste={paste}
+          rows={Math.min(6, Math.max(1, text.split("\n").length))}
+          onChange={(e) => {
+            setText(e.target.value);
+            setCaret(e.target.selectionStart);
+          }}
+          onSelect={(e) => setCaret(e.currentTarget.selectionStart)}
+          onKeyDown={key}
+          placeholder={
+            briefing
+              ? "Writing the handoff brief: Stop it to send something else"
+              : queues
+                ? "Queue a message for after this turn"
+                : agent.running
+                ? room
+                  ? "Message, @ to mention, / for commands"
+                  : "Message, / for commands"
+                : `Message ${providerName(agent.provider)} (restarts it)`
+          }
+          aria-label={`Prompt for ${meta.title}`}
+          enterKeyHint="send"
+        />
+        {dictated && text !== "" && !dictation.active && (
+          <p className="dict-note faint">
+            <Icon name="mic" />
+            dictated, edit before sending
+          </p>
+        )}
+        <div className="composer-bar">
+        <ModelPicker
+          accounts={threadAccounts(host.accounts ?? [], agent.provider, agent.preset)}
+          preset={agent.preset ?? null}
+          provider={agent.provider}
+          choice={{ model: agent.picked_model ?? null, effort: agent.effort ?? null }}
+          named={agent.model_name ?? null}
+          running={agent.model ?? null}
+          onOpen={host.refreshModels}
+          disabled={!host.live}
+          onPick={async (choice) => {
+            const error = await host.setModel(pane, choice);
+            if (!error) rememberChoice(agent.provider, choice);
+            return error;
+          }}
+        />
+        <ModePicker
+          provider={agent.provider}
+          mode={agent.permission_mode}
+          variant="chip"
+          disabled={!host.live}
+          cwd={meta.cwd}
+          onPick={(mode, confirm) => host.setMode(pane, mode, confirm)}
+        />
+        <span className="spacer" />
         {host.files && (
           <>
             <IconButton
@@ -1195,71 +1236,26 @@ export function ChatView({
             </IconButton>
           </>
         )}
-        {dictation.active && <DictationPanel dictation={dictation} />}
-        <textarea
-          hidden={dictation.active}
-          ref={box}
-          data-k="composer"
-          value={text}
-          onPaste={paste}
-          rows={Math.min(6, Math.max(1, text.split("\n").length))}
-          onChange={(e) => {
-            setText(e.target.value);
-            setCaret(e.target.selectionStart);
-          }}
-          onSelect={(e) => setCaret(e.currentTarget.selectionStart)}
-          onKeyDown={key}
-          placeholder={
-            briefing
-              ? "Writing the handoff brief: Stop it to send something else"
-              : queues
-                ? "Queue a message for after this turn"
-                : agent.running
-                ? `Message ${agent.provider}`
-                : `Message ${agent.provider} (restarts it)`
-          }
-          aria-label={`Prompt for ${meta.title}`}
-          enterKeyHint="send"
-        />
-        <ModePicker
-          provider={agent.provider}
-          mode={agent.permission_mode}
-          variant="chip"
-          disabled={!host.live}
-          cwd={meta.cwd}
-          onPick={(mode, confirm) => host.setMode(pane, mode, confirm)}
-        />
-        <ModelPicker
-          accounts={threadAccounts(host.accounts ?? [], agent.provider, agent.preset)}
-          preset={agent.preset ?? null}
-          provider={agent.provider}
-          choice={{ model: agent.picked_model ?? null, effort: agent.effort ?? null }}
-          named={agent.model_name ?? null}
-          running={agent.model ?? null}
-          onOpen={host.refreshModels}
-          disabled={!host.live}
-          onPick={async (choice) => {
-            const error = await host.setModel(pane, choice);
-            if (!error) rememberChoice(agent.provider, choice);
-            return error;
-          }}
-        />
-        {agent.busy && (
-          <Button disabled={!host.live} onClick={() => void host.interrupt(pane)}>
-            Stop
-          </Button>
-        )}
         <MicButton dictation={dictation} disabled={!host.live} />
-        <Pressable type="submit" className="send" aria-label={queues ? "Queue" : "Send"} title={queues ? "Queue (Enter)" : "Send (Enter)"}
-          disabled={!host.live || sending || !sendable || dictation.active}>
-          <Icon name="arrowUp" />
-        </Pressable>
-        {dictated && text !== "" && !dictation.active && (
-          <p className="dict-note faint">
-            <Icon name="mic" />
-            dictated, edit before sending
-          </p>
+        {/* While the agent works the round button stops it; once there is
+            something to queue it sends, and Stop stays beside it. */}
+        {agent.busy && sendable && (
+          <IconButton className="stop-btn" label="Stop (Esc)" disabled={!host.live} onClick={() => void host.interrupt(pane)}>
+            <Icon name="stop" />
+          </IconButton>
         )}
+        {agent.busy && !sendable ? (
+          <Pressable className="send is-stop" aria-label="Stop" title="Stop (Esc)" disabled={!host.live}
+            onClick={() => void host.interrupt(pane)}>
+            <Icon name="stop" />
+          </Pressable>
+        ) : (
+          <Pressable type="submit" className="send" aria-label={queues ? "Queue" : "Send"} title={queues ? "Queue (Enter)" : "Send (Enter)"}
+            disabled={!host.live || sending || !sendable || dictation.active}>
+            <Icon name="arrowUp" />
+          </Pressable>
+        )}
+        </div>
       </form>
       <div className="chat-foot">
         <MetersToggle agent={agent} />
@@ -1954,6 +1950,27 @@ export function QuestionAnswer({ pending, live, answer }: {
   );
 }
 
+/** Why an untrusted folder matters for this agent: the whole sentence and
+ * the few words a phone has room for. */
+function trustNote(provider: string): { long: string; short: string } {
+  if (provider === "codex") {
+    return {
+      long: "This folder is not trusted in perch: Codex runs read-only, without its .codex/config.toml, hooks and exec policies.",
+      short: "Not trusted: Codex runs read-only.",
+    };
+  }
+  if (provider === "acp") {
+    return {
+      long: "This folder is not trusted in perch: perch refuses the agent's file writes and asks for every edit.",
+      short: "Not trusted: every edit needs your OK.",
+    };
+  }
+  return {
+    long: "Project settings of this folder are not loaded (hooks, permission rules, MCP servers): it is not trusted in perch.",
+    short: "Not trusted: hooks, rules and MCP servers are off.",
+  };
+}
+
 /** The plan's "always" answer, named by what it switches on. */
 function planAlways(s: unknown): string {
   const o = (s && typeof s === "object" ? s : {}) as Record<string, unknown>;
@@ -2010,51 +2027,61 @@ export function PermissionAnswer({
           The summary doesn't show all of this request: open the agent to see all of it before allowing.
         </p>
       )}
+      {/* Always allow with the rule it remembers on the left, Deny and the
+          one-time allow on the right (05). A phone stacks the rule pair over
+          the answers. */}
       <div className="row">
-        {canAllow ? (
-          <Button variant="primary" disabled={off} onClick={() => void send("allow")}>
-            {plan ? "Approve plan" : "Allow once"}
-          </Button>
-        ) : (
-          open && (
-            <Button variant="primary" onClick={open}>
-              Open to review
-            </Button>
-          )
-        )}
         {canAllow && suggestions.length > 0 && (
-          <Button
-            disabled={off}
-            title={suggestionLabel(suggestions[pick], pending.tool_name)}
-            onClick={() => void send("always", pick)}
-          >
-            {plan ? planAlways(suggestions[pick]) : "Always allow"}
-          </Button>
+          <div className="perm-always">
+            <Button
+              className="always-btn"
+              disabled={off}
+              title={suggestionLabel(suggestions[pick], pending.tool_name)}
+              onClick={() => void send("always", pick)}
+            >
+              {plan ? planAlways(suggestions[pick]) : "Always allow"}
+            </Button>
+            {suggestions.length > 1 ? (
+              <Select
+                value={pick}
+                onChange={(e) => setPick(Number(e.target.value))}
+                aria-label="What to always allow"
+                disabled={off}
+              >
+                {suggestions.map((s, i) => (
+                  <option key={i} value={i}>
+                    {suggestionLabel(s, pending.tool_name)}
+                  </option>
+                ))}
+              </Select>
+            ) : (
+              <span className="always-what" title={suggestionLabel(suggestions[0], pending.tool_name)}>
+                {suggestionLabel(suggestions[0], pending.tool_name)}
+              </span>
+            )}
+          </div>
         )}
+        {toggle}
+        <span className="spacer" />
         <Button
-          variant={plan ? undefined : "deny"}
+          className="deny-btn"
           disabled={off}
           onClick={() => (denying ? void send("deny", undefined, reason.trim() || undefined) : setDenying(true))}
         >
           {plan ? "Keep planning" : "Deny"}
         </Button>
-        {toggle}
+        {canAllow ? (
+          <Button variant="primary" className="allow-btn" disabled={off} onClick={() => void send("allow")}>
+            {plan ? "Approve plan" : "Allow once"}
+          </Button>
+        ) : (
+          open && (
+            <Button variant="primary" className="allow-btn" onClick={open}>
+              Open to review
+            </Button>
+          )
+        )}
       </div>
-      {canAllow && suggestions.length > 1 && (
-        <Select
-          value={pick}
-          onChange={(e) => setPick(Number(e.target.value))}
-          aria-label="What to always allow"
-          disabled={off}
-        >
-          {suggestions.map((s, i) => (
-            <option key={i} value={i}>
-              {suggestionLabel(s, pending.tool_name)}
-            </option>
-          ))}
-        </Select>
-      )}
-      {canAllow && suggestions.length === 1 && <p className="muted always-what">Always: {suggestionLabel(suggestions[0], pending.tool_name)}</p>}
       {denying && (
         <form
           className="row"
@@ -2085,6 +2112,16 @@ export function PermissionAnswer({
  * readable name, others as the agent calls them. Text only. */
 function requestTool(tool: string): string {
   return tool.startsWith("mcp__") ? toolView(tool, null, "").label : visible(tool);
+}
+
+/** What an open request asks for, in words: "Run a command", "Edit a file";
+ * other tools by name. Text only. */
+function requestAsk(tool: string): string {
+  if (tool === "Bash" || tool === "exec_command" || tool === "shell") return "Run a command";
+  if (tool === "Edit" || tool === "MultiEdit" || tool === "apply_patch") return "Edit a file";
+  if (tool === "Write") return "Write a file";
+  if (tool === "WebFetch") return "Fetch a page";
+  return `Use ${requestTool(tool)}`;
 }
 
 /** Every field of a request the command line above did not show, each one
@@ -2143,11 +2180,30 @@ function RequestBody({ event }: { event: AgentEvent }) {
       {!object && <pre className="tool-input command">{typeof event.input === "string" ? visible(event.input) : prettyJson(event.input)}</pre>}
       <RequestFields fields={fields} />
       {str(event.blocked_path) && (
-        <p className="permission-path muted">
-          path <code>{visible(str(event.blocked_path))}</code>
+        <p className="permission-path blocked-path muted">
+          <span>path</span>
+          <LongPath path={visible(str(event.blocked_path))} />
         </p>
       )}
     </>
+  );
+}
+
+/** A path on one line with its start cut, so the file name stays in view;
+ * a tap shows all of it. A path that climbs with ".." is always shown whole. */
+function LongPath({ path }: { path: string }) {
+  const [whole, setWhole] = useState(false);
+  if (/(^|\/)\.\.(\/|$)/.test(path)) return <code>{path}</code>;
+  return (
+    <Pressable
+      className={`long-path${whole ? " is-whole" : ""}`}
+      title={whole ? undefined : path}
+      aria-expanded={whole}
+      aria-label={whole ? undefined : `Path ${path}, show all of it`}
+      onClick={() => setWhole(!whole)}
+    >
+      <bdi>{path}</bdi>
+    </Pressable>
   );
 }
 
@@ -2245,8 +2301,8 @@ export function PermissionCard({
   return (
     <div className={`permission open${plan ? " is-plan" : ""}`} data-event={event.id} data-request={str(event.request_id)}>
       <div className="permission-head">
-        <span className="permission-title">{plan ? "Plan ready for review" : "Approval needed"}</span>
-        {!plan && <span className="permission-tool">{requestTool(tool)}</span>}
+        <StatusTag tone="need" icon={<Icon name="needCircle" />}>Needs you</StatusTag>
+        <span className="permission-title">{plan ? "Review the plan" : requestAsk(tool)}</span>
         {note && <span className="permission-note">{note}</span>}
       </div>
       {body}

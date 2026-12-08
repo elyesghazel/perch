@@ -1229,6 +1229,19 @@ summary.act-head:focus-visible > .act-chev,
   width: 0.4375rem;
   height: 0.4375rem;
 }
+/* Bare: the mark alone in a chip, tab or menu heading; the dot stays. */
+.k-pav.is-bare {
+  width: var(--i);
+  height: var(--i);
+  background: none;
+  color: inherit;
+}
+.k-pav.is-bare .k-pav-dot {
+  right: -3px;
+  bottom: -3px;
+  width: 0.4375rem;
+  height: 0.4375rem;
+}
 .k-acct-dot {
   display: inline-block;
   flex: none;

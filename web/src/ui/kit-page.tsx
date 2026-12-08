@@ -271,6 +271,7 @@ function Components({ id }: { id: string }) {
           <ProviderAvatar mark={<ProviderMark provider="codex" />} />
           <ProviderAvatar size="small" mark={<ProviderMark provider="claude" />} color="#0090ff" />
           <ProviderAvatar size="large" mark={<Icon name="clock" />} />
+          <ProviderAvatar bare mark={<ProviderMark provider="claude" />} color="#0090ff" />
           <AccountDot color="#0090ff" />
         </Line>
       </Section>
