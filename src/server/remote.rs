@@ -434,6 +434,10 @@ impl Remote {
         let origins = self.origins();
         let current = origins.as_ref().context(NO_LISTENER)?;
         ensure!(current.addr == listen, "the local listener changed");
+        ensure!(
+            current.loopback(),
+            "desktop login needs a loopback listener"
+        );
         let login = self.devices().store.desktop_login(id)?;
         Ok(match login {
             Some((token, device)) => json!({

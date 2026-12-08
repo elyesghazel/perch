@@ -3071,6 +3071,13 @@ with open(sys.argv[2], "w") as out:
 
         // Another name for the same port is not on the allowlist.
         assert_eq!(redeem_raw(&authority, &authority, &issue(), "").0, 403);
+
+        // Nor does the desktop app get its local-only login here.
+        let reply = daemon.legacy(&format!(
+            r#"{{"op":"desktop_login","listen":"0.0.0.0:{port}"}}"#
+        ));
+        assert_eq!(reply["ok"], false, "{reply}");
+        assert!(reply.to_string().contains("loopback"), "{reply}");
     }
 
     #[test]
