@@ -57,6 +57,22 @@ fn pending_attention(pending: &agent::Pending) -> String {
     )
 }
 
+/// What the last finished turn in `tail` said, as its ring put it.
+fn last_turn_message(tail: &[(u64, Arc<str>)]) -> Option<String> {
+    let end = tail.iter().rev().find_map(|(_, json)| {
+        serde_json::from_str::<Value>(json)
+            .ok()
+            .filter(|e| e["kind"] == "turn_end")
+    })?;
+    let text = end["text"].as_str().unwrap_or("").trim();
+    let text = agent::clip(text.lines().last().unwrap_or(""), 200);
+    Some(match end["is_error"] == true {
+        true => format!("turn failed: {text}"),
+        false if text.is_empty() => "done".into(),
+        false => text,
+    })
+}
+
 fn lost_claude_question(event: &Value) -> bool {
     event["kind"] == "decision"
         && event["behavior"] == "lost"
@@ -894,6 +910,7 @@ impl Server {
         if agent.profile.is_none() {
             agent.unseen = super::rooms::Unseen::from_tail(&tail);
         }
+        let last_message = last_turn_message(&tail);
         for (event, json) in tail {
             agent.remember(event, json);
         }
@@ -916,6 +933,10 @@ impl Server {
             token,
         );
         session.label = Self::agent_title(&session);
+        // No process and no turn runs (#165): done, with the last turn's
+        // words, until it is used again.
+        session.state = AgentState::Done;
+        session.last_message = last_message;
         self.claim_pane_id(id);
         self.panes.insert(id, session);
         let mut notes = Vec::new();
@@ -2663,6 +2684,22 @@ pub(super) mod tests {
             .filter(|l| l.starts_with("{\"argv\""))
             .map(String::from)
             .collect()
+    }
+
+    #[test]
+    fn a_restored_idle_agent_is_done_and_keeps_its_last_message() {
+        let mut h = Harness::with_store("agent-restore-idle");
+        let pane = h.new_agent();
+        h.server.agent_prompt(pane, "hi").unwrap();
+        h.pump("reply", |s| s.panes[&pane].state == AgentState::Done);
+        let said = h.server.panes[&pane].last_message.clone();
+        assert!(said.is_some());
+
+        let h = h.restart();
+        let p = h.server.panes.values().next().expect("agent pane restored");
+        assert!(!p.agent.as_deref().unwrap().running());
+        assert_eq!(p.state, AgentState::Done);
+        assert_eq!(p.last_message, said);
     }
 
     #[test]
