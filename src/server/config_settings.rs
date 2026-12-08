@@ -755,6 +755,29 @@ mod tests {
     }
 
     #[test]
+    fn a_tui_change_from_a_stale_copy_does_not_undo_the_app() {
+        let mut h = harness("settings-stale-tui");
+        let stale = h.server.cfg.clone();
+        assert_eq!(set(&mut h, json!({"agents.max_agents": 5}))["ok"], true);
+        let mut from_tui = stale;
+        from_tui.rings.on_idle = !from_tui.rings.on_idle;
+        let on_idle = from_tui.rings.on_idle;
+        h.server
+            .config_set_keys(0, from_tui, Some(vec!["rings.on_idle".into()]));
+        assert_eq!(
+            h.server.cfg.agents.max_agents, 5,
+            "the app's change was undone"
+        );
+        assert_eq!(h.server.cfg.rings.on_idle, on_idle);
+        // A key a client may not set live is not taken.
+        let mut sneaky = h.server.cfg.clone();
+        sneaky.server.max_upload_mb = 9999;
+        h.server
+            .config_set_keys(0, sneaky, Some(vec!["server.max_upload_mb".into()]));
+        assert_eq!(h.server.cfg.server.max_upload_mb, 25);
+    }
+
+    #[test]
     fn a_broken_config_is_not_overwritten() {
         let mut h = harness("settings-broken");
         fs::write(&h.server.config_file, "[agents\n").unwrap();

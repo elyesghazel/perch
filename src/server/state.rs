@@ -1118,6 +1118,36 @@ impl Server {
         }
     }
 
+    /// `config_set` naming the keys the client changed (#173): only those are
+    /// taken, so a client's copy loaded before a change from the app's
+    /// Settings doesn't undo it. Without keys (an older client), as before.
+    pub fn config_set_keys(&mut self, client: ClientId, cfg: Config, keys: Option<Vec<String>>) {
+        let Some(keys) = keys else {
+            return self.config_set(client, cfg);
+        };
+        if self.client_in_pane(client) {
+            self.send_to(
+                client,
+                ServerMsg::Error {
+                    message: IN_PANE.into(),
+                },
+            );
+            return;
+        }
+        for key in &keys {
+            if let Err(error) = self.cfg.copy_key(&cfg, key) {
+                self.send_to(
+                    client,
+                    ServerMsg::Error {
+                        message: format!("{error:#}"),
+                    },
+                );
+            }
+        }
+        self.apply_continue_at();
+        self.publish_state();
+    }
+
     /// `config_set` from a client. Presets decide what agents run, so a
     /// client inside a pane may not change them.
     pub fn config_set(&mut self, client: ClientId, cfg: Config) {

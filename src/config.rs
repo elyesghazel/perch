@@ -1,7 +1,7 @@
 //! Config file (~/.config/perch/config.toml). Every field has a default, so an
 //! empty or partial file is fine. The settings overlay writes it back.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
 
 use anyhow::{Context, Result};
@@ -852,28 +852,56 @@ impl Config {
         }
     }
 
-    /// Save TUI edits in the current config directory.
-    pub fn save_client_settings(&mut self, path: &Path) -> Result<()> {
+    /// Save the TUI's edits: only the `keys` it changed, edited in place
+    /// ([`edit_file`]), so comments, keys perch doesn't know and settings
+    /// changed elsewhere since this copy was loaded (the app's Settings,
+    /// #173) are kept.
+    pub fn save_client_settings(&self, path: &Path, keys: &BTreeSet<String>) -> Result<()> {
         let _lock = config_write_lock(path)?;
-        if path.try_exists()? {
-            let (disk, warning) = Self::load_from(path)?;
-            if let Some(warning) = warning {
-                anyhow::bail!("fix config.toml before saving: {warning}");
-            }
-            // These can be edited in another client while this TUI is open.
-            self.presets = disk.presets;
-            self.mcp = disk.mcp;
-            self.skills = disk.skills;
-            // Set from the app's Settings (#173).
-            self.small_model = disk.small_model;
-            self.notify.finished = disk.notify.finished;
-            self.notify.needs_you = disk.notify.needs_you;
-            self.notify.failed = disk.notify.failed;
-            self.notify.sound = disk.notify.sound;
-            self.notify.ntfy_url = disk.notify.ntfy_url;
-            self.notify.ntfy_token = disk.notify.ntfy_token;
+        let mut edits = Vec::new();
+        for key in keys {
+            edits.push((key.as_str(), self.key_value(key)?));
         }
-        self.save_to_mode(path, self.has_secrets())
+        if !edits.is_empty() {
+            edit_file(path, &edits)?;
+        }
+        Ok(())
+    }
+
+    /// The TOML value of the dotted `key`; `None` when it is left out (its
+    /// default).
+    pub fn key_value(&self, key: &str) -> Result<Option<toml_edit::Value>> {
+        let mut value = toml::Value::try_from(self)?;
+        for part in key.split('.') {
+            match value.get(part) {
+                Some(next) => value = next.clone(),
+                None => return Ok(None),
+            }
+        }
+        anyhow::ensure!(!value.is_table(), "{key} is a table, not a setting");
+        let text = value.to_string();
+        Ok(Some(
+            text.parse().with_context(|| format!("writing {key}"))?,
+        ))
+    }
+
+    /// Take the dotted `key` from `from`, leaving every other setting as it
+    /// is. Only the keys a client may change live are known here.
+    pub fn copy_key(&mut self, from: &Config, key: &str) -> Result<()> {
+        match key.split_once('.') {
+            None => match key {
+                "default_preset" => self.default_preset = from.default_preset.clone(),
+                "inherit_cwd" => self.inherit_cwd = from.inherit_cwd,
+                "close_on_clean_exit" => self.close_on_clean_exit = from.close_on_clean_exit,
+                "scrollback" => self.scrollback = from.scrollback,
+                _ => anyhow::bail!("{key} is not a live setting"),
+            },
+            Some(("agents", field)) => copy_field(&mut self.agents, &from.agents, field)?,
+            Some(("rings", field)) => copy_field(&mut self.rings, &from.rings, field)?,
+            Some(("notify", "command")) => self.notify.command = from.notify.command.clone(),
+            _ => anyhow::bail!("{key} is not a live setting"),
+        }
+        Ok(())
     }
 
     pub fn save_to(&self, path: &Path) -> Result<()> {
@@ -944,6 +972,32 @@ pub fn edit_file(path: &Path, edits: &[(&str, Option<toml_edit::Value>)]) -> Res
         .map_err(|e| anyhow::anyhow!("the change would break config.toml: {}", e.message()))?;
     write_atomic(path, &body, cfg.has_secrets())?;
     Ok(cfg)
+}
+
+/// Set `field` of `to` to its value in `from`, through serde, so a section
+/// needs no list of its fields here.
+fn copy_field<T: Serialize + serde::de::DeserializeOwned>(
+    to: &mut T,
+    from: &T,
+    field: &str,
+) -> Result<()> {
+    let value = serde_json::to_value(from)?;
+    let mut mine = serde_json::to_value(&*to)?;
+    let mine_map = mine.as_object_mut().context("not a section")?;
+    anyhow::ensure!(
+        value.get(field).is_some() || mine_map.contains_key(field),
+        "{field} is not a setting"
+    );
+    match value.get(field) {
+        Some(v) => {
+            mine_map.insert(field.to_string(), v.clone());
+        }
+        None => {
+            mine_map.remove(field);
+        }
+    }
+    *to = serde_json::from_value(mine)?;
+    Ok(())
 }
 
 /// `path` with its symlinks followed, to the file they end at (which may
@@ -1114,18 +1168,80 @@ mod save_tests {
         daemon.notify.ntfy_token = Some("test-token".into());
         daemon.save_to_mode(&path, true).unwrap();
 
+        let changed = ["notify.only_unfocused".to_string()].into();
         let lock = super::config_write_lock(&path).unwrap();
-        assert!(client.save_client_settings(&path).is_err());
+        assert!(client.save_client_settings(&path, &changed).is_err());
         drop(lock);
 
         client.notify.only_unfocused = false;
-        client.save_client_settings(&path).unwrap();
+        client.save_client_settings(&path, &changed).unwrap();
         let (saved, _) = Config::load_from(&path).unwrap();
         let n = saved.notify;
         assert!(!n.finished && !n.needs_you && !n.failed && !n.sound);
         assert!(!n.only_unfocused);
         assert_eq!(n.ntfy_url, daemon.notify.ntfy_url);
         assert_eq!(n.ntfy_token, daemon.notify.ntfy_token);
+    }
+
+    #[test]
+    fn a_tui_save_from_a_stale_copy_keeps_app_changes_and_comments() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("config.toml");
+        std::fs::write(
+            &path,
+            "# my config\nscrollback = 5000 # lines\n\n[agents]\nmax_agents = 3\nfuture = 1\n",
+        )
+        .unwrap();
+        // The TUI loads its copy, then the app changes a key.
+        let (mut tui, _) = Config::load_from(&path).unwrap();
+        super::edit_file(&path, &[("agents.max_agents", Some(9.into()))]).unwrap();
+        // The TUI changes another key and saves from its stale copy.
+        tui.rings.idle_secs = 42;
+        tui.scrollback = 777;
+        let changed = ["rings.idle_secs".to_string(), "scrollback".to_string()].into();
+        tui.save_client_settings(&path, &changed).unwrap();
+        let text = std::fs::read_to_string(&path).unwrap();
+        for kept in [
+            "# my config",
+            "scrollback = 777 # lines",
+            "max_agents = 9",
+            "future = 1",
+            "idle_secs = 42",
+        ] {
+            assert!(text.contains(kept), "{kept} lost:\n{text}");
+        }
+        // Nothing changed: nothing written.
+        let before = std::fs::metadata(&path).unwrap().modified().unwrap();
+        tui.save_client_settings(&path, &Default::default())
+            .unwrap();
+        assert_eq!(
+            std::fs::metadata(&path).unwrap().modified().unwrap(),
+            before
+        );
+    }
+
+    #[test]
+    fn copying_one_key_leaves_the_rest_and_the_start_only_flag() {
+        let mut running = Config::default();
+        running.server.allow_non_loopback_listen = true;
+        running.agents.max_agents = 9;
+        let mut stale = Config::default();
+        stale.rings.on_idle = !running.rings.on_idle;
+        stale.notify.command = "notify-send hi".into();
+        running.copy_key(&stale, "rings.on_idle").unwrap();
+        running.copy_key(&stale, "notify.command").unwrap();
+        assert_eq!(running.rings.on_idle, stale.rings.on_idle);
+        assert_eq!(running.notify.command, "notify-send hi");
+        assert_eq!(running.agents.max_agents, 9);
+        assert!(running.server.allow_non_loopback_listen);
+        for key in [
+            "server.listen",
+            "presets",
+            "agents.nope",
+            "notify.ntfy_token",
+        ] {
+            assert!(running.copy_key(&stale, key).is_err(), "{key}");
+        }
     }
 
     #[test]
