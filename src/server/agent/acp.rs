@@ -996,7 +996,7 @@ impl AgentPane {
     fn acp_write(&mut self, id: Value, params: &Value) -> Vec<Value> {
         let path = str_at(params, "path").unwrap_or("");
         let content = str_at(params, "content");
-        let trusted = self.spec.project_settings;
+        let trusted = !self.spec.untrusted();
         let approved = if self.brief_writing() {
             HashSet::new()
         } else {
@@ -1133,7 +1133,7 @@ impl AgentPane {
             .as_array()
             .is_some_and(|c| c.iter().any(|c| str_at(c, "type") == Some("diff")));
         if self.spec.permission_mode == "acceptEdits"
-            && self.spec.project_settings
+            && !self.spec.untrusted()
             && !self.brief_writing()
             && str_at(&tool, "kind") == Some("edit")
             && has_diff

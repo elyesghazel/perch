@@ -829,6 +829,7 @@ impl Store {
                             permission_mode: row.get(6)?,
                             chosen_mode: false,
                             project_settings: false,
+                            chat_folder: false,
                         },
                         session_id: row.get(7)?,
                         last_id: row.get::<_, Option<i64>>(8)?.unwrap_or(0) as u64,
@@ -1044,6 +1045,7 @@ mod tests {
             permission_mode: "default".into(),
             chosen_mode: false,
             project_settings: false,
+            chat_folder: false,
         }
     }
 

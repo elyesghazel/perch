@@ -1396,6 +1396,7 @@ mod tests {
             permission_mode: "default".into(),
             chosen_mode: false,
             project_settings: true,
+            chat_folder: false,
         }
     }
 
@@ -1449,6 +1450,19 @@ mod tests {
         let quoted = toml_string(&dir.to_string_lossy());
         assert!(argv[3].contains(&format!("{quoted}={{trust_level=\"untrusted\"}}")));
         assert_eq!(toml_string("a\"b\\c\n"), "\"a\\\"b\\\\c\\u000A\"");
+    }
+
+    #[test]
+    fn a_chat_folder_writes_but_never_loads_its_codex_config() {
+        let mut s = spec();
+        s.cwd = Some(std::env::temp_dir());
+        s.project_settings = false;
+        s.chat_folder = true;
+        assert!(!super::super::codex_forces_read_only(&s));
+        let argv = s.argv(None);
+        assert!(argv[3].contains("trust_level=\"untrusted\""), "{argv:?}");
+        s.chat_folder = false;
+        assert!(super::super::codex_forces_read_only(&s));
     }
 
     fn agent() -> AgentPane {

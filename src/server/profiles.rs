@@ -514,7 +514,7 @@ impl Server {
             profile.model.clone(),
         )?;
         spec.validate()?;
-        spec.project_settings = self.folder_trusted(&spec);
+        self.decide_folder_trust(&mut spec);
         let binding = Binding {
             thread: thread_id,
             handle: handle.into(),

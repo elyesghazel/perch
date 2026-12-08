@@ -136,7 +136,7 @@ impl Server {
 
         spec.cwd = Some(cwd);
         spec.validate()?;
-        spec.project_settings = self.folder_trusted(&spec);
+        self.decide_folder_trust(&mut spec);
         let mut fork = AgentPane::new(new_agent_id()?, spec);
         fork.preset = preset.clone();
         let immediate = history.anchor.is_none();

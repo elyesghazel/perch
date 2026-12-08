@@ -1516,8 +1516,10 @@ The daemon is a remote shell. One auth or Origin bug means remote code execution
   (`setsid` plus a double fork) is still inside, because the daemon adopts it; one that gets a program
   outside perch to act for it (`systemd-run --user` and the other limits listed there) is not. Like the pane
   token, this is a guardrail against an agent driving perch, not a sandbox.
-- **No folder chats (#111, #140):** a chat folder perch made counts as trusted while it holds no project settings (`.claude`, `.mcp.json`, `.codex`, `CLAUDE.md`), so it shows no trust banner; once such a file appears its agent starts without them again and asks
-  (`--setting-sources user --strict-mcp-config`) until the person trusts it like any folder. Making one and
+- **No folder chats (#111, #140):** a chat folder perch made counts as trusted, so it shows no trust banner, Codex may write and ACP
+  writes go through; its agent still starts without project settings (`--setting-sources user --strict-mcp-config`,
+  Codex with the folder marked untrusted) until the person trusts it with `/trust`, so a `.claude/settings.json`,
+  `.mcp.json` or `.codex` an agent writes there never loads, at this start or the next. Making one and
   moving one out are full-scope commands refused from inside a pane, so an agent can neither spawn chats nor
   move folders; the move only takes direct, non-symlink children of the chats dir named `<date>-<slug>`
   and never overwrites. The chats dir comes from config.toml alone and is never the home folder or `/`.
