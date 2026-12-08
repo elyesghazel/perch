@@ -276,7 +276,13 @@ impl Push {
         let title = clip(title, MAX_TITLE);
         let body = clip(message, MAX_BODY);
         (
-            self.web_push(&title, &body, pane, kind, !cfg.sound),
+            self.web_push(
+                &title,
+                web_push_body(pane, kind, &body),
+                pane,
+                kind,
+                !cfg.sound,
+            ),
             self.ntfy(cfg, &title, &body, kind),
         )
     }
@@ -362,6 +368,21 @@ fn now() -> u64 {
         .duration_since(UNIX_EPOCH)
         .unwrap_or_default()
         .as_secs()
+}
+
+/// What a Web Push says about a pane's ring (#85): its kind and nothing from
+/// the thread. The agent's last line or a tool's command would otherwise sit
+/// on a locked phone's screen. The ring message stays in the app, behind the
+/// pairing. A ring without a pane (the test) keeps its fixed text.
+fn web_push_body<'a>(pane: Option<PaneId>, kind: &str, message: &'a str) -> &'a str {
+    if pane.is_none() {
+        return message;
+    }
+    match kind {
+        "attention" => "Needs you",
+        "failed" => "Failed",
+        _ => "Finished",
+    }
 }
 
 /// Most bytes of the JSON a push carries: one 4096-byte record minus the
@@ -1096,6 +1117,99 @@ mod tests {
         assert_eq!(header("Urgency"), "high");
         assert_eq!(&out.body[16..21], &[0, 0, 16, 0, 65]);
         assert!(!String::from_utf8_lossy(&out.body).contains("Test notification"));
+    }
+
+    /// Open a push sent to the RFC 8291 example's user agent (its private
+    /// key is public), the way the phone would.
+    #[allow(deprecated)]
+    fn open_push(body: &[u8]) -> Value {
+        let private = b64("q1dXpw3UpT5VOmu_cf_v6ih07Aems3njxI-JWgLcM94");
+        let rng = ring::test::rand::FixedSliceRandom { bytes: &private };
+        let ua_key = agreement::EphemeralPrivateKey::generate(&agreement::ECDH_P256, &rng).unwrap();
+        let ua = b64(UA_PUBLIC);
+        let auth = b64(AUTH);
+        let (salt, public, record) = (&body[..16], &body[21..86], &body[86..]);
+        let peer = agreement::UnparsedPublicKey::new(&agreement::ECDH_P256, public);
+        let secret = agreement::agree_ephemeral(ua_key, &peer, |s| s.to_vec()).unwrap();
+        let mut ikm = [0u8; 32];
+        hkdf::Salt::new(hkdf::HKDF_SHA256, &auth)
+            .extract(&secret)
+            .expand(&[b"WebPush: info\0", &ua, public], Len(32))
+            .unwrap()
+            .fill(&mut ikm)
+            .unwrap();
+        let prk = hkdf::Salt::new(hkdf::HKDF_SHA256, salt).extract(&ikm);
+        let cek: aead::UnboundKey = prk
+            .expand(&[b"Content-Encoding: aes128gcm\0"], &aead::AES_128_GCM)
+            .unwrap()
+            .into();
+        let mut nonce = [0u8; 12];
+        prk.expand(&[b"Content-Encoding: nonce\0"], Len(12))
+            .unwrap()
+            .fill(&mut nonce)
+            .unwrap();
+        let mut record = record.to_vec();
+        let plain = aead::LessSafeKey::new(cek)
+            .open_in_place(
+                aead::Nonce::assume_unique_for_key(nonce),
+                aead::Aad::empty(),
+                &mut record,
+            )
+            .unwrap();
+        assert_eq!(plain.last(), Some(&2), "the last record's delimiter");
+        serde_json::from_slice(&plain[..plain.len() - 1]).unwrap()
+    }
+
+    #[test]
+    fn a_web_push_names_the_kind_and_leaves_the_thread_out() {
+        let mut h = Harness::new("push-private");
+        let (post, sent) = recorder(201);
+        h.server.push = Push::open(&h.dir, "test").with_poster(post);
+        let reply = h
+            .server
+            .request(subscribe("https://web.push.apple.com/private"));
+        assert_eq!(reply, json!({"ok": true}));
+        let preset = h.server.cfg.presets[0].name.clone();
+        let pane = h
+            .server
+            .spawn(&preset, Some(h.dir.clone()), 24, 80)
+            .unwrap();
+        h.server
+            .add_workspace(pane, None, ratatui::layout::Rect::new(0, 0, 80, 24));
+        let secret = "Bash: cat ~/.ssh/id_ed25519";
+        let rings = [
+            ("Finished", Some(RingKind::Done)),
+            ("Needs you", Some(RingKind::Attention)),
+            ("Failed", None),
+        ];
+        for (n, (label, kind)) in rings.into_iter().enumerate() {
+            let p = h.server.panes.get_mut(&pane).unwrap();
+            match kind {
+                Some(kind) => p.set_ring(kind, secret.into()),
+                None => p.set_failed(secret.into()),
+            }
+            h.server.fire(pane);
+            wait_for("the push went out", || lock(&sent).len() == n + 1);
+            let push = open_push(&lock(&sent)[n].body);
+            assert_eq!(push["body"], label, "{push}");
+            assert_eq!(push["pane"], pane);
+            assert!(
+                push["title"].as_str().unwrap().starts_with("perch · "),
+                "{push}"
+            );
+            assert!(!push.to_string().contains("ssh"), "{push}");
+        }
+        // The test notification keeps its fixed text.
+        h.server.request(Request::NotifyTest);
+        wait_for("the test went out", || lock(&sent).len() == 4);
+        let push = open_push(&lock(&sent)[3].body);
+        assert!(
+            push["body"]
+                .as_str()
+                .unwrap()
+                .starts_with("Test notification"),
+            "{push}"
+        );
     }
 
     #[test]
