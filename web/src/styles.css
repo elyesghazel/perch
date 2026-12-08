@@ -4392,6 +4392,10 @@ button.search-hit:hover {
   font-size: var(--fs);
   font-weight: 600;
 }
+.u-acct {
+  color: var(--text-2);
+  font-weight: 400;
+}
 .u-ph .icon {
   width: 0.8125rem;
   height: 0.8125rem;

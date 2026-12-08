@@ -4,12 +4,12 @@ import { useEffect, useRef, useState } from "react";
 import { providerName } from "./agent";
 import { desktopUsage } from "./environments";
 import { Icon, ProviderMark } from "./icons";
+import { type Account, brandName, presetLabel } from "./model-choice";
 import type { ReplyResult } from "./protocol";
 import {
   RINGS,
   type SharedUsage,
   type UsageRow,
-  accountName,
   ago,
   agents,
   confirmText,
@@ -154,6 +154,13 @@ export function UsageLimits({ row, now }: { row: UsageRow; now: number }) {
   );
 }
 
+/** What tells an account from the provider's others, as the Overview's card
+ * and the popup show it next to the provider's name ("Work"). */
+export function usageLabel(row: UsageRow, accounts: Account[]): string {
+  const account = accounts.find((a) => a.provider === row.provider && a.preset === row.label);
+  return account ? presetLabel(account.provider, account.preset) : presetLabel(row.provider, row.suffix);
+}
+
 /** The environments an account was seen in, the one that read it marked. */
 export function EnvTags({ row }: { row: UsageRow }) {
   return (
@@ -167,13 +174,14 @@ export function EnvTags({ row }: { row: UsageRow }) {
   );
 }
 
-function Row({ row, now, onUse }: { row: UsageRow; now: number; onUse(): void }) {
+function Row({ row, label, now, onUse }: { row: UsageRow; label: string; now: number; onUse(): void }) {
   const pending = row.attempt?.state === "pending";
   return (
     <div className={`u-p${row.atLimit ? " is-full" : ""}`}>
       <b className="u-ph">
         <ProviderMark provider={row.provider} />
-        {accountName(row, providerName(row.provider))}
+        {brandName(row.provider)}
+        {label && <span className="u-acct">{label}</span>}
         <EnvTags row={row} />
       </b>
       <UsageLimits row={row} now={now} />
@@ -211,6 +219,8 @@ function Row({ row, now, onUse }: { row: UsageRow; now: number; onUse(): void })
 
 export interface UsageProps {
   rows: UsageRow[];
+  /** The agent presets, to name the accounts as the Overview does. */
+  accounts: Account[];
   /** Unix seconds, for the age of a reading. */
   now: number;
   live: boolean;
@@ -220,7 +230,7 @@ export interface UsageProps {
   onReset(provider: string, account: string, expect: number): Promise<ReplyResult>;
 }
 
-export function Usage({ rows, now, live, open, onOpen, onReset }: UsageProps) {
+export function Usage({ rows, accounts, now, live, open, onOpen, onReset }: UsageProps) {
   const box = useRef<HTMLDivElement>(null);
   const [error, setError] = useState<string | null>(null);
   const asked = typeof open === "object" ? open.confirm : null;
@@ -298,6 +308,7 @@ export function Usage({ rows, now, live, open, onOpen, onReset }: UsageProps) {
             <Row
               key={row.remote ? `group:${row.group}` : `:${row.account ?? row.provider}`}
               row={row}
+              label={usageLabel(row, accounts)}
               now={now}
               onUse={() => row.account && onOpen({ confirm: row.account })}
             />
@@ -336,9 +347,9 @@ export function Usage({ rows, now, live, open, onOpen, onReset }: UsageProps) {
           )}
           {rows.length > 0 && (
             <div className="u-pop-f">
-              The mark on a bar is how much of the window has passed: a bar past its mark is on course to run
-              out before the reset. The pill's outer ring is Claude, the inner ring Codex. Free resets are shown where a provider lets perch use them: Claude
-              Code offers its own only in its terminal.
+              The mark on a bar is how far into the window you are.
+              {rows.some((r) => r.resets > 0 || r.attempt) &&
+                " Free resets show where a provider lets perch use them; Claude Code offers its own only in its terminal."}
               {unmatched(rows) && " Logins perch can't recognise, such as API keys, show once per machine."}
             </div>
           )}

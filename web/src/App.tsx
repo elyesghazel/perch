@@ -935,6 +935,7 @@ function Session({ name, openHome, systemLight, onRetry, onPaired }: SessionProp
   const usagePill = features.includes("usage") ? (
     <Usage
       rows={rows}
+      accounts={accounts}
       now={now}
       live={live}
       open={usageOpen}

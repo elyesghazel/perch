@@ -15,7 +15,7 @@ import { type InboxActions } from "./inbox";
 import { plainText } from "./markdown";
 import { duration } from "./meters";
 import { activity } from "./model";
-import { type Account, brandName, defaultName } from "./model-choice";
+import { type Account, brandName, defaultName, presetLabel } from "./model-choice";
 import { BYPASS, BypassBadge } from "./modes";
 import {
   type AutomationLine,
@@ -28,7 +28,7 @@ import { panePreview } from "./preview";
 import type { PaneId, PaneMeta } from "./protocol";
 import { useThreadTitle } from "./thread-titles";
 import { type UsageRow } from "./usage";
-import { EnvTags, UsageLimits, hasLimits, useNow } from "./usage-view";
+import { EnvTags, UsageLimits, hasLimits, usageLabel, useNow } from "./usage-view";
 import {
   Button,
   Card,
@@ -101,10 +101,9 @@ function accountOf(accounts: Account[], pane: PaneMeta): Account | undefined {
     (agent.preset ? undefined : accounts.find((a) => a.provider === agent.provider));
 }
 
-/** The part of a preset's name that tells it from its provider ("work"). */
+/** The part of a preset's name that tells it from its provider ("Work"). */
 function accountLabel(account: Account): string {
-  const own = account.preset.startsWith(`${account.provider}-`) ? account.preset.slice(account.provider.length + 1) : account.preset;
-  return own && own !== account.provider ? own.charAt(0).toUpperCase() + own.slice(1) : "";
+  return presetLabel(account.provider, account.preset);
 }
 
 export function Overview(props: OverviewProps) {
@@ -338,7 +337,7 @@ function UsageCard({ rows, accounts }: { rows: UsageRow[]; accounts: Account[] }
       <CardHead title="Usage" aside={read ? `Reported ${clock(read * 1000)}` : undefined} />
       {rows.map((row) => {
         const account = accounts.find((a) => a.provider === row.provider && a.preset === row.label);
-        const label = account ? accountLabel(account) : row.suffix;
+        const label = usageLabel(row, accounts);
         const resume = row.resumesAt ?? row.fiveHour?.resets_at ?? null;
         return (
           <div key={`${row.remote ? row.from : ""}:${row.account ?? row.provider}`} className="ov-use">
