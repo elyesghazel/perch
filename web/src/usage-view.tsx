@@ -1,4 +1,5 @@
-// The usage pill next to Inbox and its popover (screens 05 and 05b, #65).
+// The limits pill in the top bar and its popover (screens 05 and 05b, #65).
+// Its rings stand alone: the Usage tab is the token history (#220).
 
 import { useEffect, useRef, useState } from "react";
 import { providerName } from "./agent";
@@ -285,15 +286,14 @@ export function Usage({ rows, accounts, now, live, open, onOpen, onReset }: Usag
         className={`u-pill${hot ? " is-hot" : ""}${isOpen ? " is-open" : ""}`}
         aria-haspopup="dialog"
         aria-expanded={isOpen}
-        aria-label={`Usage${summary ? `: ${summary}` : ""}`}
-        title={summary || "Usage"}
+        aria-label="Limits"
+        title={summary ? `Limits: ${summary}` : "Limits"}
         onClick={() => onOpen(!isOpen)}
       >
         <svg className="g2" viewBox="0 0 20 20" aria-hidden="true">
           <Arc r={8} share={outer} />
           <Arc r={4} share={inner} />
         </svg>
-        <span className="u-label">Usage</span>
       </Pressable>
       {isOpen && (
         <div className="u-pop" role="dialog" aria-label="Usage">

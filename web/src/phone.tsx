@@ -1,4 +1,4 @@
-// Below 720 px: four tabs (Overview, Threads, Inbox, Automations), and one
+// Below 720 px: five tabs (Overview, Threads, Inbox, Automations, Usage), and one
 // thread or terminal at a time with a key bar for the keys a phone keyboard lacks.
 
 import { type ReactNode, type PointerEvent as ReactPointerEvent } from "react";
@@ -10,7 +10,7 @@ import { BypassBadge } from "./modes";
 import { useThreadTitle } from "./thread-titles";
 import { Button, IconButton, Pressable } from "./ui";
 
-export type PhoneView = "home" | "inbox" | "overview" | "watchers" | "agents" | "search" | "term";
+export type PhoneView = "home" | "inbox" | "overview" | "watchers" | "usage" | "agents" | "search" | "term";
 
 interface PhoneProps {
   view: PhoneView;
@@ -37,6 +37,8 @@ interface PhoneProps {
   usage?: ReactNode;
   overview: ReactNode;
   watchers: ReactNode;
+  /** The Usage page (#220). */
+  usagePage: ReactNode;
   search: ReactNode;
   /** The open diff panel (#41), shown over the terminal. */
   diff?: ReactNode;
@@ -64,13 +66,14 @@ const keepFocus = (event: ReactPointerEvent) => event.preventDefault();
 export function Phone(props: PhoneProps) {
   const titleOf = useThreadTitle();
   const { view, current } = props;
-  // The redesign's four tabs (#162). New task and History open from the
+  // The redesign's tabs (#162), and Usage (#220). New task and History open from the
   // Threads header, a thread from its row.
   const tabs: { id: PhoneView; label: string; icon: IconName; count?: number }[] = [
     { id: "overview", label: "Overview", icon: "grid" },
     { id: "agents", label: "Threads", icon: "chat" },
     { id: "inbox", label: "Inbox", icon: "inbox", count: props.inboxCount },
     { id: "watchers", label: "Automations", icon: "bolt" },
+    { id: "usage", label: "Usage", icon: "chart" },
   ];
   const state = current ? activity(current) : "idle";
   const titles: Record<PhoneView, string> = {
@@ -78,6 +81,7 @@ export function Phone(props: PhoneProps) {
     inbox: "Inbox",
     overview: "Overview",
     watchers: "Automations",
+    usage: "Usage",
     agents: "Threads",
     search: "History",
     term: "Terminal",
@@ -141,6 +145,7 @@ export function Phone(props: PhoneProps) {
       {view === "inbox" && props.inbox}
       {view === "overview" && props.overview}
       {view === "watchers" && props.watchers}
+      {view === "usage" && props.usagePage}
       {view === "search" && props.search}
 
       {view === "agents" && <div className="phone-agents">{props.sidebar}</div>}
