@@ -326,6 +326,39 @@ fn a_clock_jump_refuses_idle_tokens_but_deletes_nothing() {
 }
 
 #[test]
+fn trust_comes_back_one_sweep_after_a_suspend() {
+    let (_dir, clock, mut store) = store();
+    let code = store.issue(Scope::Full).unwrap();
+    let (lost_token, lost) = store.redeem_browser(&code, "lost").unwrap();
+    let code = store.issue(Scope::Full).unwrap();
+    let (open_token, open) = store.redeem_browser(&code, "open").unwrap();
+    let attached = [open.id.clone()];
+    clock.advance(Duration::from_secs(BROWSER_IDLE_SECS - 3600));
+    assert!(store.sweep(&attached).is_empty());
+    let used =
+        |store: &PairingStore<TestClock>| store.list().find(|d| d.id == open.id).unwrap().last_used;
+    let before = used(&store);
+
+    // Six hours asleep: the wall clock moves, the monotonic one doesn't.
+    clock.jump.set(6 * 3600);
+    assert_eq!(store.renew_browser(&lost_token), Renewal::Expired);
+    assert!(store.verify(&open_token).is_some());
+    assert_eq!(used(&store), before, "an untrusted clock dates no use");
+    assert!(
+        store.sweep(&attached).is_empty(),
+        "nothing deleted on a jump"
+    );
+    assert_eq!(used(&store), before);
+    assert!(store.list().any(|d| d.id == lost.id));
+
+    // One interval later the clock is trusted again and the idle device goes.
+    clock.advance(Duration::from_secs(600));
+    assert_eq!(store.sweep(&attached), [lost.id]);
+    assert!(used(&store) > before);
+    assert!(store.verify(&open_token).is_some());
+}
+
+#[test]
 fn renewal_moves_an_older_cookie_pairing_onto_the_idle_limit() {
     let (_dir, clock, mut store) = store();
     let code = store.issue(Scope::Full).unwrap();

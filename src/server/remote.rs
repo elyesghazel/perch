@@ -395,8 +395,16 @@ impl Remote {
     }
 
     /// Devices found expired since the last call, to drop like revoked ones.
+    /// The actor asks every tick: a listener that holds the store across a
+    /// file write makes it skip a tick rather than wait.
     pub fn take_expired(&self) -> Vec<String> {
-        self.devices().store.take_expired()
+        match self.devices.try_lock() {
+            Ok(mut devices) => devices.store.take_expired(),
+            Err(std::sync::TryLockError::Poisoned(poison)) => {
+                poison.into_inner().store.take_expired()
+            }
+            Err(std::sync::TryLockError::WouldBlock) => Vec::new(),
+        }
     }
 
     /// Whether the device still exists. The actor checks this on attach, so a

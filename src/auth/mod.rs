@@ -33,11 +33,12 @@ const TOKEN_BYTES: usize = 32;
 /// token (#180). Every authenticated request counts as use, and the served
 /// app renews its cookie for the same span, so a device in use stays paired.
 pub const BROWSER_IDLE_SECS: u64 = 30 * 24 * 60 * 60;
-/// How far the wall clock may drift from the monotonic one since the store
-/// opened before an expiry no longer counts as sure (#180).
+/// How far the wall clock may drift from the monotonic one between two
+/// sweeps before the daemon stops trusting it until the next sweep (#180).
+/// A suspend looks the same as a jump, so trust only lapses for one interval.
 const CLOCK_SLACK_SECS: u64 = 60 * 60;
-/// A daemon started this long after the newest use in its device file is
-/// more likely a clock that jumped than a year nobody touched perch.
+/// A clock this far past the newest use or pairing on file is more likely
+/// wrong than a year nobody touched perch.
 const MAX_DOWNTIME_SECS: u64 = 365 * 24 * 60 * 60;
 const TOKEN_LENGTH: usize = 43;
 
@@ -149,9 +150,9 @@ pub struct PairingStore<C = SystemClock> {
     clock: C,
     pending: Option<Pairing>,
     failures: VecDeque<Instant>,
-    /// Wall and monotonic time when the store opened, and the newest use in
-    /// the file then: a clock jump must not delete devices (#180).
-    opened: (u64, Instant, u64),
+    /// Wall and monotonic time at the last sweep (or the store's opening):
+    /// a clock that jumped since must not delete devices or date their use.
+    anchor: (u64, Instant),
     /// Browser devices removed on expiry that the daemon has not dropped yet.
     expired: Vec<String>,
 }
@@ -178,18 +179,7 @@ impl<C: Clock> PairingStore<C> {
                 .all(|stored| valid_token(&stored.token_hash)),
             "invalid token hash in device file"
         );
-        let newest = file
-            .devices
-            .iter()
-            .map(|stored| {
-                stored
-                    .device
-                    .last_used
-                    .unwrap_or(0)
-                    .max(stored.device.created)
-            })
-            .max();
-        let opened = (clock.unix_seconds(), clock.monotonic(), newest.unwrap_or(0));
+        let anchor = (clock.unix_seconds(), clock.monotonic());
         Ok(Self {
             path,
             file,
@@ -198,7 +188,7 @@ impl<C: Clock> PairingStore<C> {
             clock,
             pending: None,
             failures: VecDeque::new(),
-            opened,
+            anchor,
             expired: Vec::new(),
         })
     }
@@ -433,10 +423,11 @@ impl<C: Clock> PairingStore<C> {
             return Renewal::Unknown;
         };
         let now = self.clock.unix_seconds();
+        let trusted = self.clock_trusted(now);
         let stored = &self.file.devices[index];
         if stored.browser && idle_expired(&stored.device, now) {
             // Refused either way; removed only when the clock can be trusted.
-            if self.clock_trusted(now) {
+            if trusted {
                 let id = stored.device.id.clone();
                 let mut file = self.file.clone();
                 file.devices.remove(index);
@@ -447,13 +438,18 @@ impl<C: Clock> PairingStore<C> {
             return Renewal::Expired;
         }
         let timestamp = now.max(stored.device.created);
-        let stale = stored
-            .device
-            .last_used
-            .is_none_or(|last_used| timestamp > last_used);
+        // A jumped clock dates no use: a future `last_used` would exempt the
+        // device from the idle limit.
+        let stale = trusted
+            && stored
+                .device
+                .last_used
+                .is_none_or(|last_used| timestamp > last_used);
         if stale || (browser && !stored.browser) {
             let mut file = self.file.clone();
-            file.devices[index].device.last_used = Some(timestamp);
+            if stale {
+                file.devices[index].device.last_used = Some(timestamp);
+            }
             file.devices[index].browser |= browser;
             if self.replace_file(file).is_err() {
                 return Renewal::Unknown;
@@ -462,20 +458,28 @@ impl<C: Clock> PairingStore<C> {
         Renewal::Renewed(self.file.devices[index].device.clone())
     }
 
-    /// Whether the wall clock is believable enough to delete devices by it:
-    /// it kept pace with the monotonic clock since the store opened, and the
-    /// store didn't open implausibly long after the newest use on file. A
-    /// jumped clock still refuses idle tokens; it just never deletes them.
+    /// Whether the wall clock is believable enough to delete devices or date
+    /// their use by it: it kept pace with the monotonic clock since the last
+    /// sweep, and it isn't implausibly far past the newest use or pairing on
+    /// file. A jumped clock still refuses idle tokens; it never deletes them.
     fn clock_trusted(&self, now: u64) -> bool {
-        let (wall, mono, newest) = self.opened;
-        let expected = wall.saturating_add(
-            self.clock
-                .monotonic()
-                .saturating_duration_since(mono)
-                .as_secs(),
-        );
+        let (wall, mono) = self.anchor;
+        let elapsed = self.clock.monotonic().saturating_duration_since(mono);
+        let expected = wall.saturating_add(elapsed.as_secs());
+        let newest = self
+            .file
+            .devices
+            .iter()
+            .map(|stored| {
+                stored
+                    .device
+                    .last_used
+                    .unwrap_or(0)
+                    .max(stored.device.created)
+            })
+            .max();
         now.abs_diff(expected) <= CLOCK_SLACK_SECS
-            && (newest == 0 || wall <= newest.saturating_add(MAX_DOWNTIME_SECS))
+            && newest.is_none_or(|newest| now <= newest.saturating_add(MAX_DOWNTIME_SECS))
     }
 
     /// The daemon's periodic pass (#180). Devices with a connection open
@@ -486,7 +490,11 @@ impl<C: Clock> PairingStore<C> {
     /// one: its connections, previews and push subscriptions.
     pub fn sweep(&mut self, attached: &[String]) -> Vec<String> {
         let now = self.clock.unix_seconds();
-        if self.clock_trusted(now) {
+        let trusted = self.clock_trusted(now);
+        // The next check measures from here, so a suspend or a jump costs one
+        // interval of trust, not the rest of the run.
+        self.anchor = (now, self.clock.monotonic());
+        if trusted {
             let mut file = self.file.clone();
             let mut changed = false;
             for stored in &mut file.devices {
