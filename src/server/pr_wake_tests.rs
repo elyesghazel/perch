@@ -157,7 +157,11 @@ fn poll_at(h: &mut Harness, pane: PaneId, at: &str) {
 fn deliver_at(h: &mut Harness, pane: PaneId, at: &str) {
     h.server.clock = Some(t(at));
     h.server.pr_due();
-    idle(h, pane);
+    // A poll this tick started ends here too, so it can't answer for a later one.
+    h.pump("polls and the turn", |s| {
+        let a = s.panes[&pane].agent.as_ref().unwrap();
+        a.session_id.is_some() && !a.busy && a.links.pull_requests.iter().all(|l| !l.polling)
+    });
 }
 
 /// A thread that ran `gh pr create` in a clone of octo/demo.
