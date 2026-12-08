@@ -441,6 +441,28 @@ fn a_stopped_turn_is_not_a_failure_and_asks_for_nobody() {
         assert_eq!(p.last_message.as_deref(), Some("stopped"));
         assert!(p.reply.is_none(), "half a turn is no answer");
     }
+    // Stopped at a permission prompt: the request closes with the turn.
+    h.server.agent_prompt(pane, "work, then ask").unwrap();
+    h.pump("a permission request", |s| {
+        !s.panes[&pane].agent.as_ref().unwrap().pending.is_empty()
+    });
+    h.server.agent_interrupt(pane).unwrap();
+    h.pump("turn end", |s| !s.panes[&pane].agent.as_ref().unwrap().busy);
+    assert!(
+        h.server.panes[&pane]
+            .agent
+            .as_ref()
+            .unwrap()
+            .pending
+            .is_empty()
+    );
+    assert_eq!(h.server.panes[&pane].state, AgentState::Done);
+    assert!(h.server.panes[&pane].ring.is_none());
+    let closed = h
+        .events(pane)
+        .into_iter()
+        .rfind(|e| e["kind"] == "decision");
+    assert_eq!(closed.unwrap()["behavior"], "lost");
     // An error that raced the stop, and an abort nobody asked for, stay errors.
     for (prompt, stop) in [("work, then fail", true), ("abort by itself", false)] {
         let end = turn(&mut h, prompt, stop);

@@ -1503,9 +1503,20 @@ impl AgentPane {
                 }
                 out.extend(self.permission(request_id.to_owned(), request));
             }
+            // The CLI stopped waiting, as it does for a stopped turn: a
+            // permission request closes like a question.
             "control_cancel_request" => {
-                if let Some(id) = str_at(&message, "request_id") {
-                    self.cancel_questions(|pending| pending.meta.request_id == id, &mut out);
+                if let Some(i) = str_at(&message, "request_id")
+                    .and_then(|id| self.pending.iter().position(|p| p.meta.request_id == id))
+                {
+                    let meta = self.pending.remove(i).meta;
+                    out.push(json!({
+                        "kind": "decision",
+                        "request_id": meta.request_id,
+                        "tool_use_id": meta.tool_use_id,
+                        "behavior": "lost",
+                        "tool_name": meta.tool_name,
+                    }));
                 }
             }
             "control_response" => {

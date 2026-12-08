@@ -84,10 +84,9 @@ fn last_turn_message(tail: &[(u64, Arc<str>)]) -> Option<String> {
     })
 }
 
-fn lost_claude_question(event: &Value) -> bool {
-    event["kind"] == "decision"
-        && event["behavior"] == "lost"
-        && event["tool_name"] == "AskUserQuestion"
+/// A question or permission request that closed without an answer.
+fn lost_request(event: &Value) -> bool {
+    event["kind"] == "decision" && event["behavior"] == "lost"
 }
 
 /// Why the first prompt of a new task with files did not go out (#181).
@@ -1987,7 +1986,7 @@ impl Server {
         } else if let Some(first) = agent.pending.first() {
             if events.iter().any(|e| e["kind"] == "permission") {
                 ring = Some((RingKind::Attention, pending_attention(first)));
-            } else if events.iter().any(lost_claude_question) {
+            } else if events.iter().any(lost_request) {
                 p.set_ring(RingKind::Attention, pending_attention(first));
                 changed = true;
             }
@@ -2021,7 +2020,7 @@ impl Server {
                 ));
             }
         } else if agent.busy && p.state != AgentState::Working {
-            if events.iter().any(lost_claude_question) {
+            if events.iter().any(lost_request) {
                 p.ring = None;
             }
             p.state = AgentState::Working;
@@ -3520,11 +3519,7 @@ pub(super) mod tests {
                 .pending
                 .is_empty()
         );
-        let lost = h
-            .events(pane)
-            .into_iter()
-            .find(lost_claude_question)
-            .unwrap();
+        let lost = h.events(pane).into_iter().find(lost_request).unwrap();
         assert_eq!(lost["request_id"], "question-request");
         assert!(answers(&h).is_empty());
     }

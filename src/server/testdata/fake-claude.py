@@ -166,6 +166,8 @@ for line in sys.stdin:
             record({"interrupt": True})
             out({"type": "control_response", "response": {"subtype": "success",
                  "request_id": message["request_id"], "response": {}}})
+            if working == "work, then ask":
+                out({"type": "control_cancel_request", "request_id": "perm-work"})
             if working:
                 # How Claude Code ends an interrupted turn: no `result` text.
                 end = {"type": "result", "subtype": "error_during_execution", "is_error": True,
@@ -197,6 +199,10 @@ for line in sys.stdin:
             continue
         if text.startswith("work"):
             working = text
+            if text == "work, then ask":
+                out({"type": "control_request", "request_id": "perm-work", "request": {
+                    "subtype": "can_use_tool", "tool_name": "Bash",
+                    "input": {"command": "touch made.txt"}}})
             continue
         if text == "abort by itself":
             out({"type": "result", "subtype": "error_during_execution", "is_error": True,
