@@ -1,10 +1,13 @@
-import { contextTarget, type ContextAction } from "./context-menu";
+// Watchers (#99): a row each on the Automations page, the form to create or
+// edit one, the one-sentence draft, and the approvals they wait for.
+import type { ContextAction } from "./context-menu";
 import { type FormEvent, useEffect, useRef, useState } from "react";
 
 import { visible } from "./agent";
 import type { PaneId, ReplyResult, Request, WatcherItem, WatcherMeta, WatcherSource, WatcherSpec } from "./protocol";
 import { outsideSource, whoStarts } from "./automation-mode";
-import { AutomationBadge, AutomationMode } from "./modes";
+import { AutomationMode } from "./modes";
+import { AutomationRow, folderName, nearTime, type Outcome, OutcomeTag } from "./automation-row";
 import { Button, Pressable, Select } from "./ui";
 
 const sources = {
@@ -132,25 +135,31 @@ export function WatcherApproval({
 /** What the sidebar asked for: the empty form, or the one-sentence draft. */
 export type WatcherCreate = "form" | "describe";
 
-export function Watchers({ watchers, presets, providers, setMode, live, request, open, only, create, onCreated, editId, onEditDone, context }: {
+export interface WatcherListProps {
   watchers: WatcherMeta[];
   presets: string[];
   /** Each agent preset's provider. */
   providers: Record<string, string>;
+  /** Each agent preset's account colour, if it has one. */
+  colors: Record<string, string | null | undefined>;
   /** Auto, Bypass or Ask (null) for one watcher (#183). */
   setMode(id: number, rev: number, mode: string | null, confirm: boolean): Promise<string | null>;
   live: boolean;
   request: WatcherRequest;
   open(pane: PaneId): void;
-  /** One watcher's detail: just its card, items open. null: none (a
-   * schedule's detail), keeping only an open form or secret. */
+  /** One watcher's detail: just its row, open. null: none (a schedule's
+   * detail), keeping only an open form or secret. */
   only?: number | null;
   create?: WatcherCreate | null;
   onCreated?(): void;
   editId: number | null;
   onEditDone(): void;
   context(id: number, edit: () => void, disabled: boolean): ContextAction[];
-}) {
+}
+
+/** The watchers for the Automations page: the open form, draft, error or
+ * new secret (`panel`), one row per watcher, and ways to start a new one. */
+export function useWatchers({ watchers, presets, providers, colors, setMode, live, request, open, only, create, onCreated, editId, onEditDone, context }: WatcherListProps) {
   const [editing, setEditing] = useState<WatcherSpec | null>(null);
   const [description, setDescription] = useState("");
   const [drafting, setDrafting] = useState(false);
@@ -239,26 +248,19 @@ export function Watchers({ watchers, presets, providers, setMode, live, request,
     if (idle && watcher) void edit(watcher);
   });
 
+  // The form opens above the list: bring it into view.
+  const form = useRef<HTMLDivElement>(null);
+  const formOpen = editing !== null || drafting;
+  useEffect(() => {
+    if (formOpen) form.current?.scrollIntoView({ block: "nearest" });
+  }, [formOpen]);
+
   const shown = only === undefined ? watchers : watchers.filter((watcher) => watcher.id === only);
-  return (
-    <section className="watchers" aria-label="Watchers" onInput={() => { typed.current = true; }}
-      hidden={only === null && !editing && !drafting && !hook && !error}>
-      {only === undefined && <div className="sched-bar watcher-bar">
-        <h2>Watchers</h2>
-        <div className="actions">
-          <Button variant="quiet" disabled={!idle} onClick={() => {
-            setError("");
-            setDrafting(true);
-          }}>Describe a watcher</Button>
-          <Button variant="primary" disabled={!idle} onClick={() => {
-            setError("");
-            setMissing([]);
-            setEditing(blank(presets[0] ?? ""));
-          }}>New watcher</Button>
-        </div>
-      </div>}
+  const panel = (drafting || editing || error || hook) && (
+    <div className="watchers" ref={form} aria-label="New or edited watcher" onInput={() => { typed.current = true; }}>
       {drafting && (
         <form className="sched-form" onSubmit={(event) => void draft(event)}>
+          <span className="view-title">Describe a watcher</span>
           <label>What should trigger an agent?
             <textarea required rows={3} maxLength={8192} value={description}
               onChange={(event) => setDescription(event.target.value)} />
@@ -285,21 +287,76 @@ export function Watchers({ watchers, presets, providers, setMode, live, request,
           <Button variant="quiet" onClick={() => setHook(null)}>Hide secret</Button>
         </div>
       )}
-      {only === undefined && shown.length === 0 && !editing && !drafting && <p className="muted">No watchers yet.</p>}
-      <ul className="sched-list">
-        {shown.map((watcher) => (
-          <WatcherCard key={watcher.id} watcher={watcher} provider={providers[watcher.action.preset]} setMode={setMode}
-            disabled={!idle} act={act} detail={only === watcher.id}
-            edit={() => void edit(watcher)} open={open} context={context} />
-        ))}
-      </ul>
-    </section>
+    </div>
   );
+  const rows = shown.map((watcher) => ({
+    key: `w${watcher.id}`,
+    kind: "watcher" as const,
+    name: watcher.name,
+    node: (
+      <WatcherRow key={`w${watcher.id}`} watcher={watcher} provider={providers[watcher.action.preset]}
+        color={colors[watcher.action.preset]} setMode={setMode} disabled={!idle} act={act} detail={only === watcher.id}
+        edit={() => void edit(watcher)} open={open} context={context} />
+    ),
+  }));
+  return {
+    panel,
+    rows,
+    /** Nothing open and perch is here: a new watcher may start. */
+    idle,
+    startNew: () => {
+      setError("");
+      setMissing([]);
+      setEditing(blank(presets[0] ?? ""));
+    },
+    startDescribe: () => {
+      setError("");
+      setDrafting(true);
+    },
+  };
 }
 
-function WatcherCard({ watcher, provider, setMode, disabled, act, edit, open, detail, context }: {
+/** What a watcher listens to, in one line. */
+function sourceLine(watcher: WatcherMeta): string {
+  const { source, result: output, filter } = watcher;
+  const parts: string[] = [sources[source.type]];
+  if ("repo" in source && source.repo) parts[0] += ` on ${source.repo}`;
+  if (source.type === "github_issues" && filter.labels.length) parts[0] = `Issues labelled ${filter.labels.join(", ")} on ${source.repo}`;
+  if (source.type === "files") parts[0] = `New files in ${folderName(source.dir)}/${source.pattern ?? "*"}`;
+  if (source.type === "mail") parts[0] = `Mail in ${folderName(source.dir)}`;
+  if (source.type === "schedule") parts[0] = `Schedule ${source.cron}`;
+  if (output.kind === "pr") parts.push("opens a PR");
+  if (output.kind === "comment") parts.push("posts a comment");
+  if (output.kind === "notify") parts.push("notifies");
+  return parts.join(" · ");
+}
+
+function every(seconds: number): string {
+  if (seconds % 3600 === 0) return `${seconds / 3600} h`;
+  if (seconds % 60 === 0) return `${seconds / 60} min`;
+  return `${seconds} s`;
+}
+
+const itemOutcome: Record<WatcherItem["status"], Outcome> = {
+  pending: { tone: "need", icon: "needCircle", word: "needs you" },
+  review: { tone: "need", icon: "needCircle", word: "ready to publish" },
+  needs_you: { tone: "need", icon: "needCircle", word: "needs you" },
+  queued: { tone: "work", icon: "arc", word: "queued", spin: true },
+  starting: { tone: "work", icon: "arc", word: "starting", spin: true },
+  running: { tone: "work", icon: "arc", word: "running", spin: true },
+  finishing: { tone: "work", icon: "arc", word: "finishing", spin: true },
+  publishing: { tone: "work", icon: "arc", word: "publishing", spin: true },
+  done: { tone: "done", icon: "doneCircle", word: "done" },
+  failed: { tone: "bad", icon: "failCircle", word: "failed" },
+  rejected: { tone: "pause", icon: "pauseCircle", word: "rejected" },
+};
+
+export { itemOutcome };
+
+function WatcherRow({ watcher, provider, color, setMode, disabled, act, edit, open, detail, context }: {
   watcher: WatcherMeta;
   provider: string | undefined;
+  color: string | null | undefined;
   setMode(id: number, rev: number, mode: string | null, confirm: boolean): Promise<string | null>;
   detail: boolean;
   context(id: number, edit: () => void, disabled: boolean): ContextAction[];
@@ -309,20 +366,46 @@ function WatcherCard({ watcher, provider, setMode, disabled, act, edit, open, de
   open(pane: PaneId): void;
 }) {
   const [confirm, setConfirm] = useState(false);
+  const [opened, setOpened] = useState(false);
   const { id, rev, source } = watcher;
+  const canPoll = "repo" in source || source.type === "mail" || source.type === "files";
+  const latest = watcher.items.reduce<WatcherItem | undefined>((a, b) => (!a || b.created_ms > a.created_ms ? b : a), undefined);
+  const next = !watcher.enabled
+    ? "Paused"
+    : canPoll
+      ? watcher.interval_secs ? `Checks every ${every(watcher.interval_secs)}` : watcher.last_poll ? `Checked ${nearTime(watcher.last_poll)}` : "Checks soon"
+      : source.type === "webhook" ? "Waits for a webhook" : source.type === "mcp" ? "Waits for a task" : `On ${sources[source.type].toLowerCase()}`;
+  const last = watcher.error
+    ? <OutcomeTag outcome={{ tone: "bad", icon: "failCircle", word: "" }} title={visible(watcher.error)}>Check failed</OutcomeTag>
+    : latest
+      ? <OutcomeTag outcome={itemOutcome[latest.status]}>Fired {nearTime(latest.created_ms)} · {itemOutcome[latest.status].word}</OutcomeTag>
+      : <span className="faint">Nothing yet</span>;
   return (
-    <li className={`sched-card${watcher.enabled ? "" : " off"}`} tabIndex={0}
-      ref={contextTarget(() => context(id, edit, disabled))}>
-      <div className="sched-head">
-        <span className="title">{visible(watcher.name)}</span>
-        <AutomationBadge mode={watcher.permission_mode} />
-        <label className="switch">
-          <input type="checkbox" checked={watcher.enabled} disabled={disabled}
-            onChange={(event) => void act({ op: "watcher_enable", id, rev, enabled: event.target.checked })} />
-          Enabled
-        </label>
-      </div>
+    <AutomationRow
+      kind="watcher"
+      id={id}
+      icon={"repo" in source ? "branch" : source.type === "files" ? "file" : source.type === "mail" ? "inbox" : source.type === "schedule" ? "clock" : source.type === "mcp" ? "globe" : "link"}
+      title={visible(watcher.name)}
+      sub={visible(sourceLine(watcher))}
+      preset={visible(watcher.action.preset)}
+      provider={provider}
+      color={color}
+      cwd={visible(watcher.action.cwd)}
+      mode={watcher.permission_mode}
+      next={next}
+      last={last}
+      enabled={watcher.enabled}
+      switchDisabled={disabled}
+      onEnable={(on) => void act({ op: "watcher_enable", id, rev, enabled: on })}
+      open={opened || detail}
+      onOpen={setOpened}
+      context={() => context(id, edit, disabled)}
+    >
       <p className="watcher-text">{sources[source.type]}{"repo" in source && <> · {source.repo}</>}</p>
+      <p className="sched-where muted">
+        <span>{visible(watcher.action.preset)}</span>
+        <code>{visible(watcher.action.cwd)}</code>
+      </p>
       {watcher.last_poll !== undefined && <p className="muted">Last checked {new Date(watcher.last_poll).toLocaleString()}</p>}
       {watcher.ignored > 0 && <p className="muted">{watcher.ignored} ignored · {visible(watcher.last_ignored ?? "")}</p>}
       {watcher.error && <p className="error">{visible(watcher.error)}</p>}
@@ -338,7 +421,7 @@ function WatcherCard({ watcher, provider, setMode, disabled, act, edit, open, de
       />
       <div className="actions">
         <Button variant="quiet" disabled={disabled} onClick={edit}>Edit</Button>
-        {"repo" in source || source.type === "mail" || source.type === "files" ? (
+        {canPoll ? (
           <Button variant="quiet" disabled={disabled || !watcher.enabled}
             onClick={() => void act({ op: "watcher_poll", id, rev })}>Check now</Button>
         ) : null}
@@ -360,7 +443,7 @@ function WatcherCard({ watcher, provider, setMode, disabled, act, edit, open, de
           </ul>
         </details>
       )}
-    </li>
+    </AutomationRow>
   );
 }
 

@@ -14,7 +14,7 @@ import { Connection, type Status } from "./connection";
 import { type ContinueDraft, continueDraft } from "./continuation";
 import { Inbox, type InboxActions } from "./inbox";
 import { type OpenRequest, openMessage, openPlace, takeOpenLink } from "./notify-open";
-import { WatcherApproval, type WatcherCreate, Watchers, waitingWatcherItems } from "./watchers";
+import { WatcherApproval, type WatcherCreate, waitingWatcherItems } from "./watchers";
 import { Usage, resetTime, useNow } from "./usage-view";
 import { usageRows } from "./usage";
 import { desktopNotify } from "./tray";
@@ -23,7 +23,8 @@ import { useTray } from "./use-tray";
 import { accountsOf } from "./model-choice";
 import { type Dismissal, activity, activityLabel, buildTree, panesWithHelperUsage, dismissal, inboxItems, moreUrgent, workspaceOf } from "./model";
 import { Overview } from "./overview";
-import { type ScheduleActions, Schedules } from "./schedules";
+import type { ScheduleActions } from "./schedules";
+import { Automations } from "./automations";
 import { Palette, type PaletteItem, PauseAll } from "./palette";
 import { Settings } from "./settings-dialog";
 import { canOpenSettings, isRecordingShortcut } from "./shortcuts";
@@ -2222,20 +2223,8 @@ function Session({ name, openHome, systemLight, onRetry, onPaired }: SessionProp
   const presetProviders: Record<string, string> = Object.fromEntries(
     (presets?.presets ?? []).flatMap((p) => (p.agent ? [[p.name, p.agent]] : [])),
   );
-  const watcherList = watchers && (
-    <Watchers watchers={watchers} presets={(presets?.presets ?? [])
-      .filter((p) => p.agent && !["bypass", "bypassPermissions", "danger-full-access"].includes(p.permission_mode ?? ""))
-      .map((p) => p.name)}
-      providers={presetProviders}
-      setMode={async (id, rev, mode, confirm) => {
-        const result = await command({ op: "automation_mode", kind: "watcher", automation: id, rev, mode, confirm: confirm || undefined });
-        return "Err" in result ? result.Err : null;
-      }}
-      live={live} request={request} open={inboxActions.open}
-      only={detail ? (detail.kind === "watcher" ? detail.id : null) : undefined}
-      create={newWatcher} onCreated={() => setNewWatcher(null)}
-      editId={watchEdit?.kind === "watcher" ? watchEdit.id : null} onEditDone={() => setWatchEdit(null)}
-      context={(id, edit, disabled) => watchContext({ kind: "watcher", id }, edit, disabled)} />
+  const presetColors: Record<string, string | null | undefined> = Object.fromEntries(
+    (presets?.presets ?? []).map((p) => [p.name, p.color]),
   );
   const watchersView = (
     <>
@@ -2243,7 +2232,7 @@ function Session({ name, openHome, systemLight, onRetry, onPaired }: SessionProp
         <div className="watch-back">
           <Button variant="quiet" onClick={() => setWatching(null)}>
             <Icon name="back" />
-            All watchers
+            All automations
           </Button>
           {detail.kind === "watcher" && approvals.some((a) => a.watcher.id === detail.id) && (
             <Button onClick={() => show("inbox")}>
@@ -2252,21 +2241,46 @@ function Session({ name, openHome, systemLight, onRetry, onPaired }: SessionProp
           )}
         </div>
       )}
-      <Schedules
-        schedules={schedules}
-        presets={(presets?.presets ?? []).filter((p) => p.agent).map((p) => p.name)}
-        modes={Object.fromEntries((presets?.presets ?? []).map((p) => [p.name, p.permission_mode ?? null]))}
-        providers={presetProviders}
-        live={live}
-        actions={scheduleActions}
-        create={newSchedule}
-        onCreated={() => setNewSchedule(false)}
-        editId={watchEdit?.kind === "schedule" ? watchEdit.id : null} onEditDone={() => setWatchEdit(null)}
-        context={(id, edit) => watchContext({ kind: "schedule", id }, edit)}
-        only={detail ? (detail.kind === "schedule" ? detail.id : null) : undefined}
-      >
-        {watcherList}
-      </Schedules>
+      <Automations
+        detail={!!detail}
+        open={inboxActions.open}
+        schedules={{
+          schedules,
+          presets: (presets?.presets ?? []).filter((p) => p.agent).map((p) => p.name),
+          modes: Object.fromEntries((presets?.presets ?? []).map((p) => [p.name, p.permission_mode ?? null])),
+          providers: presetProviders,
+          colors: presetColors,
+          live,
+          actions: scheduleActions,
+          create: newSchedule,
+          onCreated: () => setNewSchedule(false),
+          editId: watchEdit?.kind === "schedule" ? watchEdit.id : null,
+          onEditDone: () => setWatchEdit(null),
+          context: (id, edit) => watchContext({ kind: "schedule", id }, edit),
+          only: detail ? (detail.kind === "schedule" ? detail.id : null) : undefined,
+        }}
+        watchers={watchers && {
+          watchers,
+          presets: (presets?.presets ?? [])
+            .filter((p) => p.agent && !["bypass", "bypassPermissions", "danger-full-access"].includes(p.permission_mode ?? ""))
+            .map((p) => p.name),
+          providers: presetProviders,
+          colors: presetColors,
+          setMode: async (id, rev, mode, confirm) => {
+            const result = await command({ op: "automation_mode", kind: "watcher", automation: id, rev, mode, confirm: confirm || undefined });
+            return "Err" in result ? result.Err : null;
+          },
+          live,
+          request,
+          open: inboxActions.open,
+          only: detail ? (detail.kind === "watcher" ? detail.id : null) : undefined,
+          create: newWatcher,
+          onCreated: () => setNewWatcher(null),
+          editId: watchEdit?.kind === "watcher" ? watchEdit.id : null,
+          onEditDone: () => setWatchEdit(null),
+          context: (id, edit, disabled) => watchContext({ kind: "watcher", id }, edit, disabled),
+        }}
+      />
     </>
   );
   const diffPanel = (ws: number) => (
@@ -2519,12 +2533,6 @@ function Session({ name, openHome, systemLight, onRetry, onPaired }: SessionProp
             )}
             {deskView === "inbox" && inbox}
             {deskView === "overview" && overview}
-            {deskView === "watchers" && (
-              <div className="view-head">
-                <span className="view-title">Automations</span>
-                <span className="faint">Schedules start a thread at a set time. Watchers start one when something happens.</span>
-              </div>
-            )}
             {deskView === "watchers" && watchersView}
             {deskView === "search" && search}
             <div className="layout" ref={layoutBox} hidden={deskView !== "panes" || !workspace}>
