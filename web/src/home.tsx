@@ -7,7 +7,16 @@
 import { Fragment, type KeyboardEvent, useEffect, useMemo, useRef, useState } from "react";
 import { ComposerMenu, useComposerMenu } from "./composer-menu";
 import type { SlashCommand } from "./completions";
-import { type HomeModeChoice, choiceAfterFolder, folderChoices, homeSendAction, homeStartError, modeForHome } from "./home-send";
+import {
+  type HomeModeChoice,
+  choiceAfterFolder,
+  folderChoices,
+  homeSendAction,
+  homeStartError,
+  modeForHome,
+  shownHomeMode,
+  startHomeMode,
+} from "./home-send";
 import { Icon, Logo, ProviderMark } from "./icons";
 import { appended, dictationPrefs } from "./dictation";
 import { DictationPanel, InstallOffer, MicButton, useDictation, useDictationKeys } from "./dictate";
@@ -25,7 +34,8 @@ type HomeProvider = "claude" | "codex" | "acp";
 
 export interface HomeStart {
   provider: HomeProvider;
-  /** A mode picked on the home prompt; null keeps the preset's. */
+  /** The mode the chip showed: a pick or the saved default (#137); null
+   * keeps the preset's. */
   mode?: string | null;
   /** null with `chat`: No folder, the daemon makes an empty one (#111). */
   cwd: string | null;
@@ -66,6 +76,9 @@ interface HomeProps {
   /** The slash commands an agent started here would have (#122); undefined
    * with a daemon that can't list them. */
   commands?(provider: string, cwd: string | null): Promise<SlashCommand[] | null>;
+  /** The saved Auto or Bypass default per provider (#137), as the daemon
+   * last pushed it: the chip shows it and Send sends it. */
+  defaultModes?: Record<string, string | null>;
 }
 
 const providers = [
@@ -88,7 +101,7 @@ function recentFolders(projects: ProjectView[]): Folder[] {
   return [...seen.values()].slice(0, 8);
 }
 
-export function Home({ projects, env, onStart, onOpen, draft, onDiscard, pickFolder: keyPick, onPickDone, noFolder = false, commands }: HomeProps) {
+export function Home({ projects, env, onStart, onOpen, draft, onDiscard, pickFolder: keyPick, onPickDone, noFolder = false, commands, defaultModes }: HomeProps) {
   const folders = useMemo(() => recentFolders(projects), [projects]);
   // The brief goes in as the value of a textarea: text, never markup, with
   // invisible characters shown.
@@ -104,6 +117,9 @@ export function Home({ projects, env, onStart, onOpen, draft, onDiscard, pickFol
   const chat = !!folder?.chat;
   const cwd = folder && !folder.chat ? folder.path : null;
   const mode = modeForHome(modeChoice, provider, cwd);
+  const shownMode = shownHomeMode(mode, provider, !!draft, defaultModes);
+  // What Send asks for: the mode on the chip, never one it didn't show.
+  const sentMode = startHomeMode(mode, provider, !!draft, defaultModes);
   // The last model and effort per provider (#77); a continued thread keeps
   // its own model.
   const [choices, setChoices] = useState<Record<string, ModelChoice>>(() => ({
@@ -153,7 +169,7 @@ export function Home({ projects, env, onStart, onOpen, draft, onDiscard, pickFol
     setText((now) => appended(now, spoken));
     setDictated(true);
     // Nor does a spoken sentence start an agent that acts without asking.
-    autoSend.current = dictationPrefs.get().send && !draft && mode !== "auto" && mode !== BYPASS;
+    autoSend.current = dictationPrefs.get().send && !draft && shownMode !== "auto" && shownMode !== BYPASS;
   });
   const dictationKey = useDictationKeys(dictation);
   const sendAction = homeSendAction(text, cwd, busy || dictation.active, chat);
@@ -195,7 +211,7 @@ export function Home({ projects, env, onStart, onOpen, draft, onDiscard, pickFol
     setError(null);
     const err = await onStart({
       provider,
-      mode,
+      mode: sentMode,
       cwd: sendAction.cwd,
       chat: sendAction.cwd === null,
       prompt: sendAction.prompt,
@@ -334,7 +350,7 @@ export function Home({ projects, env, onStart, onOpen, draft, onDiscard, pickFol
             <ModePicker
               key={`${provider}:${cwd ?? ""}`}
               provider={provider}
-              mode={mode ?? "default"}
+              mode={shownMode}
               variant="chip"
               below
               cwd={cwd}

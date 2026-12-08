@@ -13,6 +13,36 @@ export function modeForHome(choice: HomeModeChoice | null, provider: string, cwd
   return choice.mode;
 }
 
+/** The mode a start sends: the pick, else the saved default (#137), never
+ * for a continued thread (`continuing`), else null for the preset's. The
+ * daemon never applies the default itself, so a start runs in exactly the
+ * mode the chip showed. */
+export function startHomeMode(
+  picked: string | null,
+  provider: string,
+  continuing: boolean,
+  defaults: Record<string, string | null> | undefined,
+): string | null {
+  if (picked) return picked;
+  return (!continuing && defaults?.[provider]) || null;
+}
+
+/** Whether two pushed `default_modes` say the same. */
+export function sameModes(a: Record<string, string>, b: Record<string, string>): boolean {
+  const keys = Object.keys(a);
+  return keys.length === Object.keys(b).length && keys.every((k) => a[k] === b[k]);
+}
+
+/** The mode the home chip shows: what the start sends, else Ask. */
+export function shownHomeMode(
+  picked: string | null,
+  provider: string,
+  continuing: boolean,
+  defaults: Record<string, string | null> | undefined,
+): string {
+  return startHomeMode(picked, provider, continuing, defaults) ?? "default";
+}
+
 /** The pick after the folder changes: one made before any folder is kept
  * (#105); moving from one folder to another starts over, so neither Auto
  * nor a Bypass confirmed for one folder follows to the next. */

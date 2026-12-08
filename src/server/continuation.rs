@@ -782,7 +782,18 @@ mod tests {
             agent(&h, old).brief_ready().is_some(),
             "the brief is still there"
         );
-        // No mode sent: the preset's, never the old thread's.
+        // No mode sent: the preset's, never the old thread's, nor the saved
+        // default (#137): the brief an agent wrote is its first prompt.
+        h.server
+            .command(
+                0,
+                Command::AgentDefaultMode {
+                    provider: "claude".into(),
+                    mode: Some("bypassPermissions".into()),
+                    confirm_bypass: true,
+                },
+            )
+            .unwrap();
         let new = new_agent(
             &mut h,
             0,

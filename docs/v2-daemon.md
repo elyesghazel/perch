@@ -139,6 +139,27 @@ only that agent.
     mode, so only a full-scope client outside every pane can pick one. `bypassPermissions` also needs
     `confirm_bypass:true`, which the web client sends only from its confirm dialog (asked every time, no
     "don't ask again").
+  - Saved default (#137): `cmd{op:"agent_default_mode", provider:"claude", mode:"auto"|"bypassPermissions"|null,
+    confirm_bypass?}` makes Auto or Bypass the mode new Claude threads start in, per environment (`null`
+    clears it). Same gate as `agent_set_mode`: a command (view devices refused), refused from inside a pane,
+    no legacy-socket request, CLI or MCP tool, and Bypass needs `confirm_bypass:true`, which the web client
+    sends from its own "Make Bypass the default" confirm (asked once, when saving). Safe modes and other
+    providers are refused (Codex's Auto is already a preset mode). It is kept in
+    `permission-default-<env>.json` in the 0700 state dir (written 0600 through a temp file; read once at
+    start with `O_NOFOLLOW`; a file that is not a private regular file of the daemon user, is too large or
+    names anything but those two modes counts as no default). It is never in config.toml, so `config_set`,
+    `setup_defaults`, `provider_set`, a hand-copied dotfile or a folder's own settings can't set it, and
+    presets still refuse Auto and Bypass. The daemon never applies it by itself: every `state` carries
+    `default_modes: {claude: mode}` (empty when none is saved), sent again to every attached client when it
+    changes, and the client shows it on the home composer's mode chip and sends it as that start's
+    `permission_mode` (Bypass with `confirm_bypass`). A `new_agent` that names no mode takes its preset's,
+    so a thread never starts in a mode its client didn't show, and a stale tab can't start one in Bypass. The
+    web client never sends it for a continued thread (whose first prompt is a brief an agent wrote), the
+    sidebar's quick "new agent" or a chat moved to a workspace. Spawns from a pane or the CLI (`perch
+    spawn`, MCP `spawn_agent`), delegated helpers, schedules, watchers and handoffs take their preset's mode
+    as before, and automatic resumes still refuse Auto and Bypass. The `presets` reply also carries
+    `default_modes: {claude: mode|null}`. The web client sets it in Settings, Providers. It applies in any
+    folder; an untrusted folder still starts with user settings only.
 - **Model and effort per thread (#77).** `cmd{op:"new_agent", ..., model?, effort?}` and
   `cmd{op:"agent_set_model", pane, model, effort}` (full scope, refused from inside a pane). Effort is one of
   the provider's own levels (Claude `--effort` low..max, Codex per-turn `effort` minimal..xhigh); a model id
@@ -160,9 +181,16 @@ only that agent.
     keys typed from an in-pane client, and a `send` request from a pane (legacy socket, `perch send`, the
     MCP `send_to_agent` tool, or any request carrying `from`) are refused, so one agent can't drive another
     that runs tools without asking. The daemon sets `Send.in_pane` itself (`#[serde(skip)]`).
-  - A picked mode lasts while the daemon runs (process restarts keep it). It is stored only so a restored
-    agent can say it changed: after a daemon restart, or a handoff, the agent takes its preset's mode again,
-    with a `mode` event when that differs.
+  - A picked mode (by `new_agent` or `agent_set_mode`) is stored with
+    `agents.mode_chosen = 1` and comes back after a daemon restart (#137), as long as the thread's preset
+    is still there and the provider still has the mode; model and effort changes keep it too. A mode only
+    taken from a preset is read from the preset again. With the preset gone, or after a handoff, the agent
+    takes its preset's mode (or the stricter of the stored one and `default`), with a `mode` event when that
+    differs. A restored agent in Auto or Bypass keeps the red badge and the rules above: it takes prompts
+    only from outside every pane and is never resumed unattended. It is never silent either: each restart
+    adds a `notice` event with `mode` ("Restored in Bypass after a daemon restart: ...", level `error` for
+    Bypass, `warn` for Auto). A watcher's or a schedule's thread switched by hand keeps the mode for that
+    daemon only (`mode_chosen = 0`): after a restart it runs in its preset's mode again.
 - Trusted folders: `claude -p` skips Claude Code's own trust dialog, so perch keeps its own list,
   `trusted-folders.json` in the 0700 state dir (written 0600, shared by every environment, read again before
   each agent start). An agent whose folder (its `cwd`; compared after resolving symlinks, exactly,
@@ -721,7 +749,7 @@ only that agent.
   `PERCH_PANE_TOKEN`: nothing in it needs them (no hooks, no perch MCP server), and with `PERCH_PANE` but no
   token a `perch` call from its tools is rejected instead of acting as the pane. Prompts and agent output are
   never written to the daemon log.
-- Not from inside a pane: `agent_answer`, `new_agent`, `agent_fork`, `agent_brief`, `agent_set_mode`, `agent_set_model`, `trust_folder`, `agent_handoff`, `agent_resume`, `config_set`,
+- Not from inside a pane: `agent_answer`, `new_agent`, `agent_fork`, `agent_brief`, `agent_set_mode`, `agent_default_mode`, `agent_set_model`, `trust_folder`, `agent_handoff`, `agent_resume`, `config_set`,
   `agents_purge`, `schedule_save`, `schedule_enable`, `schedule_delete`, `schedule_run` and `usage_reset`,
   and `/allow`, `/deny`, `/always`, `/trust`, `/handoff`, `/resume` typed into an agent pane, are refused when the WebSocket peer on the local socket is a pane's process or a
   descendant of one (terminal or agent pane) or of the daemon, the same `SO_PEERCRED` + `/proc` walk as for
@@ -732,7 +760,7 @@ only that agent.
 - Event store: `$XDG_STATE_HOME/perch/agents-<env>.sqlite` (the state dir is 0700, the file is created 0600
   before SQLite opens it, WAL journal with the same mode). SQLite is bundled (`rusqlite`, `bundled`), so the
   static musl release binary needs no system library. Tables: `agents(id, label, provider, program, cwd,
-  model, permission_mode, session_id, created_ms, closed_ms)`, `events(agent, id, ts, kind, body)` keyed by
+  model, permission_mode, session_id, created_ms, closed_ms, ..., mode_chosen)`, `events(agent, id, ts, kind, body)` keyed by
   `(agent, id)`, and `pending(agent, request_id, event)` for open permission requests. Event ids are numbered
   per agent from 1 and never reused; they have nothing to do with pty byte offsets. Preset `env` is never
   stored (it is read from the preset again). Each agent keeps its newest 50 000 events and at most 64 MiB of
@@ -1413,6 +1441,21 @@ The daemon is a remote shell. One auth or Origin bug means remote code execution
     included. Killing adopted orphans when the daemon exits would close the gentle paths but not a signal,
     and would break `nohup` jobs started from a pane, so the daemon doesn't. All of these are the same
     class as a process that writes the config or the state dir as the same user: out of scope.
+- **Saved Auto or Bypass default (#137).** Threat: an agent, or a process it starts, makes every later
+  thread run tools without asking, so one prompt injection outlives its own thread. Mitigations: only
+  `cmd{op:"agent_default_mode"}` sets it, and only from a full-scope device or a local peer the pane check
+  places outside every pane (the same gate as `agent_set_mode`); there is no request, CLI or MCP path, so
+  neither `perch` inside a pane, the MCP tools nor the remote connector can reach it; Bypass needs the
+  client's explicit confirm. It lives in a daemon-owned 0600 state file, never in config.toml (which
+  `config_set` and hand-copied dotfiles write) nor in a folder's files, and an odd file counts as no default.
+  The daemon never applies it by itself: a client shows it on the mode chip and sends it as the start's
+  mode, so a start never runs in a mode its client didn't show, and every change reaches every attached
+  client at once. Everything an agent, a pane, a schedule or a watcher can start still takes a preset's
+  mode, presets still refuse Auto and Bypass, a continued thread (whose first prompt an agent wrote) never
+  gets the default, and automatic resumes still refuse both modes. Residual risk: it covers every folder,
+  and a thread restored after a restart comes back in its stored mode (with a notice), so an agent that
+  already runs with the user's rights can write the state file or the agent store like any same-user file
+  (out of scope, as above). The red badge stays on every pane in Bypass, restored ones included.
 - **TCP is off by default.** It is enabled with `[server] listen = "127.0.0.1:7878"`. The recommended remote path is `tailscale serve`: real TLS (iOS needs a secure context for notifications and the clipboard), and it stays inside the tailnet. No TLS in the daemon for v2.0.
 - **TLS client.** The CLI/TUI client speaks TLS itself (rustls with the webpki roots, blocking IO, verification always on, no insecure flag): `https://` for the pairing POST, `wss://` for attach; an environment `url = "https://host"` attaches to `wss://host/`, like `http` maps to `ws`. Plain `http://` / `ws://` is refused before any network IO unless the host is 127.0.0.1, ::1 or localhost (and a plain connection only goes to loopback addresses), so the device token never crosses a network in the clear. Idle detection, connect timeout, reconnect with backoff and token re-auth run unchanged over TLS.
 - **Plain loopback links don't auto-reconnect.** A `ws://127.0.0.1:PORT` environment (e.g. an SSH port tunnel) cannot authenticate the server: if the tunnel drops, any local user or process can bind the freed port and would receive the Bearer token on the next retry. So a plain link gets one immediate reconnect attempt, then the TUI exits and says why; run `perch` again once the tunnel is back. Only `https://` / `wss://` links retry in the background with backoff (250 ms up to 5 s) until the daemon answers. Prefer TLS via `tailscale serve` over SSH port tunnels.

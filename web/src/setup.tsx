@@ -333,7 +333,7 @@ function Memory({ request, live, onBack, onNext }: { request: Ask; live: boolean
   );
 }
 
-/** Modes a new agent may start in from the wizard; never bypass or auto. */
+/** Modes a preset may hold; Auto and Bypass are saved apart (#137). */
 const SAFE_MODES: Record<string, { key: string; name: string }[]> = {
   claude: [
     { key: "default", name: "Ask before edits" },
@@ -442,7 +442,10 @@ function Defaults({
         </div>
       )}
       {chosen?.agent && (
-        <p className="muted small">Bypass and auto modes are never a default: pick them per thread when you need them.</p>
+        <p className="muted small">
+          Auto or Bypass as the default for new Claude threads is in Settings, Providers. Schedules and watchers never use
+          them.
+        </p>
       )}
       {error && (
         <p className="remote-error" role="alert">

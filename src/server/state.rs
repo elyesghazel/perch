@@ -71,6 +71,8 @@ pub(super) struct Workspace {
 pub(super) struct Server {
     pub(super) cfg: Config,
     pub(super) appearance: super::appearance::AppearanceStore,
+    /// The saved Auto or Bypass default for new threads (#137).
+    pub(super) mode_defaults: super::mode_defaults::ModeDefaults,
     pub(super) panes: HashMap<PaneId, Session>,
     pub(super) workspaces: Vec<Workspace>,
     pub(super) archived_workspaces: HashMap<WorkspaceId, Workspace>,
@@ -177,6 +179,7 @@ impl Server {
             whisper,
             cfg,
             appearance: Default::default(),
+            mode_defaults: Default::default(),
             panes: HashMap::new(),
             workspaces: Vec::new(),
             archived_workspaces: HashMap::new(),
@@ -509,6 +512,7 @@ impl Server {
             command,
             Command::NewAgent { .. }
                 | Command::AgentSetMode { .. }
+                | Command::AgentDefaultMode { .. }
                 | Command::AgentSetModel { .. }
                 | Command::AgentAnswer { .. }
                 | Command::AgentQuestionAnswer { .. }
@@ -688,7 +692,13 @@ impl Server {
                     .resolve_agent(provider, preset, cwd, model)
                     .map_err(fail)?;
                 spec.effort = effort.filter(|e| !e.is_empty());
-                if let Some(mode) = permission_mode.filter(|m| *m != spec.permission_mode) {
+                // No mode named: the preset's. The saved default (#137) is
+                // never applied here: a client shows it and sends it as the
+                // mode, with the Bypass confirm, so a thread never starts in
+                // a mode the person didn't see.
+                if let Some(mode) = permission_mode
+                    && mode != spec.permission_mode
+                {
                     spec.choose_mode(&mode, confirm_bypass).map_err(fail)?;
                 }
                 // Continuing a thread (#57): its brief must be ready, and the
@@ -782,6 +792,19 @@ impl Server {
                     return Err("this pane now belongs to another thread".into());
                 }
                 self.agent_set_mode(pane, &mode, confirm_bypass)?;
+            }
+            Command::AgentDefaultMode {
+                provider,
+                mode,
+                confirm_bypass,
+            } => {
+                // Every attached client's mode chip follows at once.
+                if self
+                    .mode_defaults
+                    .set(&provider, mode.as_deref(), confirm_bypass)?
+                {
+                    self.publish_state();
+                }
             }
             Command::AgentSetModel {
                 pane,
@@ -1071,6 +1094,7 @@ impl Server {
             usage: self.usage_list(),
             clients: self.attached_clients(),
             appearance: self.appearance.current,
+            default_modes: self.mode_defaults.saved(),
         }
     }
 
@@ -2049,6 +2073,7 @@ mod tests {
                     "permission_mode": null,
                 }],
                 "default": "claude",
+                "default_modes": {"claude": null},
             })
         );
         // The web client sends it as `{"op":"presets"}`.

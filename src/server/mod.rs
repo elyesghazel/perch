@@ -23,6 +23,7 @@ mod install;
 mod listen;
 mod mcp_servers;
 mod memory;
+mod mode_defaults;
 mod peer;
 mod ports;
 mod profiles;
@@ -328,6 +329,7 @@ fn serve_at(
             server.usage = usage::UsageBook::open(dir.join(format!("usage-{}.json", server.env)));
             server.push = push::Push::open(&dir, &server.env);
             server.appearance = appearance::AppearanceStore::open(&dir, &server.env);
+            server.mode_defaults = mode_defaults::ModeDefaults::open(&dir, &server.env);
             match memory::Memory::open(dir.join(format!("memory-{}", server.env))) {
                 Ok(memory) => server.memory = memory,
                 Err(error) => eprintln!("perch: agent memory unavailable: {error}"),

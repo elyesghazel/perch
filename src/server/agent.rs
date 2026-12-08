@@ -200,9 +200,10 @@ pub struct AgentSpec {
     /// default. Never stored: a restored agent starts at its default.
     pub effort: Option<String>,
     pub permission_mode: String,
-    /// The mode was chosen in a client (full scope, outside every pane), not
-    /// taken from a preset: only then may it be `auto` or `bypassPermissions`.
-    /// Never stored: a restored or handed-off agent takes its preset's mode.
+    /// The mode was chosen in a client (full scope, outside every pane) or is
+    /// the saved default such a client set (#137), not taken from a preset:
+    /// only then may it be `auto` or `bypassPermissions`. Stored, so a
+    /// restored agent keeps it (#137); a handed-off one takes its preset's.
     pub chosen_mode: bool,
     /// Load the project's own settings (`.claude/settings*.json`, `.mcp.json`):
     /// only in a folder trusted in perch. Decided before each start, never stored.

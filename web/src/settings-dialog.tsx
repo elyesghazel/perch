@@ -12,6 +12,7 @@ import { DictationSettings } from "./dictate-settings";
 import { Icon } from "./icons";
 import type { Binding, Host } from "./keymap";
 import { McpSettings } from "./mcp-settings";
+import { DefaultModeSettings } from "./modes";
 import { MemorySettings } from "./memory";
 import { NotifyKindsSettings } from "./notify-settings";
 import { type PrefsApi, ZOOM_MAX, ZOOM_MIN } from "./prefs";
@@ -51,6 +52,10 @@ interface SettingsProps {
   onSetup(step?: SetupStep): void;
   /** Sign one provider account in, in a terminal pane (#76). */
   onSignIn(preset: string): Promise<string | null>;
+  /** The saved default mode per provider (#137); undefined on an older daemon. */
+  defaultModes?: Record<string, string | null>;
+  /** Save new Claude threads' default mode; resolves to an error, or null. */
+  onDefaultMode(mode: string | null, confirmBypass: boolean): Promise<string | null>;
   onClose(): void;
 }
 
@@ -121,7 +126,7 @@ function applyView(root: HTMLElement, open: SectionId, query: string): number {
 
 export function Settings({
   prefs, appearance, appearanceSupported, keyHost, keyMac, bindings, request, live, env, notifications, onNotifications,
-  section, profilesSupported, openMemorySource, memorySourceTitle, onSetup, onSignIn, onClose,
+  section, profilesSupported, openMemorySource, memorySourceTitle, onSetup, onSignIn, defaultModes, onDefaultMode, onClose,
 }: SettingsProps) {
   const [inspect, setInspect] = useState(nativeContextMenu);
   const createProfile = section === "profiles:new";
@@ -337,6 +342,11 @@ export function Settings({
               <section data-sec="providers" data-title="Providers">
                 {head("providers")}
                 <ProvidersSettings request={ask} live={live} onSignIn={onSignIn} />
+                <DefaultModeSettings
+                  current={defaultModes ? (defaultModes.claude ?? null) : undefined}
+                  live={live}
+                  onSave={onDefaultMode}
+                />
                 <SmallModelSettings request={ask} live={live} />
               </section>
               <section data-sec="profiles" data-title="Profiles">

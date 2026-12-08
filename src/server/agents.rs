@@ -334,7 +334,12 @@ impl Server {
                         })
                     })
                     .collect();
-                json!({ "ok": true, "presets": presets, "default": self.cfg.default_preset })
+                json!({
+                    "ok": true,
+                    "presets": presets,
+                    "default": self.cfg.default_preset,
+                    "default_modes": self.mode_defaults.json(),
+                })
             }
             Request::ChatToWorkspace { path, dest, check } => {
                 match self.chat_to_workspace(&path, &dest, check) {

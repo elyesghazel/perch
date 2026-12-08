@@ -394,24 +394,287 @@ fn presets_schedules_and_spawned_agents_never_run_in_auto_or_bypass() {
 }
 
 #[test]
-fn a_chosen_mode_does_not_outlive_the_daemon() {
-    let mut h = Harness::with_store("mode-restore");
+fn a_chosen_mode_survives_a_daemon_restart_and_model_changes() {
+    for (mode, confirm) in [("auto", false), ("bypassPermissions", true)] {
+        let mut h = Harness::with_store(&format!("mode-restore-{mode}"));
+        h.attach(8);
+        h.server
+            .command(8, new_agent(Some(mode), confirm, &h))
+            .unwrap();
+        let pane = *h.server.panes.keys().max().unwrap();
+        h.pump("init", |s| running_now(s, pane));
+        let mut h = h.restart();
+        let pane = *h.server.panes.keys().next().unwrap();
+        // The mode every client shows (and so the red Bypass badge).
+        assert_eq!(mode_of(&h, pane), mode, "kept over a restart");
+        assert!(
+            !h.events(pane).iter().any(|e| e["kind"] == "mode"),
+            "{mode}: nothing changed, so no mode marker"
+        );
+        // But never silently: the thread says it came back in that mode,
+        // Bypass in red.
+        let notice = h
+            .events(pane)
+            .into_iter()
+            .find(|e| e["kind"] == "notice" && e["mode"] == mode)
+            .expect("a restored-mode notice");
+        let label = if mode == "auto" { "Auto" } else { "Bypass" };
+        assert!(
+            notice["text"]
+                .as_str()
+                .unwrap()
+                .starts_with(&format!("Restored in {label}")),
+            "{notice}"
+        );
+        let level = if mode == "auto" { "warn" } else { "error" };
+        assert_eq!(notice["level"], level);
+        // The next start runs with it.
+        h.server.ensure_running(pane).unwrap();
+        h.pump("init", |s| running_now(s, pane));
+        assert_eq!(
+            flag_value(&last_argv(&h), "--permission-mode").as_deref(),
+            Some(mode)
+        );
+        // A model or effort change restarts Claude in the same mode.
+        h.attach(8);
+        h.server
+            .command(
+                8,
+                Command::AgentSetModel {
+                    pane,
+                    model: Some("opus".into()),
+                    effort: Some("high".into()),
+                },
+            )
+            .unwrap();
+        h.pump("restart on the new model", |s| running_now(s, pane));
+        let h = h.restart();
+        let pane = *h.server.panes.keys().next().unwrap();
+        assert_eq!(mode_of(&h, pane), mode, "{mode}: kept over a model change");
+        let agent = h.server.panes[&pane].agent.as_deref().unwrap();
+        assert_eq!(agent.spec.model.as_deref(), Some("opus"));
+        assert_eq!(agent.spec.effort.as_deref(), Some("high"));
+    }
+}
+
+#[test]
+fn a_switched_mode_survives_a_restart_and_a_preset_mode_follows_its_preset() {
+    let mut h = Harness::with_store("mode-restore-switched");
+    h.attach(8);
+    let pane = h.new_agent();
+    h.pump("init", |s| running_now(s, pane));
+    h.server.command(8, set_mode(pane, "auto", false)).unwrap();
+    let mut h = h.restart();
+    let pane = *h.server.panes.keys().next().unwrap();
+    assert_eq!(mode_of(&h, pane), "auto");
+    assert!(
+        h.events(pane)
+            .iter()
+            .any(|e| e["kind"] == "notice" && e["mode"] == "auto")
+    );
+    // Back to Ask: the next restart has nothing to say about modes.
     h.attach(8);
     h.server
-        .command(8, new_agent(Some("bypassPermissions"), true, &h))
+        .command(8, set_mode(pane, "default", false))
         .unwrap();
-    let pane = *h.server.panes.keys().max().unwrap();
-    h.pump("init", |s| running_now(s, pane));
+    let restored = |h: &Harness, pane| {
+        h.events(pane)
+            .iter()
+            .filter(|e| e["kind"] == "notice" && e.get("mode").is_some())
+            .count()
+    };
+    let before = restored(&h, pane);
     let h = h.restart();
     let pane = *h.server.panes.keys().next().unwrap();
-    assert_eq!(mode_of(&h, pane), "default", "the preset's mode again");
-    let mark = h
-        .events(pane)
+    assert_eq!(mode_of(&h, pane), "default");
+    assert_eq!(
+        restored(&h, pane),
+        before,
+        "no restored-mode notice for Ask"
+    );
+    // A mode only taken from a preset is read from the preset again, and a
+    // picked one never outlives its preset.
+    let stored = |mode: &str, chosen: bool| super::agent::AgentSpec {
+        permission_mode: mode.into(),
+        chosen_mode: chosen,
+        ..h.server.panes[&pane].agent.as_deref().unwrap().spec.clone()
+    };
+    let refreshed = h
+        .server
+        .restored_spec("fake-agent", stored("acceptEdits", false));
+    assert_eq!(refreshed.permission_mode, "default");
+    assert!(!refreshed.chosen_mode);
+    let refreshed = h
+        .server
+        .restored_spec("fake-agent", stored("bypassPermissions", true));
+    assert_eq!(refreshed.permission_mode, "bypassPermissions");
+    for mode in ["auto", "bypassPermissions"] {
+        let refreshed = h.server.restored_spec("gone", stored(mode, true));
+        assert_eq!(refreshed.permission_mode, "default", "{mode}");
+        assert!(!refreshed.chosen_mode);
+    }
+    let unknown = h
+        .server
+        .restored_spec("fake-agent", stored("dontAsk", true));
+    assert_eq!(unknown.permission_mode, "default");
+}
+
+fn set_default(provider: &str, mode: Option<&str>, confirm: bool) -> Command {
+    Command::AgentDefaultMode {
+        provider: provider.into(),
+        mode: mode.map(String::from),
+        confirm_bypass: confirm,
+    }
+}
+
+fn saved_default(h: &mut Harness) -> Value {
+    h.server.request(Request::Presets)["default_modes"]["claude"].clone()
+}
+
+/// The `default_modes` of the last `state` client `index` got.
+fn pushed_defaults(h: &mut Harness, index: usize) -> Value {
+    h.messages(index)
         .into_iter()
-        .rfind(|e| e["kind"] == "mode")
-        .expect("a mode marker");
-    assert_eq!(mark["from"], "bypassPermissions");
-    assert_eq!(mark["to"], "default");
+        .rfind(|m| m["t"] == "state")
+        .map(|m| m.get("default_modes").cloned().unwrap_or(Value::Null))
+        .expect("a state message")
+}
+
+#[test]
+fn the_saved_default_is_pushed_to_every_client_and_never_applied_by_itself() {
+    for (mode, confirm) in [("auto", false), ("bypassPermissions", true)] {
+        let mut h = Harness::with_store(&format!("mode-default-{mode}"));
+        h.attach(8);
+        h.attach(9);
+        h.messages(0);
+        h.messages(1);
+        h.server
+            .command(8, set_default("claude", Some(mode), confirm))
+            .unwrap();
+        assert_eq!(saved_default(&mut h), mode);
+        // Every attached client hears of it at once, not only the one that
+        // saved it, so no mode chip shows a stale default.
+        for index in [0, 1] {
+            assert_eq!(pushed_defaults(&mut h, index), json!({"claude": mode}));
+        }
+        // Saving it again changes nothing and sends nothing.
+        h.server
+            .command(8, set_default("claude", Some(mode), confirm))
+            .unwrap();
+        assert!(h.messages(1).iter().all(|m| m["t"] != "state"));
+        // A new thread with no mode named takes its preset's mode: the
+        // daemon never applies the default for a client that didn't send it.
+        h.server.command(8, new_agent(None, false, &h)).unwrap();
+        let pane = *h.server.panes.keys().max().unwrap();
+        h.pump("init", |s| running_now(s, pane));
+        assert_eq!(mode_of(&h, pane), "default");
+        assert_eq!(
+            flag_value(&last_argv(&h), "--permission-mode").as_deref(),
+            Some("default")
+        );
+        // The client sends the mode it showed; Bypass still needs its confirm.
+        if mode == "bypassPermissions" {
+            assert!(
+                h.server
+                    .command(8, new_agent(Some(mode), false, &h))
+                    .is_err()
+            );
+        }
+        h.server
+            .command(8, new_agent(Some(mode), confirm, &h))
+            .unwrap();
+        let picked = *h.server.panes.keys().max().unwrap();
+        assert_eq!(mode_of(&h, picked), mode);
+        // The default outlives the daemon and comes with the first state.
+        let mut h = h.restart();
+        assert_eq!(saved_default(&mut h), mode);
+        h.attach(8);
+        assert_eq!(
+            serde_json::to_value(h.server.state_message()).unwrap()["default_modes"],
+            json!({"claude": mode})
+        );
+        // Cleared: pushed as no default at all.
+        h.messages(0);
+        h.server
+            .command(8, set_default("claude", None, false))
+            .unwrap();
+        assert_eq!(saved_default(&mut h), Value::Null);
+        assert_eq!(pushed_defaults(&mut h, 0), Value::Null);
+    }
+}
+
+#[test]
+fn the_saved_default_never_reaches_spawned_or_codex_agents() {
+    let mut h = Harness::new("mode-default-spawn");
+    h.attach(8);
+    h.server
+        .command(8, set_default("claude", Some("bypassPermissions"), true))
+        .unwrap();
+    // `perch spawn` and the MCP spawn_agent tool, from a pane or not.
+    let reply = h.server.request(Request::Spawn(SpawnReq {
+        preset: Some("fake-agent".into()),
+        cwd: Some(h.dir.display().to_string()),
+        ..SpawnReq::default()
+    }));
+    assert_eq!(reply["ok"], true, "{reply}");
+    let spawned = *h.server.panes.keys().max().unwrap();
+    assert_eq!(mode_of(&h, spawned), "default");
+    // Codex has its own modes and no Bypass: its preset's mode stays.
+    let codex = h.new_codex(None);
+    assert_eq!(mode_of(&h, codex), "default");
+}
+
+#[test]
+fn only_a_full_scope_client_outside_every_pane_saves_a_default() {
+    let mut h = Harness::new("mode-default-refused");
+    h.attach(8);
+    h.attach_as(7, true);
+    for (mode, confirm) in [
+        (Some("bypassPermissions"), true),
+        (Some("auto"), false),
+        (None, false),
+    ] {
+        let refused = h
+            .server
+            .command(7, set_default("claude", mode, confirm))
+            .unwrap_err();
+        assert!(refused.contains("inside a perch pane"), "{refused}");
+    }
+    let refused = h
+        .server
+        .command(8, set_default("claude", Some("bypassPermissions"), false))
+        .unwrap_err();
+    assert!(refused.contains("confirm"), "{refused}");
+    for (provider, mode) in [
+        ("claude", "default"),
+        ("claude", "acceptEdits"),
+        ("claude", "dontAsk"),
+        ("codex", "bypassPermissions"),
+        ("acp", "auto"),
+    ] {
+        assert!(
+            h.server
+                .command(8, set_default(provider, Some(mode), true))
+                .is_err(),
+            "{provider} {mode}"
+        );
+    }
+    assert_eq!(saved_default(&mut h), Value::Null);
+    assert!(!h.dir.join("permission-default-test.json").exists());
+    // View devices can't send it.
+    let message = ClientMsg::Cmd {
+        id: 1,
+        command: set_default("claude", Some("bypassPermissions"), true),
+    };
+    assert!(Scope::View.check(access(&message)).is_err());
+    assert!(Scope::Full.check(access(&message)).is_ok());
+    // Nor is there a request for it: requests (the legacy socket, the CLI,
+    // MCP and the connector) can't carry it.
+    let as_request = serde_json::from_value::<Request>(json!({
+        "op": "agent_default_mode", "provider": "claude",
+        "mode": "bypassPermissions", "confirm_bypass": true,
+    }));
+    assert!(as_request.is_err());
 }
 
 #[test]

@@ -204,6 +204,17 @@ pub enum Command {
         #[serde(default, skip_serializing_if = "std::ops::Not::not")]
         confirm_bypass: bool,
     },
+    /// Save Auto or Bypass (`None`: no saved default) as the mode new
+    /// `provider` threads start in when the client names none (#137). Full
+    /// scope, never from inside a pane; Bypass needs `confirm_bypass`. There
+    /// is no request, CLI or MCP tool for it.
+    AgentDefaultMode {
+        provider: String,
+        #[serde(default)]
+        mode: Option<String>,
+        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+        confirm_bypass: bool,
+    },
     /// Switch agent pane `pane` to another model and reasoning effort (#77),
     /// from its next turn on; `None` is the provider's default. Full scope,
     /// never from inside a pane.
@@ -464,6 +475,11 @@ pub enum ServerMsg {
         /// Shared display preferences for this environment (#86).
         #[serde(default, skip_serializing_if = "Option::is_none")]
         appearance: Option<crate::appearance::Appearance>,
+        /// The saved default permission mode per provider (#137), only for
+        /// providers that have one. Clients show it on new threads and send
+        /// it as `permission_mode`: the daemon never applies it by itself.
+        #[serde(default, skip_serializing_if = "std::collections::BTreeMap::is_empty")]
+        default_modes: std::collections::BTreeMap<String, String>,
     },
     #[serde(skip)]
     Output {

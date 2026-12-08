@@ -3,7 +3,7 @@
 // agent in Bypass carries everywhere it appears.
 import { useEffect, useRef, useState } from "react";
 import { Icon, type IconName } from "./icons";
-import { Button, Chip, Dialog, Pressable } from "./ui";
+import { Button, Chip, Dialog, Pressable, RowStatus, Segmented, SettingRow, SettingsGroup, useSaved } from "./ui";
 
 export const BYPASS = "bypassPermissions";
 
@@ -220,19 +220,58 @@ export function ModePicker({ provider, mode, variant, disabled, below, cwd, onBy
   );
 }
 
-/** Turning Bypass on asks every time (22): what it does, where, how to leave. */
+/** Turning Bypass on asks every time (22): what it does, where, how to leave.
+ * `saved`: for the default of every new thread (#137), asked once there. */
 export function BypassConfirm({
   provider,
   cwd,
+  saved = false,
   onCancel,
   onConfirm,
 }: {
   provider: string;
   cwd: string | null;
+  saved?: boolean;
   onCancel(): void;
   onConfirm(): void;
 }) {
   const name = provider === "codex" ? "Codex" : provider;
+  if (saved) {
+    return (
+      <Dialog label="Make Bypass the default" size="small" onClose={onCancel}>
+        <div
+          className="dlg-warn"
+          onKeyDown={(e) => {
+            if (e.key === "Escape") onCancel();
+          }}
+        >
+          <span className="dlg-warn-ic">
+            <Icon name="alert" />
+          </span>
+          <h2>Start every new {name === "claude" ? "Claude" : name} thread in Bypass?</h2>
+          <p className="muted">
+            Each new thread will run every tool without asking: shell commands, file writes and deletes, network, git
+            push. Nothing reaches your inbox until it stops. You won&apos;t be asked again per thread.
+          </p>
+          <ul>
+            <li>Threads you start on this environment, in any folder, and they keep it after a restart</li>
+            <li>Never schedules, watchers, continued threads or agents an agent starts</li>
+            <li>A red bypass badge stays on each such pane and in the sidebar</li>
+            <li>Change it back here any time, or per thread from the badge</li>
+          </ul>
+          <div className="dialog-actions">
+            <Button autoFocus onClick={onCancel}>
+              Cancel
+            </Button>
+            <span className="spacer" />
+            <Button variant="danger" onClick={onConfirm}>
+              Make Bypass the default
+            </Button>
+          </div>
+        </div>
+      </Dialog>
+    );
+  }
   return (
     <Dialog label="Turn on Bypass" size="small" onClose={onCancel}>
       <div
@@ -267,5 +306,73 @@ export function BypassConfirm({
         </div>
       </div>
     </Dialog>
+  );
+}
+
+/** The saved default mode of new Claude threads (#137): Ask keeps each
+ * preset's own mode; Auto and Bypass are saved on the environment, Bypass
+ * after its confirm. `current` undefined: the daemon has no such setting. */
+export function DefaultModeSettings({
+  current,
+  live,
+  onSave,
+}: {
+  current: string | null | undefined;
+  live: boolean;
+  /** Resolves to an error to show, or null. */
+  onSave(mode: string | null, confirmBypass: boolean): Promise<string | null>;
+}) {
+  const saved = useSaved();
+  const [confirming, setConfirming] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  if (current === undefined) return null;
+  const value = current ?? "preset";
+  async function apply(mode: string | null, confirmBypass: boolean) {
+    setConfirming(false);
+    const failed = await onSave(mode, confirmBypass);
+    setError(failed);
+    if (!failed) saved();
+  }
+  return (
+    <SettingsGroup title="New threads">
+      <SettingRow
+        label={
+          <>
+            Default permission mode <BypassBadge mode={current} />
+          </>
+        }
+        help={
+          current === BYPASS
+            ? "every new Claude thread runs every tool without asking"
+            : "for new Claude threads you start; Ask keeps each preset's mode"
+        }
+      >
+        <Segmented
+          label="Default permission mode"
+          value={value}
+          disabled={!live}
+          options={[
+            { value: "preset", label: "Ask" },
+            { value: "auto", label: "Auto" },
+            { value: BYPASS, label: "Bypass" },
+          ]}
+          onChange={(next) => {
+            if (next === value) return;
+            if (next === BYPASS) setConfirming(true);
+            else void apply(next === "preset" ? null : next, false);
+          }}
+        />
+      </SettingRow>
+      {error && <RowStatus tone="bad">{error}</RowStatus>}
+      {confirming && (
+        <BypassConfirm
+          provider="claude"
+          cwd={null}
+          saved
+          onCancel={() => setConfirming(false)}
+          onConfirm={() => void apply(BYPASS, true)}
+        />
+      )}
+    </SettingsGroup>
   );
 }
