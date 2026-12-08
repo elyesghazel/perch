@@ -70,6 +70,12 @@ export function brandName(provider: string): string {
   return own(BRANDS, provider) ? BRANDS[provider] : provider;
 }
 
+/** The part of a preset's name that tells it from its provider ("Work"). */
+export function presetLabel(provider: string, preset: string): string {
+  const own = preset.startsWith(`${provider}-`) ? preset.slice(provider.length + 1) : preset;
+  return own && own !== provider ? own.charAt(0).toUpperCase() + own.slice(1) : "";
+}
+
 /** The agent presets of a `presets` reply, as accounts. Without one (an
  * older daemon), one account per provider, named by the provider. */
 export function accountsOf(presets: Presets | null): Account[] {

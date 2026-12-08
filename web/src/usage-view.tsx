@@ -4,23 +4,27 @@ import { useEffect, useRef, useState } from "react";
 import { providerName } from "./agent";
 import { desktopUsage } from "./environments";
 import { Icon, ProviderMark } from "./icons";
+import { type Account, brandName, presetLabel } from "./model-choice";
 import type { ReplyResult } from "./protocol";
 import {
   RINGS,
   type SharedUsage,
   type UsageRow,
-  accountName,
   ago,
   agents,
   confirmText,
   providerShare,
   ringShare,
   rowName,
+  runsOut,
   shareRows,
   sharedUsage,
   unmatched,
+  usageTone,
+  windowPassed,
 } from "./usage";
-import { Button, Pressable, Tag } from "./ui";
+import type { UsageWindow } from "./protocol";
+import { Button, MeterGroup, MeterRow, Pressable, Tag } from "./ui";
 
 const SHARE_EVERY_MS = 30_000;
 
@@ -93,38 +97,100 @@ function Arc({ r, share }: { r: number; share: number | null }) {
   );
 }
 
-function Row({ row, now, onUse }: { row: UsageRow; now: number; onUse(): void }) {
-  const five = row.fiveHour;
-  const share = ringShare(row);
+/** One limit as a bar: how much is used, how much of the window has passed
+ * (the mark), when it resets, and when it runs out at this rate if that is
+ * before the reset. */
+function Limit({ label, name, window, readAt, now }: {
+  label: string;
+  name: string;
+  window: UsageWindow | null;
+  readAt: number;
+  now: number;
+}) {
+  if (!window) return <MeterRow label={label} value={null} end="" valueText={`${name}: no current report`} />;
+  const tone = usageTone(window.used);
+  const passed = windowPassed(window, now);
+  const pace = passed === null ? null : Math.round(passed * 100);
+  const out = runsOut(window, readAt, now);
+  const reset = window.resets_at && window.resets_at > now ? resetTime(window.resets_at) : "";
+  const text = [
+    `${window.used}% used`,
+    pace === null ? "" : `${pace}% of the window passed`,
+    reset ? `resets ${reset}` : "",
+    out ? `runs out about ${resetTime(out)}` : "",
+  ].filter(Boolean).join(", ");
+  return (
+    <MeterRow
+      label={label}
+      value={window.used}
+      tone={tone}
+      mark={pace}
+      valueText={`${name}: ${text}`}
+      end={reset}
+      detail={out ? { text: `Runs out about ${resetTime(out)}`, tone: tone ?? "warn" } : undefined}
+    />
+  );
+}
+
+/** Whether an account has a limit to show as a bar. */
+export function hasLimits(row: UsageRow): boolean {
+  return !!(row.fiveHour || row.weekly || (row.atLimit && row.paused.length));
+}
+
+/** An account's limits, 5 hours and week, as bars (the Usage popup and the
+ * Overview's card). Nothing when neither window was reported. */
+export function UsageLimits({ row, now }: { row: UsageRow; now: number }) {
+  // Agents parked at the limit: the 5-hour window is full, whatever it said.
+  const parked = row.atLimit && row.paused.length > 0;
+  const five: UsageWindow | null = parked
+    ? { kind: "five_hour", used: 100, resets_at: row.fiveHour?.resets_at }
+    : row.fiveHour;
+  if (!hasLimits(row)) return null;
+  return (
+    <MeterGroup className="u-lim">
+      <Limit label="5 h" name="5-hour window" window={five} readAt={row.updatedAt} now={now} />
+      <Limit label="Week" name="Weekly limit" window={row.weekly} readAt={row.updatedAt} now={now} />
+    </MeterGroup>
+  );
+}
+
+/** What tells an account from the provider's others, as the Overview's card
+ * and the popup show it next to the provider's name ("Work"). */
+export function usageLabel(row: UsageRow, accounts: Account[]): string {
+  const account = accounts.find((a) => a.provider === row.provider && a.preset === row.label);
+  return account ? presetLabel(account.provider, account.preset) : presetLabel(row.provider, row.suffix);
+}
+
+/** The environments an account was seen in, the one that read it marked. */
+export function EnvTags({ row }: { row: UsageRow }) {
+  return (
+    <>
+      {row.envs.map((env) => (
+        <Tag key={env} title={row.from === env || (!row.from && env === row.envs[0]) ? "The numbers shown were read here" : "Signed in here too"}>
+          {env}
+        </Tag>
+      ))}
+    </>
+  );
+}
+
+function Row({ row, label, now, onUse }: { row: UsageRow; label: string; now: number; onUse(): void }) {
   const pending = row.attempt?.state === "pending";
   return (
     <div className={`u-p${row.atLimit ? " is-full" : ""}`}>
-      <svg className="g1" viewBox="0 0 20 20" aria-hidden="true">
-        <Arc r={8} share={share} />
-      </svg>
+      <b className="u-ph">
+        <ProviderMark provider={row.provider} />
+        {brandName(row.provider)}
+        {label && <span className="u-acct">{label}</span>}
+        <EnvTags row={row} />
+      </b>
+      <UsageLimits row={row} now={now} />
       <div className="u-pt">
-        <b>
-          <ProviderMark provider={row.provider} />
-          {accountName(row, providerName(row.provider))}
-          {row.envs.map((env) => (
-            <Tag key={env} title={row.from === env || (!row.from && env === row.envs[0]) ? "The numbers shown were read here" : "Signed in here too"}>
-              {env}
-            </Tag>
-          ))}
-        </b>
-        {row.atLimit ? (
+        {row.atLimit && (
           <span className="u-amb">At the limit{row.resumesAt ? `, resumes ${resetTime(row.resumesAt)}` : ""}</span>
-        ) : five ? (
-          <span>5-hour window{five.resets_at ? `, resets ${resetTime(five.resets_at)}` : ""}</span>
-        ) : (
-          <span>{row.note && row.updatedAt === 0 ? row.note : "5-hour window: no current report"}</span>
         )}
+        {!hasLimits(row) && <span>{row.note && row.updatedAt === 0 ? row.note : "No current report"}</span>}
         {row.paused.length > 0 && <span>{agents(row.paused.length)} paused</span>}
-        {row.weekly && (
-          <span>
-            Weekly {row.weekly.used}%{row.weekly.resets_at ? `, resets ${resetTime(row.weekly.resets_at)}` : ""}
-          </span>
-        )}
         {row.updatedAt > 0 && (
           <span className="faint">
             Read {ago(now, row.updatedAt)}
@@ -134,7 +200,6 @@ function Row({ row, now, onUse }: { row: UsageRow; now: number; onUse(): void })
         {row.from && row.updatedAt === 0 && row.offline && <span className="faint">{row.from} is offline</span>}
         {row.note && row.updatedAt > 0 && <span className="u-amb">{row.note}</span>}
       </div>
-      <span className="u-n">{share === null ? "–" : `${share}%`}</span>
       {(row.resets > 0 || row.attempt) && (
         <div className="u-free">
           <div className="u-free-t">
@@ -154,6 +219,8 @@ function Row({ row, now, onUse }: { row: UsageRow; now: number; onUse(): void })
 
 export interface UsageProps {
   rows: UsageRow[];
+  /** The agent presets, to name the accounts as the Overview does. */
+  accounts: Account[];
   /** Unix seconds, for the age of a reading. */
   now: number;
   live: boolean;
@@ -163,7 +230,7 @@ export interface UsageProps {
   onReset(provider: string, account: string, expect: number): Promise<ReplyResult>;
 }
 
-export function Usage({ rows, now, live, open, onOpen, onReset }: UsageProps) {
+export function Usage({ rows, accounts, now, live, open, onOpen, onReset }: UsageProps) {
   const box = useRef<HTMLDivElement>(null);
   const [error, setError] = useState<string | null>(null);
   const asked = typeof open === "object" ? open.confirm : null;
@@ -241,6 +308,7 @@ export function Usage({ rows, now, live, open, onOpen, onReset }: UsageProps) {
             <Row
               key={row.remote ? `group:${row.group}` : `:${row.account ?? row.provider}`}
               row={row}
+              label={usageLabel(row, accounts)}
               now={now}
               onUse={() => row.account && onOpen({ confirm: row.account })}
             />
@@ -279,8 +347,9 @@ export function Usage({ rows, now, live, open, onOpen, onReset }: UsageProps) {
           )}
           {rows.length > 0 && (
             <div className="u-pop-f">
-              Outer ring Claude, inner ring Codex. Free resets are shown where a provider lets perch use them: Claude
-              Code offers its own only in its terminal.
+              The mark on a bar is how far into the window you are.
+              {rows.some((r) => r.resets > 0 || r.attempt) &&
+                " Free resets show where a provider lets perch use them; Claude Code offers its own only in its terminal."}
               {unmatched(rows) && " Logins perch can't recognise, such as API keys, show once per machine."}
             </div>
           )}

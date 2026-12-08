@@ -1367,6 +1367,7 @@ code {
 }
 .ov-use-h {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: var(--s-2);
   min-width: 0;
@@ -1391,9 +1392,13 @@ code {
 .ov-use-rs.is-bad {
   color: var(--bad);
 }
-.ov-use .k-meter,
 .ov-use-note {
   padding-left: calc(1.125rem + var(--s-2));
+}
+/* The side column is narrow: tighter columns leave the bars room. */
+.ov-use .k-meters {
+  grid-template-columns: minmax(2.25rem, auto) minmax(0, 1fr) minmax(2.25rem, auto) minmax(3.5rem, auto);
+  column-gap: var(--s-2);
 }
 .ov-use-note {
   margin: 0;
@@ -4318,17 +4323,11 @@ button.search-hit:hover {
 .u-pill.is-open {
   box-shadow: inset 0 0 0 1px color-mix(in srgb, currentColor 55%, transparent);
 }
-.g1,
 .g2 {
   width: 1.125rem;
   height: 1.125rem;
   flex: none;
 }
-.g1 {
-  width: 2rem;
-  height: 2rem;
-}
-.g1 circle,
 .g2 circle {
   fill: none;
   stroke-width: 2.2;
@@ -4373,9 +4372,7 @@ button.search-hit:hover {
 }
 .u-p {
   display: grid;
-  grid-template-columns: 2.125rem minmax(0, 1fr) auto;
-  align-items: center;
-  column-gap: 0.75rem;
+  gap: 0.375rem;
   padding: 0.625rem;
   border-radius: var(--r);
 }
@@ -4385,8 +4382,23 @@ button.search-hit:hover {
 .u-p.is-full {
   background: var(--need-soft);
 }
-.u-p.is-full > .g1 {
-  color: var(--need);
+.u-ph {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.375rem;
+  min-width: 0;
+  color: var(--text);
+  font-size: var(--fs);
+  font-weight: 600;
+}
+.u-acct {
+  color: var(--text-2);
+  font-weight: 400;
+}
+.u-ph .icon {
+  width: 0.8125rem;
+  height: 0.8125rem;
 }
 .u-pt {
   display: grid;
@@ -4396,34 +4408,17 @@ button.search-hit:hover {
   font-size: var(--t-xs);
   overflow-wrap: anywhere;
 }
-.u-pt b {
-  display: inline-flex;
-  align-items: center;
-  gap: 0.375rem;
-  color: var(--text);
-  font-size: var(--fs);
-  font-weight: 600;
-}
-.u-pt .icon {
-  width: 0.8125rem;
-  height: 0.8125rem;
+.u-pt:empty {
+  display: none;
 }
 .u-amb {
   color: var(--need);
 }
-.u-n {
-  min-width: 2.5rem;
-  font-size: var(--fs);
-  font-weight: 600;
-  font-variant-numeric: tabular-nums;
-  text-align: right;
-}
 .u-free {
-  grid-column: 2 / -1;
   display: flex;
   align-items: center;
   gap: 0.625rem;
-  margin-top: 0.5rem;
+  margin-top: 0.125rem;
   padding-top: 0.5rem;
   border-top: 1px solid var(--line);
 }

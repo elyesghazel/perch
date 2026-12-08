@@ -15,7 +15,7 @@ import { type InboxActions } from "./inbox";
 import { plainText } from "./markdown";
 import { duration } from "./meters";
 import { activity } from "./model";
-import { type Account, brandName, defaultName } from "./model-choice";
+import { type Account, brandName, defaultName, presetLabel } from "./model-choice";
 import { BYPASS, BypassBadge } from "./modes";
 import {
   type AutomationLine,
@@ -28,6 +28,7 @@ import { panePreview } from "./preview";
 import type { PaneId, PaneMeta } from "./protocol";
 import { useThreadTitle } from "./thread-titles";
 import { type UsageRow } from "./usage";
+import { EnvTags, UsageLimits, hasLimits, usageLabel, useNow } from "./usage-view";
 import {
   Button,
   Card,
@@ -38,7 +39,6 @@ import {
   ListCard,
   ListHead,
   ListRow,
-  MeterRow,
   Pressable,
   ProgressBar,
   ProviderAvatar,
@@ -101,10 +101,9 @@ function accountOf(accounts: Account[], pane: PaneMeta): Account | undefined {
     (agent.preset ? undefined : accounts.find((a) => a.provider === agent.provider));
 }
 
-/** The part of a preset's name that tells it from its provider ("work"). */
+/** The part of a preset's name that tells it from its provider ("Work"). */
 function accountLabel(account: Account): string {
-  const own = account.preset.startsWith(`${account.provider}-`) ? account.preset.slice(account.provider.length + 1) : account.preset;
-  return own && own !== account.provider ? own.charAt(0).toUpperCase() + own.slice(1) : "";
+  return presetLabel(account.provider, account.preset);
 }
 
 export function Overview(props: OverviewProps) {
@@ -331,34 +330,30 @@ function Row({ item, now, live, actions, context, accounts }: OverviewProps & { 
 }
 
 function UsageCard({ rows, accounts }: { rows: UsageRow[]; accounts: Account[] }) {
+  const now = useNow();
   const read = Math.max(0, ...rows.map((r) => r.updatedAt));
   return (
     <Card className="ov-card">
       <CardHead title="Usage" aside={read ? `Reported ${clock(read * 1000)}` : undefined} />
       {rows.map((row) => {
         const account = accounts.find((a) => a.provider === row.provider && a.preset === row.label);
-        const label = account ? accountLabel(account) : row.suffix;
+        const label = usageLabel(row, accounts);
         const resume = row.resumesAt ?? row.fiveHour?.resets_at ?? null;
-        const five = row.atLimit && row.paused.length ? 100 : (row.fiveHour?.used ?? null);
         return (
-          <div key={row.account ?? row.provider} className="ov-use">
+          <div key={`${row.remote ? row.from : ""}:${row.account ?? row.provider}`} className="ov-use">
             <div className="ov-use-h">
               <ProviderAvatar size="small" mark={<ProviderMark provider={row.provider} />} color={account?.color} />
               <b>{brandName(row.provider)}</b>
               {label && <span className="ov-use-acct">{label}</span>}
-              <span className={row.atLimit ? "ov-use-rs is-bad" : "ov-use-rs"}>
-                {row.atLimit
-                  ? resume ? `Limit until ${clock(resume * 1000)}` : "At the limit"
-                  : row.fiveHour?.resets_at ? `Resets ${clock(row.fiveHour.resets_at * 1000)}` : ""}
-              </span>
+              <EnvTags row={row} />
+              {row.atLimit && (
+                <span className="ov-use-rs is-bad">{resume ? `Limit until ${clock(resume * 1000)}` : "At the limit"}</span>
+              )}
             </div>
             {row.note && row.updatedAt === 0 ? (
               <p className="ov-use-note">{visible(row.note)}</p>
             ) : (
-              <>
-                <MeterRow label="5 h" value={five} tone={five !== null && five >= 100 ? "bad" : undefined} />
-                <MeterRow label="Week" value={row.weekly?.used ?? null} tone={(row.weekly?.used ?? 0) >= 100 ? "bad" : undefined} />
-              </>
+              hasLimits(row) ? <UsageLimits row={row} now={now} /> : <p className="ov-use-note">No current report</p>
             )}
           </div>
         );

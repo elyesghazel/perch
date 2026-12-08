@@ -5,7 +5,7 @@
 import type { ReactNode } from "react";
 import { Icon, ProviderMark } from "../icons.tsx";
 import {
-  AccountDot, ActivityRow, CardHead, FeedRow, GroupRow, ListCard, ListHead, MeterRow, NavTabs, ProgressBar, ProviderAvatar,
+  AccountDot, ActivityRow, CardHead, FeedRow, GroupRow, ListCard, ListHead, MeterGroup, MeterRow, NavTabs, ProgressBar, ProviderAvatar,
   SectionLabel, StatusTag, TaskRow, ThreadRow,
   Badge, Button, ButtonLink, Card, Checkbox, Chip, Count, Dialog, EmptyState, Field, IconButton, Input, Kbd, ListRow, Menu,
   MenuItem, MenuSeparator, Popover, Pressable, RadioCard, RingAvatar, RowStatus, Segmented, Select, SettingRow,
@@ -319,9 +319,12 @@ function Components({ id }: { id: string }) {
         </ListCard>
         <Card>
           <CardHead title="Usage" aside="Reported 14:08" />
-          <MeterRow label="5 h" value={42} />
-          <MeterRow label="Week" value={100} tone="bad" />
-          <MeterRow label="Week" value={null} />
+          <MeterGroup>
+            <MeterRow label="5 h" value={42} mark={78} end="14:50" valueText="42% used, 78% of the window passed, resets 14:50" />
+            <MeterRow label="Week" value={80} tone="warn" mark={54} end="Fri 19:00" detail={{ text: "Runs out about Thu 21:10", tone: "warn" }} />
+            <MeterRow label="5 h" value={91} tone="bad" mark={48} end="16:20" detail={{ text: "Runs out about 15:05", tone: "bad" }} />
+            <MeterRow label="Week" value={null} end="" />
+          </MeterGroup>
         </Card>
         <Card>
           <CardHead title="Activity" />

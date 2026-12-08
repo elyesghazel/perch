@@ -13,6 +13,7 @@ export {
   GroupRow,
   ListCard,
   ListHead,
+  MeterGroup,
   MeterRow,
   type NavTab,
   NavTabs,
