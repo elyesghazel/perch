@@ -1788,6 +1788,12 @@ impl AgentPane {
             } else {
                 Vec::new()
             },
+            pull_requests: self
+                .links
+                .pull_requests
+                .iter()
+                .map(super::pr_wake::PrLink::meta)
+                .collect(),
         }
     }
 }

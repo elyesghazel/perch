@@ -7460,3 +7460,50 @@ input[type="radio"] {
   width: auto;
   max-width: none;
 }
+
+/* Pull requests that wake their thread (#182). */
+.pr-bar {
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+  flex: none;
+  width: min(42.5rem, calc(100% - 2rem));
+  margin: 0 auto 0.375rem;
+  font-size: var(--t-xs);
+  color: var(--text-3);
+}
+.pr-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.25rem 0.625rem;
+  min-width: 0;
+}
+.pr-name {
+  color: var(--text-2);
+  text-decoration: none;
+}
+.pr-name:hover {
+  text-decoration: underline;
+}
+.pr-state.warn {
+  color: var(--need);
+}
+.pr-held {
+  min-width: 0;
+}
+.pr-waiting {
+  max-height: calc(var(--vh1) * 40);
+  overflow-y: auto;
+  padding-left: 1.1rem;
+}
+.pr-waiting-body {
+  margin: 0.25rem 0 0.5rem;
+  padding: 0.375rem 0.5rem;
+  border: 1px solid var(--line);
+  border-radius: var(--r);
+  background: var(--panel);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  font-size: var(--t-xs);
+}

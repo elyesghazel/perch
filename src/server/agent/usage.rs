@@ -110,7 +110,7 @@ pub(super) fn codex_update(params: &Value) -> Option<UsageReport> {
 
 /// Seconds since the epoch of an RFC 3339 time such as
 /// `2026-12-04T07:39:00.123456+00:00`.
-fn rfc3339(text: &str) -> Option<u64> {
+pub(crate) fn rfc3339(text: &str) -> Option<u64> {
     let b = text.as_bytes();
     if b.len() < 20 || b.len() > 40 || !text.is_ascii() {
         return None;

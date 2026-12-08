@@ -248,6 +248,27 @@ pub enum Command {
         #[serde(default, skip_serializing_if = "std::ops::Not::not")]
         confirm: bool,
     },
+    /// A pull request that wakes this thread (#182): link, stop or resume
+    /// watching, deliver what waits now, or let events wake the thread while
+    /// it runs in Auto, Accept edits or Bypass (`confirm`: the person
+    /// confirmed that outside text then reaches an agent that doesn't ask).
+    /// `mode`: the thread's mode the person saw when they confirmed; Deliver
+    /// and AllowElevated in such a mode are refused if it changed since. `pr`
+    /// is a pull request URL or `owner/repo#number`. A command, so only a
+    /// full-scope client outside every pane sends it.
+    PrWatch {
+        pane: PaneId,
+        pr: String,
+        action: PrAction,
+        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+        confirm: bool,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        mode: Option<String>,
+        /// Deliver: the keys of the waiting events the person saw; only
+        /// those go. Needed when the thread runs unattended.
+        #[serde(default, skip_serializing_if = "Vec::is_empty")]
+        events: Vec<String>,
+    },
     /// Send a user prompt to an agent pane.
     AgentPrompt {
         pane: PaneId,
@@ -743,6 +764,9 @@ pub struct AgentMeta {
     /// the running ones and those finished since the last prompt.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub subagents: Vec<SubAgent>,
+    /// Pull requests this thread watches (#182).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub pull_requests: Vec<PrLinkMeta>,
 }
 
 /// A provider's own sub-agent (#121). The title is the agent's text, shown
@@ -1947,6 +1971,70 @@ pub enum HunkAction {
 pub enum AutomationKind {
     Schedule,
     Watcher,
+}
+
+/// What a `pr_watch` command does (#182).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum PrAction {
+    Link,
+    Unlink,
+    Stop,
+    Resume,
+    /// Send what waits as soon as the thread is idle, past a hold.
+    Deliver,
+    /// Let events wake the thread in the Auto or Bypass mode it runs in now.
+    AllowElevated,
+    DenyElevated,
+}
+
+/// A pull request a thread watches (#182), as clients see it.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct PrLinkMeta {
+    pub repo: String,
+    pub number: u64,
+    pub url: String,
+    /// "created": the thread opened it; "manual": a person linked it.
+    pub how: String,
+    pub watching: bool,
+    /// "merged" or "closed": watching ended.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub ended: Option<String>,
+    /// The Auto or Bypass mode a person let events wake the thread in.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub allowed_mode: Option<String>,
+    /// Events waiting for the thread.
+    pub waiting: usize,
+    /// Why waiting events are not sent on their own.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub held: Option<String>,
+    /// Comments and reviews skipped because their author can't write to the
+    /// repository, or is a bot.
+    pub ignored: u32,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub error: Option<String>,
+    /// What waits, clipped, so a person sees it before sending it on.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub pending: Vec<PrPendingMeta>,
+}
+
+/// One waiting pull request event (#182). Every string but `kind` may come
+/// from GitHub.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct PrPendingMeta {
+    /// Named in `pr_watch` `deliver`: the events the person saw.
+    pub key: String,
+    pub kind: String,
+    /// The event as the message puts it, without the fences around GitHub
+    /// text: everything of it the thread would get.
+    pub text: String,
+    /// Written by the daemon's own GitHub account outside the work of any
+    /// perch thread.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub own: bool,
+    /// Past the message's size limit: not sent, the thread is told to look.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub left_out: bool,
 }
 
 /// A schedule as a client creates or edits it (#26): an agent preset, a

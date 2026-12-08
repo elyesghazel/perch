@@ -81,6 +81,9 @@ pub struct Links {
     pub tool_limit_known: bool,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub custom_title: Option<String>,
+    /// Pull requests that wake this thread (#182).
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub pull_requests: Vec<crate::server::pr_wake::PrLink>,
 }
 
 impl AgentPane {

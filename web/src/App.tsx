@@ -1,4 +1,5 @@
 import { profilesOf, runningAgents } from "./mentions";
+import { prName } from "./pr-links";
 import { Dismiss } from "./dismiss";
 import { watcherMenu, scheduleMenu } from "./watch-menu";
 import { type ContextAction, copyContextText } from "./context-menu";
@@ -378,7 +379,7 @@ function Session({ name, openHome, systemLight, onRetry, onPaired }: SessionProp
   const [findOpen, setFindOpen] = useState(false);
   const [closed, setClosed] = useState<PaneId[]>([]);
   const [contextDialog, setContextDialog] = useState<
-    | { kind: "rename" | "mode"; pane: PaneMeta }
+    | { kind: "rename" | "mode" | "pr"; pane: PaneMeta }
     | { kind: "confirm"; title: string; message: string; run(): Promise<void>; danger?: boolean }
     | null
   >(null);
@@ -1006,6 +1007,10 @@ function Session({ name, openHome, systemLight, onRetry, onPaired }: SessionProp
       resume: (pane) => command({ op: "agent_resume", pane }),
       setMode: async (pane, mode, confirmBypass) => {
         const result = await command({ op: "agent_set_mode", pane, mode, confirm_bypass: confirmBypass || undefined });
+        return "Err" in result ? result.Err : null;
+      },
+      prWatch: async (pane, pr, action, confirm, mode, events) => {
+        const result = await command({ op: "pr_watch", pane, pr, action, confirm: confirm || undefined, mode, events });
         return "Err" in result ? result.Err : null;
       },
       setModel: async (pane, choice) => {
@@ -1955,6 +1960,11 @@ function Session({ name, openHome, systemLight, onRetry, onPaired }: SessionProp
   const contextCommands = features.includes("context_commands");
   const threadIcons = { settle: "check", archive: "archive", restore: "refresh", pin: "pin", unpin: "pin" } as const;
 
+  function contextLabel(dialog: NonNullable<typeof contextDialog>): string {
+    if (dialog.kind === "confirm") return dialog.title;
+    return { mode: "Change mode", pr: "Watch a pull request", rename: "Rename thread" }[dialog.kind];
+  }
+
   async function contextCommand(op: Command) {
     const result = await command(op);
     if ("Err" in result) throw new Error(result.Err);
@@ -2008,6 +2018,8 @@ function Session({ name, openHome, systemLight, onRetry, onPaired }: SessionProp
       actions.push(
         { label: "Change mode", icon: "shield", disabled: !live || !agent.running || !contextCommands,
           run: () => showContext({ kind: "mode", pane: meta }) },
+        { label: "Watch a pull request", icon: "branch", disabled: !live,
+          run: () => { setContextTitle(""); showContext({ kind: "pr", pane: meta }); } },
         { label: "Copy reply", icon: "copy", disabled: !live || !contextCommands || agent.busy,
           run: () => copyContextText(request({ op: "agent_reply", pane: meta.id, agent: agent.id }).then((result) => {
             if ("Err" in result) throw new Error(result.Err);
@@ -2088,8 +2100,8 @@ function Session({ name, openHome, systemLight, onRetry, onPaired }: SessionProp
   const contextOverlay = contextDialog && (
     <Dialog
       size="small"
-      label={contextDialog.kind === "confirm" ? contextDialog.title : contextDialog.kind === "mode" ? "Change mode" : "Rename thread"}
-      title={contextDialog.kind === "confirm" ? contextDialog.title : contextDialog.kind === "mode" ? "Change mode" : "Rename thread"}
+      label={contextLabel(contextDialog)}
+      title={contextLabel(contextDialog)}
       onClose={() => { if (!contextBusy) setContextDialog(null); }}
     >
       <div className="dialog-stack" onKeyDown={(event) => {
@@ -2110,6 +2122,27 @@ function Session({ name, openHome, systemLight, onRetry, onPaired }: SessionProp
           <div className="dialog-actions">
             <Button variant="quiet" disabled={contextBusy} onClick={() => setContextDialog(null)}>Cancel</Button>
             <Button type="submit" variant="primary" disabled={!live || contextBusy || !contextTitle.trim()}>Rename</Button>
+          </div>
+        </form>
+      )}
+      {contextDialog.kind === "pr" && (
+        <form className="dialog-stack" onSubmit={(event) => {
+          event.preventDefault();
+          const pane = contextDialog.pane;
+          const pr = prName(contextTitle);
+          if (!pr) return;
+          void applyContext(async () => {
+            await contextCommand({ op: "pr_watch", pane: pane.id, pr, action: "link" });
+          });
+        }}>
+          <p className="muted">Reviews, comments and CI results from people who can push to the repository, and the merge, continue this thread. Bots and its own comments never do.</p>
+          <Field label="Pull request URL or owner/repo#number">
+            <Input autoFocus required maxLength={300} value={contextTitle} placeholder="https://github.com/owner/repo/pull/12"
+              onChange={(event) => setContextTitle(event.target.value)} />
+          </Field>
+          <div className="dialog-actions">
+            <Button variant="quiet" disabled={contextBusy} onClick={() => setContextDialog(null)}>Cancel</Button>
+            <Button type="submit" variant="primary" disabled={!live || contextBusy || !prName(contextTitle)}>Watch</Button>
           </div>
         </form>
       )}
