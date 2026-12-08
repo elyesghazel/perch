@@ -7699,9 +7699,20 @@ input[type="radio"] {
   width: 2.5rem;
   height: 2.5rem;
 }
+.phone .composer-bar {
+  gap: 0;
+}
+.phone .composer-bar > .icon-btn,
+.phone .composer-bar > .mic {
+  min-width: 2.5rem;
+}
 .phone .composer-bar > .mode-pick > .chip {
   height: 2.5rem;
   padding: 0 var(--s-1);
+}
+/* No room for the arrows at 360 px: the model's name comes first. */
+.phone .composer-bar > .mode-pick > .chip > .cv {
+  display: none;
 }
 .phone .composer-bar > .mode-pick {
   position: static;
