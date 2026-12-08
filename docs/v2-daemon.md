@@ -1618,7 +1618,12 @@ The daemon is a remote shell. One auth or Origin bug means remote code execution
   so saves from the CLI, a pane-free script, a drafted watcher, config.toml or repository files can't set it,
   and any save that changes the prompt, trigger, filter, preset, folder, limits or result puts it back to Ask,
   so a confirm always covers the prompt and trigger it was given for; items waiting under the old mode are
-  dropped; presets still refuse Auto and Bypass; and the author allowlist, the start gate and the publish
+  dropped, and each item keeps the mode it was made (shown, approved or queued) under, so one whose worktree
+  is still being made when the mode changes fails instead of starting in the new one; a digest of the preset
+  as resolved (program, arguments, environment, model), the MCP servers and the skills is kept with the mode,
+  and a start that finds it changed (Providers, MCP, a new skill) puts the automation back to Ask, shown on
+  its card, and its waiting items don't start; a lowered or dropped mode also reaches runs parked at a usage
+  limit, which go on in the lower mode or, if they can't, are stopped; presets still refuse Auto and Bypass; and the author allowlist, the start gate and the publish
   review still apply. Each run's pane carries the red badge, and the card in the web client does too.
   Residual risk: in Bypass on an outside source, an allowed author (or someone who controls their account)
   fully controls the run within the daemon user's rights, which is what the confirm says; and a same-user

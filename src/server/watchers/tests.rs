@@ -1111,3 +1111,57 @@ fn the_watcher_mode_survives_a_restart() {
         Some("auto")
     );
 }
+
+#[test]
+fn an_item_approved_in_ask_never_starts_in_a_mode_raised_while_it_was_starting() {
+    let mut h = harness("watch-mode-starting", false);
+    let (repo, _bare) = with_origin("watch-mode-starting-repo");
+    h.server.trust.trust(&repo).unwrap();
+    let mut s = spec(&repo, issues(), "hello");
+    s.action.worktree = true;
+    let id = save(&mut h, s);
+    poll(&mut h, id);
+    answer(&h, ISSUES, json!([issue(7, "alice", "x")]));
+    poll(&mut h, id);
+    let item = items(&h)[0].id;
+    // Approved while the watcher is in Ask; its worktree is still being made.
+    decide(&mut h, item, ItemStatus::Pending, true);
+    assert_eq!(
+        h.server.item(item).unwrap().meta.status,
+        ItemStatus::Starting
+    );
+    let rev = spec_rev(&h, id);
+    h.server
+        .command(8, set_mode(id, rev, Some("bypassPermissions"), true))
+        .unwrap();
+    let failed = wait(&mut h, item, ItemStatus::Failed);
+    let why = failed.reason.unwrap();
+    assert!(why.contains("permission mode changed"), "{why}");
+    assert!(failed.pane.is_none());
+}
+
+#[test]
+fn a_changed_preset_mcp_list_or_skill_puts_a_watcher_back_to_ask_at_its_next_start() {
+    let mut h = harness("watch-mode-print", false);
+    let id = timed(&mut h, "hello", WatcherLimits::default());
+    h.server
+        .command(8, set_mode(id, spec_rev(&h, id), Some("auto"), false))
+        .unwrap();
+    // Providers changed the preset's environment since Auto was confirmed.
+    let preset = h
+        .server
+        .cfg
+        .presets
+        .iter_mut()
+        .find(|p| p.name == "fake-agent")
+        .unwrap();
+    preset.env.insert("EXTRA".into(), "1".into());
+    fire_clock(&mut h);
+    let item = items(&h)[0].id;
+    let failed = wait(&mut h, item, ItemStatus::Failed);
+    let why = failed.reason.unwrap();
+    assert!(why.contains("preset, MCP servers or skills"), "{why}");
+    let meta = &h.server.watcher_metas()[0];
+    assert_eq!(meta.permission_mode, None);
+    assert!(meta.mode_dropped, "shown as put back to Ask");
+}

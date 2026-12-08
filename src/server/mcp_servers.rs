@@ -316,7 +316,7 @@ fn skill_roots(cfg: &Config) -> Vec<PathBuf> {
     roots
 }
 
-fn skill_names(cfg: &Config) -> Vec<String> {
+pub(super) fn skill_names(cfg: &Config) -> Vec<String> {
     let mut names: Vec<String> = Vec::new();
     for root in skill_roots(cfg) {
         let Ok(entries) = std::fs::read_dir(&root) else {

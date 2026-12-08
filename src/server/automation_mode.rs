@@ -11,8 +11,12 @@
 //! form send) can't set it, and a save that changes what the automation does
 //! puts it back to Ask.
 
+use serde_json::json;
+use sha2::{Digest, Sha256};
+
 use super::agent::{self, AgentSpec};
 use super::state::Server;
+use crate::layout::PaneId;
 use crate::proto::{AutomationKind, WatcherSource};
 
 /// Check a mode a client asks an automation to run in. `provider`: its
@@ -68,7 +72,93 @@ pub(super) fn apply(spec: &mut AgentSpec, mode: Option<&str>) -> Result<(), Stri
     }
 }
 
+/// How far a mode lets an agent go without asking.
+fn rank(mode: Option<&str>) -> u8 {
+    match mode {
+        Some("bypassPermissions") => 2,
+        Some("auto") => 1,
+        _ => 0,
+    }
+}
+
 impl Server {
+    /// What a confirmed mode was confirmed for besides the automation itself:
+    /// its preset as resolved (program, arguments, environment, model), the
+    /// MCP servers and the skills an agent gets. A change to any of them
+    /// (Providers, MCP, a skill added) puts the automation back to Ask at its
+    /// next start. A digest, so no secret is kept twice.
+    pub(super) fn mode_print(&self, preset: &str) -> String {
+        let skills = super::mcp_servers::skill_names(&self.cfg);
+        let what = json!({
+            "preset": self.cfg.preset(preset),
+            "mcp": self.cfg.mcp,
+            "skills": skills,
+            "hidden": self.cfg.skills.hidden,
+        });
+        let digest = Sha256::digest(what.to_string().as_bytes());
+        digest.iter().map(|b| format!("{b:02x}")).collect()
+    }
+
+    /// Agents of an automation parked at a usage limit go on in `mode` (its
+    /// new one; `None`: its preset's) when that is lower than theirs, so a
+    /// lowered or dropped mode also holds for a run resumed later. One that
+    /// can't be lowered is stopped. Returns the stopped panes.
+    pub(super) fn lower_parked(
+        &mut self,
+        panes: Vec<PaneId>,
+        preset: &str,
+        mode: Option<&str>,
+    ) -> Vec<PaneId> {
+        let mut stopped = Vec::new();
+        for pane in panes {
+            let Some(a) = self.panes.get(&pane).and_then(|p| p.agent.as_deref()) else {
+                continue;
+            };
+            let (current, provider) = (a.spec.permission_mode.clone(), a.spec.provider.clone());
+            if a.limit.is_none() || rank(mode) >= rank(Some(&current)) {
+                continue;
+            }
+            let target = match mode {
+                Some(mode) => Ok(mode.to_string()),
+                None => self
+                    .resolve_agent(Some(provider.clone()), Some(preset.into()), None, None)
+                    .map(|(_, spec)| spec.permission_mode),
+            };
+            let lowered = target.and_then(|target| {
+                if rank(Some(&target)) >= rank(Some(&current)) {
+                    return Err(format!("its preset runs in {}", agent::plain(&target)));
+                }
+                self.agent_set_mode(pane, &target, false).map(|()| target)
+            });
+            let text = match lowered {
+                Ok(target) => format!(
+                    "Its automation's permission mode was lowered: this run goes on in {} after the usage limit.",
+                    agent::mode_label(&provider, &target)
+                ),
+                Err(why) => {
+                    if let Ok(a) = self.agent_mut(pane) {
+                        a.limit = None;
+                        a.kill();
+                    }
+                    self.save_limit(pane);
+                    stopped.push(pane);
+                    format!(
+                        "Its automation's permission mode was lowered and this parked run couldn't follow ({}): perch stopped it.",
+                        agent::clip(&why, 200)
+                    )
+                }
+            };
+            self.agent_emit(
+                pane,
+                vec![json!({"kind": "notice", "level": "warn", "text": text})],
+            );
+        }
+        if !stopped.is_empty() {
+            self.publish_state();
+        }
+        stopped
+    }
+
     /// `cmd{op:"automation_mode"}`. The caller checked that the client runs
     /// outside every pane; commands need full scope.
     pub(super) fn automation_mode(
@@ -190,6 +280,30 @@ mod tests {
             .unwrap();
         assert_eq!(meta(&h, id).permission_mode, None);
         assert_eq!(run_mode(&mut h, id), "default");
+    }
+
+    #[test]
+    fn a_changed_mcp_list_puts_a_schedule_back_to_ask_at_its_next_run() {
+        let mut h = Harness::new("auto-sched-print");
+        let id = add(&mut h, "FAKE-DO hello");
+        h.server
+            .command(8, set(id, rev(&h, id), Some("bypassPermissions"), true))
+            .unwrap();
+        assert_eq!(run_mode(&mut h, id), "bypassPermissions");
+        h.server.cfg.mcp.push(crate::config::McpServer {
+            name: "docs".into(),
+            command: vec!["/bin/true".into()],
+            ..Default::default()
+        });
+        assert_eq!(run_mode(&mut h, id), "default");
+        let m = meta(&h, id);
+        assert_eq!(m.permission_mode, None);
+        assert!(m.mode_dropped, "shown as put back to Ask");
+        // Confirmed again for the new list, it holds.
+        h.server
+            .command(8, set(id, rev(&h, id), Some("auto"), false))
+            .unwrap();
+        assert_eq!(run_mode(&mut h, id), "auto");
     }
 
     #[test]
