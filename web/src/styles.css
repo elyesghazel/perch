@@ -5835,6 +5835,24 @@ button.search-hit:hover {
 .composer.is-tall > .mode-pick {
   margin-right: auto;
 }
+/* A narrow pane (a split, a small window) has no room for the text beside
+   the controls: the text gets its own row there from the start. */
+.chat {
+  container: chat / inline-size;
+}
+@container chat (max-width: 40rem) {
+  .composer textarea {
+    flex: 0 0 100%;
+    order: -1;
+    padding: 0.375rem 0.375rem 0.25rem;
+  }
+  .composer :is(.attachments, .dict) {
+    order: -2;
+  }
+  .composer > .mode-pick:has(> [data-k="model"]) {
+    margin-right: auto;
+  }
+}
 .phone .composer > .icon-btn,
 .phone .composer > .mic,
 .phone .composer > .button {
