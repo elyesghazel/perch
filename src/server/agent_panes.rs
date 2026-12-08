@@ -139,6 +139,27 @@ impl Server {
         spec
     }
 
+    /// A stored agent's spec after a daemon restart: `refresh_spec`, except
+    /// that a mode a client picked (`chosen_mode`, #137) comes back while the
+    /// preset is still there and the provider still has that mode. A parked
+    /// leg after a handoff takes `refresh_spec` alone.
+    pub(super) fn restored_spec(&self, preset_name: &str, spec: AgentSpec) -> AgentSpec {
+        let chosen = spec.chosen_mode.then(|| spec.permission_mode.clone());
+        let mut spec = self.refresh_spec(preset_name, spec);
+        let preset_there = self
+            .cfg
+            .preset(preset_name)
+            .is_some_and(|p| p.agent.as_deref() == Some(spec.provider.as_str()));
+        if let Some(mode) = chosen
+            && preset_there
+            && agent::provider_modes(&spec.provider).contains(&mode.as_str())
+        {
+            spec.permission_mode = mode;
+            spec.chosen_mode = true;
+        }
+        spec
+    }
+
     /// Whether the folder `spec` runs in is trusted, read fresh from disk.
     pub(super) fn folder_trusted(&mut self, spec: &AgentSpec) -> bool {
         self.trust.reload();
@@ -302,8 +323,7 @@ impl Server {
     /// takes it mid-run (`set_permission_mode`, from the next tool call on);
     /// Bypass and Codex's modes need a new process, so the agent restarts
     /// (resuming its session) when it is idle and they are refused mid-turn.
-    /// The mode lasts while the daemon runs; a restored agent takes its
-    /// preset's mode again.
+    /// The mode is stored and comes back after a daemon restart (#137).
     pub fn agent_set_mode(
         &mut self,
         pane: PaneId,
@@ -844,7 +864,7 @@ impl Server {
         links.watcher_managed |= self.watcher_agent(&stored.id);
         let model = spec.model.clone();
         // Re-read the preset without losing the helper's permission ceiling.
-        spec = self.refresh_spec(&preset_name, spec);
+        spec = self.restored_spec(&preset_name, spec);
         let mut acp_mode = None;
         if let Some(policy) = &mut links.delegation {
             spec.model = model;
@@ -950,7 +970,7 @@ impl Server {
         self.claim_pane_id(id);
         self.panes.insert(id, session);
         let mut notes = Vec::new();
-        // A mode picked in a client (#62) ends with the daemon: say so.
+        // A mode that didn't come back (its preset is gone): say so.
         let mode = &self.panes[&id]
             .agent
             .as_deref()

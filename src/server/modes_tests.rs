@@ -394,24 +394,87 @@ fn presets_schedules_and_spawned_agents_never_run_in_auto_or_bypass() {
 }
 
 #[test]
-fn a_chosen_mode_does_not_outlive_the_daemon() {
-    let mut h = Harness::with_store("mode-restore");
+fn a_chosen_mode_survives_a_daemon_restart_and_model_changes() {
+    for (mode, confirm) in [("auto", false), ("bypassPermissions", true)] {
+        let mut h = Harness::with_store(&format!("mode-restore-{mode}"));
+        h.attach(8);
+        h.server
+            .command(8, new_agent(Some(mode), confirm, &h))
+            .unwrap();
+        let pane = *h.server.panes.keys().max().unwrap();
+        h.pump("init", |s| running_now(s, pane));
+        let mut h = h.restart();
+        let pane = *h.server.panes.keys().next().unwrap();
+        // The mode every client shows (and so the red Bypass badge).
+        assert_eq!(mode_of(&h, pane), mode, "kept over a restart");
+        assert!(
+            !h.events(pane).iter().any(|e| e["kind"] == "mode"),
+            "{mode}: nothing changed, so no mode marker"
+        );
+        // The next start runs with it.
+        h.server.ensure_running(pane).unwrap();
+        h.pump("init", |s| running_now(s, pane));
+        assert_eq!(
+            flag_value(&last_argv(&h), "--permission-mode").as_deref(),
+            Some(mode)
+        );
+        // A model or effort change restarts Claude in the same mode.
+        h.attach(8);
+        h.server
+            .command(
+                8,
+                Command::AgentSetModel {
+                    pane,
+                    model: Some("opus".into()),
+                    effort: Some("high".into()),
+                },
+            )
+            .unwrap();
+        h.pump("restart on the new model", |s| running_now(s, pane));
+        let h = h.restart();
+        let pane = *h.server.panes.keys().next().unwrap();
+        assert_eq!(mode_of(&h, pane), mode, "{mode}: kept over a model change");
+        let agent = h.server.panes[&pane].agent.as_deref().unwrap();
+        assert_eq!(agent.spec.model.as_deref(), Some("opus"));
+        assert_eq!(agent.spec.effort.as_deref(), Some("high"));
+    }
+}
+
+#[test]
+fn a_switched_mode_survives_a_restart_and_a_preset_mode_follows_its_preset() {
+    let mut h = Harness::with_store("mode-restore-switched");
     h.attach(8);
-    h.server
-        .command(8, new_agent(Some("bypassPermissions"), true, &h))
-        .unwrap();
-    let pane = *h.server.panes.keys().max().unwrap();
+    let pane = h.new_agent();
     h.pump("init", |s| running_now(s, pane));
+    h.server.command(8, set_mode(pane, "auto", false)).unwrap();
     let h = h.restart();
     let pane = *h.server.panes.keys().next().unwrap();
-    assert_eq!(mode_of(&h, pane), "default", "the preset's mode again");
-    let mark = h
-        .events(pane)
-        .into_iter()
-        .rfind(|e| e["kind"] == "mode")
-        .expect("a mode marker");
-    assert_eq!(mark["from"], "bypassPermissions");
-    assert_eq!(mark["to"], "default");
+    assert_eq!(mode_of(&h, pane), "auto");
+    // A mode only taken from a preset is read from the preset again, and a
+    // picked one never outlives its preset.
+    let stored = |mode: &str, chosen: bool| super::agent::AgentSpec {
+        permission_mode: mode.into(),
+        chosen_mode: chosen,
+        ..h.server.panes[&pane].agent.as_deref().unwrap().spec.clone()
+    };
+    let refreshed = h
+        .server
+        .restored_spec("fake-agent", stored("acceptEdits", false));
+    assert_eq!(refreshed.permission_mode, "default");
+    assert!(!refreshed.chosen_mode);
+    let refreshed = h
+        .server
+        .restored_spec("fake-agent", stored("bypassPermissions", true));
+    assert_eq!(refreshed.permission_mode, "bypassPermissions");
+    for mode in ["auto", "bypassPermissions"] {
+        let refreshed = h.server.restored_spec("gone", stored(mode, true));
+        assert_eq!(refreshed.permission_mode, "default", "{mode}");
+        assert!(!refreshed.chosen_mode);
+    }
+    let unknown = h
+        .server
+        .restored_spec("fake-agent", stored("dontAsk", true));
+    assert_eq!(unknown.permission_mode, "default");
 }
 
 #[test]

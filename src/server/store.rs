@@ -89,8 +89,9 @@ const BUSY: std::time::Duration = std::time::Duration::from_secs(5);
 /// (#31), 4 the schedules (#26), 5 the search index (#29), 6 `agents.meters`
 /// (#45), 7 `agents.links` (#57), 8 `agents.profile` (#34), 9 `agents.plan`
 /// (#46), 10 `agents.queue` (#80), 11 the history export feed (#114).
-/// Version 12 adds the native Codex fork boundary (#81).
-const VERSION: i64 = 13;
+/// Version 12 adds the native Codex fork boundary (#81), 13 `agents.effort`
+/// (#133), 14 `agents.mode_chosen` (#137).
+const VERSION: i64 = 14;
 /// Pre-profile daemons reject this provider instead of resuming the session
 /// with the ordinary Claude preset. Current readers require its binding.
 const PROFILE_PROVIDER: &str = "claude-profile";
@@ -274,6 +275,16 @@ impl Store {
             if !has_effort {
                 tx.execute_batch("ALTER TABLE agents ADD COLUMN effort TEXT;")?;
             }
+            // Version 14 (#137): the mode was picked in a client, so a
+            // restored agent keeps it instead of its preset's.
+            let has_chosen = tx
+                .prepare("SELECT 1 FROM pragma_table_info('agents') WHERE name = 'mode_chosen'")?
+                .exists([])?;
+            if !has_chosen {
+                tx.execute_batch(
+                    "ALTER TABLE agents ADD COLUMN mode_chosen INTEGER NOT NULL DEFAULT 0;",
+                )?;
+            }
             tx.pragma_update(None, "user_version", VERSION)?;
             tx.commit().context("upgrading the agent store")?;
         }
@@ -337,8 +348,8 @@ impl Store {
         self.db.execute(
             "INSERT OR REPLACE INTO agents
              (id, label, provider, program, cwd, model, permission_mode, session_id, created_ms,
-              profile, links, effort)
-             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, NULL, ?8, ?9, ?10, ?11)",
+              profile, links, effort, mode_chosen)
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, NULL, ?8, ?9, ?10, ?11, ?12)",
             params![
                 id,
                 label,
@@ -351,6 +362,7 @@ impl Store {
                 profile,
                 links,
                 spec.effort,
+                spec.chosen_mode,
             ],
         )
     }
@@ -449,7 +461,8 @@ impl Store {
         let session = session.filter(|s| valid_session_id(s));
         let result = self.db.execute(
             "UPDATE agents SET provider = ?2, program = ?3, model = ?4, permission_mode = ?5,
-                 session_id = ?6, legs = ?7, parked_limit = NULL, effort = ?8 WHERE id = ?1",
+                 session_id = ?6, legs = ?7, parked_limit = NULL, effort = ?8, mode_chosen = ?9
+             WHERE id = ?1",
             params![
                 agent,
                 spec.provider,
@@ -458,15 +471,13 @@ impl Store {
                 spec.permission_mode,
                 session,
                 legs,
-                spec.effort
+                spec.effort,
+                spec.chosen_mode
             ],
         );
         self.check("saving a handoff", result);
     }
 
-    /// The usage limit `agent` is parked at (#31), or None once it goes on.
-    /// The permission mode a client switched `agent` to (#62). A restored
-    /// agent takes its preset's mode; this only lets it say what changed.
     pub fn set_links(&mut self, agent: &str, links: &str) -> bool {
         let result = self.db.execute(
             "UPDATE agents SET links = ?2 WHERE id = ?1",
@@ -509,9 +520,11 @@ impl Store {
         self.check("reopening a profile session", result) == Some(1)
     }
 
+    /// The permission mode a client switched `agent` to (#62). A restored
+    /// agent keeps it while its preset is still there (#137).
     pub fn set_mode(&mut self, agent: &str, mode: &str) {
         let result = self.db.execute(
-            "UPDATE agents SET permission_mode = ?2 WHERE id = ?1",
+            "UPDATE agents SET permission_mode = ?2, mode_chosen = 1 WHERE id = ?1",
             params![agent, mode],
         );
         self.check("saving a permission mode", result);
@@ -799,7 +812,7 @@ impl Store {
                         (SELECT MAX(id) FROM events WHERE agent = agents.id), legs, parked_limit, meters,
                         links, profile, plan, queue, COALESCE(
                             (SELECT ts FROM events WHERE agent = agents.id AND kind IN ('user', 'turn_end')
-                             ORDER BY id DESC LIMIT 1), created_ms), codex_fork, effort
+                             ORDER BY id DESC LIMIT 1), created_ms), codex_fork, effort, mode_chosen
                  FROM agents WHERE {filter}",
             ))?;
             let agents = query
@@ -827,7 +840,7 @@ impl Store {
                             model: row.get(5)?,
                             effort,
                             permission_mode: row.get(6)?,
-                            chosen_mode: false,
+                            chosen_mode: row.get(19)?,
                             project_settings: false,
                             chat_folder: false,
                         },
@@ -1153,6 +1166,47 @@ mod tests {
         assert_eq!(store.open_agents()[1].spec.effort, None);
         store.set_model("a2", Some("opus"), Some("high"));
         assert_eq!(store.open_agents()[1].spec.effort.as_deref(), Some("high"));
+        drop(store);
+        std::fs::remove_dir_all(dir).unwrap();
+    }
+
+    #[test]
+    fn a_picked_mode_is_stored_as_picked() {
+        let dir = super::super::agent_panes::tests::scratch("store-mode-chosen");
+        let path = Store::path(&dir, "test");
+        let mut store = Store::open(&path).unwrap();
+        store.add_agent("preset", "claude-agent", &spec(), 1);
+        let picked = AgentSpec {
+            permission_mode: "bypassPermissions".into(),
+            chosen_mode: true,
+            ..spec()
+        };
+        store.add_agent("picked", "claude-agent", &picked, 2);
+        store.add_agent("switched", "claude-agent", &spec(), 3);
+        store.set_mode("switched", "auto");
+        drop(store);
+        let mut store = Store::open(&path).unwrap();
+        let modes: Vec<_> = store
+            .open_agents()
+            .into_iter()
+            .map(|a| (a.id, a.spec.permission_mode, a.spec.chosen_mode))
+            .collect();
+        assert_eq!(
+            modes,
+            [
+                ("preset".into(), "default".into(), false),
+                ("picked".into(), "bypassPermissions".into(), true),
+                ("switched".into(), "auto".into(), true),
+            ]
+        );
+        drop(store);
+        // A store from before (version 13) gains the column, nothing picked.
+        let old = Connection::open(&path).unwrap();
+        old.execute_batch("ALTER TABLE agents DROP COLUMN mode_chosen; PRAGMA user_version = 13;")
+            .unwrap();
+        drop(old);
+        let mut store = Store::open(&path).unwrap();
+        assert!(store.open_agents().iter().all(|a| !a.spec.chosen_mode));
         drop(store);
         std::fs::remove_dir_all(dir).unwrap();
     }
