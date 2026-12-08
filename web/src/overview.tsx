@@ -6,9 +6,10 @@ import { contextTarget, type ContextAction } from "./context-menu";
 
 import { Icon } from "./icons";
 import { plainText } from "./markdown";
+import { useThreadTitle } from "./thread-titles";
 import { Avatar } from "./sidebar";
 import { BypassBadge } from "./modes";
-import { inputSummary, quickAllow, visible } from "./agent";
+import { inputSummary, providerName, quickAllow, visible } from "./agent";
 import { terminalApproves } from "./approve";
 import { type InboxActions } from "./inbox";
 import { Meters } from "./meters";
@@ -102,6 +103,7 @@ export function Overview({ projects, live, actions, context }: OverviewProps) {
 
 function AgentCard({ card, live, actions, context }: { card: Card; live: boolean; actions: InboxActions; context: OverviewProps["context"] }) {
   const { pane } = card;
+  const titleOf = useThreadTitle();
   const said = pane.ring?.message || pane.last_message;
   // Shown as plain text. A request that waits for you stays as written: it
   // can be a command, where * and _ count.
@@ -122,8 +124,8 @@ function AgentCard({ card, live, actions, context }: { card: Card; live: boolean
   return (
     <li className={`agent-card ${card.activity}`} data-pane={pane.id} ref={contextTarget(() => context(pane))}>
       <Pressable className="card-head" onClick={() => actions.open(pane.id)}>
-        <Avatar pane={pane} state={card.activity} />
-        <span className="title">{pane.title}</span>
+        <Avatar pane={pane} state={card.activity} label={pane.agent ? providerName(pane.agent.provider) : undefined} />
+        <span className="title">{titleOf(pane)}</span>
         <BypassBadge mode={pane.agent?.permission_mode} />
         <span className="faint">{pane.agent ? "chat" : "terminal"}</span>
         <span className="state">{activityLabel[card.activity]}</span>

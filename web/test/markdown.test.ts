@@ -100,3 +100,15 @@ test("a recent thread's row has the provider's mark, named, and no word for it",
   assert.ok(row.includes("plainText(said)"));
   assert.ok(!row.includes("ag-name"));
 });
+
+test("overview cards and inbox rows name the thread, and the mark names the provider", () => {
+  for (const file of ["overview.tsx", "inbox.tsx"]) {
+    const source = readFileSync(new URL(`../src/${file}`, import.meta.url), "utf8");
+    const heads = source.match(/<Avatar [^]*?<span className="title">[^<]*<\/span>/g) ?? [];
+    assert.ok(heads.length > 0, file);
+    for (const head of heads) {
+      assert.ok(head.includes("label={pane.agent ? providerName(pane.agent.provider) : undefined}"), file);
+      assert.ok(head.includes("{titleOf(pane)}"), file);
+    }
+  }
+});
