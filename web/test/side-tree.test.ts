@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import { test } from "node:test";
 import type { WorkspaceMeta } from "../src/protocol.ts";
 import { workspaceName, workspaceRow } from "../src/side-tree.ts";
@@ -43,4 +44,15 @@ test("no tree row repeats the row it sits in", () => {
     const repeats = shown && (label === parent || titles.includes(label));
     assert.equal(repeats, false, `${label} under ${parent}`);
   }
+});
+
+test("a thread's row gives its title the room, not the last message", () => {
+  const read = (path: string) => readFileSync(new URL(path, import.meta.url), "utf8");
+  const css = read("../src/styles.css");
+  const rule = (selector: string) => css.split(`\n${selector} {\n`)[1]?.split("}")[0] ?? "";
+  assert.match(rule(".ag.thread .ag-name"), /flex: 1 1 auto;[^]*max-width: none;/);
+  // Off screen, not gone: a screen reader still reads it.
+  assert.match(rule(".ag.thread .ag-msg"), /position: absolute;[^]*clip:/);
+  // The live, settled and archived rows.
+  assert.equal(read("../src/sidebar.tsx").match(/className=\{?[`"]ag thread /g)?.length, 3);
 });

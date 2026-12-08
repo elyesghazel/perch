@@ -6853,6 +6853,49 @@ input[type="radio"] {
   grid-row: 1;
   justify-self: end;
 }
+/* A thread's row is its title. The message is on the row's hover title, so
+ * the sidebar only keeps it for screen readers; the phone has no hover and a
+ * second line for it. */
+.ag.thread .ag-name {
+  flex: 1 1 auto;
+  min-width: 0;
+  max-width: none;
+}
+.ag.thread .ag-msg {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+}
+.ag-tail {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: 0.375rem;
+}
+.ag-tail:empty {
+  display: none;
+}
+.phone-agents .ag.thread {
+  grid-template-columns: auto minmax(0, 1fr) auto;
+}
+.phone-agents .ag.thread .ag-name {
+  max-width: 100%;
+}
+.phone-agents .ag.thread .ag-tail {
+  grid-column: 3;
+  grid-row: 1;
+}
+.phone-agents .ag.thread .ag-msg {
+  position: static;
+  width: auto;
+  height: auto;
+  clip: auto;
+}
+.phone-agents .ag.thread .ag-tail ~ .ag-msg {
+  grid-column: 2 / -1;
+}
 .phone-agents .ag.native {
   display: flex;
   min-height: 2.75rem;
