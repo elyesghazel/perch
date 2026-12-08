@@ -12,6 +12,7 @@ import { terminalApproves } from "./approve";
 import { type InboxActions } from "./inbox";
 import { Meters } from "./meters";
 import { type MapBox, layoutMap } from "./splits";
+import { splitSettled } from "./threads";
 import {
   type Activity,
   type ProjectView,
@@ -42,7 +43,7 @@ export function overviewCards(projects: ProjectView[]): Card[] {
       project.workspaces.flatMap((w) => {
         const map = layoutMap(w.ws.root);
         const titles = new Map(w.agents.map((a) => [a.pane.id, a.pane.title]));
-        return w.agents.map(({ pane }) => {
+        return splitSettled(w.agents).shown.map(({ pane }) => {
           const parent = w.agents.find((a) => a.pane.id === pane.parent)?.pane.title ?? null;
           const where = project.key ? `${project.label} / ${w.label}` : w.label;
           // A pane that is no agent is a shell, which has no card of its own.
@@ -65,9 +66,10 @@ interface OverviewProps {
 export function Overview({ projects, live, actions, context }: OverviewProps) {
   const cards = overviewCards(projects);
   if (!cards.length) {
+    const settled = projects.some((p) => p.workspaces.some((w) => w.agents.length));
     return (
       <div className="overview">
-        <p className="empty muted">No agents yet.</p>
+        <p className="empty muted">{settled ? "Every thread is settled. Find them under Settled." : "No agents yet."}</p>
       </div>
     );
   }

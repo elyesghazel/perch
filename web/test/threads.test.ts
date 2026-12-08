@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import type { AgentMeta, PaneMeta } from "../src/protocol.ts";
-import { archivedThreads, closeChoices, nextTab, threadChoices } from "../src/threads.ts";
+import { archivedThreads, closeChoices, nextTab, splitSettled, threadChoices } from "../src/threads.ts";
 
 const agent = (over: Partial<AgentMeta> = {}): AgentMeta => ({
   id: "a",
@@ -60,4 +60,23 @@ test("closing the tab on show moves to the next tab, else the one before", () =>
   assert.equal(nextTab(tabs, 1), 4);
   assert.equal(nextTab([{ id: 3 }], 3), null);
   assert.equal(nextTab(tabs, 7), null);
+});
+
+const node = (id: number, depth: number, a?: AgentMeta) => ({ pane: { id, agent: a } as PaneMeta, depth });
+const ids = (list: { pane: PaneMeta }[]) => list.map((n) => n.pane.id);
+
+test("settled threads and their helpers are not listed with the others", () => {
+  const split = splitSettled([
+    node(1, 0, agent({ settled: true })),
+    node(2, 1, agent()),
+    node(3, 0, agent()),
+    node(4, 1, agent({ settled: true })),
+    node(5, 0),
+  ]);
+  assert.deepEqual(ids(split.shown), [3, 5]);
+  assert.deepEqual(ids(split.settled), [1, 2, 4]);
+});
+
+test("a thread is listed again once the daemon unsettles it", () => {
+  assert.deepEqual(ids(splitSettled([node(1, 0, agent({ settled: false }))]).shown), [1]);
 });

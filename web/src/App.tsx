@@ -5,7 +5,7 @@ import { type ContextAction, copyContextText } from "./context-menu";
 import { safeModes } from "./modes";
 import { DictationEnv, DictationOffer, DictationShown } from "./dictate";
 import { DictationInstall } from "./dictate-install";
-import { archivedThreads, threadChoices, workspaceThreads } from "./threads";
+import { archivedThreads, splitSettled, threadChoices, workspaceThreads } from "./threads";
 import { ThreadTitles, useTitleOf } from "./thread-titles";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { type AgentHost, AgentLogs, PermissionAnswer, QuestionAnswer, visible } from "./agent";
@@ -2271,7 +2271,14 @@ function Session({ name, openHome, systemLight, onRetry, onPaired }: SessionProp
     );
   }
 
-  const allPanes = projects.flatMap((p) => p.workspaces.flatMap((w) => w.agents.map((a) => activity(a.pane))));
+  // A settled thread no longer counts as done, as in the overview. One that
+  // asks for you again still counts: "Needs you" lists it.
+  const allPanes = projects.flatMap((p) =>
+    p.workspaces.flatMap((w) => {
+      const { shown, settled } = splitSettled(w.agents);
+      return [...shown.map((a) => activity(a.pane)), ...settled.map((a) => activity(a.pane)).filter((s) => s !== "done")];
+    }),
+  );
   const counters = statusCounters(allPanes);
   const project = projects.find((p) => p.workspaces.some((w) => w.ws.id === wsId));
   const crumb =
