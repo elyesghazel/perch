@@ -998,6 +998,36 @@ fn tcp_peer_owner(tcp: &TcpPeer, shared: &Shared) -> Result<bool, &'static str> 
     }
 }
 
+/// Whether a full-scope TCP peer counts as inside a pane, from what
+/// [`tcp_peer_owner`] found. A socket missing from this machine's tables is
+/// unverified only when its address is on this machine; an address that is
+/// not belongs to another machine, or to a network namespace that only root
+/// (or Docker, which amounts to root) can make reachable, so no pane process
+/// holds it. Such a peer is treated like a proxy of another user: outside.
+#[cfg(target_os = "linux")]
+fn in_pane_after(owner: Result<bool, &'static str>, peer: std::net::IpAddr) -> bool {
+    match owner {
+        Ok(_) => false,
+        Err(remote_access::NOT_LOCAL) => is_local_address(peer),
+        Err(_) => true,
+    }
+}
+
+/// Whether `ip` is an address of this network namespace: binding a socket to
+/// it works only then. Any doubt (a bind that fails for another reason, or
+/// `ip_nonlocal_bind`) answers yes, which keeps the peer counted as unverified.
+#[cfg(target_os = "linux")]
+fn is_local_address(ip: std::net::IpAddr) -> bool {
+    let ip = ip.to_canonical();
+    if ip.is_loopback() || ip.is_unspecified() {
+        return true;
+    }
+    match std::net::UdpSocket::bind((ip, 0)) {
+        Ok(_) => true,
+        Err(error) => error.kind() != io::ErrorKind::AddrNotAvailable,
+    }
+}
+
 #[cfg(target_os = "linux")]
 fn tcp_peer_local(tcp: &TcpPeer, shared: &Shared) -> Result<(), &'static str> {
     tcp_peer_owner(tcp, shared)?
@@ -1161,7 +1191,8 @@ struct Session<'a> {
     hello_auth: Option<HelloAuth<'a>>,
     /// The TCP session budget this connection holds while it lives.
     slot: Option<SessionSlot>,
-    /// A Linux peer inside a pane, or one whose socket owner could not be verified.
+    /// A Linux peer inside a pane, or a peer on this machine whose socket
+    /// owner could not be verified.
     in_pane: bool,
     /// A TCP peer: whether it may change remote access is found out on its
     /// first such request (#64).
@@ -1264,7 +1295,7 @@ fn websocket(
     if session.scope == Scope::Full
         && let Some(tcp) = &session.tcp
     {
-        session.in_pane = tcp_peer_owner(tcp, shared).is_err();
+        session.in_pane = in_pane_after(tcp_peer_owner(tcp, shared), tcp.peer.ip());
     }
 
     stream(&socket).set_write_timeout(Some(CLIENT_TIMEOUT))?;
@@ -1416,6 +1447,36 @@ mod tests {
         for local in ["0.0.0.0:7878", "[::]:7878"] {
             assert!(serves_peer(addr(local), addr("172.17.0.1:50000")));
             assert!(serves_peer(addr(local), addr("127.0.0.1:50000")));
+        }
+    }
+
+    #[test]
+    fn a_peer_from_another_machine_is_outside_but_an_unverified_local_one_is_not() {
+        let other: std::net::IpAddr = "192.0.2.7".parse().unwrap();
+        let loopback: std::net::IpAddr = "127.0.0.1".parse().unwrap();
+        let mapped: std::net::IpAddr = "::ffff:127.0.0.1".parse().unwrap();
+        assert!(!is_local_address(other));
+        assert!(is_local_address(loopback) && is_local_address(mapped));
+        assert!(is_local_address("::1".parse().unwrap()));
+        // A phone or another computer on the tailnet, or a proxy in its own
+        // network namespace: not in this machine's tables, not a pane.
+        assert!(!in_pane_after(Err(remote_access::NOT_LOCAL), other));
+        // On this machine but not found (a race, TIME_WAIT): unverified.
+        assert!(in_pane_after(Err(remote_access::NOT_LOCAL), loopback));
+        assert!(in_pane_after(Err(remote_access::NOT_LOCAL), mapped));
+        // Found inside a pane, or the pane lookup failed: in a pane, wherever from.
+        assert!(in_pane_after(Err(remote_access::IN_PANE), other));
+        assert!(in_pane_after(Err(remote_access::IN_PANE), loopback));
+        assert!(!in_pane_after(Ok(true), loopback));
+        assert!(!in_pane_after(Ok(false), loopback));
+        // This machine's own non-loopback address is local too, so a pane
+        // that dials it is still checked.
+        let probe = std::net::UdpSocket::bind("0.0.0.0:0").unwrap();
+        if probe.connect("192.0.2.7:9").is_ok()
+            && let Ok(own) = probe.local_addr()
+        {
+            assert!(is_local_address(own.ip()), "{own}");
+            assert!(in_pane_after(Err(remote_access::NOT_LOCAL), own.ip()));
         }
     }
 
