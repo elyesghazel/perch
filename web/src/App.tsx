@@ -1009,8 +1009,8 @@ function Session({ name, openHome, systemLight, onRetry, onPaired }: SessionProp
         const result = await command({ op: "agent_set_mode", pane, mode, confirm_bypass: confirmBypass || undefined });
         return "Err" in result ? result.Err : null;
       },
-      prWatch: async (pane, pr, action, confirm) => {
-        const result = await command({ op: "pr_watch", pane, pr, action, confirm: confirm || undefined });
+      prWatch: async (pane, pr, action, confirm, mode) => {
+        const result = await command({ op: "pr_watch", pane, pr, action, confirm: confirm || undefined, mode });
         return "Err" in result ? result.Err : null;
       },
       setModel: async (pane, choice) => {
@@ -2135,7 +2135,7 @@ function Session({ name, openHome, systemLight, onRetry, onPaired }: SessionProp
             await contextCommand({ op: "pr_watch", pane: pane.id, pr, action: "link" });
           });
         }}>
-          <p className="muted">Reviews, comments and CI results from people with access to the repository, and the merge, continue this thread. Its own comments never do.</p>
+          <p className="muted">Reviews, comments and CI results from people who can push to the repository, and the merge, continue this thread. Bots and its own comments never do.</p>
           <Field label="Pull request URL or owner/repo#number">
             <Input autoFocus required maxLength={300} value={contextTitle} placeholder="https://github.com/owner/repo/pull/12"
               onChange={(event) => setContextTitle(event.target.value)} />

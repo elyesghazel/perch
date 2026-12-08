@@ -4,21 +4,29 @@ import { useState } from "react";
 import { createPortal } from "react-dom";
 import { Icon } from "./icons";
 import { modeLabel } from "./modes";
-import { prNeedsAllow, prStatus } from "./pr-links";
+import { prNeedsAllow, prPendingLine, prStatus, prUnattended } from "./pr-links";
 import type { AgentMeta, PrAction, PrLinkMeta } from "./protocol";
 import { Button, Dialog } from "./ui";
+import { visible } from "./visible";
 
-export type PrWatch = (pr: string, action: PrAction, confirm: boolean) => Promise<string | null>;
+export type PrWatch = (pr: string, action: PrAction, confirm: boolean, mode?: string) => Promise<string | null>;
+
+/** Which confirm is open: let events wake the thread, or send what waits. */
+type Asking = { link: PrLinkMeta; action: "allow_elevated" | "deliver" };
 
 export function PrBar({ agent, live, act }: { agent: AgentMeta; live: boolean; act: PrWatch }) {
   const links = agent.pull_requests ?? [];
   const [error, setError] = useState<string | null>(null);
-  const [allowing, setAllowing] = useState<PrLinkMeta | null>(null);
+  const [asking, setAsking] = useState<Asking | null>(null);
   if (!links.length) return null;
   const mode = agent.permission_mode;
+  const label = modeLabel(agent.provider, mode);
+  const unattended = prUnattended(agent.provider, mode);
+  // Confirms carry the mode the person saw: changed meanwhile, the daemon refuses.
   const run = async (link: PrLinkMeta, action: PrAction, confirm = false) => {
-    setError(await act(`${link.repo}#${link.number}`, action, confirm));
+    setError(await act(`${link.repo}#${link.number}`, action, confirm, confirm ? mode : undefined));
   };
+  const steer = mode === "bypassPermissions" ? "never asks" : "doesn't ask for most tools";
   return (
     <div className="pr-bar">
       {links.map((link) => {
@@ -30,19 +38,20 @@ export function PrBar({ agent, live, act }: { agent: AgentMeta; live: boolean; a
               {name}
             </a>
             <span className={link.held || allow ? "pr-state warn" : "pr-state"}>{prStatus(link)}</span>
-            {link.held && <span className="pr-held faint">{link.held}</span>}
-            {!link.held && allow && (
-              <span className="pr-held faint">events wait while this thread runs in {modeLabel(agent.provider, mode)}</span>
-            )}
+            {link.held && <span className="pr-held faint">{visible(link.held)}</span>}
+            {!link.held && allow && <span className="pr-held faint">events wait while this thread runs in {label}</span>}
             <span className="spacer" />
             {link.waiting > 0 && (
-              <Button disabled={!live} onClick={() => void run(link, "deliver")}>
+              <Button
+                disabled={!live}
+                onClick={() => (unattended ? setAsking({ link, action: "deliver" }) : void run(link, "deliver"))}
+              >
                 Send now
               </Button>
             )}
             {allow && (
-              <Button variant="quiet" disabled={!live} onClick={() => setAllowing(link)}>
-                Wake in {modeLabel(agent.provider, mode)}
+              <Button variant="quiet" disabled={!live} onClick={() => setAsking({ link, action: "allow_elevated" })}>
+                Wake in {label}
               </Button>
             )}
             {!link.ended &&
@@ -62,41 +71,76 @@ export function PrBar({ agent, live, act }: { agent: AgentMeta; live: boolean; a
         );
       })}
       {error && <p className="error">{error}</p>}
-      {allowing &&
+      {asking &&
         createPortal(
-          <Dialog label={`Wake this thread in ${modeLabel(agent.provider, mode)}`} size="small" onClose={() => setAllowing(null)}>
-            <div className="dlg-warn" onKeyDown={(e) => e.key === "Escape" && setAllowing(null)}>
+          <Dialog
+            label={asking.action === "deliver" ? `Send what waits in ${label}` : `Wake this thread in ${label}`}
+            size="small"
+            onClose={() => setAsking(null)}
+          >
+            <div className="dlg-warn" onKeyDown={(e) => e.key === "Escape" && setAsking(null)}>
               <span className="dlg-warn-ic">
                 <Icon name="alert" />
               </span>
-              <h2>
-                Let {allowing.repo}#{allowing.number} wake this thread in {modeLabel(agent.provider, mode)}?
-              </h2>
-              <p>
-                <strong>
-                  Reviews and comments are text other people wrote on GitHub. It goes into the thread's next turn and can
-                  steer an agent that {mode === "bypassPermissions" ? "never asks" : "doesn't ask for most tools"}.
-                </strong>
-              </p>
-              <ul>
-                <li>Only people with access to the repository; never the thread's own comments</li>
-                <li>Only in {modeLabel(agent.provider, mode)}: another mode waits for you again</li>
-                <li>The thread's mode stays as it is</li>
-              </ul>
+              {asking.action === "deliver" ? (
+                <>
+                  <h2>
+                    Send this from {asking.link.repo}#{asking.link.number} to a thread in {label}?
+                  </h2>
+                  <p>
+                    <strong>
+                      It was written on GitHub and goes into the thread's next turn, where it can steer an agent that{" "}
+                      {steer}. Read it first.
+                    </strong>
+                  </p>
+                  <ul className="pr-waiting">
+                    {(asking.link.pending ?? []).map((event, i) => (
+                      <li key={i}>
+                        <span className={event.own ? "pr-state warn" : undefined}>{visible(prPendingLine(event))}</span>
+                        {event.body && <pre className="pr-waiting-body">{visible(event.body)}</pre>}
+                      </li>
+                    ))}
+                    {asking.link.waiting > (asking.link.pending?.length ?? 0) && (
+                      <li className="faint">
+                        {asking.link.waiting - (asking.link.pending?.length ?? 0)} older events, left out
+                      </li>
+                    )}
+                  </ul>
+                  <p className="muted">Only this once, and only while the thread is still in {label}.</p>
+                </>
+              ) : (
+                <>
+                  <h2>
+                    Let {asking.link.repo}#{asking.link.number} wake this thread in {label}?
+                  </h2>
+                  <p>
+                    <strong>
+                      Reviews and comments are text other people wrote on GitHub. It goes into the thread's next turn
+                      and can steer an agent that {steer}.
+                    </strong>
+                  </p>
+                  <ul>
+                    <li>Only people who can push to the repository, never bots</li>
+                    <li>Comments by perch's own GitHub account still wait for you</li>
+                    <li>Only in {label}: another mode waits for you again</li>
+                    <li>The thread's mode stays as it is</li>
+                  </ul>
+                </>
+              )}
               <div className="dialog-actions">
-                <Button autoFocus onClick={() => setAllowing(null)}>
+                <Button autoFocus onClick={() => setAsking(null)}>
                   Cancel
                 </Button>
                 <span className="spacer" />
                 <Button
                   variant="danger"
                   onClick={() => {
-                    const link = allowing;
-                    setAllowing(null);
-                    void run(link, "allow_elevated", true);
+                    const { link, action } = asking;
+                    setAsking(null);
+                    void run(link, action, true);
                   }}
                 >
-                  Wake in {modeLabel(agent.provider, mode)}
+                  {asking.action === "deliver" ? `Send in ${label}` : `Wake in ${label}`}
                 </Button>
               </div>
             </div>
