@@ -651,6 +651,11 @@ button.is-loading::after {
 .pop-o .ok {
   color: var(--ok);
 }
+/* A menu item's key (#172), muted on danger items too. */
+.pop-o .menu-key {
+  padding-left: var(--s-3);
+  color: var(--text-3);
+}
 /* A row with a second line of help. */
 .pop-o.tall {
   align-items: flex-start;

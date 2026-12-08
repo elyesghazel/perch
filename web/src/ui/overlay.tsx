@@ -77,8 +77,14 @@ export function Menu({ label, className, onKeyDown, ...rest }: ComponentPropsWit
   );
 }
 
-export function MenuItem({ danger, className, ...rest }: PressProps & { danger?: boolean }) {
-  return <Pressable role="menuitem" {...rest} className={cx("pop-o", danger && "is-danger", className)} />;
+/** `hint` is the item's key, drawn muted at the right edge. */
+export function MenuItem({ danger, hint, className, children, ...rest }: PressProps & { danger?: boolean; hint?: string }) {
+  return (
+    <Pressable role="menuitem" {...rest} className={cx("pop-o", danger && "is-danger", className)}>
+      {children}
+      {hint && <span className="r menu-key" aria-hidden="true">{hint}</span>}
+    </Pressable>
+  );
 }
 
 export function MenuSeparator() {

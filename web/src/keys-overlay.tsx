@@ -2,6 +2,7 @@
 // of the default keymap (#111).
 import { useEffect, useRef, useState } from "react";
 import { type Binding, type Host, fixedKeysFor, matchOffsets, shortcutLabel } from "./keymap";
+import { menuKeyRows } from "./menu-keys";
 import { Button, Dialog } from "./ui";
 
 export function KeysOverlay({ host, mac, bindings, onEdit, onClose }: {
@@ -45,6 +46,19 @@ export function KeysOverlay({ host, mac, bindings, onEdit, onClose }: {
             ))}
             {fixedKeysFor(host, mac).map((k) => (
               <tr key={k.label}>
+                <td>{k.label}</td>
+                <td>
+                  <kbd>{k.keys}</kbd>
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+        <p className="muted small">While a right-click menu is open, one key runs an entry. The menu shows each entry's key.</p>
+        <table className="keys-table" data-menu-keys>
+          <tbody>
+            {menuKeyRows().map((k) => (
+              <tr key={k.keys}>
                 <td>{k.label}</td>
                 <td>
                   <kbd>{k.keys}</kbd>

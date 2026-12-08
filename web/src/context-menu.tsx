@@ -2,6 +2,7 @@ import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { Icon, type IconName } from "./icons";
 import { safeHref } from "./markdown";
+import { menuKeyAction, menuKeyAria, menuKeyLabel, menuKeys } from "./menu-keys";
 import { Menu, MenuItem } from "./ui";
 import { visible } from "./visible";
 import { PHONE_QUERY } from "./viewport";
@@ -209,10 +210,17 @@ export function ContextMenus() {
         event.detail === 0 && !event.clientX && !event.clientY ? rect.bottom : event.clientY);
     }
     function key(event: KeyboardEvent) {
+      const typed = shown.current ? menuKeyAction(event, shown.current.actions) : null;
       if (shown.current && (event.key === "Escape" || event.key === "Tab")) {
         event.preventDefault();
         event.stopImmediatePropagation();
         close(true);
+      } else if (typed) {
+        // An enabled item's key presses it; any other
+        // typed key stops here so it never reaches the terminal or composer.
+        event.preventDefault();
+        event.stopImmediatePropagation();
+        if (typed !== "swallow") surface.current?.querySelectorAll<HTMLElement>('[role="menuitem"]')[typed.run]?.click();
       } else if (event.key === "ContextMenu" || (event.shiftKey && event.key === "F10")) {
         if (nativeContextMenu() || !(event.target instanceof Element)) return;
         event.preventDefault();
@@ -286,14 +294,17 @@ export function ContextMenus() {
     if (!menu.touch) (element.querySelector<HTMLElement>('[role="menuitem"]:not(:disabled)') ?? element).focus({ preventScroll: true });
   }, [menu]);
 
+  const keys = menu ? menuKeys(menu.actions) : [];
   return createPortal(<>
     {menu && (
       <>
         {menu.sheet && <div className="context-scrim" />}
         <Menu ref={surface} label="Context actions" tabIndex={-1}
           className={menu.sheet ? "context-menu context-sheet" : "context-menu"}>
-          {menu.actions.map((item) => (
-            <MenuItem key={item.label} danger={item.danger} disabled={item.disabled} onClick={() => {
+          {menu.actions.map((item, index) => (
+            <MenuItem key={item.label} danger={item.danger} disabled={item.disabled}
+              hint={keys[index] && !menu.sheet && !menu.touch ? menuKeyLabel(keys[index]) : undefined}
+              aria-keyshortcuts={keys[index] ? menuKeyAria(keys[index]) : undefined} onClick={() => {
               // Resolve again: a row could have changed since the menu opened.
               const action = menu.target.isConnected && menu.anchor.isConnected
                 ? menu.resolve().find((current) => current.label === item.label)
