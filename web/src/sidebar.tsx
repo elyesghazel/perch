@@ -1,34 +1,50 @@
-import type { WorkspaceMeta } from "./protocol";
-import { contextTarget, type ContextAction } from "./context-menu";
-// Sidebar, grouped by what needs attention (#99): search, Overview and Memory,
-// what needs you, the project > workspace > agent tree with one state ring per
-// agent, rooms, and the watchers at the bottom above the footer.
+// Sidebar (#162): New task and Search, one thread list grouped by project,
+// folder or not at all (variant C rows: two lines while a thread wants you,
+// one once seen) with helpers nested under their thread, rooms, and the
+// settings gear and archived threads at the bottom.
 
-import type { DragEvent } from "react";
-import { PANE_DRAG, dragged } from "./splits";
-import { type ReactNode, useEffect, useRef, useState } from "react";
+import { type DragEvent, type ReactNode, useEffect, useRef, useState } from "react";
 import { visible } from "./agent";
-import { Icon, ProviderMark } from "./icons";
-import {
-  type Activity,
-  type AgentNode,
-  type InboxItem,
-  type ProjectView,
-  activity,
-  activityLabel,
-  moreUrgent,
-  parkedNote,
-} from "./model";
-import type { PaneId, PaneMeta } from "./protocol";
+import { type ContextAction, contextTarget } from "./context-menu";
+import { Icon, type IconName, ProviderMark } from "./icons";
 import { ContextHint } from "./meters";
+import { type Activity, type ProjectView, type WorkspaceView, activity, activityLabel, shortTime } from "./model";
+import type { Account } from "./model-choice";
 import { BypassBadge } from "./modes";
+import type { PaneId, PaneMeta, SubAgent, WorkspaceMeta } from "./protocol";
 import { PrBadge, type PrInfo } from "./ship";
+import {
+  GROUP_BY,
+  type ListGroup,
+  type ListPrefs,
+  SORT_BY,
+  type ThreadItem,
+  ago,
+  helpersOpen,
+  lastActive,
+  readPrefs,
+  threadList,
+  toggleKey,
+} from "./side-list";
 import type { RoomRow } from "./side-rows";
-import { type GroupKey, groupOf, readClosed, toggleGroup } from "./side-groups";
-import { workspaceRow } from "./side-tree";
-import { splitSettled } from "./threads";
+import { workspaceName } from "./side-tree";
+import { PANE_DRAG, dragged } from "./splits";
 import { useThreadTitle } from "./thread-titles";
-import { Button, IconButton, Kbd, Pressable } from "./ui";
+import {
+  AccountDot,
+  Button,
+  GroupRow,
+  IconButton,
+  Kbd,
+  Menu,
+  MenuItem,
+  MenuSeparator,
+  Pressable,
+  SectionLabel,
+  StatusTag,
+  type StatusTone,
+  ThreadRow,
+} from "./ui";
 
 /** The last two folders of a path: "~/src/perch" stays, "/a/b/c/d" is "…/c/d". */
 export function shortPath(path: string): string {
@@ -60,22 +76,13 @@ export function Avatar({ pane, state, label }: { pane: PaneMeta; state?: Activit
   );
 }
 
-/** A watcher item waiting on your answer, pinned with the ringed agents. */
-export interface WaitingItem {
-  key: string;
-  name: string;
-  title: string;
-}
 
 export interface SidebarProps {
   /** The machine this page is attached to, shown first (machines first). */
   env: string;
   live: boolean;
   projects: ProjectView[];
-  items: InboxItem[];
-  approvals: WaitingItem[];
   view: DeskView;
-  selectedWs: number | null;
   focused: PaneId | null;
   /** Thread rows can be dragged onto a pane edge (#123). */
   dragThreads?: boolean;
@@ -88,8 +95,8 @@ export interface SidebarProps {
   onView(view: DeskView): void;
   onSearch(): void;
   onNewTask(): void;
-  /** A chat without a folder; absent when the daemon has none. */
-  onNewChat?(): void;
+  /** The agent presets, for each thread's account colour. */
+  accounts?: Account[];
   /** Threads with profiles in them; null when the daemon has no rooms. */
   rooms: RoomRow[] | null;
   onNewRoom(): void;
@@ -107,10 +114,7 @@ export interface SidebarProps {
 }
 
 export function Sidebar(props: SidebarProps) {
-  const { items, approvals, view } = props;
-  const waiting = items.length + approvals.length;
-  const groups = useClosedGroups();
-  const titleOf = useThreadTitle();
+  const { view } = props;
   return (
     <aside className="sidebar">
       {props.machines ?? (
@@ -138,47 +142,8 @@ export function Sidebar(props: SidebarProps) {
         <span>Search</span>
         {props.keys?.search && <Kbd>{props.keys.search}</Kbd>}
       </Pressable>
-      <section className={`needs-list${waiting ? "" : " quiet"}`} aria-label="Needs you">
-        <h2 className="group-h">
-          Needs you{waiting > 0 && <span className="count">{waiting}</span>}
-        </h2>
-        {waiting === 0 && <p className="side-none">Nothing needs you</p>}
-        {items.map(({ pane, ws }) => (
-          <Pressable
-            key={pane.id}
-            className="ag flat needs"
-            ref={contextTarget(() => props.threadContext(pane))}
-            onClick={() => props.onPane(ws.id, pane.id)}
-            title={visible(pane.ring?.message || pane.last_message || "") || titleOf(pane)}
-          >
-            <Avatar pane={pane} state="needs" />
-            <span className="ag-name">{titleOf(pane)}</span>
-            <BypassBadge mode={pane.agent?.permission_mode} />
-            <span className="ag-msg">{visible(pane.ring?.message || pane.last_message || "needs you")}</span>
-          </Pressable>
-        ))}
-        {approvals.map((item) => (
-          <Pressable
-            key={item.key}
-            className="ag flat needs"
-            onClick={() => props.onView("inbox")}
-            title={`${visible(item.name)}: ${visible(item.title)}`}
-          >
-            <span className="av needs" aria-hidden="true">
-              <Icon name="clock" />
-            </span>
-            <span className="ag-name">{visible(item.name)}</span>
-            <span className="ag-msg">{visible(item.title)}</span>
-          </Pressable>
-        ))}
-      </section>
       <div className="side-scroll">
-        <AgentTree
-          {...props}
-          groups={groups}
-          newTaskOpen={view === "home"}
-          onHistory={() => props.onView("search")}
-        />
+        <ThreadList {...props} />
         {props.rooms && (
           <Rooms
             rooms={props.rooms}
@@ -186,7 +151,6 @@ export function Sidebar(props: SidebarProps) {
             onPane={props.onPane}
             onNew={props.onNewRoom}
             context={props.threadContext}
-            groups={groups}
           />
         )}
       </div>
@@ -195,137 +159,34 @@ export function Sidebar(props: SidebarProps) {
   );
 }
 
-const CLOSED_KEY = "perch.sidebar.closed";
+const PREFS_KEY = "perch.sidebar.list";
 
-interface Groups {
-  closed: GroupKey[];
-  toggle(key: GroupKey): void;
-}
-
-/** Which groups are collapsed, kept in this browser. */
-function useClosedGroups(): Groups {
-  const [closed, setClosed] = useState<GroupKey[]>(() => {
+/** Grouping, sorting, closed groups and helper lists, kept in this browser. */
+function useListPrefs(): [ListPrefs, (change: (prefs: ListPrefs) => ListPrefs) => void] {
+  const [prefs, setPrefs] = useState<ListPrefs>(() => {
     try {
-      return readClosed(localStorage.getItem(CLOSED_KEY));
+      return readPrefs(localStorage.getItem(PREFS_KEY));
     } catch {
-      return [];
+      return readPrefs(null);
     }
   });
   useEffect(() => {
     try {
-      localStorage.setItem(CLOSED_KEY, JSON.stringify(closed));
+      localStorage.setItem(PREFS_KEY, JSON.stringify(prefs));
     } catch {
-      // Not saved; the groups still collapse on this page.
+      // Not saved; the list still follows the choice on this page.
     }
-  }, [closed]);
-  return { closed, toggle: (key) => setClosed((list) => toggleGroup(list, key)) };
+  }, [prefs]);
+  return [prefs, setPrefs];
 }
 
-/** A group's heading, which collapses it. A closed group still says how much
- * it holds and the most urgent state in it. */
-function SectionHead({ group, title, groups, count, state, add, onAdd, view, current }: {
-  group: GroupKey;
-  title: string;
-  groups: Groups;
-  count: number;
-  state?: string;
-  /** What the + button does; no button without it. */
-  add?: string;
-  onAdd?(): void;
-  view?: string;
-  current?: boolean;
-}) {
-  const open = !groups.closed.includes(group);
-  return (
-    <div className="group-h">
-      <h2>
-        <Pressable className="group-toggle" aria-expanded={open} onClick={() => groups.toggle(group)}>
-          <span>{title}</span>
-          <Icon name="chevDown" className="cv" />
-          {!open && count > 0 && <span className="faint num">{count}</span>}
-          {!open && state && state !== "idle" && state !== "exited" && (
-            <>
-              <span className={`sd ${state}`} aria-hidden="true" />
-              <span className="sr">{activityLabel[state as Activity]}</span>
-            </>
-          )}
-        </Pressable>
-      </h2>
-      {onAdd && (
-        <IconButton
-          className="side-add"
-          aria-label={add}
-          title={add}
-          data-view={view}
-          aria-current={current ? "page" : undefined}
-          onClick={onAdd}
-        >
-          <Icon name="plus" />
-        </IconButton>
-      )}
-    </div>
-  );
-}
-
-function urgentOf(states: Activity[]): Activity | undefined {
-  return states.length ? states.reduce(moreUrgent) : undefined;
-}
-
-function Rooms({ rooms, focused, onPane, onNew, groups, context }: {
-  rooms: RoomRow[];
-  context: SidebarProps["threadContext"];
-  focused: PaneId | null;
-  onPane(ws: number, pane: PaneId): void;
-  onNew(): void;
-  groups: Groups;
-}) {
-  return (
-    <section className="side-group side-rooms" aria-label="Rooms">
-      <SectionHead
-        group="rooms"
-        title="Rooms"
-        groups={groups}
-        count={rooms.length}
-        state={urgentOf(rooms.map((room) => room.activity))}
-        add="New room"
-        onAdd={onNew}
-      />
-      {!groups.closed.includes("rooms") && (
-        <>
-          {rooms.length === 0 && <p className="side-none">No rooms yet</p>}
-          {rooms.map(({ pane, ws, members, activity: state }) => {
-            const names = members.map((m) => `@${visible(m.agent!.profile!.handle)}`).join(" ");
-            return (
-              <Pressable
-                key={pane.id}
-                className={`srow${pane.id === focused ? " selected" : ""}`}
-                ref={contextTarget(() => context(pane))}
-                onClick={() => onPane(ws, pane.id)}
-                title={`${visible(pane.title)}: ${names}`}
-              >
-                <span className={`sd ${state === "exited" ? "idle" : state}`} aria-hidden="true" />
-                <span className="srow-name">{visible(pane.title)}</span>
-                <span className="srow-meta">{names}</span>
-                <span className="sr">{activityLabel[state]}</span>
-              </Pressable>
-            );
-          })}
-        </>
-      )}
-    </section>
-  );
-}
-
-function SideFoot({ onSettings, archived, onRestore, clients, footer, threadContext }: SidebarProps) {
-  const [open, setOpen] = useState(false);
-  const shown = open && archived.length > 0;
-  const foot = useRef<HTMLElement>(null);
-  // The list floats over the sidebar: Esc or a press elsewhere closes it.
+/** A floating list that Esc or a press elsewhere closes. */
+function useDismiss(open: boolean, close: () => void) {
+  const box = useRef<HTMLElement>(null);
   useEffect(() => {
-    if (!shown) return;
+    if (!open) return;
     const away = (event: Event) => {
-      if (event instanceof KeyboardEvent ? event.key === "Escape" : !foot.current?.contains(event.target as Node))
-        setOpen(false);
+      if (event instanceof KeyboardEvent ? event.key === "Escape" : !box.current?.contains(event.target as Node)) close();
     };
     document.addEventListener("pointerdown", away);
     document.addEventListener("keydown", away);
@@ -333,51 +194,46 @@ function SideFoot({ onSettings, archived, onRestore, clients, footer, threadCont
       document.removeEventListener("pointerdown", away);
       document.removeEventListener("keydown", away);
     };
-  }, [shown]);
-  return (
-    <footer className="side-foot" ref={foot}>
-      {shown && <Archived threads={archived} onRestore={onRestore} context={threadContext} />}
-      <IconButton aria-label="Settings" title="Settings" onClick={onSettings}>
-        <Icon name="gear" />
-      </IconButton>
-      <Pressable
-        className="foot-btn"
-        aria-expanded={shown}
-        disabled={archived.length === 0}
-        onClick={() => setOpen(!open)}
-        title="Hidden threads; History still searches them"
-      >
-        Archived
-        <span className="faint num">{archived.length}</span>
-      </Pressable>
-      <span className="spacer" />
-      {footer}
-      {clients !== null && (
-        <span className="faint side-clients" title="Connections attached to this perch daemon">
-          {clients} {clients === 1 ? "client" : "clients"}
-        </span>
-      )}
-    </footer>
-  );
+  }, [open, close]);
+  return box;
 }
 
-interface TreeProps {
-  projects: ProjectView[];
-  selectedWs: number | null;
-  focused: PaneId | null;
-  onWorkspace(ws: number): void;
-  onPane(ws: number, pane: PaneId): void;
-  /** History, offered under a folder's settled threads. */
-  onHistory(): void;
-  prs?: Record<number, PrInfo>;
-  groups: Groups;
-  onNewTask(): void;
-  /** The new task view is open. */
-  newTaskOpen: boolean;
-  onNewChat?(): void;
-  dragThreads?: boolean;
-  threadContext(pane: PaneMeta): ContextAction[];
-  workspaceContext(ws: WorkspaceMeta): ContextAction[];
+interface RowLook {
+  tone: StatusTone;
+  icon: IconName;
+  word: string;
+  spin?: boolean;
+}
+
+/** How a thread's state reads in its row. Null: a quiet, seen row. */
+function rowLook(pane: PaneMeta, state: Activity): RowLook | null {
+  switch (state) {
+    case "needs":
+      return { tone: "need", icon: "needCircle", word: "Needs you" };
+    case "working":
+      return { tone: "work", icon: "arc", word: "Working", spin: true };
+    case "done":
+      return { tone: "done", icon: "doneCircle", word: "Done" };
+    case "exited":
+      return pane.exited !== null && pane.exited !== 0 ? { tone: "bad", icon: "failCircle", word: "Failed" } : null;
+    default:
+      return null;
+  }
+}
+
+const subLook: Record<SubAgent["state"], RowLook | null> = {
+  working: { tone: "work", icon: "arc", word: "Working", spin: true },
+  done: { tone: "done", icon: "doneCircle", word: "Done" },
+  failed: { tone: "bad", icon: "failCircle", word: "Failed" },
+  unknown: null,
+};
+
+function Tag({ look, word = true }: { look: RowLook; word?: boolean }) {
+  return (
+    <StatusTag tone={look.tone} icon={<Icon name={look.icon} className={look.spin ? "k-spin" : undefined} />} title={word ? undefined : look.word}>
+      {word ? look.word : <span className="sr">{look.word}</span>}
+    </StatusTag>
+  );
 }
 
 function dragRow(pane: PaneId) {
@@ -394,291 +250,413 @@ function dragRow(pane: PaneId) {
   };
 }
 
-/** Archived threads (#32): in no workspace until restored. */
-function Archived({ threads, onRestore, context }: { threads: PaneMeta[]; onRestore(pane: PaneMeta): void; context: SidebarProps["threadContext"] }) {
-  const titleOf = useThreadTitle();
-  return (
-    <div className="side-archived" aria-label="Archived threads">
-      <ul className="agents settled-list">
-        {threads.map((pane) => (
-          <li key={pane.id}>
-            <Pressable
-              className="ag thread flat is-settled"
-              ref={contextTarget(() => context(pane))}
-              onClick={() => onRestore(pane)}
-              title={`Restore ${titleOf(pane)}`}
-            >
-              <Avatar pane={pane} />
-              <span className="ag-name">{titleOf(pane)}</span>
-              <span className="ag-msg">{visible(pane.last_message || "") || "archived"}</span>
-              <span className="ag-act">
-                <Icon name="refresh" />
-                <span className="sr">Restore</span>
-              </span>
-            </Pressable>
-          </li>
-        ))}
-      </ul>
-    </div>
-  );
+function groupIcon(group: ListGroup): IconName {
+  return group.kind === "nofolder" ? "chat" : group.kind === "repo" ? "folder" : "folder";
 }
 
-/** Workspaces, Other and Chats. One tree: a helper shows under its parent
- * even when the two are in different groups. */
-function AgentTree(props: TreeProps) {
-  const { projects, selectedWs, focused, onWorkspace, onPane, onHistory, prs, groups, dragThreads } = props;
+/** The one thread list (#162), with its grouping and sorting menu. */
+function ThreadList(props: SidebarProps) {
+  const { projects, focused, view, onPane, prs } = props;
+  const [prefs, setPrefs] = useListPrefs();
+  const [menu, setMenu] = useState(false);
   const [openSettled, setOpenSettled] = useState<Set<string>>(() => new Set());
+  const menuBox = useDismiss(menu, () => setMenu(false));
   const titleOf = useThreadTitle();
-  const workspaceByPane = new Map<PaneId, number>();
-  const shownByWorkspace = new Map<number, AgentNode[]>();
-  for (const project of projects) {
-    for (const w of project.workspaces) {
-      const shown = splitSettled(w.agents).shown;
-      shownByWorkspace.set(w.ws.id, shown);
-      for (const { pane } of shown) workspaceByPane.set(pane.id, w.ws.id);
-    }
-  }
-  const visibleParent = ({ pane }: AgentNode) =>
-    pane.parent !== null && pane.parent !== pane.id && workspaceByPane.has(pane.parent)
-      ? pane.parent
-      : null;
-  const children = new Map<PaneId, AgentNode[]>();
-  for (const shown of shownByWorkspace.values()) {
-    for (const node of shown) {
-      const parent = visibleParent(node);
-      if (parent === null) continue;
-      const siblings = children.get(parent) ?? [];
-      siblings.push(node);
-      children.set(parent, siblings);
-    }
-  }
-  const nested = (shown: AgentNode[]) => {
-    const result: AgentNode[] = [];
-    const seen = new Set<PaneId>();
-    const visit = ({ pane }: AgentNode, depth: number) => {
-      if (seen.has(pane.id)) return;
-      seen.add(pane.id);
-      result.push({ pane, depth });
-      for (const child of children.get(pane.id) ?? []) visit(child, depth + 1);
-    };
-    for (const node of shown) {
-      if (visibleParent(node) === null) visit(node, 0);
-    }
-    return result;
-  };
-  const renderProject = (project: ProjectView) => {
-        const kind = groupOf(project);
-        const headed = kind === "workspaces";
-        // A workspace whose row would only repeat the folder or its one
-        // thread has none: its threads sit right under the folder (#150).
-        const parts = project.workspaces.map((w) => {
-          const { shown, settled } = splitSettled(w.agents);
-          const rows = nested(shown);
-          const titles = rows.filter((row) => row.depth === 0).map(({ pane }) => titleOf(pane));
-          return { w, shown, settled, rows, own: workspaceRow(w, headed ? project.label : null, titles, kind === "chats") };
-        });
-        const settled = parts.flatMap(({ w, settled }) => settled.map((node) => ({ ws: w.ws.id, node })));
-        const showSettled = openSettled.has(project.key);
-        // The folder heading stands for the workspaces without a row of their own.
-        const folded = parts.find((part) => !part.own) ?? (parts.length === 1 ? parts[0] : undefined);
-        const pr = folded && !folded.own ? prs?.[folded.w.ws.id] : undefined;
-        return (
-        <section key={project.key} className="proj">
-          {headed && (
-            <h3 className="proj-h" title={project.title}
-              tabIndex={folded ? 0 : undefined}
-              ref={folded ? contextTarget(() => props.workspaceContext(folded.w.ws)) : undefined}>
-              <Icon name="folder" />
-              <span className="proj-name">{project.label}</span>
-              {pr && <PrBadge pr={pr} />}
-              {/^[/~]/.test(project.title) && <span className="path">{shortPath(project.title)}</span>}
-            </h3>
-          )}
-          <ul>
-            {parts.map(({ w, shown, rows, own }) => {
-              const selected = own && w.ws.id === selectedWs;
+  const now = Date.now();
+  const groups = threadList(projects, { group: prefs.group, sort: prefs.sort, state: activity, title: titleOf });
+  const colorOf = (pane: PaneMeta) =>
+    props.accounts?.find((a) => a.preset === pane.agent?.preset && a.provider === pane.agent?.provider)?.color ?? null;
+  const current = (pane: PaneMeta) => view === "panes" && pane.id === focused;
+  // Without groups, a thread's menu also carries its folder's actions.
+  const rowContext = (t: ThreadItem) => () =>
+    prefs.group === "none" ? [...props.threadContext(t.pane), ...props.workspaceContext(t.ws.ws)] : props.threadContext(t.pane);
+
+  const mark = (pane: PaneMeta) =>
+    pane.agent ? <ProviderMark provider={pane.agent.provider} /> : <Icon name="term" />;
+
+  const subs = (t: ThreadItem, depth: number): ReactNode => {
+    const native = t.pane.agent?.subagents ?? [];
+    const total = t.helpers.length + native.length;
+    if (total === 0) return null;
+    const states = [
+      ...t.helpers.map((h) => ({ state: activity(h.pane) })),
+      ...native.map((n) => ({ state: n.state === "failed" ? ("failed" as const) : n.state })),
+    ];
+    const open = helpersOpen(t.pane, states, prefs.subs);
+    const busy = states.filter((s) => s.state === "working").length;
+    const waiting = states.filter((s) => s.state === "needs").length;
+    const pad = depth > 0 ? { paddingLeft: `${1.25 + depth * 0.875}rem` } : undefined;
+    return (
+      <>
+        <Pressable
+          className="side-subs"
+          style={pad}
+          aria-expanded={open}
+          onClick={() => setPrefs((p) => ({ ...p, subs: { ...p.subs, [String(t.pane.id)]: !open } }))}
+          title={open ? "Hide sub-agents" : "Show sub-agents"}
+        >
+          <Icon name="chevDown" className="cv" />
+          {total} {total === 1 ? "sub-agent" : "sub-agents"}
+          {waiting > 0 && <span className="side-subs-n need">{waiting} need you</span>}
+          {busy > 0 && <span className="side-subs-n">{busy} working</span>}
+        </Pressable>
+        {open && (
+          <div className="side-sublist" role="group" aria-label={`Sub-agents of ${titleOf(t.pane)}`}>
+            {t.helpers.map((h) => {
+              const state = activity(h.pane);
+              const look = state === "parked" ? { tone: "pause" as const, icon: "pauseCircle" as const, word: "Paused" } : rowLook(h.pane, state);
               return (
-                <li key={w.ws.id} className={`wt${selected ? " active" : ""}${own ? "" : " is-flat"}`}>
-                  {own && <Pressable
-                    className={`wt-h ${w.activity}`}
-                    ref={contextTarget(() => props.workspaceContext(w.ws))}
-                    aria-current={selected ? "true" : undefined}
-                    onClick={() => onWorkspace(w.ws.id)}
-                    title={w.ws.worktree ? `${w.label} · worktree ${w.ws.worktree.branch} at ${w.ws.worktree.path}` : w.label}
-                  >
-                    <span className="sd" aria-hidden="true" />
-                    {w.ws.worktree && !w.ws.name ? (
-                      // Unnamed worktree workspaces go by their branch.
-                      <span className="wt-name wt-branch">
-                        <Icon name="branch" />
-                        {w.ws.worktree.branch}
-                      </span>
-                    ) : (
-                      <span className="wt-name">{w.label}</span>
-                    )}
-                    {w.ws.worktree && w.ws.name && (
-                      <span className="wt-tree" title={`worktree ${w.ws.worktree.path}`}>
-                        <Icon name="branch" />
-                        <span>{w.ws.worktree.branch}</span>
-                      </span>
-                    )}
-                    {prs?.[w.ws.id] && <PrBadge pr={prs[w.ws.id]} />}
-                    <span className="wt-meta">
-                      {shown.length === 1
-                        ? activityLabel[w.activity]
-                        : shown.length === 0 && w.agents.length > 0
-                          ? "settled"
-                          : `${shown.length} panes`}
-                    </span>
-                  </Pressable>}
-                  {rows.length > 0 && (
-                    <ul className="agents">
-                      {rows.map(({ pane, depth }) => {
-                        const state = activity(pane);
-                        const current = pane.id === focused;
-                        const helpers = children.get(pane.id)?.filter((node) => node.pane.agent && !node.pane.agent.profile).length ?? 0;
-                        const note =
-                          state === "parked" ? parkedNote(pane) : visible(pane.ring?.message || pane.last_message || "");
-                        return (
-                          <li key={pane.id}>
-                            <Pressable
-                              className={`ag thread ${state}${current ? " selected" : ""}${depth > 0 ? " sub" : !own && !headed ? " flat" : ""}`}
-                              ref={contextTarget(() => props.threadContext(pane))}
-                              style={depth > 1 ? { paddingLeft: `${2.125 + depth * 1.125}rem` } : undefined}
-                              onClick={() => onPane(workspaceByPane.get(pane.id) ?? w.ws.id, pane.id)}
-                              title={note || titleOf(pane)}
-                              {...(dragThreads ? dragRow(pane.id) : undefined)}
-                            >
-                              <Avatar pane={pane} state={state} />
-                              <span className="ag-name">{titleOf(pane)}</span>
-                              <span className="ag-tail">
-                                <BypassBadge mode={pane.agent?.permission_mode} />
-                                {helpers > 0 && <span className="ag-ctx">+{helpers} {helpers === 1 ? "helper" : "helpers"}</span>}
-                                <ContextHint meters={pane.agent?.meters} continueAt={pane.agent?.continue_at} />
-                              </span>
-                              <span className="ag-msg">{note || activityLabel[state]}</span>
-                              {note && <span className="sr">{activityLabel[state]}</span>}
-                            </Pressable>
-                            <SubAgents
-                              pane={pane}
-                              depth={depth + 1}
-                              onOpen={() => onPane(workspaceByPane.get(pane.id) ?? w.ws.id, pane.id)}
-                            />
-                          </li>
-                        );
-                      })}
-                    </ul>
-                  )}
-                </li>
+                <div key={h.pane.id}>
+                  <ThreadRow
+                    sub
+                    style={pad}
+                    title={titleOf(h.pane)}
+                    hint={visible(h.pane.ring?.message || h.pane.last_message || "") || activityLabel[state]}
+                    selected={current(h.pane)}
+                    ref={contextTarget(() => props.threadContext(h.pane))}
+                    onClick={() => onPane(h.ws.ws.id, h.pane.id)}
+                    end={look ? <Tag look={look} word={false} /> : <span className="k-thread-time">{ago(lastActive(h.pane), now)}</span>}
+                    {...(props.dragThreads ? dragRow(h.pane.id) : undefined)}
+                  />
+                  {subs(h, depth + 1)}
+                </div>
               );
             })}
-          </ul>
-          {settled.length > 0 && (
-            <>
-              <Pressable
-                className="settled-h"
-                aria-expanded={showSettled}
-                onClick={() =>
-                  setOpenSettled((open) => {
-                    const next = new Set(open);
-                    if (!next.delete(project.key)) next.add(project.key);
-                    return next;
-                  })
-                }
-                title="Threads put aside"
-              >
-                <Icon name="chevDown" className="cv" />
-                Settled
-                <span className="faint">{settled.length}</span>
-              </Pressable>
-              {showSettled && (
-                <ul className="agents settled-list">
-                  {settled.map(({ ws, node: { pane } }) => (
-                    <li key={pane.id}>
-                      <Pressable
-                        className={`ag thread sub is-settled${ws === selectedWs && pane.id === focused ? " selected" : ""}`}
-                        ref={contextTarget(() => props.threadContext(pane))}
-                        onClick={() => onPane(ws, pane.id)}
-                        title={pane.agent?.continued_to ? `Continued in ${visible(pane.agent.continued_to.title)}` : titleOf(pane)}
-                      >
-                        <Avatar pane={pane} />
-                        <span className="ag-name">{titleOf(pane)}</span>
-                        <span className="ag-msg">{visible(pane.last_message || "") || "settled"}</span>
-                      </Pressable>
-                    </li>
-                  ))}
-                  <li>
-                    <Pressable className="ag sub is-settled settled-more" onClick={onHistory}>
-                      <Icon name="chat" />
-                      <span className="ag-msg">Search history</span>
-                    </Pressable>
-                  </li>
-                </ul>
-              )}
-            </>
-          )}
-        </section>
-        );
-  };
-  const group = (key: "workspaces" | "other" | "chats", title: string) => {
-    const members = projects.filter((project) => groupOf(project) === key);
-    const add = key === "workspaces" ? props.onNewTask : key === "chats" ? props.onNewChat : undefined;
-    if (members.length === 0 && key !== "workspaces" && !add) return null;
-    const workspaces = members.flatMap((project) => project.workspaces);
-    return (
-      <section className="side-group" aria-label={title}>
-        <SectionHead
-          group={key}
-          title={title}
-          groups={groups}
-          count={workspaces.reduce((n, w) => n + w.agents.length, 0)}
-          state={urgentOf(workspaces.map((w) => w.activity))}
-          add={key === "chats" ? "New chat without a folder" : "New task"}
-          onAdd={add}
-          view={key === "workspaces" ? "home" : undefined}
-          current={key === "workspaces" && props.newTaskOpen}
-        />
-        {!groups.closed.includes(key) && (
-          <>
-            {members.length === 0 && (
-              <p className="side-none">{key === "chats" ? "No chats yet" : "No workspaces yet"}</p>
-            )}
-            {members.map(renderProject)}
-          </>
+            {native.map((n) => {
+              const look = subLook[n.state];
+              return (
+                <ThreadRow
+                  key={n.id}
+                  sub
+                  className="is-native"
+                  style={pad}
+                  title={visible(n.title)}
+                  hint={`${visible(n.title)}: ${n.state}. Runs inside ${titleOf(t.pane)}`}
+                  onClick={() => onPane(t.ws.ws.id, t.pane.id)}
+                  end={look ? <Tag look={look} word={false} /> : undefined}
+                />
+              );
+            })}
+          </div>
         )}
-      </section>
+      </>
     );
   };
+
+  const row = (t: ThreadItem, group: ListGroup) => {
+    const { pane } = t;
+    const state = activity(pane);
+    const look = rowLook(pane, state);
+    const note = visible(pane.ring?.message || pane.last_message || "");
+    const folder = group.kind === "all" ? (pane.cwd ? workspaceName(t.ws) : "No folder") : "";
+    const meta = [folder, look && look.tone !== "work" ? note : ""].filter(Boolean).join(" · ");
+    const color = colorOf(pane);
+    return (
+      <div key={pane.id} className="side-th">
+        <ThreadRow
+          title={titleOf(pane)}
+          hint={state === "parked" ? parkedHint(pane) : note || titleOf(pane)}
+          selected={current(pane)}
+          ref={contextTarget(rowContext(t))}
+          onClick={() => onPane(t.ws.ws.id, pane.id)}
+          status={look ? <Tag look={look} /> : undefined}
+          meta={meta || undefined}
+          end={
+            look ? (
+              <>
+                <BypassBadge mode={pane.agent?.permission_mode} />
+                <ContextHint meters={pane.agent?.meters} continueAt={pane.agent?.continue_at} />
+                <AccountDot color={color} />
+                {mark(pane)}
+              </>
+            ) : (
+              <>
+                <BypassBadge mode={pane.agent?.permission_mode} />
+                {state === "parked" ? (
+                  <StatusTag tone="pause" icon={<Icon name="pauseCircle" />} title={parkedHint(pane)}>
+                    {pane.agent?.limit?.resume_at ? clock(pane.agent.limit.resume_at) : "Paused"}
+                  </StatusTag>
+                ) : (
+                  <span className="k-thread-time">{ago(lastActive(pane), now)}</span>
+                )}
+              </>
+            )
+          }
+          {...(props.dragThreads ? dragRow(pane.id) : undefined)}
+        />
+        {subs(t, 0)}
+      </div>
+    );
+  };
+
+  const wsHead = (w: WorkspaceView) => (
+    <Pressable
+      key={`ws-${w.ws.id}`}
+      className="side-ws"
+      ref={contextTarget(() => props.workspaceContext(w.ws))}
+      onClick={() => props.onWorkspace(w.ws.id)}
+      title={w.ws.worktree ? `${w.label} · worktree ${w.ws.worktree.branch} at ${w.ws.worktree.path}` : w.label}
+    >
+      <Icon name={w.ws.worktree ? "branch" : "split"} />
+      <span className="side-ws-name">{workspaceName(w)}</span>
+      {w.ws.worktree && w.ws.name && <span className="side-ws-meta">{w.ws.worktree.branch}</span>}
+      {prs?.[w.ws.id] && <PrBadge pr={prs[w.ws.id]} />}
+    </Pressable>
+  );
+
+  const settledList = (group: ListGroup) => {
+    if (group.settled.length === 0) return null;
+    const open = openSettled.has(group.key);
+    return (
+      <>
+        <Pressable
+          className="side-subs side-settled"
+          aria-expanded={open}
+          onClick={() =>
+            setOpenSettled((set) => {
+              const next = new Set(set);
+              if (!next.delete(group.key)) next.add(group.key);
+              return next;
+            })
+          }
+          title="Threads put aside"
+        >
+          <Icon name="chevDown" className="cv" />
+          Settled
+          <span className="side-subs-n">{group.settled.length}</span>
+        </Pressable>
+        {open && (
+          <div className="side-sublist" role="group" aria-label="Settled threads">
+            {group.settled.map(({ ws, pane }) => (
+              <ThreadRow
+                key={pane.id}
+                sub
+                title={titleOf(pane)}
+                hint={pane.agent?.continued_to ? `Continued in ${visible(pane.agent.continued_to.title)}` : titleOf(pane)}
+                selected={current(pane)}
+                ref={contextTarget(() => props.threadContext(pane))}
+                onClick={() => onPane(ws.ws.id, pane.id)}
+                end={<span className="k-thread-time">{ago(lastActive(pane), now)}</span>}
+              />
+            ))}
+            <ThreadRow sub className="side-history" title="Search history" onClick={() => props.onView("search")} />
+          </div>
+        )}
+      </>
+    );
+  };
+
+  const choose = (change: Partial<ListPrefs>) => {
+    setPrefs((p) => ({ ...p, ...change }));
+    setMenu(false);
+  };
+  const listed = groups.some((g) => g.count > 0 || g.settled.length > 0);
+
   return (
-    <nav className="tree" aria-label="Threads">
-      {group("workspaces", "Workspaces")}
-      {group("other", "Other")}
-      {group("chats", "Chats")}
+    <nav className="side-threads" aria-labelledby="side-threads-h">
+      <span className="side-list-menu" ref={menuBox}>
+        <SectionLabel
+          id="side-threads-h"
+          actions={
+            <>
+              <IconButton
+                aria-label="Group and sort"
+                title={`Grouped by ${GROUP_BY.find((g) => g.value === prefs.group)!.label.toLowerCase()}, sorted by ${SORT_BY.find((s) => s.value === prefs.sort)!.label.toLowerCase()}`}
+                aria-expanded={menu}
+                aria-haspopup="menu"
+                onClick={() => setMenu(!menu)}
+              >
+                <Icon name="filter" />
+              </IconButton>
+              <IconButton aria-label="New task" title="New task" onClick={props.onNewTask}>
+                <Icon name="plus" />
+              </IconButton>
+            </>
+          }
+        >
+          Threads
+        </SectionLabel>
+        {menu && (
+          <Menu label="Group and sort threads" className="side-menu">
+            <span className="pop-h">Group by</span>
+            {GROUP_BY.map((g) => (
+              <MenuItem key={g.value} aria-checked={prefs.group === g.value} onClick={() => choose({ group: g.value })}>
+                <Icon name="check" className={prefs.group === g.value ? undefined : "is-off"} />
+                {g.label}
+              </MenuItem>
+            ))}
+            <MenuSeparator />
+            <span className="pop-h">Sort by</span>
+            {SORT_BY.map((s) => (
+              <MenuItem key={s.value} aria-checked={prefs.sort === s.value} onClick={() => choose({ sort: s.value })}>
+                <Icon name="check" className={prefs.sort === s.value ? undefined : "is-off"} />
+                {s.label}
+              </MenuItem>
+            ))}
+          </Menu>
+        )}
+      </span>
+      {!listed && <p className="side-none">No threads yet</p>}
+      {groups.map((group) => {
+        if (group.kind === "all") {
+          return (
+            <div key={group.key} className="side-grp-in">
+              {group.blocks.flatMap((b) => b.threads).map((t) => row(t, group))}
+              {settledList(group)}
+            </div>
+          );
+        }
+        const open = !prefs.closed.includes(group.key);
+        const head = group.workspaces.find((w) => w.agents.length > 0) ?? group.workspaces[0];
+        const flatWs = group.blocks.find((b) => !b.ws)?.threads[0]?.ws;
+        const pr = flatWs ? prs?.[flatWs.ws.id] : undefined;
+        const urgent = group.activity === "needs" || group.activity === "working" ? rowLook(head.agents[0].pane, group.activity) : null;
+        return (
+          <section key={group.key} className="side-grp" aria-label={group.label}>
+            <GroupRow
+              icon={<Icon name={groupIcon(group)} />}
+              label={
+                <>
+                  {group.label}
+                  {pr && <PrBadge pr={pr} />}
+                </>
+              }
+              title={group.title}
+              count={group.count}
+              open={open}
+              note={urgent ? <Tag look={urgent} word={false} /> : undefined}
+              ref={group.kind === "nofolder" ? undefined : contextTarget(() => props.workspaceContext(head.ws))}
+              onClick={() => setPrefs((p) => ({ ...p, closed: toggleKey(p.closed, group.key) }))}
+            />
+            {open && (
+              <div className="side-grp-in">
+                {group.blocks.map((block) =>
+                  block.ws ? (
+                    <div key={`b-${block.ws.ws.id}`} className="side-block">
+                      {wsHead(block.ws)}
+                      {block.threads.map((t) => row(t, group))}
+                    </div>
+                  ) : (
+                    block.threads.map((t) => row(t, group))
+                  ),
+                )}
+                {settledList(group)}
+              </div>
+            )}
+          </section>
+        );
+      })}
     </nav>
   );
 }
 
-/** The provider's own sub-agents of a thread (#121). They have no pane, so a
- * row opens the thread they run in. */
-function SubAgents({ pane, depth, onOpen }: { pane: PaneMeta; depth: number; onOpen(): void }) {
-  const list = pane.agent?.subagents;
-  if (!list?.length) return null;
+/** Unix seconds as a time of day: "15:40". */
+function clock(seconds: number): string {
+  return new Date(seconds * 1000).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", hourCycle: "h23" });
+}
+
+function parkedHint(pane: PaneMeta): string {
+  const limit = pane.agent?.limit;
+  if (limit?.resume_at) return `Paused at a usage limit, resumes ${shortTime(limit.resume_at)}`;
+  if (limit?.resets_at) return `Paused at a usage limit, resets ${shortTime(limit.resets_at)}; resume by hand`;
+  return "Paused at a usage limit";
+}
+
+function Rooms({ rooms, focused, onPane, onNew, context }: {
+  rooms: RoomRow[];
+  context: SidebarProps["threadContext"];
+  focused: PaneId | null;
+  onPane(ws: number, pane: PaneId): void;
+  onNew(): void;
+}) {
   return (
-    <ul className="subagents" aria-label="Sub-agents">
-      {list.map((sub) => (
-        <li key={sub.id}>
-          <Pressable
-            className="ag sub native"
-            style={depth > 1 ? { paddingLeft: `${2.125 + depth * 1.125}rem` } : undefined}
-            onClick={onOpen}
-            title={visible(sub.title)}
-          >
-            <span className={`sd ${sub.state}`} aria-hidden="true" />
-            <span className="ag-name">{visible(sub.title)}</span>
-            <span className="ag-msg">{sub.state}</span>
-          </Pressable>
-        </li>
+    <section className="side-rooms" aria-labelledby="side-rooms-h">
+      <SectionLabel
+        id="side-rooms-h"
+        actions={
+          <IconButton aria-label="New room" title="New room" onClick={onNew}>
+            <Icon name="plus" />
+          </IconButton>
+        }
+      >
+        Rooms
+      </SectionLabel>
+      {rooms.length === 0 && <p className="side-none">No rooms yet</p>}
+      {rooms.map(({ pane, ws, members, activity: state }) => {
+        const names = members.map((m) => `@${visible(m.agent!.profile!.handle)}`).join(" ");
+        const look = rowLook(pane, state);
+        return (
+          <ThreadRow
+            key={pane.id}
+            title={visible(pane.title)}
+            hint={`${visible(pane.title)}: ${names}`}
+            selected={pane.id === focused}
+            ref={contextTarget(() => context(pane))}
+            onClick={() => onPane(ws, pane.id)}
+            status={look ? <Tag look={look} /> : undefined}
+            meta={look ? names : undefined}
+            end={look ? undefined : <span className="k-thread-time">{members.length} {members.length === 1 ? "agent" : "agents"}</span>}
+          />
+        );
+      })}
+    </section>
+  );
+}
+
+function SideFoot({ onSettings, archived, onRestore, clients, footer, threadContext }: SidebarProps) {
+  const [open, setOpen] = useState(false);
+  const shown = open && archived.length > 0;
+  const foot = useDismiss(shown, () => setOpen(false));
+  return (
+    <footer className="side-foot" ref={foot}>
+      {shown && <Archived threads={archived} onRestore={onRestore} context={threadContext} />}
+      <IconButton aria-label="Settings" title="Settings" onClick={onSettings}>
+        <Icon name="gear" />
+      </IconButton>
+      <span className="spacer" />
+      {footer}
+      {clients !== null && (
+        <span className="faint side-clients" title="Connections attached to this perch daemon">
+          {clients} {clients === 1 ? "client" : "clients"}
+        </span>
+      )}
+      <Button
+        variant="quiet"
+        size="small"
+        className="side-archived-btn"
+        aria-expanded={shown}
+        disabled={archived.length === 0}
+        onClick={() => setOpen(!open)}
+        title="Hidden threads; History still searches them"
+      >
+        <Icon name="archive" />
+        Archived
+        <span className="faint num">{archived.length}</span>
+      </Button>
+    </footer>
+  );
+}
+
+/** Archived threads (#32): in no workspace until restored. */
+function Archived({ threads, onRestore, context }: { threads: PaneMeta[]; onRestore(pane: PaneMeta): void; context: SidebarProps["threadContext"] }) {
+  const titleOf = useThreadTitle();
+  return (
+    <div className="side-archived" role="group" aria-label="Archived threads">
+      {threads.map((pane) => (
+        <ThreadRow
+          key={pane.id}
+          title={titleOf(pane)}
+          hint={`Restore ${titleOf(pane)}`}
+          ref={contextTarget(() => context(pane))}
+          onClick={() => onRestore(pane)}
+          end={
+            <span className="k-thread-time">
+              <Icon name="refresh" />
+              <span className="sr">Restore</span>
+            </span>
+          }
+        />
       ))}
-    </ul>
+    </div>
   );
 }
