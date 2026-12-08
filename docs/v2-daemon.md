@@ -1302,6 +1302,16 @@ ntfy, clients), and the ring still shows in the sidebar and inbox. The notify co
 and browser and desktop notifications request silent delivery. Terminal alerts with no portable silence flag
 are skipped while the attention ring stays visible.
 
+A pane's Web Push carries no thread content (#85): `body` is only the kind ("Finished", "Needs you",
+"Failed") and `title` is `perch · <workspace>`, so neither the agent's last line nor a tool's command
+shows on a locked phone or passes through the push service, even encrypted. The ring message stays in
+the app, behind the pairing; the notify command and ntfy, which the user points somewhere themselves,
+still get it. Each time the app connects, a browser that already allows notifications and holds a
+subscription for the daemon's current key sends `push_subscribe` again, so a subscription the daemon
+dropped (a 404/410, the cap of 20, a lost state directory) comes back without a visit to Settings; it
+never prompts or subscribes anew. The page's own notification uses the service worker's tag
+(`perch-pane-<id>`), so a ring that arrives both ways shows once.
+
 `fire()` sends every ring, next to `notify.command`, to each Web Push subscription and to an
 optional ntfy topic. Web Push follows RFC 8030/8291/8292: one aes128gcm record (ECDH P-256, HKDF-SHA256,
 AES-128-GCM) carrying `{title, body, pane, env, kind, silent}`, and a 12-hour ES256 VAPID token. The VAPID key
