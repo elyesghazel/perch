@@ -9,6 +9,7 @@
 // daemon id of it: both names lead to the same daemon. A row without a
 // sign-in (an API key, an older CLI) stays its own, named by its environment.
 
+import { presetLabel } from "./model-choice.ts";
 import type { PaneMeta, ProviderUsage, UsageWindow } from "./protocol.ts";
 
 /** The providers with a ring of their own: outer and inner. */
@@ -118,9 +119,11 @@ export function usageRows(usage: ProviderUsage[], panes: PaneMeta[], now: number
     });
 }
 
-/** The provider's name, with the account's preset when there are several. */
+/** The provider's name, with the account's preset when there are several
+ * and it is not the provider's default one. */
 export function accountName(row: UsageRow, provider: string): string {
-  return row.suffix ? `${provider} (${row.suffix})` : provider;
+  const own = row.suffix ? presetLabel(row.provider, row.suffix) : "";
+  return own ? `${provider} (${own})` : provider;
 }
 
 /** The account's name, with its environments when there is more than one. */

@@ -171,11 +171,11 @@ test("colour follows the account, ordered by tokens ever; extras fold into Other
   assert.deepEqual(
     accounts.map((a) => [a.id, a.shade, a.suffix]),
     [
-      ["big", "claude-1", "personal, opus-fast, review"],
-      ["small", "claude-2", "work"],
-      ["third", "other", "default"],
-      ["cx", "codex-1", "default"],
-      ["cx2", "other", "codex-b"],
+      ["big", "claude-1", "Personal, Opus-fast, Review"],
+      ["small", "claude-2", "Work"],
+      ["third", "other", ""],
+      ["cx", "codex-1", ""],
+      ["cx2", "other", "B"],
     ],
   );
   // One account of a provider has no suffix.
