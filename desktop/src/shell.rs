@@ -134,6 +134,8 @@ struct State {
     login_next: Option<(usize, String)>,
     /// The accounts each environment's page reported last, this run only.
     usage: BTreeMap<usize, Vec<usage::Row>>,
+    /// The opaque numbers pages get for logins, this run only.
+    groups: usage::Groups,
 }
 
 /// Who asked for a switch.
@@ -242,12 +244,21 @@ impl Shell {
         View { list }
     }
 
-    /// Keep what the page of environment `at` reports and give it what the
-    /// others reported last, with whether they answer now.
-    fn swap_usage(&self, at: usize, rows: Vec<usage::Row>, now: Instant) -> usage::Shared {
+    /// Keep what the page of environment `at` reports at `wall` (Unix
+    /// seconds) and give it what the others reported last, matched with its
+    /// own accounts, with whether they answer now.
+    fn swap_usage(
+        &self,
+        at: usize,
+        rows: Vec<usage::Row>,
+        now: Instant,
+        wall: u64,
+    ) -> usage::Shared {
         let view = self.view(now);
-        let mut state = self.state();
-        state.usage.insert(at, usage::checked(rows));
+        let mut guard = self.state();
+        let state = &mut *guard;
+        state.usage.insert(at, usage::checked(rows, wall));
+        let mine = &state.usage[&at];
         let others = state
             .usage
             .iter()
@@ -260,7 +271,7 @@ impl Shell {
                         "online" | "offline" => entry.state,
                         _ => "unknown",
                     },
-                    rows: rows.clone(),
+                    rows: usage::seen(mine, rows, &mut state.groups),
                 })
             })
             .collect();
@@ -1110,7 +1121,12 @@ pub fn share_usage(
     rows: Vec<usage::Row>,
 ) -> Result<usage::Shared, String> {
     let at = shown_daemon(&app, window.label()).ok_or("not the window on screen")?;
-    Ok(app.state::<Shell>().swap_usage(at, rows, Instant::now()))
+    if rows.len() > usage::MAX_INPUT {
+        return Err("too many accounts".into());
+    }
+    Ok(app
+        .state::<Shell>()
+        .swap_usage(at, rows, Instant::now(), unix_now()))
 }
 
 fn page_may_switch(last: &mut Option<Instant>, now: Instant) -> bool {
@@ -1400,30 +1416,76 @@ mod tests {
             ],
             PathBuf::new(),
         );
-        let report = |account: &str| -> Vec<usage::Row> {
-            serde_json::from_value(serde_json::json!([{
-                "provider": "claude", "account": account, "label": "claude",
-                "windows": [{"kind": "five_hour", "used": 40, "resets_at": 2_000_000_000u64}],
-                "updated_at": 1_900_000_000u64,
+        let me = "ab".repeat(32);
+        let report =
+            |account: &str, identity: &str, used: u64, updated_at: u64| -> Vec<usage::Row> {
+                serde_json::from_value(serde_json::json!([{
+                "provider": "claude", "account": account, "label": "claude", "identity": identity,
+                "windows": [{"kind": "five_hour", "used": used, "resets_at": 1_900_010_000u64}],
+                "updated_at": updated_at,
             }]))
             .unwrap()
-        };
-        let now = Instant::now();
-        let first = shell.swap_usage(0, report("00000000000000aa"), now);
+            };
+        let (now, wall) = (Instant::now(), 1_900_000_000);
+        let first = shell.swap_usage(0, report("00000000000000aa", &me, 40, wall - 60), now, wall);
         assert_eq!(first.here, "pc");
         assert!(first.others.is_empty());
         shell.state().health.entry(0).or_default().online = Some(false);
-        let second = shell.swap_usage(1, report("00000000000000bb"), now);
+        let second = shell.swap_usage(1, report("00000000000000bb", &me, 10, wall - 30), now, wall);
         assert_eq!(second.here, "vps");
         assert_eq!(second.others.len(), 1);
         assert_eq!(second.others[0].name, "pc");
         assert_eq!(second.others[0].state, "offline");
-        assert_eq!(second.others[0].rows, report("00000000000000aa"));
+        // The same login: vps learns which of its own accounts it is, not
+        // pc's id or the hash.
+        let rows = serde_json::to_value(&second.others[0].rows).unwrap();
+        assert_eq!(rows[0]["mine"], "00000000000000bb");
+        assert_eq!(rows[0]["updated_at"], wall - 60);
+        let text = rows.to_string();
+        assert!(
+            !text.contains("00000000000000aa") && !text.contains(&me),
+            "{text}"
+        );
+
+        // A hostile page with a read from the far future and a reset years
+        // ahead: no newer than now, no reset past eight days, and it learns
+        // no other environment's account or sign-in.
+        let hostile = shell.swap_usage(
+            2,
+            report("00000000000000ee", &"ef".repeat(32), 100, (1 << 40) - 1),
+            now,
+            wall,
+        );
+        let text = serde_json::to_string(&hostile).unwrap();
+        for secret in ["00000000000000aa", "00000000000000bb", me.as_str()] {
+            assert!(!text.contains(secret), "{text}");
+        }
+        let seen = serde_json::to_value(shell.swap_usage(
+            0,
+            report("00000000000000aa", &me, 40, wall - 60),
+            now,
+            wall,
+        ))
+        .unwrap();
+        let spare = seen["others"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|o| o["name"] == "spare")
+            .unwrap();
+        assert_eq!(spare["rows"][0]["updated_at"], wall);
+        assert_eq!(
+            spare["rows"][0]["windows"][0]["resets_at"],
+            1_900_010_000u64
+        );
+        assert!(spare["rows"][0].get("mine").is_none());
+
         // A page with nothing to report clears its environment's rows.
-        shell.swap_usage(0, Vec::new(), now);
+        shell.swap_usage(0, Vec::new(), now, wall);
+        shell.swap_usage(2, Vec::new(), now, wall);
         assert!(
             shell
-                .swap_usage(2, Vec::new(), now)
+                .swap_usage(2, Vec::new(), now, wall)
                 .others
                 .iter()
                 .all(|o| o.name == "vps")

@@ -239,7 +239,7 @@ export function Usage({ rows, now, live, open, onOpen, onReset }: UsageProps) {
           )}
           {rows.map((row) => (
             <Row
-              key={`${row.remote ? row.from : ""}:${row.account ?? row.provider}`}
+              key={row.remote ? `group:${row.group}` : `:${row.account ?? row.provider}`}
               row={row}
               now={now}
               onUse={() => row.account && onOpen({ confirm: row.account })}

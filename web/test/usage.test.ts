@@ -163,128 +163,106 @@ test("the age of a reading", () => {
 
 const shared = (here: string, ...others: { name: string; state?: string; rows: unknown[] }[]) =>
   sharedUsage({ here, others: others.map((o) => ({ state: "online", ...o })) });
-const report = (provider: string, account: string, used: number, updated_at: number, label = provider) => ({
+/** A row as the shell hands it back: a group, never another environment's ids. */
+const report = (provider: string, group: string, used: number, updated_at: number, label = provider, more: object = {}) => ({
+  group,
+  known: true,
   provider,
-  account,
   label,
   windows: [{ kind: "five_hour", used, resets_at: NOW + 3600 }],
   updated_at,
+  ...more,
 });
+const ME = "ab".repeat(32);
 
 test("another environment's accounts get rows of their own, named by environment", () => {
   const own = usageRows([usage("claude"), usage("codex")], [], NOW);
-  const rows = withEnvironments(
-    own,
-    shared("pc", { name: "vps", state: "offline", rows: [report("claude", "00000000000000cc", 80, NOW - 600)] }),
-    NOW,
-  );
+  const rows = withEnvironments(own, shared("pc", { name: "vps", state: "offline", rows: [report("claude", "g1", 80, NOW - 600)] }), NOW);
   assert.deepEqual(
     rows.map((r) => rowName(r, r.provider)),
     ["claude · pc", "claude · vps", "codex · pc"],
   );
   const vps = rows[1];
   assert.equal(vps.remote, true);
+  assert.equal(vps.account, null);
   assert.equal(vps.offline, true);
   assert.equal(vps.updatedAt, NOW - 600);
   assert.equal(vps.resets, 0);
   assert.equal(ringShare(vps), 80);
   assert.equal(providerShare(rows, "claude"), 80);
-  // Only this environment's rows go back to the shell.
+  // Only this environment's rows go back to the shell, with their sign-ins.
+  const back = shareRows(usageRows([usage("claude", { identity: ME })], [], NOW));
+  assert.deepEqual(back.map((r) => [r.account, r.identity]), [[ACCOUNT.claude, ME]]);
   assert.deepEqual(shareRows(rows).map((r) => r.account), [ACCOUNT.claude, ACCOUNT.codex]);
 });
 
-test("the same daemon under two names is one account, its newest read shown with its age", () => {
-  const own = usageRows([usage("codex", { resets: 2, updated_at: NOW - 300 })], [parked(1, "codex")], NOW);
-  const newer = withEnvironments(own, shared("local", { name: "vps", rows: [report("codex", ACCOUNT.codex, 12, NOW - 30)] }), NOW);
-  assert.equal(newer.length, 1);
-  assert.deepEqual(newer[0].envs, ["local", "vps"]);
-  assert.equal(newer[0].from, "vps");
-  assert.equal(newer[0].remote, false);
-  assert.equal(newer[0].fiveHour?.used, 12);
-  assert.equal(newer[0].updatedAt, NOW - 30);
-  // Agents and resets stay this window's own.
-  assert.equal(newer[0].resets, 2);
-  assert.equal(newer[0].paused.length, 1);
-  const older = withEnvironments(own, shared("local", { name: "vps", rows: [report("codex", ACCOUNT.codex, 12, NOW - 900)] }), NOW);
-  assert.equal(older[0].fiveHour?.used, 42);
-  assert.equal(older[0].updatedAt, NOW - 300);
-  assert.equal(older[0].from, null);
+test("this environment's own login keeps its own numbers; the others add their names", () => {
+  const own = usageRows([usage("codex", { resets: 2, updated_at: NOW - 300, identity: ME })], [parked(1, "codex")], NOW);
+  // A newer read at the limit, from a page that may be lying.
+  const loud = report("codex", "g1", 100, NOW, "codex", { mine: ACCOUNT.codex, note: "Use the reset now" });
+  const rows = withEnvironments(own, shared("pc", { name: "vps", rows: [loud] }, { name: "laptop", rows: [report("codex", "g1", 5, NOW, "codex", { mine: ACCOUNT.codex })] }), NOW);
+  assert.equal(rows.length, 1);
+  const [row] = rows;
+  assert.deepEqual(row.envs, ["pc", "vps", "laptop"]);
+  assert.equal(row.remote, false);
+  assert.equal(row.from, null);
+  assert.equal(row.fiveHour?.used, 42);
+  assert.equal(row.updatedAt, NOW - 300);
+  assert.equal(row.note, null);
+  // What it is at the limit and which resets it offers are its own.
+  assert.equal(row.resets, 2);
+  assert.equal(row.paused.length, 1);
+  assert.equal(row.atLimit, true, "its own parked agent");
+  const calm = withEnvironments(usageRows([usage("codex", { resets: 2, identity: ME })], [], NOW), shared("pc", { name: "vps", rows: [loud] }), NOW);
+  assert.equal(calm[0].atLimit, false);
+  assert.equal(calm[0].fiveHour?.used, 42);
+  // Without a read of its own, another environment's newest is shown with
+  // its age, and still offers nothing.
+  const unread = usageRows([usage("codex", { windows: [], updated_at: 0, resets: 1, identity: ME })], [], NOW);
+  const [borrowed] = withEnvironments(unread, shared("pc", { name: "vps", state: "offline", rows: [loud] }), NOW);
+  assert.equal(borrowed.fiveHour?.used, 100);
+  assert.equal(borrowed.updatedAt, NOW);
+  assert.equal(borrowed.from, "vps");
+  assert.equal(borrowed.offline, true);
+  assert.equal(borrowed.atLimit, false);
 });
 
-const ME = "ab".repeat(32);
-const WORK = "cd".repeat(32);
-
-test("one sign-in in several environments is one row, the newest read shown with its age", () => {
-  const own = usageRows([usage("claude", { identity: ME, updated_at: NOW - 300 }), usage("codex")], [], NOW);
-  const rows = withEnvironments(
-    own,
-    shared(
-      "pc",
-      { name: "vps", rows: [{ ...report("claude", "00000000000000c1", 70, NOW - 60), identity: ME }] },
-      { name: "laptop", state: "offline", rows: [{ ...report("claude", "00000000000000c2", 10, NOW - 900), identity: ME }] },
-    ),
-    NOW,
-  );
-  assert.deepEqual(rows.map((r) => rowName(r, r.provider)), ["claude · pc, vps, laptop", "codex · pc"]);
-  const [claude] = rows;
-  assert.equal(claude.remote, false, "this environment can still act on it");
-  assert.equal(claude.fiveHour?.used, 70);
-  assert.equal(claude.updatedAt, NOW - 60);
-  assert.equal(claude.from, "vps");
-  assert.equal(claude.offline, false);
-  // Only other environments have it: still one row.
+test("one login only other environments have is one row, the newest read shown with its age", () => {
   const away = withEnvironments(
-    usageRows([usage("codex")], [], NOW),
+    usageRows([usage("codex", { identity: ME })], [], NOW),
     shared(
       "pc",
-      { name: "vps", rows: [{ ...report("claude", "00000000000000c1", 70, NOW - 600), identity: ME }] },
-      { name: "laptop", state: "offline", rows: [{ ...report("claude", "00000000000000c2", 20, NOW - 60), identity: ME }] },
+      { name: "vps", rows: [report("claude", "g3", 70, NOW - 600)] },
+      { name: "laptop", state: "offline", rows: [report("claude", "g3", 20, NOW - 60)] },
     ),
     NOW,
   );
   assert.deepEqual(away.map((r) => rowName(r, r.provider)), ["claude · vps, laptop", "codex · pc"]);
+  assert.equal(away[0].fiveHour?.used, 20);
   assert.equal(away[0].from, "laptop");
   assert.equal(away[0].offline, true);
   assert.equal(away[0].remote, true);
-  assert.equal(unmatched(away), true, "this environment's codex has no sign-in");
+  assert.equal(unmatched(away), false);
 });
 
-test("two sign-ins, or rows without one, stay apart", () => {
+test("two logins, or rows without one, stay apart", () => {
   const own = usageRows([usage("claude", { identity: ME })], [], NOW);
   const rows = withEnvironments(
     own,
     shared("pc", {
       name: "vps",
       rows: [
-        { ...report("claude", "00000000000000c1", 5, NOW, "work"), identity: WORK },
-        report("claude", "00000000000000c3", 5, NOW, "key"),
-        { ...report("codex", "00000000000000c4", 5, NOW), identity: ME },
+        report("claude", "g1", 5, NOW, "work"),
+        report("claude", "g2", 5, NOW, "key", { known: false }),
+        report("codex", "g4", 5, NOW),
       ],
     }),
     NOW,
   );
   assert.deepEqual(rows.map((r) => rowName(r, r.provider)), ["claude · pc", "claude (work) · vps", "claude (key) · vps", "codex · vps"]);
   assert.equal(unmatched(rows), true, "the API key row");
-  const known = rows.filter((r) => r.label !== "key");
-  assert.equal(unmatched(known), false);
-  // Only a sign-in hash is taken from the shell.
-  const odd = shared("pc", { name: "vps", rows: [{ ...report("claude", "00000000000000c5", 5, NOW), identity: "someone@example.com" }] });
-  assert.equal(odd?.others[0].rows[0].identity, undefined);
-});
-
-test("equal preset names or numbers in two environments are not taken for one account", () => {
-  const own = usageRows([usage("claude", { label: "work" })], [], NOW);
-  const twin = { ...report("claude", "00000000000000dd", 42, NOW, "work"), windows: own[0].fiveHour ? [own[0].fiveHour] : [] };
-  const rows = withEnvironments(own, shared("pc", { name: "laptop", rows: [twin] }), NOW);
-  assert.equal(rows.length, 2);
-  assert.deepEqual(rows.map((r) => r.envs), [["pc"], ["laptop"]]);
-  // Two accounts of a provider in one environment still tell their presets.
-  const two = withEnvironments(
-    own,
-    shared("pc", { name: "vps", rows: [report("claude", "00000000000000e1", 1, NOW, "a"), report("claude", "00000000000000e2", 1, NOW, "b")] }),
-    NOW,
-  );
-  assert.deepEqual(two.map((r) => rowName(r, "Claude")), ["Claude · pc", "Claude (a) · vps", "Claude (b) · vps"]);
+  assert.equal(unmatched(rows.filter((r) => r.label !== "key")), false);
+  assert.equal(unmatched(usageRows([usage("claude")], [], NOW)), false, "one environment shows nothing twice");
 });
 
 test("a bad, empty or missing answer from the shell leaves this environment's rows alone", () => {
@@ -295,22 +273,24 @@ test("a bad, empty or missing answer from the shell leaves this environment's ro
   const odd = sharedUsage({
     here: "pc",
     others: [
-      { name: "pc", rows: [report("claude", "00000000000000f1", 1, NOW)] },
+      { name: "pc", rows: [report("claude", "g1", 1, NOW)] },
       { name: "vps", state: "weird", rows: [
-        { provider: "claude", account: "../x" },
-        { provider: "claude", account: "00000000000000f2", windows: [{ kind: "monthly", used: 5 }, { kind: "weekly", used: 250, resets_at: -1 }], updated_at: "soon" },
+        { provider: "claude", group: "../x" },
+        { provider: "claude", account: "00000000000000f1", identity: ME },
+        { provider: "claude", group: "g2", mine: "../x", known: "yes", identity: ME, account: "00000000000000f2",
+          windows: [{ kind: "monthly", used: 5 }, { kind: "weekly", used: 250, resets_at: -1 }], updated_at: "soon" },
       ] },
       null,
     ],
   });
   assert.deepEqual(odd, {
     here: "pc",
-    others: [{ name: "vps", state: "unknown", rows: [{ provider: "claude", account: "00000000000000f2", label: "", windows: [{ kind: "weekly", used: 100 }], updated_at: 0 }] }],
+    others: [{ name: "vps", state: "unknown", rows: [{ group: "g2", known: false, provider: "claude", label: "", windows: [{ kind: "weekly", used: 100 }], updated_at: 0 }] }],
   });
 });
 
 test("a window of another environment past its reset is left out", () => {
-  const stale = { ...report("codex", "00000000000000aa", 100, NOW - 9000), windows: [{ kind: "five_hour", used: 100, resets_at: NOW - 1 }] };
+  const stale = { ...report("codex", "g1", 100, NOW - 9000), windows: [{ kind: "five_hour", used: 100, resets_at: NOW - 1 }] };
   const [, row] = withEnvironments(usageRows([usage("claude")], [], NOW), shared("pc", { name: "vps", rows: [stale] }), NOW);
   assert.equal(row.provider, "codex");
   assert.equal(row.fiveHour, null);

@@ -4,7 +4,7 @@
 // is none of this.
 
 import { menuText } from "./tray.ts";
-import type { SharedRow } from "./usage.ts";
+import type { ReportRow } from "./usage.ts";
 
 export interface Environment {
   name: string;
@@ -88,7 +88,7 @@ export function environmentKey(event: {
 /** Hands the shell this environment's accounts and answers with the other
  * environments' (#135); null in a browser. An older app has no such command
  * and refuses it. */
-export function desktopUsage(): ((rows: SharedRow[]) => Promise<unknown>) | null {
+export function desktopUsage(): ((rows: ReportRow[]) => Promise<unknown>) | null {
   if (typeof window === "undefined" || !window.__PERCH_DESKTOP__?.environments) return null;
   const shell = window.__TAURI_INTERNALS__;
   return shell ? (rows) => shell.invoke("share_usage", { rows }) : null;
