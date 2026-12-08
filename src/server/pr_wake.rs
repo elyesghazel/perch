@@ -56,8 +56,6 @@ const MAX_MESSAGE: usize = 16 << 10;
 const WRITE: &[&str] = &["admin", "maintain", "write"];
 /// Most authors whose permission one poll looks up.
 const MAX_AUTHOR_CHECKS: usize = 20;
-/// Longest piece of waiting text a client is shown.
-const MAX_PREVIEW: usize = 600;
 /// The tools that run shell commands, by provider.
 const SHELL_TOOLS: &[&str] = &["Bash", "shell", "execute"];
 /// A comment by the daemon's account this close to a turn of the thread is
@@ -107,6 +105,10 @@ pub struct PrLink {
     /// the next idle moment, if the thread still runs in it.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub send_in: Option<String>,
+    /// The events that were waiting, and shown, when a person asked: only
+    /// those go, not what came after.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub send_keys: Vec<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub error: Option<String>,
     #[serde(skip)]
@@ -273,20 +275,20 @@ fn creates_pr(event: &Value) -> bool {
     if !SHELL_TOOLS.contains(&name) {
         return false;
     }
-    let command = match &event["input"]["command"] {
-        Value::String(c) => c.clone(),
-        Value::Array(parts) => parts
-            .iter()
-            .map(|p| p.as_str().unwrap_or(""))
-            .collect::<Vec<_>>()
-            .join(" "),
-        _ => return false,
-    };
-    let command = command.trim();
-    let words: Vec<&str> = command.split_whitespace().collect();
-    words.len() >= 3
-        && words[..3] == ["gh", "pr", "create"]
-        && !command.contains(|c: char| ";&|`$()<>\n\r".contains(c))
+    match &event["input"]["command"] {
+        Value::String(c) => command::creates_pr(c),
+        // An argv: run as is, or a shell given one script.
+        Value::Array(parts) => {
+            let argv: Option<Vec<&str>> = parts.iter().map(Value::as_str).collect();
+            argv.is_some_and(|argv| match argv.as_slice() {
+                [shell, "-c" | "-lc", script] if command::is_shell(shell) => {
+                    command::creates_pr(script)
+                }
+                argv => argv.len() >= 3 && argv[..3] == ["gh", "pr", "create"],
+            })
+        }
+        _ => false,
+    }
 }
 
 /// A GitHub login perch may put in an API path. Bots never count.
@@ -458,6 +460,7 @@ impl Server {
         action: PrAction,
         confirm: bool,
         seen_mode: Option<String>,
+        seen_events: Vec<String>,
     ) -> Result<(), String> {
         let (repo, number) =
             parse_pr(pr).ok_or("name a pull request: its github.com URL or owner/repo#number")?;
@@ -530,10 +533,25 @@ impl Server {
                         ));
                     }
                     same_mode()?;
+                    if seen_events.is_empty() {
+                        return Err("name the waiting events you read".into());
+                    }
+                }
+                // What the person saw; from a client that showed nothing (a
+                // thread that asks anyway), what waits now.
+                let keys: Vec<String> = link
+                    .pending
+                    .iter()
+                    .map(|e| e.key.clone())
+                    .filter(|k| seen_events.is_empty() || seen_events.contains(k))
+                    .collect();
+                if keys.is_empty() {
+                    return Err("what you saw was sent already".into());
                 }
                 // Only in this mode: switched to another before it goes, it
                 // waits again.
                 link.send_in = Some(mode);
+                link.send_keys = keys;
             }
             PrAction::AllowElevated => {
                 let link = &mut links[index.ok_or_else(missing)?];
@@ -950,8 +968,11 @@ impl Server {
                 continue;
             }
             // "Send now" holds for the mode it was clicked in only.
-            if link.send_in.as_deref().is_some_and(|m| m != mode) {
+            if link.send_in.as_deref().is_some_and(|m| m != mode)
+                || !link.pending.iter().any(|e| link.send_keys.contains(&e.key))
+            {
                 link.send_in = None;
+                link.send_keys.clear();
             }
             let forced = link.send_in.is_some();
             if !forced && now < link.last_event_ms + SETTLE_MS {
@@ -993,7 +1014,7 @@ impl Server {
                 }
                 continue;
             }
-            send = Some((link.repo.clone(), link.number));
+            send = Some((link.repo.clone(), link.number, forced));
             break;
         }
         if let Some(text) = notice {
@@ -1004,7 +1025,7 @@ impl Server {
             );
             self.publish_state();
         }
-        let Some((repo, number)) = send else {
+        let Some((repo, number, forced)) = send else {
             return;
         };
         let Ok(nonce) = nonce() else {
@@ -1021,7 +1042,16 @@ impl Server {
         else {
             return;
         };
-        let text = message(link, &nonce);
+        // Sent by hand: only what the person saw. What doesn't fit the
+        // message keeps waiting, as the preview marked it.
+        let mut batch: Vec<PrEvent> = link
+            .pending
+            .iter()
+            .filter(|e| !forced || link.send_keys.contains(&e.key))
+            .cloned()
+            .collect();
+        batch.truncate(fitting(link, &batch));
+        let text = message_of(link, &batch, &nonce);
         match self.send_prompt(pane, &text) {
             Ok(()) => {
                 if let Ok(agent) = self.agent_mut(pane)
@@ -1031,10 +1061,12 @@ impl Server {
                         .iter_mut()
                         .find(|l| l.named(&repo, number))
                 {
-                    link.pending.clear();
+                    link.pending
+                        .retain(|e| !batch.iter().any(|b| b.key == e.key));
                     link.dropped = 0;
                     link.held = None;
                     link.send_in = None;
+                    link.send_keys.clear();
                     link.wakes.push(now);
                 }
             }
@@ -1047,6 +1079,7 @@ impl Server {
                         .find(|l| l.named(&repo, number))
                 {
                     link.send_in = None;
+                    link.send_keys.clear();
                     link.held = Some(clean(&error, 300));
                 }
             }
@@ -1063,7 +1096,13 @@ fn nonce() -> Result<String, String> {
 }
 
 /// The message a batch sends. Everything from GitHub is inside the fence.
+#[cfg(test)]
 pub fn message(link: &PrLink, nonce: &str) -> String {
+    message_of(link, &link.pending, nonce)
+}
+
+/// The message for `events` of `link`.
+fn message_of(link: &PrLink, events: &[PrEvent], nonce: &str) -> String {
     let open = format!("<external-{nonce}>");
     let close = format!("</external-{nonce}>");
     let mut out = format!(
@@ -1081,53 +1120,14 @@ pub fn message(link: &PrLink, nonce: &str) -> String {
             link.dropped
         ));
     }
-    for event in &link.pending {
-        let fenced = |text: &str| format!("{open}{text}{close}");
-        let line = match event.kind.as_str() {
-            "comment" => format!("- Comment by {}", fenced(&one_line(&event.author, 60))),
-            "review" => format!(
-                "- Review by {}: {}",
-                fenced(&one_line(&event.author, 60)),
-                fenced(&one_line(&event.state, 40))
-            ),
-            "review_comment" => format!(
-                "- Review comment by {} on {}",
-                fenced(&one_line(&event.author, 60)),
-                fenced(&one_line(&event.state, 200))
-            ),
-            "ci" if event.state == "passed" => {
-                format!("- CI passed on {}", one_line(&event.author, 12))
-            }
-            "ci" if event.body.is_empty() => format!(
-                "- CI failed on {}: {} failed checks (their names are left out: the commit comes \
-                 from a fork)",
-                one_line(&event.author, 12),
-                event.count
-            ),
-            "ci" => format!(
-                "- CI failed on {}: {}",
-                one_line(&event.author, 12),
-                fenced(&one_line(&event.body, 400))
-            ),
-            "conflict" => format!(
-                "- The branch now conflicts with the base branch (head {})",
-                one_line(&event.author, 12)
-            ),
-            "merged" => "- Merged. Watching has ended.".into(),
-            "closed" => "- Closed without merging. Watching has ended.".into(),
-            _ => continue,
+    let fence = |text: &str| format!("{open}{text}{close}");
+    let block = |body: &str| format!("\n{open}\n{body}\n{close}");
+    for event in events {
+        let Some(piece) = event_text(event, &fence, &block) else {
+            continue;
         };
         out.push('\n');
-        out.push_str(&line);
-        if !event.url.is_empty() {
-            out.push_str(&format!(" {}", fenced(&one_line(&event.url, 300))));
-        }
-        let body = clean(&event.body, MAX_BODY);
-        if matches!(event.kind.as_str(), "comment" | "review" | "review_comment")
-            && !body.is_empty()
-        {
-            out.push_str(&format!("\n{open}\n{body}\n{close}"));
-        }
+        out.push_str(&piece);
         if out.len() > MAX_MESSAGE - 200 {
             out.push_str("\n\nThe rest was left out; look at the pull request for it.");
             break;
@@ -1135,6 +1135,82 @@ pub fn message(link: &PrLink, nonce: &str) -> String {
         out.push('\n');
     }
     out
+}
+
+/// How many of `events` the message holds; the rest is left out of it.
+fn fitting(link: &PrLink, events: &[PrEvent]) -> usize {
+    // A nonce as long as a real one: the fences count.
+    let text = message_of(link, events, "0000000000000000");
+    if !text.ends_with("look at the pull request for it.") {
+        return events.len();
+    }
+    let open = "<external-0000000000000000>";
+    let close = "</external-0000000000000000>";
+    let fence = |t: &str| format!("{open}{t}{close}");
+    let block = |b: &str| format!("\n{open}\n{b}\n{close}");
+    let mut len = message_of(link, &[], "0000000000000000").len();
+    for (i, event) in events.iter().enumerate() {
+        let Some(piece) = event_text(event, &fence, &block) else {
+            continue;
+        };
+        len += 1 + piece.len();
+        if len > MAX_MESSAGE - 200 {
+            return i + 1;
+        }
+        len += 1;
+    }
+    events.len()
+}
+
+/// One event as the message puts it: `fence` wraps GitHub text in a line,
+/// `block` a body.
+fn event_text(
+    event: &PrEvent,
+    fence: &dyn Fn(&str) -> String,
+    block: &dyn Fn(&str) -> String,
+) -> Option<String> {
+    let mut out = match event.kind.as_str() {
+        "comment" => format!("- Comment by {}", fence(&one_line(&event.author, 60))),
+        "review" => format!(
+            "- Review by {}: {}",
+            fence(&one_line(&event.author, 60)),
+            fence(&one_line(&event.state, 40))
+        ),
+        "review_comment" => format!(
+            "- Review comment by {} on {}",
+            fence(&one_line(&event.author, 60)),
+            fence(&one_line(&event.state, 200))
+        ),
+        "ci" if event.state == "passed" => {
+            format!("- CI passed on {}", one_line(&event.author, 12))
+        }
+        "ci" if event.body.is_empty() => format!(
+            "- CI failed on {}: {} failed checks (their names are left out: the commit comes \
+             from a fork)",
+            one_line(&event.author, 12),
+            event.count
+        ),
+        "ci" => format!(
+            "- CI failed on {}: {}",
+            one_line(&event.author, 12),
+            fence(&one_line(&event.body, 400))
+        ),
+        "conflict" => format!(
+            "- The branch now conflicts with the base branch (head {})",
+            one_line(&event.author, 12)
+        ),
+        "merged" => "- Merged. Watching has ended.".into(),
+        "closed" => "- Closed without merging. Watching has ended.".into(),
+        _ => return None,
+    };
+    if !event.url.is_empty() {
+        out.push_str(&format!(" {}", fence(&one_line(&event.url, 300))));
+    }
+    let body = clean(&event.body, MAX_BODY);
+    if matches!(event.kind.as_str(), "comment" | "review" | "review_comment") && !body.is_empty() {
+        out.push_str(&block(&body));
+    }
+    Some(out)
 }
 
 #[cfg(test)]

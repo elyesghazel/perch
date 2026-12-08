@@ -1260,10 +1260,11 @@ ID or revision. Both commands reject unknown JSON fields. New webhook secrets ap
   started by a schedule or watcher, and threads without a folder, never link on their own. Before the first
   fetch, the daemon checks that one of the folder's git remotes names the repository; if none does (or there
   is no folder), the link is dropped with a notice and nothing is fetched. A person can link one by hand
-  ("Watch a pull request" in the thread menu). `cmd{op:"pr_watch", pane, pr, action, confirm?, mode?}`
+  ("Watch a pull request" in the thread menu). `cmd{op:"pr_watch", pane, pr, action, confirm?, mode?, events?}`
   links, unlinks, stops, resumes, sends what waits now (`deliver`), or allows and denies wakes in an
   unattended mode (Auto, Accept edits, Bypass). In such a mode `deliver` and `allow_elevated` need
-  `confirm` and `mode`, the mode the person saw, and are refused if the thread runs in another. It is a command (view devices
+  `confirm` and `mode`, the mode the person saw, and are refused if the thread runs in another;
+  `deliver` there also needs `events`, the keys of the waiting events the confirm showed. It is a command (view devices
   refused), refused from inside a pane, and has no request, CLI or MCP/connector tool. A thread links at
   most 8. Links live with the thread's links in the agent store, so they survive a restart.
 - **Poll.** Each watched pull request is polled every 120 s through `[watchers] gh` (`gh api`): the pull
@@ -1285,11 +1286,13 @@ ID or revision. Both commands reject unknown JSON fields. New webhook secrets ap
   are counted). A pull request wakes its thread at most 12 times in 24 hours; then events wait for a person.
 - **Modes.** A thread in Auto, Accept edits or Bypass keeps its mode: nothing here changes a mode. Its events
   wait, with a notice and a row above the message box, until a person sends them ("Send now", which there
-  opens a confirm showing the waiting text) or allows wakes in that mode with a confirm saying that outside
+  opens a confirm showing each waiting event exactly as the message carries it, bodies in full, and marking
+  those past the 16 KiB a message holds, which keep waiting) or allows wakes in that mode with a confirm saying that outside
   text then reaches an agent that doesn't ask. The allowance names the mode, so a thread switched from Auto
   to Bypass (or back) waits again. Comments by the daemon's account outside every thread's work wait for a
   person even then: another thread could have written them. "Send now" holds only for the mode it was
-  clicked in: if the thread is switched before the batch goes, it waits again.
+  clicked in: if the thread is switched before the batch goes, it waits again. It sends only the events it
+  named (`send_keys` on the link): what arrives after the click, the account's own comments too, waits.
 
 ### Remote MCP connector (#39)
 

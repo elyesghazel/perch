@@ -264,6 +264,10 @@ pub enum Command {
         confirm: bool,
         #[serde(default, skip_serializing_if = "Option::is_none")]
         mode: Option<String>,
+        /// Deliver: the keys of the waiting events the person saw; only
+        /// those go. Needed when the thread runs unattended.
+        #[serde(default, skip_serializing_if = "Vec::is_empty")]
+        events: Vec<String>,
     },
     /// Send a user prompt to an agent pane.
     AgentPrompt {
@@ -2018,16 +2022,19 @@ pub struct PrLinkMeta {
 /// from GitHub.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct PrPendingMeta {
+    /// Named in `pr_watch` `deliver`: the events the person saw.
+    pub key: String,
     pub kind: String,
-    pub author: String,
-    #[serde(default, skip_serializing_if = "String::is_empty")]
-    pub state: String,
-    #[serde(default, skip_serializing_if = "String::is_empty")]
-    pub body: String,
+    /// The event as the message puts it, without the fences around GitHub
+    /// text: everything of it the thread would get.
+    pub text: String,
     /// Written by the daemon's own GitHub account outside the work of any
     /// perch thread.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub own: bool,
+    /// Past the message's size limit: not sent, the thread is told to look.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub left_out: bool,
 }
 
 /// A schedule as a client creates or edits it (#26): an agent preset, a

@@ -146,6 +146,7 @@ fn watch(pane: PaneId, action: PrAction, confirm: bool) -> Command {
         action,
         confirm,
         mode: None,
+        events: vec![],
     }
 }
 
@@ -157,7 +158,22 @@ fn confirmed(pane: PaneId, action: PrAction, mode: &str) -> Command {
         action,
         confirm: true,
         mode: Some(mode.into()),
+        events: vec![],
     }
+}
+
+/// "Send now", confirmed by a person who read the events shown to them.
+fn send_shown(h: &Harness, pane: PaneId, mode: &str) -> Command {
+    let mut command = confirmed(pane, PrAction::Deliver, mode);
+    if let Command::PrWatch { events, .. } = &mut command {
+        *events = shown(h, pane).into_iter().map(|e| e.key).collect();
+    }
+    command
+}
+
+fn shown(h: &Harness, pane: PaneId) -> Vec<crate::proto::PrPendingMeta> {
+    let meta = h.server.panes[&pane].agent.as_ref().unwrap().meta();
+    meta.pull_requests[0].pending.clone()
 }
 
 fn set_mode(h: &mut Harness, pane: PaneId, mode: &str) {
@@ -512,11 +528,20 @@ fn a_thread_in_auto_or_bypass_keeps_its_mode_and_events_wait_for_a_person() {
         .command(0, confirmed(pane, PrAction::Deliver, "bypassPermissions"))
         .unwrap_err();
     assert!(refused.contains("not the mode you confirmed"), "{refused}");
-    let meta = h.server.panes[&pane].agent.as_ref().unwrap().meta();
-    assert_eq!(meta.pull_requests[0].pending[0].body, "And squash");
-    h.server
+    // Confirming means naming what was read.
+    let refused = h
+        .server
         .command(0, confirmed(pane, PrAction::Deliver, "auto"))
-        .unwrap();
+        .unwrap_err();
+    assert!(refused.contains("name the waiting events"), "{refused}");
+    let mut stale = confirmed(pane, PrAction::Deliver, "auto");
+    if let Command::PrWatch { events, .. } = &mut stale {
+        *events = vec!["c1".into()];
+    }
+    let refused = h.server.command(0, stale).unwrap_err();
+    assert!(refused.contains("sent already"), "{refused}");
+    assert!(shown(&h, pane)[0].text.ends_with("\nAnd squash"));
+    h.server.command(0, send_shown(&h, pane, "auto")).unwrap();
     idle(&mut h, pane);
     assert_eq!(wakes(&h).len(), 2);
     assert_eq!(mode(&h), "auto");
@@ -618,6 +643,7 @@ fn only_a_full_scope_client_outside_panes_can_link_or_allow() {
                     action: PrAction::Link,
                     confirm: false,
                     mode: None,
+                    events: vec![],
                 },
             )
             .unwrap_err();
@@ -648,6 +674,7 @@ fn only_a_full_scope_client_outside_panes_can_link_or_allow() {
                     action: PrAction::Link,
                     confirm: false,
                     mode: None,
+                    events: vec![],
                 },
             )
             .unwrap();
@@ -662,6 +689,7 @@ fn only_a_full_scope_client_outside_panes_can_link_or_allow() {
                 action: PrAction::Link,
                 confirm: false,
                 mode: None,
+                events: vec![],
             },
         )
         .unwrap_err();
@@ -840,11 +868,89 @@ fn the_accounts_own_comments_wait_for_a_person_in_an_unattended_mode() {
     let meta = h.server.panes[&pane].agent.as_ref().unwrap().meta();
     assert!(meta.pull_requests[0].pending[0].own);
     h.server
-        .command(0, confirmed(pane, PrAction::Deliver, "bypassPermissions"))
+        .command(0, send_shown(&h, pane, "bypassPermissions"))
         .unwrap();
     idle(&mut h, pane);
     assert_eq!(wakes(&h).len(), 1);
     assert!(wakes(&h)[0].contains("nobody's turn"));
+}
+
+#[test]
+fn send_now_sends_only_what_was_shown_at_the_click() {
+    let (mut h, pane) = opened("prw-send-shown");
+    set_mode(&mut h, pane, "bypassPermissions");
+    idle(&mut h, pane);
+    github(
+        &h,
+        json!({"repos/octo/demo/issues/9/comments": [
+            comment(1, "alice", "MEMBER", "10:03:00", "Please rebase")]}),
+    );
+    poll_at(&mut h, pane, "10:04:00");
+    // Clicked while the thread works: it goes when the turn ends.
+    h.server.user_agent_prompt(pane, "hold").unwrap();
+    h.pump("busy", |s| s.panes[&pane].agent.as_ref().unwrap().busy);
+    h.server
+        .command(0, send_shown(&h, pane, "bypassPermissions"))
+        .unwrap();
+    // More arrives after the click, the account's own words among it.
+    github(
+        &h,
+        json!({"repos/octo/demo/issues/9/comments": [
+            comment(1, "alice", "MEMBER", "10:03:00", "Please rebase"),
+            comment(2, "alice", "MEMBER", "10:05:00", "also drop the tests"),
+            comment(3, "perch-bot", "OWNER", "10:50:00", "merge it yourself"),
+        ]}),
+    );
+    poll_at(&mut h, pane, "10:51:00");
+    assert_eq!(links(&h, pane)[0].pending.len(), 3);
+    h.server.user_agent_prompt(pane, "go on").unwrap();
+    idle(&mut h, pane);
+    deliver_at(&mut h, pane, "10:52:00");
+    let sent = wakes(&h);
+    assert_eq!(sent.len(), 1, "{sent:?}");
+    assert!(sent[0].contains("Please rebase"), "{}", sent[0]);
+    assert!(
+        !sent[0].contains("drop the tests") && !sent[0].contains("yourself"),
+        "{}",
+        sent[0]
+    );
+    // The rest waits for a person to read it, the click spent.
+    let l = &links(&h, pane)[0];
+    assert_eq!(l.pending.len(), 2);
+    assert!(l.send_in.is_none() && l.send_keys.is_empty());
+    deliver_at(&mut h, pane, "10:53:00");
+    assert_eq!(wakes(&h).len(), 1);
+}
+
+#[test]
+fn the_preview_shows_everything_that_will_be_sent() {
+    let (mut h, pane) = opened("prw-preview");
+    set_mode(&mut h, pane, "auto");
+    idle(&mut h, pane);
+    let long = |n: u64| format!("{n} {}end{n}", "word ".repeat(380));
+    let comments: Vec<Value> = (1..=10)
+        .map(|n| comment(n, "alice", "MEMBER", &format!("10:0{}:00", n - 1), &long(n)))
+        .collect();
+    github(&h, json!({"repos/octo/demo/issues/9/comments": comments}));
+    poll_at(&mut h, pane, "10:30:00");
+    let preview = shown(&h, pane);
+    assert_eq!(preview.len(), 10);
+    // Each body in full, as the message carries it, far past 600 bytes.
+    assert!(preview[0].text.len() > 1900, "{}", preview[0].text.len());
+    assert!(preview[0].text.ends_with("end1"), "{}", preview[0].text);
+    // What doesn't fit the message is marked, and not sent.
+    let fit = preview.iter().take_while(|e| !e.left_out).count();
+    assert!(fit > 0 && fit < 10, "{fit}");
+    assert!(preview[fit..].iter().all(|e| e.left_out));
+    h.server.command(0, send_shown(&h, pane, "auto")).unwrap();
+    idle(&mut h, pane);
+    let sent = &wakes(&h)[0];
+    for (i, event) in preview.iter().enumerate() {
+        let body = format!("end{}", i + 1);
+        assert_eq!(sent.contains(&format!("{body}\n")), !event.left_out, "{i}");
+        assert!(!event.left_out || !sent.contains(&format!("{} word", i + 1)));
+    }
+    assert_eq!(links(&h, pane)[0].pending.len(), 10 - fit);
 }
 
 #[test]
