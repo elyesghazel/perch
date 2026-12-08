@@ -22,3 +22,10 @@ test("only changed text is sent, and empty text unsets the key", () => {
   assert.equal(textChange("  ", "m"), null);
   assert.equal(textChange("", null), undefined);
 });
+
+test("a dropped key is reported so the screen can say so", () => {
+  const got = readSettings({ Ok: { ok: true, values: {}, key_dropped: true } });
+  assert.ok(!("error" in got) && got.keyDropped);
+  const plain = readSettings({ Ok: { ok: true, values: {} } });
+  assert.ok(!("error" in plain) && !plain.keyDropped);
+});

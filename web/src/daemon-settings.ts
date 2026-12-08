@@ -17,12 +17,14 @@ export interface DaemonSettings {
   presets: string[];
   /** What keeps the small model from working, if anything. */
   small_model_problem: string | null;
+  /** The last change moved the small model to another endpoint, so its key was dropped. */
+  keyDropped: boolean;
 }
 
 /** The reply to `settings` or `settings_set`, or why there is none. */
 export function readSettings(result: ReplyResult): DaemonSettings | { error: string } {
   if ("Err" in result) return { error: result.Err };
-  const body = result.Ok as Partial<DaemonSettings> & { ok?: boolean; error?: string } | null;
+  const body = result.Ok as Partial<DaemonSettings> & { ok?: boolean; error?: string; key_dropped?: boolean } | null;
   if (body?.ok !== true) return { error: body?.error ?? "perch did not answer" };
   if (!body.values || typeof body.values !== "object") {
     return { error: "Update the daemon to change these settings here." };
@@ -32,6 +34,7 @@ export function readSettings(result: ReplyResult): DaemonSettings | { error: str
     restart: Array.isArray(body.restart) ? body.restart : [],
     presets: Array.isArray(body.presets) ? body.presets : [],
     small_model_problem: typeof body.small_model_problem === "string" ? body.small_model_problem : null,
+    keyDropped: body.key_dropped === true,
   };
 }
 

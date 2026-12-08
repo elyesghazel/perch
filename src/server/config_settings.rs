@@ -130,12 +130,15 @@ impl Server {
 
     /// `settings_set` (#173): change keys in config.toml in place, comments
     /// and unknown keys kept, then in the running daemon where they are read
-    /// live. All or nothing: one bad value changes nothing.
-    pub(super) fn settings_set(&mut self, changes: BTreeMap<String, Value>) -> Result<()> {
+    /// live. All or nothing: one bad value changes nothing. Returns whether
+    /// the stored API key was dropped because the endpoint changed.
+    pub(super) fn settings_set(&mut self, changes: BTreeMap<String, Value>) -> Result<bool> {
         ensure!(!changes.is_empty(), "nothing to change");
         ensure!(changes.len() <= SPECS.len() + 1, "too many changes");
         let _config = crate::config::config_write_lock(&self.config_file)?;
         let mut cfg = self.read_config_file()?;
+        let endpoint = |c: &Config| (c.small_model.provider, c.small_model.base_url.clone());
+        let endpoint_before = endpoint(&cfg);
         let mut edits: Vec<(&str, Option<toml_edit::Value>)> = Vec::new();
         let mut api_key = None;
         for (key, value) in changes {
@@ -150,6 +153,15 @@ impl Server {
             edits.push((spec.key, toml_value(&value)));
             assign(&mut cfg, spec.key, value)?;
         }
+        // A key belongs to the endpoint it was given for: a new provider or
+        // base URL without a new key in the same change drops the stored one,
+        // so it is never sent to a host it wasn't meant for.
+        let dropped = api_key.is_none()
+            && endpoint(&cfg) != endpoint_before
+            && cfg.small_model.api_key_file.is_some();
+        if dropped {
+            api_key = Some(None);
+        }
         let key_file = self.key_file();
         if let Some(key) = &api_key {
             let path = key_file.display().to_string();
@@ -158,17 +170,33 @@ impl Server {
                 key.as_ref().map(|_| path.as_str().into()),
             ));
         }
-        // The key file first: config.toml never points at a missing key.
-        match &api_key {
+        // A new key is staged next to the old one and swapped in only once
+        // config.toml is saved, so a failed save changes neither.
+        let staged = match &api_key {
             Some(Some(key)) => {
-                super::remote_access::write_private(&key_file, &format!("{key}\n"))?;
+                let staged = key_file.with_extension(format!("key.{}.new", std::process::id()));
+                crate::config::write_atomic(&staged, &format!("{key}\n"), true)?;
+                Some(staged)
             }
-            Some(None) => {
+            _ => None,
+        };
+        let saved = match crate::config::edit_file(&self.config_file, &edits) {
+            Ok(saved) => saved,
+            Err(error) => {
+                if let Some(staged) = &staged {
+                    let _ = std::fs::remove_file(staged);
+                }
+                return Err(error);
+            }
+        };
+        match (&api_key, &staged) {
+            (Some(Some(_)), Some(staged)) => std::fs::rename(staged, &key_file)
+                .with_context(|| format!("saving {}", key_file.display()))?,
+            (Some(None), _) => {
                 let _ = std::fs::remove_file(&key_file);
             }
-            None => {}
+            _ => {}
         }
-        let saved = crate::config::edit_file(&self.config_file, &edits)?;
         for (key, _) in &edits {
             if SPECS.iter().any(|s| s.key == *key && s.live) {
                 copy(key, &saved, &mut self.cfg);
@@ -179,7 +207,7 @@ impl Server {
         }
         self.apply_continue_at();
         self.publish_state();
-        Ok(())
+        Ok(dropped)
     }
 
     fn key_file(&self) -> PathBuf {
@@ -382,6 +410,87 @@ mod tests {
         assert_eq!(reply["values"][API_KEY], "none", "{reply}");
         assert!(!key.exists());
         assert_eq!(h.server.cfg.small_model.api_key_file, None);
+    }
+
+    #[test]
+    fn a_new_endpoint_drops_the_stored_key_unless_one_comes_with_it() {
+        let mut h = harness("settings-endpoint");
+        let key = h.server.config_file.with_file_name(KEY_FILE);
+        let first = json!({"small_model.provider": "anthropic", "small_model.model": "m",
+                           "small_model.api_key": "sk-test-ONE"});
+        assert_eq!(set(&mut h, first)["ok"], true);
+        // Another model on the same endpoint keeps it.
+        let reply = set(&mut h, json!({"small_model.model": "n"}));
+        assert_eq!(reply["values"][API_KEY], "set", "{reply}");
+        assert_eq!(reply.get("key_dropped"), None);
+        // Another provider without a key drops it: it was given for Anthropic.
+        let reply = set(&mut h, json!({"small_model.provider": "openai"}));
+        assert_eq!(reply["key_dropped"], true, "{reply}");
+        assert_eq!(reply["values"][API_KEY], "none", "{reply}");
+        assert!(!key.exists());
+        assert_eq!(h.server.cfg.small_model.api_key_file, None);
+        // A new key in the same change is kept.
+        set(&mut h, json!({"small_model.api_key": "sk-test-TWO"}));
+        let reply = set(
+            &mut h,
+            json!({"small_model.provider": "compatible",
+                   "small_model.base_url": "https://llm.example.com/v1",
+                   "small_model.api_key": "sk-test-THREE"}),
+        );
+        assert_eq!(reply.get("key_dropped"), None, "{reply}");
+        assert_eq!(fs::read_to_string(&key).unwrap(), "sk-test-THREE\n");
+        // A new base URL alone drops it again.
+        let reply = set(
+            &mut h,
+            json!({"small_model.base_url": "https://other.example.com/v1"}),
+        );
+        assert_eq!(reply["key_dropped"], true, "{reply}");
+        assert!(!key.exists());
+    }
+
+    #[test]
+    fn a_linked_config_stays_a_link_and_a_failed_save_keeps_the_old_key() {
+        let mut h = harness("settings-link");
+        let dir = h.server.config_file.parent().unwrap().to_path_buf();
+        let dotfiles = dir.join("dotfiles");
+        fs::create_dir_all(&dotfiles).unwrap();
+        let real = dotfiles.join("config.toml");
+        fs::write(&real, HAND_WRITTEN).unwrap();
+        fs::remove_file(&h.server.config_file).unwrap();
+        std::os::unix::fs::symlink(&real, &h.server.config_file).unwrap();
+        let reply = set(
+            &mut h,
+            json!({"small_model.provider": "anthropic", "small_model.model": "m",
+                   "small_model.api_key": "sk-test-OLD"}),
+        );
+        assert_eq!(reply["ok"], true, "{reply}");
+        let meta = fs::symlink_metadata(&h.server.config_file).unwrap();
+        assert!(meta.file_type().is_symlink(), "config.toml was replaced");
+        let text = fs::read_to_string(&real).unwrap();
+        assert!(
+            text.contains("# my perch config") && text.contains("model = \"m\""),
+            "{text}"
+        );
+
+        // The linked file's folder can't be written: the save fails, and the
+        // key file and config.toml are both as they were.
+        fs::set_permissions(&dotfiles, fs::Permissions::from_mode(0o500)).unwrap();
+        if fs::write(dotfiles.join("probe"), "").is_ok() {
+            fs::set_permissions(&dotfiles, fs::Permissions::from_mode(0o700)).unwrap();
+            return; // root ignores the mode; nothing to show
+        }
+        let reply = set(&mut h, json!({"small_model.api_key": "sk-test-NEW"}));
+        fs::set_permissions(&dotfiles, fs::Permissions::from_mode(0o700)).unwrap();
+        assert_eq!(reply["ok"], false, "{reply}");
+        let key = h.server.config_file.with_file_name(KEY_FILE);
+        assert_eq!(fs::read_to_string(&key).unwrap(), "sk-test-OLD\n");
+        assert_eq!(fs::read_to_string(&real).unwrap(), text);
+        let left: Vec<_> = fs::read_dir(&dir)
+            .unwrap()
+            .filter_map(|e| e.ok()?.file_name().into_string().ok())
+            .filter(|n| n.ends_with(".new") || n.ends_with(".tmp"))
+            .collect();
+        assert!(left.is_empty(), "{left:?}");
     }
 
     #[test]

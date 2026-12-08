@@ -125,7 +125,11 @@ export function SmallModelSettings({ request, live }: { request: Ask; live: bool
       title="Small model"
       note="A fast text model for thread titles and Git suggestions. Only the text it names goes to it."
     >
-      <SettingRow label="Provider" help="where requests go" htmlFor={ids.provider}>
+      <SettingRow
+        label="Provider"
+        help={keyState === "set" || keyState === "file" ? "where requests go; changing it removes the saved key" : "where requests go"}
+        htmlFor={ids.provider}
+      >
         <Select
           id={ids.provider}
           value={provider}
@@ -154,7 +158,13 @@ export function SmallModelSettings({ request, live }: { request: Ask; live: bool
         />
       </SettingRow>
       {compatible && (
-        <SettingRow label="Base URL" help="HTTPS, or plain HTTP to 127.0.0.1 or [::1]" htmlFor={ids.url}>
+        <SettingRow
+          label="Base URL"
+          help={keyState === "set" || keyState === "file"
+            ? "HTTPS, or plain HTTP to 127.0.0.1 or [::1]; changing it removes the saved key"
+            : "HTTPS, or plain HTTP to 127.0.0.1 or [::1]"}
+          htmlFor={ids.url}
+        >
           <TextSetting
             id={ids.url}
             mono
@@ -175,6 +185,9 @@ export function SmallModelSettings({ request, live }: { request: Ask; live: bool
             ? "read from a key file named in config.toml"
             : compatible ? "optional for a local server" : "needed for this provider"}
         htmlFor={ids.key}
+        status={settings?.keyDropped && (
+          <RowStatus tone="info">The saved key was removed because it was for another provider or URL. Paste the key for this one.</RowStatus>
+        )}
       >
         <form
           className="prov-var"

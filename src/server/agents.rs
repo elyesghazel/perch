@@ -283,7 +283,13 @@ impl Server {
             Request::SmallModelStatus => self.small_model_status(),
             Request::Settings => self.settings_status(),
             Request::SettingsSet { values } => match self.settings_set(values) {
-                Ok(()) => self.settings_status(),
+                Ok(dropped) => {
+                    let mut status = self.settings_status();
+                    if dropped {
+                        status["key_dropped"] = serde_json::json!(true);
+                    }
+                    status
+                }
                 Err(e) => err(format!("{e:#}")),
             },
             Request::SmallModelGenerate { .. } => err("small model generation needs a worker"),
