@@ -13,6 +13,7 @@ import {
   type HomeModeChoice,
   choiceAfterFolder,
   folderChoices,
+  homeFilesUsed,
   homeSendAction,
   homeStartError,
   modeForHome,
@@ -257,12 +258,10 @@ export function Home({ projects, env, onStart, onOpen, draft, onDiscard, pickFol
       attachments: staged.list.length ? staged.list.map((f) => f.id!) : undefined,
     });
     setBusy(false);
-    // A started thread used the files up, even if its prompt failed.
-    if (err?.startsWith("the new thread started")) staged.clear();
+    if (homeFilesUsed(err ?? null)) staged.clear();
     if (err) setError(homeStartError(err));
     else {
       if (preset) rememberAccount(preset);
-      staged.clear();
       setText("");
       setDictated(false);
       // A picked mode is for one start: the next one asks again.

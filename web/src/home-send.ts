@@ -100,6 +100,13 @@ export function folderChoices(
   return out;
 }
 
+/** Whether a start used the attached files up (#181): it did when it went
+ * through, or when the thread started and only its prompt failed. Files the
+ * daemon could not place keep their ids and can be sent again. */
+export function homeFilesUsed(error: string | null): boolean {
+  return error === null || error.startsWith("the new thread started, but its prompt");
+}
+
 export function homeStartError(error: string): string {
   if (error === "an agent pane needs a folder to run in: give it one, or start it from a pane that has one") {
     return "Choose a folder for the agent, then send again.";

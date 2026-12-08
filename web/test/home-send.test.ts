@@ -3,6 +3,7 @@ import { test } from "node:test";
 import {
   choiceAfterFolder,
   homeSendAction,
+  homeFilesUsed,
   homeStartError,
   modeForHome,
   sameModes,
@@ -147,4 +148,11 @@ test("files alone make a new task sendable, and uploads still going hold it (#18
   assert.deepEqual(homeSendAction("", "/srv/project", false), { kind: "disabled" });
   assert.deepEqual(homeSendAction("look", "/srv/project", true, false, true), { kind: "disabled" });
   assert.deepEqual(homeSendAction("", null, false, true, true), { kind: "send", cwd: null, prompt: "" });
+});
+
+test("files the daemon could not place stay in the box to send again (#181)", () => {
+  assert.ok(homeFilesUsed(null));
+  assert.ok(homeFilesUsed("the new thread started, but its prompt was not sent: agent stopped"));
+  assert.ok(!homeFilesUsed("the new thread started, but its files could not be placed, so nothing was sent: disk full"));
+  assert.ok(!homeFilesUsed("an attached file is gone: attach it again"));
 });
