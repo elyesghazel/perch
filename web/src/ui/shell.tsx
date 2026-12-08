@@ -9,16 +9,18 @@ import { cx } from "./cx.ts";
 
 /** A provider's mark on a soft tile; `color` is the account's own colour
  * (Settings > Providers), drawn as a dot at the corner. */
-export function ProviderAvatar({ mark, color, size = "medium", label }: {
+export function ProviderAvatar({ mark, color, size = "medium", label, bare }: {
   mark: ReactNode;
   color?: string | null;
   size?: "small" | "medium" | "large";
   /** Names it where no text beside it does. */
   label?: string;
+  /** The mark alone, without the tile: in a chip, a tab or a menu heading. */
+  bare?: boolean;
 }) {
   return (
     <span
-      className={cx("k-pav", size !== "medium" && `is-${size}`)}
+      className={cx("k-pav", size !== "medium" && `is-${size}`, bare && "is-bare")}
       role={label ? "img" : undefined}
       aria-label={label}
       aria-hidden={label ? undefined : true}
