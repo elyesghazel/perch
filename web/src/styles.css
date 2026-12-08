@@ -3233,7 +3233,7 @@ code {
   align-items: flex-start;
   gap: 0;
 }
-.phone .ask-who .where {
+.phone .ask-who :is(.title, .where) {
   max-width: 100%;
 }
 .phone .reply input {
