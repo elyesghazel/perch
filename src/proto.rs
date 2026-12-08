@@ -642,6 +642,11 @@ pub struct ProviderUsage {
     /// when there is nothing to say.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub note: Option<String>,
+    /// A hash of the sign-in (provider, organisation or workspace, user) the
+    /// account uses, so clients can show one login once across daemons
+    /// (#135); absent while unknown or when the provider names none.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub identity: Option<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]

@@ -5,7 +5,7 @@
 //! like a browser tab, and passes the daemon's Origin/Host checks unchanged.
 //! The page is remote content: of Tauri it gets the tray (see `tray`),
 //! notifications (see `notify`), the list of environments and a switch between
-//! them (see `shell`), no downloads and no device permissions beyond the
+//! them (see `shell`), the other environments' usage (see `usage`), no downloads and no device permissions beyond the
 //! microphone for dictation, and it can't leave the daemon's origin. Only a
 //! new-window link opens in the system browser.
 
@@ -22,6 +22,7 @@ mod shell;
 mod target;
 mod tray;
 mod update;
+mod usage;
 
 fn main() {
     let args: Vec<String> = std::env::args().skip(1).collect();
@@ -61,7 +62,8 @@ fn main() {
             notify::desktop_notify,
             tray::tray_update,
             shell::environments,
-            shell::switch_environment
+            shell::switch_environment,
+            shell::share_usage
         ])
         .setup(move |app| {
             let has_tray = tray::create(app.handle())

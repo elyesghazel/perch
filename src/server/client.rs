@@ -84,6 +84,8 @@ pub(super) struct Client {
     /// The peer runs inside a pane (a process a pane started, or one of its
     /// descendants): it may not answer, start, configure, purge or search agents.
     in_pane: bool,
+    /// The paired device may only watch (`Scope::View`).
+    view: bool,
     /// Agent subscriptions in the current window that replay history.
     replays: (Instant, u32),
 }
@@ -120,6 +122,7 @@ impl Client {
             subscriptions: HashMap::new(),
             agents: HashMap::new(),
             in_pane: false,
+            view: false,
             replays: (Instant::now(), 0),
         }
     }
@@ -141,6 +144,15 @@ impl Client {
     pub fn with_in_pane(mut self, in_pane: bool) -> Self {
         self.in_pane = in_pane;
         self
+    }
+
+    pub fn with_view(mut self, view: bool) -> Self {
+        self.view = view;
+        self
+    }
+
+    pub fn view(&self) -> bool {
+        self.view
     }
 
     pub fn in_pane(&self) -> bool {

@@ -16,7 +16,10 @@
 # for another thread); anything else is
 # echoed back as an agent message. FAKE_RESETS=N reports N reset credits;
 # FAKE_RESET_OUTCOME names what spending one answers ("silent": nothing,
-# "error": a JSON-RPC error).
+# "error": a JSON-RPC error). `account/read` answers with a made-up ChatGPT
+# sign-in (FAKE_CODEX_ACCOUNT replaces the account, FAKE_CODEX_USER and
+# FAKE_CODEX_WORKSPACE the ids), with `workspaceRouting` as Codex 0.174
+# sends it, experimental API or not.
 import json, os, sys, uuid
 
 args = sys.argv[1:]
@@ -272,6 +275,14 @@ for line in sys.stdin:
                   {"reasoningEffort": "low", "description": ""}, {"reasoningEffort": "high", "description": ""}]},
              {"id": "fake-hidden", "model": "fake-hidden", "displayName": "Hidden", "hidden": True,
               "isDefault": False, "supportedReasoningEfforts": []}]}})
+    elif method == "account/read":
+        account = json.loads(os.environ.get("FAKE_CODEX_ACCOUNT") or "null") or {
+            "type": "chatgpt", "email": "someone@example.com", "planType": "pro", "workspaceName": None}
+        result = {"account": account, "userId": os.environ.get("FAKE_CODEX_USER", "user-fake0001"),
+                  "requiresOpenaiAuth": True, "workspaceRouting": {
+                      "chatgptAccountId": os.environ.get("FAKE_CODEX_WORKSPACE", "ws-fake0001"),
+                      "backendOrigin": "https://chatgpt.example", "accountRoutingOverride": "NO_CONSTRAINT"}}
+        out({"id": message["id"], "result": result})
     elif method == "account/rateLimits/read":
         percent = 100 if resets_left is not None and not did_reset else 3
         out({"id": message["id"], "result": {"ordinaryUsageAllowed": percent < 100,

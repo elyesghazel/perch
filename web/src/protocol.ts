@@ -370,6 +370,9 @@ export interface ProviderUsage {
   updated_at: number;
   /** Why there are no numbers, or why the last read failed (#135). */
   note?: string;
+  /** A hash of the sign-in, the same for one login on every daemon (#135);
+   * absent while unknown, for an API key or an older CLI. */
+  identity?: string;
 }
 
 export interface UsageWindow {

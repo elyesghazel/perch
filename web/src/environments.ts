@@ -4,6 +4,7 @@
 // is none of this.
 
 import { menuText } from "./tray.ts";
+import type { ReportRow } from "./usage.ts";
 
 export interface Environment {
   name: string;
@@ -82,6 +83,15 @@ export function environmentKey(event: {
   if (!event.ctrlKey || !event.altKey || event.shiftKey || event.metaKey) return null;
   if (event.getModifierState?.("AltGraph")) return null;
   return /^[1-9]$/.test(event.key) ? Number(event.key) - 1 : null;
+}
+
+/** Hands the shell this environment's accounts and answers with the other
+ * environments' (#135); null in a browser. An older app has no such command
+ * and refuses it. */
+export function desktopUsage(): ((rows: ReportRow[]) => Promise<unknown>) | null {
+  if (typeof window === "undefined" || !window.__PERCH_DESKTOP__?.environments) return null;
+  const shell = window.__TAURI_INTERNALS__;
+  return shell ? (rows) => shell.invoke("share_usage", { rows }) : null;
 }
 
 /** The desktop app's environments, or null in a browser. */
