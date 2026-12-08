@@ -704,12 +704,7 @@ fn build(
                 let domain = url
                     .host_str()
                     .ok_or_else(|| anyhow!("no local cookie host"))?;
-                let cookie = Cookie::parse(format!(
-                    "perch_token={token}; Domain={domain}; Path=/; HttpOnly; SameSite=Strict"
-                ))
-                .map_err(|_| anyhow!("invalid local login cookie"))?
-                .into_owned();
-                native_login = Some((url.clone(), cookie));
+                native_login = Some((url.clone(), login_cookie(&token, domain)?));
                 Url::parse("about:blank")?
             } else {
                 url.clone()
@@ -719,8 +714,11 @@ fn build(
             let daemon_url = daemon.clone();
             let limit = BrowserLimit::new(Duration::from_secs(1));
             let script = marker(offer, pair_on_launch.then_some(&url));
+            // Never incognito, not even for this computer's own daemon: that
+            // would forget the page's settings with every window (#126). The
+            // app's login stays off the disk by itself, see `login_cookie`,
+            // and `forget_pages` drops what else it must not keep.
             let mut builder = WebviewWindowBuilder::new(app, label, WebviewUrl::External(initial))
-                .incognito(managed)
                 .title(format!("perch - {}", target.name))
                 .initialization_script(script)
                 // The page drags threads onto panes itself (#123) and takes
@@ -752,7 +750,11 @@ fn build(
             #[cfg(not(target_os = "macos"))]
             {
                 let origins = app.path().app_local_data_dir()?.join("origins");
-                builder = builder.data_directory(origins.join(store_name(&daemon_url)));
+                let store = origins.join(store_name(&daemon_url));
+                if managed {
+                    forget_pages(&store)?;
+                }
+                builder = builder.data_directory(store);
             }
             builder
         }
@@ -826,6 +828,34 @@ fn build(
         });
     }
     Ok(window)
+}
+
+/// Before this computer's window opens with the app's login: drop the cached
+/// pages, service workers and cookies of earlier windows. Anyone may take a
+/// free loopback port, and what they served then must not run now from the disk.
+/// `localStorage`, the page's settings, stays.
+#[cfg(not(target_os = "macos"))]
+fn forget_pages(store: &Path) -> Result<()> {
+    let gone = |result: std::io::Result<()>| match result {
+        Err(e) if e.kind() != std::io::ErrorKind::NotFound => Err(e),
+        _ => Ok(()),
+    };
+    for folder in ["WebKitCache", "CacheStorage", "serviceworkers"] {
+        gone(std::fs::remove_dir_all(store.join(folder)))?;
+    }
+    gone(std::fs::remove_file(store.join("cookies")))?;
+    Ok(())
+}
+
+/// The app's login for this computer's daemon. It has no expiry, which makes it
+/// a session cookie: the webview keeps it in memory and never writes it down,
+/// while the rest of the window's storage is on disk.
+fn login_cookie(token: &str, domain: &str) -> Result<Cookie<'static>> {
+    Ok(Cookie::parse(format!(
+        "perch_token={token}; Domain={domain}; Path=/; HttpOnly; SameSite=Strict"
+    ))
+    .map_err(|_| anyhow!("invalid local login cookie"))?
+    .into_owned())
 }
 
 /// A link of the app's own page was followed.
@@ -1253,6 +1283,185 @@ mod tests {
             name: name.to_string(),
             url: target::parse_url(url).map_err(|e| e.to_string()),
             default: false,
+        }
+    }
+
+    #[test]
+    fn the_local_login_has_no_expiry_so_it_is_never_written_down() {
+        let cookie = login_cookie("TOKEN", "127.0.0.1").unwrap();
+        assert!(cookie.expires().is_none() && cookie.max_age().is_none());
+        assert_eq!(cookie.http_only(), Some(true));
+    }
+
+    #[cfg(not(target_os = "macos"))]
+    #[test]
+    fn the_local_window_starts_with_its_settings_and_nothing_else() {
+        let store = tempfile::tempdir().unwrap();
+        let at = |name: &str| store.path().join(name);
+        forget_pages(&at("never-opened")).unwrap();
+        for folder in [
+            "localstorage",
+            "WebKitCache",
+            "CacheStorage",
+            "serviceworkers",
+        ] {
+            std::fs::create_dir(at(folder)).unwrap();
+            std::fs::write(at(folder).join("data"), "x").unwrap();
+        }
+        std::fs::write(at("cookies"), "x").unwrap();
+        forget_pages(store.path()).unwrap();
+        let left: Vec<_> = std::fs::read_dir(store.path())
+            .unwrap()
+            .map(|e| e.unwrap().file_name())
+            .collect();
+        assert_eq!(left, ["localstorage"]);
+    }
+
+    /// One start of the app: the window of this computer's daemon, built as the
+    /// app builds it, on a page that says what it found stored. Run by the test
+    /// below, not on its own.
+    #[cfg(target_os = "linux")]
+    #[test]
+    #[ignore = "run by a_restart_keeps_the_page_storage_but_not_the_login"]
+    fn one_start_of_the_local_window() {
+        use std::io::{BufRead, BufReader, Write};
+        use std::net::TcpListener;
+
+        let Ok(port) = std::env::var("PERCH_TEST_PORT") else {
+            return;
+        };
+        let token = std::env::var("PERCH_TEST_TOKEN").unwrap();
+        let listener = TcpListener::bind(format!("127.0.0.1:{port}")).unwrap();
+        let app = tauri::Builder::default()
+            .any_thread()
+            .build(tauri::test::mock_context(tauri::test::noop_assets()))
+            .unwrap();
+        let handle = app.handle().clone();
+        thread::spawn(move || {
+            // `kept` has an expiry: it must reach the disk, the login must not.
+            let page = "<script>const had = localStorage.getItem('done') || 'nothing';\
+                        localStorage.setItem('done', 'something');\
+                        fetch('/had/' + had)</script>";
+            let mut cookies = String::new();
+            for stream in listener.incoming() {
+                let mut stream = stream.unwrap();
+                let mut lines = BufReader::new(stream.try_clone().unwrap()).lines();
+                let Some(Ok(first)) = lines.next() else {
+                    continue;
+                };
+                for line in lines.map_while(Result::ok).take_while(|l| !l.is_empty()) {
+                    if first.starts_with("GET / ") && line.starts_with("Cookie: ") {
+                        cookies = line;
+                    }
+                }
+                let _ = write!(
+                    stream,
+                    "HTTP/1.1 200 OK\r\nContent-Type: text/html\r\n\
+                     Set-Cookie: kept=on-disk; Max-Age=600; Path=/\r\n\
+                     Cache-Control: max-age=600\r\n\
+                     Content-Length: {}\r\nConnection: close\r\n\r\n{page}",
+                    page.len()
+                );
+                if let Some(had) = first.strip_prefix("GET /had/") {
+                    println!("FOUND {} {cookies}", had.split(' ').next().unwrap());
+                    break;
+                }
+            }
+            // WebKit writes storage a moment after the page does.
+            thread::sleep(Duration::from_secs(3));
+            handle.exit(0);
+        });
+        let shell = Shell::new(
+            vec![target("pc", &format!("http://127.0.0.1:{port}"))],
+            PathBuf::new(),
+        );
+        {
+            let mut state = shell.state();
+            state.here = Some((0, PathBuf::from("perch")));
+            state.login_next = Some((0, token));
+        }
+        let content = Content::Daemon(0);
+        build(
+            app.handle(),
+            &shell,
+            "env-1",
+            &content,
+            Offer::default(),
+            false,
+            false,
+        )
+        .unwrap();
+        app.run_return(|_, _| {});
+    }
+
+    /// #126. Needs a display of its own, so it never opens a window on yours:
+    ///
+    /// ```sh
+    /// broadwayd :7 &
+    /// GDK_BACKEND=broadway BROADWAY_DISPLAY=:7 cargo test --locked -- --ignored a_restart
+    /// ```
+    #[cfg(target_os = "linux")]
+    #[test]
+    #[ignore = "needs broadwayd, see the comment"]
+    fn a_restart_keeps_the_page_storage_but_not_the_login() {
+        fn files(dir: &Path, out: &mut Vec<(PathBuf, Vec<u8>)>) {
+            for entry in std::fs::read_dir(dir).unwrap().flatten() {
+                let path = entry.path();
+                if path.is_dir() {
+                    files(&path, out);
+                } else if let Ok(bytes) = std::fs::read(&path) {
+                    out.push((path, bytes));
+                }
+            }
+        }
+        assert_eq!(std::env::var("GDK_BACKEND").as_deref(), Ok("broadway"));
+        let data = tempfile::tempdir().unwrap();
+        // The same port both times: one origin.
+        let port = std::net::TcpListener::bind("127.0.0.1:0")
+            .unwrap()
+            .local_addr()
+            .unwrap()
+            .port();
+        let start = |token: &str| {
+            let out = std::process::Command::new(std::env::current_exe().unwrap())
+                .args(["--exact", "shell::tests::one_start_of_the_local_window"])
+                .args(["--ignored", "--nocapture"])
+                .env("PERCH_TEST_PORT", port.to_string())
+                .env("PERCH_TEST_TOKEN", token)
+                .env("XDG_DATA_HOME", data.path())
+                .env("XDG_CACHE_HOME", data.path().join("cache"))
+                .output()
+                .unwrap();
+            let text = String::from_utf8_lossy(&out.stdout).into_owned();
+            let found = text.split("FOUND ").nth(1).and_then(|t| t.lines().next());
+            found
+                .unwrap_or_else(|| panic!("{text}{}", String::from_utf8_lossy(&out.stderr)))
+                .to_owned()
+        };
+        let first = start("login-of-the-first-start");
+        assert!(first.starts_with("nothing "), "{first}");
+        assert!(first.contains("perch_token=login-of-the-first-start"));
+        let second = start("login-of-the-second-start");
+        assert!(second.starts_with("something "), "forgotten: {second}");
+        // The page was asked for again, not taken from the disk, and no cookie
+        // of the first start came along.
+        assert!(
+            second.contains("perch_token=login-of-the-second-start"),
+            "{second}"
+        );
+        assert!(!second.contains("kept=on-disk"), "{second}");
+        let mut stored = Vec::new();
+        files(data.path(), &mut stored);
+        let holds = |what: &str| {
+            stored
+                .iter()
+                .filter(|(_, bytes)| bytes.windows(what.len()).any(|w| w == what.as_bytes()))
+                .map(|(path, _)| path.clone())
+                .collect::<Vec<_>>()
+        };
+        assert!(!holds("on-disk").is_empty(), "no cookie reached the disk");
+        for login in ["login-of-the-first-start", "login-of-the-second-start"] {
+            assert_eq!(holds(login), Vec::<PathBuf>::new(), "{login}");
         }
     }
 
