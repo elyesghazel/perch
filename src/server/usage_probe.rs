@@ -8,7 +8,7 @@
 //! ever sent, so a read costs no usage; a provider that can't answer without
 //! one has no numbers to show.
 
-use std::io::{BufRead, BufReader, Read, Write};
+use std::io::{BufRead, BufReader, ErrorKind, Read, Write};
 use std::os::unix::process::CommandExt;
 use std::process::{Command, Stdio};
 use std::sync::mpsc;
@@ -178,15 +178,19 @@ fn run(
         }
     });
     // Stdin stays open until the answer is in: a closed one ends the session.
-    let result = stdin
+    let result = match stdin
         .write_all(input.as_bytes())
         .and_then(|()| stdin.flush())
-        .map_err(|e| format!("writing the request: {e}"))
-        .and_then(|()| match rx.recv_timeout(timeout) {
+    {
+        Err(e) if e.kind() != ErrorKind::BrokenPipe => Err(format!("writing the request: {e}")),
+        // A broken pipe means the process is already done reading, often
+        // because it exited before the write: its output says what happened.
+        _ => match rx.recv_timeout(timeout) {
             Ok(result) => result,
             Err(mpsc::RecvTimeoutError::Timeout) => Err("it timed out".into()),
             Err(mpsc::RecvTimeoutError::Disconnected) => Err("it exited without an answer".into()),
-        });
+        },
+    };
     drop(stdin);
     // SAFETY: the group is the child's own (`process_group(0)`), and the pid
     // is still ours until `wait`.
@@ -292,14 +296,34 @@ mod tests {
     #[test]
     fn a_process_that_never_answers_is_killed_at_the_timeout() {
         let started = std::time::Instant::now();
-        let error = read("claude", "/bin/sleep", &[], Duration::from_millis(300)).unwrap_err();
-        // `sleep` takes the lockdown flags as an operand error and exits, or
-        // runs on: either way it is not an answer and not left running.
-        assert!(
-            error.contains("timed out") || error.contains("without an answer"),
-            "{error}"
-        );
+        // `run`, not `read`: `sleep` would reject the provider's flags and exit.
+        let error = run(
+            "/bin/sleep",
+            &["60"],
+            &[],
+            "",
+            claude_answer,
+            Duration::from_millis(300),
+        )
+        .unwrap_err();
+        assert_eq!(error, "it timed out");
         assert!(started.elapsed() < Duration::from_secs(5));
+    }
+
+    #[test]
+    fn a_process_that_exits_before_reading_gave_no_answer() {
+        // More than a pipe holds, so the write always breaks.
+        let input = "\n".repeat(1 << 20);
+        let error = run(
+            "/bin/sh",
+            &["-c", "exit 0"],
+            &[],
+            &input,
+            claude_answer,
+            TIMEOUT,
+        )
+        .unwrap_err();
+        assert_eq!(error, "it exited without an answer");
     }
 
     #[test]
