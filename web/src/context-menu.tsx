@@ -27,6 +27,13 @@ export function contextTarget(actions: Actions) {
   };
 }
 
+/** Open the context menu of the registered target around `from` (a "More"
+ * button inside a row), under it, as a right-click there would. */
+export function openContextMenu(from: HTMLElement) {
+  const rect = from.getBoundingClientRect();
+  from.dispatchEvent(new MouseEvent("contextmenu", { bubbles: true, cancelable: true, clientX: rect.left, clientY: rect.bottom + 4 }));
+}
+
 const NATIVE_MENU = "perch.development.native-context-menu";
 
 export function nativeContextMenu(): boolean {

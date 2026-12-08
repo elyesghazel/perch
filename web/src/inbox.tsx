@@ -2,15 +2,19 @@
 // Agent panes show each open tool permission request with Allow once /
 // Always allow / Deny; terminal panes get a reply box, plus Approve / Deny (the
 // keys a Claude Code prompt expects) only while an agent CLI there is asking.
+// What an agent said is shown as plain text; a request keeps every character
+// (the permission card shows it as asked).
 
-import { Avatar } from "./sidebar";
 import { Children, type FormEvent, type ReactNode, useEffect, useState } from "react";
-import { type Answer, type AnswerQuestion, PermissionAnswer, PermissionCard, QuestionAnswer, pendingEvent, providerName, resetsAt, visible } from "./agent";
+import { type Answer, type AnswerQuestion, PermissionAnswer, PermissionCard, QuestionAnswer, pendingEvent, providerName, resetsAt } from "./agent";
 import { terminalApproves } from "./approve";
+import { Icon, ProviderMark } from "./icons";
 import { useThreadTitle } from "./thread-titles";
-import { type InboxItem } from "./model";
-import type { PaneId, ReplyResult, Request } from "./protocol";
-import { Button } from "./ui";
+import { type InboxItem, basename } from "./model";
+import type { Account } from "./model-choice";
+import { panePreview } from "./preview";
+import type { PaneId, PaneMeta, ReplyResult, Request } from "./protocol";
+import { Button, ProviderAvatar, StatusTag } from "./ui";
 
 export interface InboxActions {
   request(req: Request): Promise<ReplyResult>;
@@ -32,10 +36,12 @@ interface InboxProps {
   items: InboxItem[];
   live: boolean;
   actions: InboxActions;
+  /** The agent presets, for each thread's account colour. */
+  accounts?: Account[];
   children?: ReactNode;
 }
 
-export function Inbox({ items, live, actions, children }: InboxProps) {
+export function Inbox({ items, live, actions, accounts = [], children }: InboxProps) {
   if (!items.length && Children.count(children) === 0) {
     return (
       <div className="inbox">
@@ -48,7 +54,7 @@ export function Inbox({ items, live, actions, children }: InboxProps) {
       <ul>
         {children}
         {items.map((item) => (
-          <Ask key={item.pane.id} item={item} live={live} actions={actions} />
+          <Ask key={item.pane.id} item={item} live={live} actions={actions} accounts={accounts} />
         ))}
       </ul>
     </div>
@@ -64,18 +70,50 @@ function failure(result: ReplyResult): string | null {
 
 const SCREEN_LINES = 12;
 
-function Ask({ item, live, actions }: { item: InboxItem; live: boolean; actions: InboxActions }) {
-  return item.pane.agent ? (
-    <AgentAsk item={item} live={live} actions={actions} />
-  ) : (
-    <TerminalAsk item={item} live={live} actions={actions} />
+interface AskProps {
+  item: InboxItem;
+  live: boolean;
+  actions: InboxActions;
+  accounts: Account[];
+}
+
+function Ask(props: AskProps) {
+  return props.item.pane.agent ? <AgentAsk {...props} /> : <TerminalAsk {...props} />;
+}
+
+/** The head of an inbox card: who asks, where, and that it waits. */
+function AskHead({ pane, label, accounts, parked }: { pane: PaneMeta; label: string; accounts: Account[]; parked?: boolean }) {
+  // The repository it works in; outside one, the workspace's name.
+  const where = pane.project ? basename(pane.project) : label;
+  const titleOf = useThreadTitle();
+  const agent = pane.agent;
+  const account = agent
+    ? accounts.find((a) => a.provider === agent.provider && a.preset === agent.preset) ??
+      (agent.preset ? undefined : accounts.find((a) => a.provider === agent.provider))
+    : undefined;
+  return (
+    <div className="ask-head">
+      <ProviderAvatar
+        mark={agent ? <ProviderMark provider={agent.provider} /> : <Icon name="term" />}
+        color={account?.color}
+        label={agent ? providerName(agent.provider) : "Terminal"}
+      />
+      <span className="ask-who">
+        <span className="title">{titleOf(pane)}</span>
+        <span className="where">{where}</span>
+      </span>
+      {parked ? (
+        <StatusTag tone="pause" icon={<Icon name="pauseCircle" />}>Paused</StatusTag>
+      ) : (
+        <StatusTag tone="need" icon={<Icon name="needCircle" />}>Needs you</StatusTag>
+      )}
+    </div>
   );
 }
 
 /** An agent pane: its open permission requests, or what it said last. */
-function AgentAsk({ item, live, actions }: { item: InboxItem; live: boolean; actions: InboxActions }) {
+function AgentAsk({ item, live, actions, accounts }: AskProps) {
   const { pane, wsLabel } = item;
-  const titleOf = useThreadTitle();
   const pending = pane.agent?.pending ?? [];
   const answer = actions.answer(pane.id);
   const limit = pane.agent?.limit;
@@ -99,17 +137,11 @@ function AgentAsk({ item, live, actions }: { item: InboxItem; live: boolean; act
     setSwitching(false);
     if (failed) setError(failed);
   }
+  const parked = !!limit && pending.length === 0;
   return (
-    <li className="ask needs agent-ask" data-pane={pane.id}>
-      <div className="ask-head">
-        <Avatar pane={pane} state={limit && pending.length === 0 ? "parked" : "needs"}
-          label={pane.agent ? providerName(pane.agent.provider) : undefined} />
-        <span className="title">{titleOf(pane)}</span>
-        <span className="where muted">{wsLabel}</span>
-      </div>
-      {pending.length === 0 && !limit && (
-        <p className="question">{visible(pane.ring?.message || pane.last_message || "needs you")}</p>
-      )}
+    <li className={`ask ${parked ? "paused" : "needs"} agent-ask`} data-pane={pane.id}>
+      <AskHead pane={pane} label={wsLabel} accounts={accounts} parked={parked} />
+      {pending.length === 0 && !limit && <p className="question">{panePreview(pane) || "Needs you"}</p>}
       {limit && (
         <p className="question">
           Parked at {providerName(limit.provider)}'s usage limit{when ? ` (resets ${when})` : ""}.{" "}
@@ -167,14 +199,15 @@ function AgentAsk({ item, live, actions }: { item: InboxItem; live: boolean; act
   );
 }
 
-function TerminalAsk({ item, live, actions }: { item: InboxItem; live: boolean; actions: InboxActions }) {
+function TerminalAsk({ item, live, actions, accounts }: AskProps) {
   const { pane, wsLabel } = item;
   const titleOf = useThreadTitle();
   const [screen, setScreen] = useState<string | null>(null);
   const [text, setText] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const asked = pane.ring?.message || pane.last_message || "needs you";
+  // A terminal's prompt can be a command: panePreview keeps it as written.
+  const asked = panePreview(pane) || "Needs you";
   const ringKey = `${pane.ring?.at?.secs_since_epoch ?? 0}:${pane.ring?.at?.nanos_since_epoch ?? 0}`;
 
   // The end of the pane's screen: the prompt and its options, as text.
@@ -214,12 +247,8 @@ function TerminalAsk({ item, live, actions }: { item: InboxItem; live: boolean; 
 
   return (
     <li className="ask needs" data-pane={pane.id}>
-      <div className="ask-head">
-        <Avatar pane={pane} state="needs" label={pane.agent ? providerName(pane.agent.provider) : undefined} />
-        <span className="title">{titleOf(pane)}</span>
-        <span className="where muted">{wsLabel}</span>
-      </div>
-      <p className="question">{visible(asked)}</p>
+      <AskHead pane={pane} label={wsLabel} accounts={accounts} />
+      <p className="question">{asked}</p>
       {screen && <pre className="screen">{screen}</pre>}
       <form className="reply" onSubmit={send}>
         <input

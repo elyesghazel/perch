@@ -31,7 +31,7 @@ import type { ContinueDraft } from "./continuation";
 import type { PaneId, PaneMeta } from "./protocol";
 import { Avatar, shortPath } from "./sidebar";
 import { providerName, visible } from "./agent";
-import { plainText } from "./markdown";
+import { previewText } from "./preview";
 import { useThreadTitle } from "./thread-titles";
 import { Button, Chip, IconButton, Pressable } from "./ui";
 
@@ -94,6 +94,9 @@ interface HomeProps {
   onRefreshModels?(): void;
   /** The daemon takes files for a new task (#181). */
   attach?: boolean;
+  /** Only the task box, for the top of the overview (#162): no heading or
+   * recent threads, and it takes no focus by itself. */
+  compact?: boolean;
 }
 
 const homeProvider = (p: string): p is HomeProvider => p === "claude" || p === "codex" || p === "acp";
@@ -120,7 +123,7 @@ function recentFolders(projects: ProjectView[]): Folder[] {
   return [...seen.values()].slice(0, 8);
 }
 
-export function Home({ projects, env, onStart, onOpen, draft, onDiscard, pickFolder: keyPick, onPickDone, noFolder = false, commands, defaultModes, accounts, onRefreshModels, attach = false }: HomeProps) {
+export function Home({ projects, env, onStart, onOpen, draft, onDiscard, pickFolder: keyPick, onPickDone, noFolder = false, commands, defaultModes, accounts, onRefreshModels, attach = false, compact = false }: HomeProps) {
   const folders = useMemo(() => recentFolders(projects), [projects]);
   const titleOf = useThreadTitle();
   // The brief goes in as the value of a textarea: text, never markup, with
@@ -186,8 +189,8 @@ export function Home({ projects, env, onStart, onOpen, draft, onDiscard, pickFol
   // keys meant for something else don't land in it. On a touch screen the
   // box waits for a tap: focus there means the keyboard (102).
   useEffect(() => {
-    if (!draft && !matchMedia("(pointer: coarse)").matches) box.current?.focus();
-  }, [draft]);
+    if (!draft && !compact && !matchMedia("(pointer: coarse)").matches) box.current?.focus();
+  }, [draft, compact]);
 
   // Dictated text (#63). A brief is only ever sent by pressing Send.
   const [dictated, setDictated] = useState(false);
@@ -326,6 +329,230 @@ export function Home({ projects, env, onStart, onOpen, draft, onDiscard, pickFol
     }
   }
 
+  const composer = (
+    <div
+      className={`cmp home-cmp${dropping ? " dropping" : ""}`}
+      onDragEnter={dragOver}
+      onDragOver={dragOver}
+      onDragLeave={(e) => {
+        if (!e.currentTarget.contains(e.relatedTarget as Node | null)) setDropping(false);
+      }}
+      onDrop={drop}
+    >
+      {dictation.active && <DictationPanel dictation={dictation} />}
+      {canAttach && <StagedList list={staged.list} onRemove={(key) => staged.remove([key])} />}
+      <textarea
+        hidden={dictation.active}
+        ref={box}
+        data-k="composer"
+        className="cmp-t"
+        value={text}
+        rows={draft ? 14 : 4}
+        placeholder="Describe the task. Shift+Enter for a new line."
+        aria-label={draft ? "Handoff brief for the new thread" : "Task for the new agent"}
+        onChange={(e) => {
+          setText(e.target.value);
+          setCaret(e.target.selectionStart);
+        }}
+        onSelect={(e) => setCaret(e.currentTarget.selectionStart)}
+        onKeyDown={onKey}
+        onPaste={paste}
+      />
+      {!dictation.active && <ComposerMenu menu={slash} />}
+      {dictated && text !== "" && !dictation.active && (
+        <p className="dict-note faint">
+          <Icon name="mic" />
+          dictated, edit before sending
+        </p>
+      )}
+      <div className="cmp-b">
+        <Chip
+          className="cmp-folder"
+          aria-expanded={open === "folder"}
+          onClick={() => setOpen(open === "folder" ? null : "folder")}
+          title={chat ? "No folder: a new empty folder for this chat" : folder?.path ?? "Pick a folder for the agent"}
+        >
+          <Icon name={chat ? "chat" : "folder"} />
+          <b>{chat ? "No folder" : folder ? basename(folder.path) : "Pick a folder"}</b>
+          {folder?.branch && (
+            <span className="mono faint chip-branch">
+              <Icon name="branch" />
+              {folder.branch}
+            </span>
+          )}
+          <Icon name="chevDown" className="cv" />
+        </Chip>
+        <ModelPicker
+          accounts={accounts.filter((a) => homeProvider(a.provider))}
+          preset={preset}
+          provider={provider}
+          choice={choice}
+          below
+          onOpen={onRefreshModels}
+          onPick={async (next, account) => {
+            const to = account && homeProvider(account.provider) ? account.provider : provider;
+            if (account) {
+              setChosen({ provider: to, preset: account.preset || null });
+              if (to !== provider) setModeChoice(null);
+            }
+            setChoices((now) => ({ ...now, [to]: next }));
+            rememberChoice(to, next);
+            return null;
+          }}
+        />
+        <ModePicker
+          key={`${provider}:${cwd ?? ""}`}
+          provider={provider}
+          mode={shownMode}
+          variant="chip"
+          below
+          cwd={cwd}
+          onBypassNeedsFolder={() => {
+            setBypassWaits(true);
+            setOpen("folder");
+          }}
+          onPick={async (picked) => {
+            setModeChoice({ mode: picked, provider, cwd });
+            return null;
+          }}
+        />
+        <span className="spacer" />
+        {canAttach && (
+          <>
+            <IconButton
+              className="attach"
+              aria-label="Attach files"
+              title="Attach files or photos (or drop or paste them)"
+              onClick={() => picker.current?.click()}
+            >
+              <Icon name="paperclip" />
+            </IconButton>
+            {/* No accept filter: a phone offers its photo library and camera with the files. */}
+            <input
+              ref={picker}
+              type="file"
+              multiple
+              hidden
+              onChange={(e) => {
+                staged.add(Array.from(e.target.files ?? []));
+                e.target.value = "";
+              }}
+            />
+          </>
+        )}
+        <MicButton dictation={dictation} />
+        <Pressable
+          className="send"
+          aria-label="Send"
+          title={!folder ? "Pick a folder before sending" : draft ? "Send (Ctrl+Enter)" : "Send (Enter)"}
+          disabled={sendAction.kind === "disabled"}
+          onClick={() => void send()}
+        >
+          <Icon name="arrowUp" />
+        </Pressable>
+      </div>
+      {canAttach && provider === "acp" && hasImages && (
+        <p className="home-file-note faint" role="status">
+          An ACP agent gets images as images only if it says it takes them; otherwise it gets their file paths.
+        </p>
+      )}
+      {dropping && (
+        <div className="drop-hint" aria-hidden="true">
+          Drop to attach
+        </div>
+      )}
+      {open === "folder" && (
+        <div className="pop home-pop" role="listbox" aria-label="Folders">
+          {bypassWaits && (
+            <p className="pop-f faint" role="status">
+              Bypass holds for one folder: pick it here, then choose Bypass again.
+            </p>
+          )}
+          <form
+            className="pop-in"
+            onSubmit={(e) => {
+              e.preventDefault();
+              const pick = folderList[Math.min(active, folderList.length - 1)];
+              const path = typed.trim();
+              if (!pick) {
+                // The daemon resolves relative paths against its own folder
+                // and does not expand ~, so only full paths are accepted.
+                if (path) setError(`Use a full path on ${env}, starting with /`);
+                return;
+              }
+              choose(pick);
+            }}
+          >
+            <Icon name="search" />
+            <input
+              value={typed}
+              onChange={(e) => {
+                setTyped(e.target.value);
+                setActive(0);
+              }}
+              placeholder={`Filter, or a full path on ${env}`}
+              aria-label="Folder path"
+              aria-activedescendant={folderList.length ? `home-folder-${Math.min(active, folderList.length - 1)}` : undefined}
+              onKeyDown={(e) => {
+                if (e.key === "Escape") {
+                  setOpen(null);
+                  box.current?.focus();
+                } else if (e.key === "ArrowDown" || e.key === "ArrowUp") {
+                  e.preventDefault();
+                  const step = e.key === "ArrowDown" ? 1 : -1;
+                  setActive((i) => (folderList.length ? (i + step + folderList.length) % folderList.length : 0));
+                }
+              }}
+              autoFocus
+            />
+          </form>
+          {folderList.map((c, i) => {
+            const picked = c.kind === "chat" ? chat : !chat && c.path === folder?.path;
+            const first = c.kind === "recent" && (i === 0 || folderList[i - 1].kind !== "recent");
+            return (
+              <Fragment key={c.kind === "chat" ? "chat" : `${c.kind}:${c.path}`}>
+                {first && <div className="pop-h">Recent</div>}
+                <Pressable
+                  id={`home-folder-${i}`}
+                  role="option"
+                  aria-selected={picked}
+                  className={`pop-o${i === Math.min(active, folderList.length - 1) ? " active" : ""}`}
+                  onPointerMove={() => i !== active && setActive(i)}
+                  onClick={() => choose(c)}
+                >
+                  <Icon name={c.kind === "chat" ? "chat" : "folder"} />
+                  {c.kind === "chat" ? "No folder" : c.kind === "path" ? `Use ${basename(c.path)}` : basename(c.path)}
+                  <span className="r mono faint">
+                    {c.kind === "chat" ? "a new empty folder for this chat" : shortPath(c.path)}
+                  </span>
+                  {picked && <Icon name="check" className="ok" />}
+                </Pressable>
+              </Fragment>
+            );
+          })}
+        </div>
+      )}
+    </div>
+  );
+  const problem = (
+    <>
+      {(error ?? dictation.error) && (
+        <p className="home-err" role="status">
+          {error ?? visible(dictation.error!)}
+          {!error && <InstallOffer dictation={dictation} />}
+        </p>
+      )}
+    </>
+  );
+  if (compact) {
+    return (
+      <div className="home-box">
+        {composer}
+        {problem}
+      </div>
+    );
+  }
+
   return (
     <div className="home">
       <div className="home-in">
@@ -347,209 +574,7 @@ export function Home({ projects, env, onStart, onOpen, draft, onDiscard, pickFol
             <span>It starts in the folder below. You can close the app, it keeps running on {env}.</span>
           </h1>
         )}
-        <div
-          className={`cmp home-cmp${dropping ? " dropping" : ""}`}
-          onDragEnter={dragOver}
-          onDragOver={dragOver}
-          onDragLeave={(e) => {
-            if (!e.currentTarget.contains(e.relatedTarget as Node | null)) setDropping(false);
-          }}
-          onDrop={drop}
-        >
-          {dictation.active && <DictationPanel dictation={dictation} />}
-          {canAttach && <StagedList list={staged.list} onRemove={(key) => staged.remove([key])} />}
-          <textarea
-            hidden={dictation.active}
-            ref={box}
-            data-k="composer"
-            className="cmp-t"
-            value={text}
-            rows={draft ? 14 : 4}
-            placeholder="Describe the task. Shift+Enter for a new line."
-            aria-label={draft ? "Handoff brief for the new thread" : "Task for the new agent"}
-            onChange={(e) => {
-              setText(e.target.value);
-              setCaret(e.target.selectionStart);
-            }}
-            onSelect={(e) => setCaret(e.currentTarget.selectionStart)}
-            onKeyDown={onKey}
-            onPaste={paste}
-          />
-          {!dictation.active && <ComposerMenu menu={slash} />}
-          {dictated && text !== "" && !dictation.active && (
-            <p className="dict-note faint">
-              <Icon name="mic" />
-              dictated, edit before sending
-            </p>
-          )}
-          <div className="cmp-b">
-            <Chip
-             
-              aria-expanded={open === "folder"}
-              onClick={() => setOpen(open === "folder" ? null : "folder")}
-              title={chat ? "No folder: a new empty folder for this chat" : folder?.path ?? "Pick a folder for the agent"}
-            >
-              <Icon name={chat ? "chat" : "folder"} />
-              <b>{chat ? "No folder" : folder ? basename(folder.path) : "Pick a folder"}</b>
-              {folder?.branch && (
-                <span className="mono faint chip-branch">
-                  <Icon name="branch" />
-                  {folder.branch}
-                </span>
-              )}
-              <Icon name="chevDown" className="cv" />
-            </Chip>
-            <ModelPicker
-              accounts={accounts.filter((a) => homeProvider(a.provider))}
-              preset={preset}
-              provider={provider}
-              choice={choice}
-              below
-              onOpen={onRefreshModels}
-              onPick={async (next, account) => {
-                const to = account && homeProvider(account.provider) ? account.provider : provider;
-                if (account) {
-                  setChosen({ provider: to, preset: account.preset || null });
-                  if (to !== provider) setModeChoice(null);
-                }
-                setChoices((now) => ({ ...now, [to]: next }));
-                rememberChoice(to, next);
-                return null;
-              }}
-            />
-            <ModePicker
-              key={`${provider}:${cwd ?? ""}`}
-              provider={provider}
-              mode={shownMode}
-              variant="chip"
-              below
-              cwd={cwd}
-              onBypassNeedsFolder={() => {
-                setBypassWaits(true);
-                setOpen("folder");
-              }}
-              onPick={async (picked) => {
-                setModeChoice({ mode: picked, provider, cwd });
-                return null;
-              }}
-            />
-            <span className="spacer" />
-            {canAttach && (
-              <>
-                <IconButton
-                  className="attach"
-                  aria-label="Attach files"
-                  title="Attach files or photos (or drop or paste them)"
-                  onClick={() => picker.current?.click()}
-                >
-                  <Icon name="paperclip" />
-                </IconButton>
-                {/* No accept filter: a phone offers its photo library and camera with the files. */}
-                <input
-                  ref={picker}
-                  type="file"
-                  multiple
-                  hidden
-                  onChange={(e) => {
-                    staged.add(Array.from(e.target.files ?? []));
-                    e.target.value = "";
-                  }}
-                />
-              </>
-            )}
-            <MicButton dictation={dictation} />
-            <Pressable
-              className="send"
-              aria-label="Send"
-              title={!folder ? "Pick a folder before sending" : draft ? "Send (Ctrl+Enter)" : "Send (Enter)"}
-              disabled={sendAction.kind === "disabled"}
-              onClick={() => void send()}
-            >
-              <Icon name="arrowUp" />
-            </Pressable>
-          </div>
-          {canAttach && provider === "acp" && hasImages && (
-            <p className="home-file-note faint" role="status">
-              An ACP agent gets images as images only if it says it takes them; otherwise it gets their file paths.
-            </p>
-          )}
-          {dropping && (
-            <div className="drop-hint" aria-hidden="true">
-              Drop to attach
-            </div>
-          )}
-          {open === "folder" && (
-            <div className="pop home-pop" role="listbox" aria-label="Folders">
-              {bypassWaits && (
-                <p className="pop-f faint" role="status">
-                  Bypass holds for one folder: pick it here, then choose Bypass again.
-                </p>
-              )}
-              <form
-                className="pop-in"
-                onSubmit={(e) => {
-                  e.preventDefault();
-                  const pick = folderList[Math.min(active, folderList.length - 1)];
-                  const path = typed.trim();
-                  if (!pick) {
-                    // The daemon resolves relative paths against its own folder
-                    // and does not expand ~, so only full paths are accepted.
-                    if (path) setError(`Use a full path on ${env}, starting with /`);
-                    return;
-                  }
-                  choose(pick);
-                }}
-              >
-                <Icon name="search" />
-                <input
-                  value={typed}
-                  onChange={(e) => {
-                    setTyped(e.target.value);
-                    setActive(0);
-                  }}
-                  placeholder={`Filter, or a full path on ${env}`}
-                  aria-label="Folder path"
-                  aria-activedescendant={folderList.length ? `home-folder-${Math.min(active, folderList.length - 1)}` : undefined}
-                  onKeyDown={(e) => {
-                    if (e.key === "Escape") {
-                      setOpen(null);
-                      box.current?.focus();
-                    } else if (e.key === "ArrowDown" || e.key === "ArrowUp") {
-                      e.preventDefault();
-                      const step = e.key === "ArrowDown" ? 1 : -1;
-                      setActive((i) => (folderList.length ? (i + step + folderList.length) % folderList.length : 0));
-                    }
-                  }}
-                  autoFocus
-                />
-              </form>
-              {folderList.map((c, i) => {
-                const picked = c.kind === "chat" ? chat : !chat && c.path === folder?.path;
-                const first = c.kind === "recent" && (i === 0 || folderList[i - 1].kind !== "recent");
-                return (
-                  <Fragment key={c.kind === "chat" ? "chat" : `${c.kind}:${c.path}`}>
-                    {first && <div className="pop-h">Recent</div>}
-                    <Pressable
-                      id={`home-folder-${i}`}
-                      role="option"
-                      aria-selected={picked}
-                      className={`pop-o${i === Math.min(active, folderList.length - 1) ? " active" : ""}`}
-                      onPointerMove={() => i !== active && setActive(i)}
-                      onClick={() => choose(c)}
-                    >
-                      <Icon name={c.kind === "chat" ? "chat" : "folder"} />
-                      {c.kind === "chat" ? "No folder" : c.kind === "path" ? `Use ${basename(c.path)}` : basename(c.path)}
-                      <span className="r mono faint">
-                        {c.kind === "chat" ? "a new empty folder for this chat" : shortPath(c.path)}
-                      </span>
-                      {picked && <Icon name="check" className="ok" />}
-                    </Pressable>
-                  </Fragment>
-                );
-              })}
-            </div>
-          )}
-        </div>
+        {composer}
         {draft && (
           <div className="home-cont">
             <span>
@@ -568,12 +593,7 @@ export function Home({ projects, env, onStart, onOpen, draft, onDiscard, pickFol
             </Button>
           </div>
         )}
-        {(error ?? dictation.error) && (
-          <p className="home-err" role="status">
-            {error ?? visible(dictation.error!)}
-            {!error && <InstallOffer dictation={dictation} />}
-          </p>
-        )}
+        {problem}
         {!draft && recent.length > 0 && (
           <section className="home-rec" aria-label="Recent threads">
             <div className="home-rec-h">
@@ -581,9 +601,7 @@ export function Home({ projects, env, onStart, onOpen, draft, onDiscard, pickFol
               <span className="faint">Ctrl K to search all</span>
             </div>
             {recent.slice(0, 6).map(({ pane, ws, where }) => {
-              const said = pane.last_message;
-              // A request that waits for you stays as written (a command).
-              const message = said && activity(pane) !== "needs" ? plainText(said) : said;
+              const message = previewText(pane, pane.last_message ?? "");
               return (
                 <Pressable
                   key={pane.id}
@@ -591,7 +609,7 @@ export function Home({ projects, env, onStart, onOpen, draft, onDiscard, pickFol
                   onClick={() => onOpen(ws, pane.id)}
                 >
                   <Avatar pane={pane} label={providerName(pane.agent!.provider)} />
-                  <span className="ag-msg">{message ? visible(message) : titleOf(pane)}</span>
+                  <span className="ag-msg">{message || titleOf(pane)}</span>
                   <span className="home-w mono">{where}</span>
                 </Pressable>
               );

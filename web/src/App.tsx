@@ -25,6 +25,8 @@ import { type Dismissal, activity, activityLabel, buildTree, panesWithHelperUsag
 import { Overview } from "./overview";
 import type { ScheduleActions } from "./schedules";
 import { Automations } from "./automations";
+import { automationLine } from "./overview-groups";
+import { useActivityFeed } from "./activity-feed";
 import { Palette, type PaletteItem, PauseAll } from "./palette";
 import { Settings } from "./settings-dialog";
 import { canOpenSettings, isRecordingShortcut } from "./shortcuts";
@@ -801,6 +803,9 @@ function Session({ name, openHome, systemLight, onRetry, onPaired }: SessionProp
   const projects = useMemo(() => buildTree(workspaces, panes, chatsDir), [workspaces, panes, chatsDir]);
   const titleOf = useTitleOf(agentLogs, panes, presets);
   const items = useMemo(() => inboxItems(projects, dismissed), [projects, dismissed]);
+  // Rings and state changes for the overview's Activity card, kept while the
+  // other views are open.
+  const feed = useActivityFeed(panes, activity);
 
   // A tapped notification (#179): the link perch was started with, or a
   // message from the service worker to this window. Handled once the
@@ -903,7 +908,7 @@ function Session({ name, openHome, systemLight, onRetry, onPaired }: SessionProp
   const memories = useMemoryCount(request, live && features.includes("rooms"), `${memoryNotices} ${dialog === "settings"}`);
   const inboxCount = items.length + approvals.length;
   const inbox = (
-    <Inbox items={items} live={live} actions={inboxActions}>
+    <Inbox items={items} live={live} actions={inboxActions} accounts={accounts}>
       {approvals.map((approval) => (
         <WatcherApproval key={`${approval.item.id}-${approval.status}`} {...approval} live={live} request={request} open={inboxActions.open} />
       ))}
@@ -2214,7 +2219,40 @@ function Session({ name, openHome, systemLight, onRetry, onPaired }: SessionProp
     });
   }
 
-  const overview = <Overview projects={projects} live={live} actions={inboxActions} context={threadContext} />;
+  const overview = (
+    <Overview
+      projects={projects}
+      live={live}
+      actions={inboxActions}
+      context={threadContext}
+      accounts={accounts}
+      usage={features.includes("usage") ? rows : null}
+      feed={feed}
+      automations={automationLine(schedules, watchers)}
+      onAutomations={() => showWatchers(null)}
+      onManageAgents={() => {
+        setSettingsAt("providers");
+        setDialog("settings");
+      }}
+      taskBox={
+        live ? (
+          <Home
+            compact
+            projects={projects}
+            env={env}
+            onStart={startFromHome}
+            onOpen={(_, pane) => openPane(pane)}
+            noFolder={features.includes("chats")}
+            commands={homeCommands}
+            defaultModes={defaultModes}
+            accounts={accounts}
+            onRefreshModels={refreshModels}
+            attach={files && features.includes("new_task_files")}
+          />
+        ) : undefined
+      }
+    />
+  );
   // A detail whose watcher or schedule is gone falls back to the list.
   const detail = watching &&
     (watching.kind === "watcher" ? watchers : schedules)?.some((item) => item.id === watching.id)
