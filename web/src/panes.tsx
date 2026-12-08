@@ -224,6 +224,17 @@ function ThreadTabs({ pane, state, threads, open, live, onAction }: {
   );
 }
 
+/** The "..." menu of an agent thread: settle, archive, pin, and a split
+ * where more than one pane shows. Nothing for a terminal. */
+export function PaneThreadMenu({ meta, host, onSplit }: { meta: PaneMeta; host: PaneHost; onSplit?: (split: Split) => void }) {
+  const agents = host.agents;
+  if (!meta.agent || !agents.thread) return null;
+  return (
+    <ThreadMenu meta={meta} live={agents.live} onAction={agents.thread} onSplit={onSplit}
+      onChatMove={agents.chatMove && isChatFolder(meta.cwd, agents.chatsDir) ? agents.chatMove : undefined} />
+  );
+}
+
 export function PaneBox({ pane, meta, focused, host, onFocus, bare, threads }: PaneBoxProps) {
   const state: Activity = meta ? activity(meta) : "idle";
   const box = useRef<HTMLDivElement>(null);
@@ -281,10 +292,7 @@ export function PaneBox({ pane, meta, focused, host, onFocus, bare, threads }: P
       Settle
     </Button>
   );
-  const menu = meta && host.agents.thread && (
-    <ThreadMenu meta={meta} live={host.agents.live} onAction={host.agents.thread} onSplit={bare ? undefined : split}
-      onChatMove={host.agents.chatMove && isChatFolder(meta.cwd, host.agents.chatsDir) ? host.agents.chatMove : undefined} />
-  );
+  const menu = meta && <PaneThreadMenu meta={meta} host={host} onSplit={split || undefined} />;
   const others = bare && meta ? (threads ?? []).filter((t) => t.id !== pane) : [];
   return (
     <div
@@ -331,14 +339,14 @@ export function PaneBox({ pane, meta, focused, host, onFocus, bare, threads }: P
           {menu}
         </div>
       )}
-      {bare && (agent || portTab) && (
+      {/* On a phone the thread menu sits in the header (Phone); the strip
+          only shows for the other threads of the folder or a port. */}
+      {bare && (others.length > 0 || !!ports?.ports.length || previewPort !== null) && (
         <div className="bare-strip">
           {others.length > 0 && <ThreadTabs pane={pane} state={state} threads={others} open={host.agents.openPane}
             live={host.agents.live} onAction={host.agents.thread} />}
           {portTab}
           <span className="spacer" />
-          {settle}
-          {agent && menu}
         </div>
       )}
       <div className="pane-surface">

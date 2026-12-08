@@ -7262,3 +7262,110 @@ input[type="radio"] {
   background: var(--panel);
   padding: 8px 12px;
 }
+
+/* ------------------------------------------------------- phone thread view */
+/* The header of an open thread is one row: back, title, state, commands and
+   the thread menu. It is sticky and opaque, so an installed iOS 26+ web app
+   finds a solid bar at the top centre and fills the strip under the status
+   bar with its colour instead of the scroll-edge blur, which would otherwise
+   soften the title. */
+.phone > .ph-head {
+  position: sticky;
+  top: 0;
+  z-index: 5;
+  background: var(--canvas);
+}
+.phone > .ph-head-term {
+  background: var(--chrome);
+}
+.ph-head-term .thread-more {
+  width: 2.5rem;
+  height: 2.5rem;
+}
+
+/* Under the composer: on a desktop the full status line, on a phone only
+   the context gauge, which opens the rest. */
+.m-toggle {
+  display: none;
+}
+.phone .chat-foot > .m-foot,
+.phone .chat-foot > .chat-foot-mode,
+.phone .chat-foot > .spacer {
+  display: none;
+}
+.phone .m-toggle {
+  position: relative;
+  display: inline-flex;
+}
+.m-toggle-b {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--s-2);
+  min-height: var(--h);
+  padding: 0 var(--s-1);
+  margin-left: calc(-1 * var(--s-1));
+  border-radius: var(--r-sm);
+  color: var(--text-3);
+  font-size: var(--t-xs);
+  font-variant-numeric: tabular-nums;
+}
+.m-toggle-b[aria-expanded="true"] {
+  background: var(--hover);
+  color: var(--text-2);
+}
+.m-toggle-b.warn {
+  color: var(--need);
+}
+.m-toggle-b .m-bar {
+  width: 2.5rem;
+}
+.pop.m-pop {
+  top: auto;
+  bottom: calc(100% + var(--s-1));
+  left: 0;
+  width: max-content;
+  max-width: calc(100vw - 2rem);
+  padding: var(--s-2) var(--s-3);
+}
+.m-list {
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--s-1);
+  color: var(--text-2);
+  font-size: var(--t-s);
+}
+.phone .chat-foot {
+  min-height: var(--h);
+}
+
+/* The composer's controls stay in one row on a phone: the chevrons and the
+   mode chip's icon go, the model chip takes what is left and shortens its
+   name, and the lists open across the composer. */
+.phone .composer {
+  flex-wrap: wrap;
+  column-gap: 0.125rem;
+}
+.phone .composer > .mode-pick {
+  position: static;
+}
+.phone .composer > .mode-pick > .chip {
+  padding: 0 var(--s-1);
+}
+.phone .composer > .mode-pick > .chip .cv,
+.phone .composer > .mode-pick:not(:has(> [data-k="model"])) > .chip .icon {
+  display: none;
+}
+.phone .composer > .mode-pick:has(> [data-k="model"]) {
+  flex: 1 1 0;
+  min-width: 0;
+}
+.phone .composer > .mode-pick > [data-k="model"] {
+  max-width: 100%;
+  overflow: hidden;
+}
+.phone .composer .pop.mode-pop.up {
+  right: 0;
+  left: 0;
+  width: auto;
+  max-width: none;
+}
