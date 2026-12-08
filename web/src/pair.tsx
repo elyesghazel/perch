@@ -64,9 +64,11 @@ function Shell({ children }: { children: ReactNode }) {
   );
 }
 
-export function PairForm({ code: linked = "", autoSubmit = false, onPaired }: {
+export function PairForm({ code: linked = "", autoSubmit = false, notice, onPaired }: {
   code?: string;
   autoSubmit?: boolean;
+  /** Why a device that was paired sees this form again (#180). */
+  notice?: string;
   onPaired(label: string): void;
 }) {
   const [code, setCode] = useState(() => cleanCode(linked));
@@ -117,7 +119,12 @@ export function PairForm({ code: linked = "", autoSubmit = false, onPaired }: {
 
   return (
     <Shell>
-      <h1>Pair this device</h1>
+      <h1>{notice ? "Pair this device again" : "Pair this device"}</h1>
+      {notice && (
+        <p className="error" role="status">
+          {notice}
+        </p>
+      )}
       <p className="muted">
         On the server run <code>perch pair --label NAME</code> and type the code it shows, or scan
         its QR code with the phone.

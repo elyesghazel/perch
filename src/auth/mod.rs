@@ -29,6 +29,10 @@ pub const ERR_BAD_CODE: &str = "invalid or expired pairing code";
 pub const ERR_BURNED: &str =
     "pairing code invalidated after too many wrong attempts; issue a new one";
 const TOKEN_BYTES: usize = 32;
+/// How long a browser device may go unused before the daemon refuses its
+/// token (#180). Every authenticated request counts as use, and the served
+/// app renews its cookie for the same span, so a device in use stays paired.
+pub const BROWSER_IDLE_SECS: u64 = 30 * 24 * 60 * 60;
 const TOKEN_LENGTH: usize = 43;
 
 // The public entry points are unused by the binary until step 7 wires the listener.
@@ -99,6 +103,19 @@ struct StoredDevice {
     token_hash: String,
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     desktop: bool,
+    /// Paired through the served web app, so the token lives only in a
+    /// cookie: it stops working after [`BROWSER_IDLE_SECS`] without use.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    browser: bool,
+}
+
+/// The outcome of a browser asking to extend its pairing.
+#[derive(Debug, PartialEq, Eq)]
+pub enum Renewal {
+    Renewed(Device),
+    /// The token belonged to a browser device that went unused too long.
+    Expired,
+    Unknown,
 }
 
 #[derive(Clone, Default, Serialize, Deserialize)]
@@ -274,6 +291,7 @@ impl<C: Clock> PairingStore<C> {
             },
             token_hash: hash_token(&token),
             desktop: false,
+            browser: false,
         };
         Ok((token, stored))
     }
@@ -344,10 +362,38 @@ impl<C: Clock> PairingStore<C> {
         Ok(result)
     }
 
+    /// Like [`Self::redeem_device`], for the served web app: the device gets
+    /// the idle expiry of a cookie credential.
+    pub fn redeem_browser(&mut self, code: &str, label: &str) -> Result<(String, Device)> {
+        let scope = self.check_code(code, true)?;
+        let (token, mut stored) = self.new_device(label, scope)?;
+        stored.browser = true;
+        let device = stored.device.clone();
+        let mut file = self.file.clone();
+        file.devices.push(stored);
+        self.replace_file(file)?;
+        self.pending = None;
+        Ok((token, device))
+    }
+
     /// Validate the token and persist `last_used`. A failed write rejects authentication.
     pub fn verify(&mut self, token: &str) -> Option<Device> {
+        match self.touch(token, false) {
+            Renewal::Renewed(device) => Some(device),
+            Renewal::Expired | Renewal::Unknown => None,
+        }
+    }
+
+    /// The served app presented `token` in its cookie and wants it kept: the
+    /// same check as [`Self::verify`], and the device counts as a browser from
+    /// now on, so it gets the idle expiry even if it was paired before #180.
+    pub fn renew_browser(&mut self, token: &str) -> Renewal {
+        self.touch(token, true)
+    }
+
+    fn touch(&mut self, token: &str, browser: bool) -> Renewal {
         if !valid_token(token) {
-            return None;
+            return Renewal::Unknown;
         }
         let hash = hash_token(token);
         let mut matched = None;
@@ -356,18 +402,32 @@ impl<C: Clock> PairingStore<C> {
                 matched = Some(index);
             }
         }
-        let index = matched?;
-        let device = &self.file.devices[index].device;
-        let timestamp = self.clock.unix_seconds().max(device.created);
-        if device
+        let Some(index) = matched else {
+            return Renewal::Unknown;
+        };
+        let now = self.clock.unix_seconds();
+        let stored = &self.file.devices[index];
+        if stored.browser && idle_expired(&stored.device, now) {
+            // Gone for good: drop the record so it leaves `perch devices`.
+            let mut file = self.file.clone();
+            file.devices.remove(index);
+            let _ = self.replace_file(file);
+            return Renewal::Expired;
+        }
+        let timestamp = now.max(stored.device.created);
+        let stale = stored
+            .device
             .last_used
-            .is_none_or(|last_used| timestamp > last_used)
-        {
+            .is_none_or(|last_used| timestamp > last_used);
+        if stale || (browser && !stored.browser) {
             let mut file = self.file.clone();
             file.devices[index].device.last_used = Some(timestamp);
-            self.replace_file(file).ok()?;
+            file.devices[index].browser |= browser;
+            if self.replace_file(file).is_err() {
+                return Renewal::Unknown;
+            }
         }
-        Some(self.file.devices[index].device.clone())
+        Renewal::Renewed(self.file.devices[index].device.clone())
     }
 
     pub fn list(&self) -> impl Iterator<Item = &Device> {
@@ -588,6 +648,14 @@ fn parse_authority(authority: &str) -> Option<(String, Option<u16>)> {
         None => None,
     };
     Some((host, port))
+}
+
+fn idle_expired(device: &Device, now: u64) -> bool {
+    let last = device
+        .last_used
+        .unwrap_or(device.created)
+        .max(device.created);
+    now.saturating_sub(last) > BROWSER_IDLE_SECS
 }
 
 #[allow(dead_code)]

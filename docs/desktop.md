@@ -168,9 +168,9 @@ origin. Every daemon you list can ask to switch to another (at most once every
 two seconds, and never over a switch of yours that is still connecting), so
 list only daemons you trust. A web link that asks for a
 new window opens in the system browser, at most one per second; any other
-attempt to leave is dropped. The daemon's cookie lasts 30 days, so the app
-stays paired across restarts and has to pair again after that, or once its
-device is revoked.
+attempt to leave is dropped. The daemon's cookie is renewed while the app is
+in use, so the app stays paired across restarts and has to pair again after 30
+days without use, or once its device is revoked.
 
 When an agent needs you or finishes and you aren't looking at its pane, the
 app raises a native notification. Clicking it shows the window and opens the

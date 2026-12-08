@@ -69,8 +69,9 @@ and localhost only, so a device token never crosses the network unencrypted.
 With `[server] listen` set, the daemon also serves a browser client at `/`.
 Open the link or scan the QR code that `perch pair` prints on the phone, pick a
 device name, and the page pairs itself: the token lands in an HttpOnly cookie
-that no script can read and that lasts 30 days. Pages without a cookie show how
-to pair.
+that no script can read. The app renews it while the device is in use, so a
+phone you use stays paired; after 30 days without use the pairing ends. Pages
+without a cookie show how to pair.
 
 <p align="center">
   <img src="../assets/readme/web-client.jpg" width="560" alt="The web client: sidebar with workspaces, rooms and watchers, and the overview of every agent">

@@ -224,6 +224,59 @@ fn desktop_sessions_expire_and_renew_only_their_own_device() {
 }
 
 #[test]
+fn browser_devices_expire_when_idle_and_use_keeps_them() {
+    let (dir, clock, mut store) = store();
+    let code = store.issue(Scope::Full).unwrap();
+    let (browser, _) = store.redeem_browser(&code, "phone").unwrap();
+    let code = store.issue(Scope::Full).unwrap();
+    let native = store.redeem(&code, "laptop").unwrap();
+
+    // Used every few weeks for a year: still paired.
+    for _ in 0..20 {
+        clock.advance(Duration::from_secs(BROWSER_IDLE_SECS - 60));
+        assert!(matches!(store.renew_browser(&browser), Renewal::Renewed(_)));
+    }
+    // Any authenticated request counts as use, not only renewal.
+    clock.advance(Duration::from_secs(BROWSER_IDLE_SECS));
+    assert!(store.verify(&browser).is_some());
+    let reopened = PairingStore::with_clock(dir.path().join("devices.toml"), clock.clone());
+    let mut store = reopened.unwrap();
+
+    // Left alone past the limit: refused, and the record goes.
+    clock.advance(Duration::from_secs(BROWSER_IDLE_SECS + 1));
+    assert_eq!(store.renew_browser(&browser), Renewal::Expired);
+    assert_eq!(store.renew_browser(&browser), Renewal::Unknown);
+    assert!(store.verify(&browser).is_none());
+    assert_eq!(
+        store.list().map(|d| d.label.as_str()).collect::<Vec<_>>(),
+        ["laptop"]
+    );
+
+    // A token from `perch pair --redeem` never idles out.
+    assert!(store.verify(&native).is_some());
+}
+
+#[test]
+fn renewal_moves_an_older_cookie_pairing_onto_the_idle_limit() {
+    let (_dir, clock, mut store) = store();
+    let code = store.issue(Scope::Full).unwrap();
+    let token = store.redeem(&code, "phone").unwrap();
+    assert!(matches!(store.renew_browser(&token), Renewal::Renewed(_)));
+    clock.advance(Duration::from_secs(BROWSER_IDLE_SECS + 1));
+    assert!(store.verify(&token).is_none());
+}
+
+#[test]
+fn a_revoked_browser_device_cannot_renew() {
+    let (_dir, _clock, mut store) = store();
+    let code = store.issue(Scope::Full).unwrap();
+    let (token, device) = store.redeem_browser(&code, "phone").unwrap();
+    assert!(store.revoke(&device.id).unwrap());
+    assert_eq!(store.renew_browser(&token), Renewal::Unknown);
+    assert_eq!(store.renew_browser("not a token"), Renewal::Unknown);
+}
+
+#[test]
 fn revoke_by_label_and_id_persists_across_reopen() {
     let (dir, _clock, mut store) = store();
     let phone_code = store.issue(Scope::View).unwrap();

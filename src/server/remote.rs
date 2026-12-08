@@ -21,9 +21,11 @@ use super::watchers::{Hook, HookAdmission, MAX_HOOK_BODY};
 pub const COOKIE: &str = "perch_token";
 /// The same cookie over https: `Secure`, and the prefix pins it to this host.
 pub const HOST_COOKIE: &str = "__Host-perch_token";
-/// How long a browser keeps either cookie (30 days), so a pairing outlives a
-/// restart. Revoking the device ends it sooner: the daemon checks every token.
-const COOKIE_MAX_AGE: u32 = 30 * 24 * 60 * 60;
+/// How long a browser keeps either cookie: the daemon's idle limit for a
+/// browser device (30 days). `POST /session` sets it again while the device is
+/// in use (#180). Revoking the device ends it sooner: the daemon checks every
+/// token.
+const COOKIE_MAX_AGE: u64 = auth::BROWSER_IDLE_SECS;
 const MAX_HEAD: u64 = 8 * 1024;
 const MAX_BODY: usize = 1024;
 const MAX_LABEL: usize = 64;
@@ -486,6 +488,7 @@ impl Remote {
         code: &str,
         label: Option<&str>,
         local: bool,
+        browser: bool,
     ) -> Result<(String, Device), Redeem> {
         let mut devices = self.devices();
         let label = devices
@@ -495,6 +498,8 @@ impl Remote {
             .unwrap_or_else(|| "device".into());
         let redeemed = if local {
             devices.store.redeem_local(code.trim(), &label)
+        } else if browser {
+            devices.store.redeem_browser(code.trim(), &label)
         } else {
             devices.store.redeem_device(code.trim(), &label)
         };
@@ -582,6 +587,7 @@ impl Remote {
     /// `POST /pair` with `{"code": "...", "label": "..."}`. Unauthenticated, but
     /// Host and Origin are checked, codes are single use, and the store burns a
     /// code after repeated wrong guesses and rate-limits misses overall.
+    /// `POST /session` renews the served app's cookie (see [`Self::renew`]).
     /// `request` replays the head already read from `stream`, then reads on.
     pub fn pair_http(&self, request: impl Read, stream: &TcpStream) -> Result<()> {
         let mut reader = BufReader::new(request.take(MAX_HEAD + MAX_BODY as u64));
@@ -604,13 +610,24 @@ impl Remote {
             };
             headers.push((name.trim().to_owned(), value.trim().to_owned()));
         }
-        if method != Some("POST") || target != Some("/pair") {
+        if method != Some("POST") || !matches!(target, Some("/pair" | "/session")) {
             return respond(stream, 404, &json!({"error": "not found"}));
         }
         let head = match Head::from_pairs(headers.iter().map(|(n, v)| (n.as_str(), v.as_str()))) {
             Ok(head) => head,
             Err(reject) => return reject_http(stream, reject),
         };
+        if target == Some("/session") {
+            let mut site = headers
+                .iter()
+                .filter(|(name, _)| name.eq_ignore_ascii_case("sec-fetch-site"));
+            let (first, repeated) = (site.next(), site.next().is_some());
+            if repeated {
+                return reject_http(stream, Reject::BadOrigin);
+            }
+            let ends = stream.local_addr().ok().zip(stream.peer_addr().ok());
+            return self.renew(&head, first.map(|(_, v)| v.as_str()), ends, stream);
+        }
         if let Err(reject) = self.check_host_origin(&head) {
             return reject_http(stream, reject);
         }
@@ -668,7 +685,12 @@ impl Remote {
         if local && !local_browser_request(&head, current, ends) {
             return reject_http(stream, Reject::BadOrigin);
         }
-        let redeemed = self.redeem(&request.code, request.label.as_deref(), local);
+        let redeemed = self.redeem(
+            &request.code,
+            request.label.as_deref(),
+            local,
+            browser_origin.is_some(),
+        );
         drop(origins);
         match redeemed {
             // The served web app gets only the cookie: no script ever sees the
@@ -697,6 +719,73 @@ impl Remote {
                                   issue a new one with `perch pair`"}),
             ),
             Err(Redeem::Failed) => respond(stream, 500, &json!({"error": "pairing failed"})),
+        }
+    }
+}
+
+impl Remote {
+    /// `POST /session` from the served app (#180): the cookie alone, from one
+    /// of the daemon's own origins, same-origin by `Sec-Fetch-Site` when the
+    /// browser sends it. A live device gets its cookie again with a fresh
+    /// `Max-Age`; the token stays the same and nothing else is minted. A
+    /// revoked device was removed from the store, so it can't come back here.
+    fn renew(
+        &self,
+        head: &Head,
+        site: Option<&str>,
+        ends: Option<(SocketAddr, SocketAddr)>,
+        stream: &TcpStream,
+    ) -> Result<()> {
+        if let Err(reject) = self.check_host_origin(head) {
+            return reject_http(stream, reject);
+        }
+        if head.authorization.is_some() {
+            return reject_http(stream, Reject::MissingOrInvalidToken);
+        }
+        if site.is_some_and(|site| !matches!(site, "same-origin" | "none")) {
+            return reject_http(stream, Reject::BadOrigin);
+        }
+        let own = self.origins().as_ref().map(|o| o.own_origins.clone());
+        let Some(origin) = head.origin.filter(|origin| {
+            auth::check_origin(Some(origin), &own.unwrap_or_default(), &[]).is_ok()
+        }) else {
+            return reject_http(stream, Reject::BadOrigin);
+        };
+        let Some(token) = head.cookie.and_then(|cookie| {
+            auth::cookie_token(cookie, HOST_COOKIE).or_else(|| auth::cookie_token(cookie, COOKIE))
+        }) else {
+            return reject_http(stream, Reject::MissingOrInvalidToken);
+        };
+        let renewal = self.devices().store.renew_browser(token);
+        match renewal {
+            auth::Renewal::Renewed(device) => {
+                let cookie = pairing_cookie(origin, token, false);
+                respond_with(
+                    stream,
+                    200,
+                    &[cookie],
+                    &json!({"device": device.id, "idle_days": COOKIE_MAX_AGE / 86_400}),
+                )
+            }
+            auth::Renewal::Expired => respond(
+                stream,
+                401,
+                &json!({"error": "pairing expired", "expired": true}),
+            ),
+            auth::Renewal::Unknown => {
+                // An in-memory loopback session ends with the listener and
+                // keeps its session cookie: nothing to renew.
+                let local = self
+                    .origins()
+                    .as_ref()
+                    .is_some_and(|origins| local_browser_request(head, origins, ends))
+                    && self.devices().store.verify_local(token).is_some();
+                if local {
+                    respond(stream, 200, &json!({"session": true}))
+                } else {
+                    reject_http(stream, Reject::MissingOrInvalidToken)
+                }
+            }
         }
     }
 }
@@ -1000,7 +1089,7 @@ mod tests {
             .unwrap();
         let link = remote.issue(Scope::Full, None).unwrap();
         let (_, device) = remote
-            .redeem(link["code"].as_str().unwrap(), None, true)
+            .redeem(link["code"].as_str().unwrap(), None, true, true)
             .unwrap();
         remote
             .set_listener(Some((addr, Some("https://new.example"))))
