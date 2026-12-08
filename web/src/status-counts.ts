@@ -26,10 +26,18 @@ const LABELS: Record<CounterKind, { label: (n: number) => string; title: (n: num
   },
 };
 
-export function statusCounters(states: readonly string[]): Counter[] {
+/** `approvals`: watcher runs waiting in the inbox, which need you too. */
+export function statusCounters(states: readonly string[], approvals = 0): Counter[] {
   return (["working", "needs", "done"] as const).map((kind) => {
-    const count = states.filter((s) => s === kind).length;
+    const agents = states.filter((s) => s === kind).length;
+    const extra = kind === "needs" ? approvals : 0;
+    const count = agents + extra;
     const l = LABELS[kind];
-    return { kind, count, label: l.label(count), title: l.title(count), zero: count === 0 };
+    const title = !extra
+      ? l.title(agents)
+      : [agents ? l.title(agents) : "", `${extra} watcher ${extra === 1 ? "run waits" : "runs wait"} for approval`]
+          .filter(Boolean)
+          .join(", ");
+    return { kind, count, label: l.label(count), title, zero: count === 0 };
   });
 }

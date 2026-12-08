@@ -2543,7 +2543,7 @@ function Session({ name, openHome, systemLight, onRetry, onPaired }: SessionProp
       return [...shown.map((a) => activity(a.pane)), ...settled.map((a) => activity(a.pane)).filter((s) => s !== "done")];
     }),
   );
-  const counters = statusCounters(allPanes);
+  const counters = statusCounters(allPanes, approvals.length);
   const nextRun = (schedules ?? [])
     .flatMap((schedule) => (schedule.enabled && schedule.next_run !== undefined ? [schedule.next_run] : []))
     .sort((a, b) => a - b)[0];

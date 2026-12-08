@@ -44,3 +44,14 @@ test("the stylesheet styles the counter classes the component emits", async () =
   assert.ok(css.includes(".statusbar .st-count.zero"));
   for (const c of statusCounters([])) assert.ok(css.includes(`.sd.${c.kind}`), c.kind);
 });
+
+test("a watcher run waiting for approval needs you too", () => {
+  const [, needs] = statusCounters(["done"], 1);
+  assert.equal(needs.count, 1);
+  assert.equal(needs.zero, false);
+  assert.equal(needs.label, "needs you");
+  assert.equal(needs.title, "1 watcher run waits for approval");
+  const [, both] = statusCounters(["needs"], 2);
+  assert.equal(both.count, 3);
+  assert.equal(both.title, "1 agent needs your input, 2 watcher runs wait for approval");
+});
