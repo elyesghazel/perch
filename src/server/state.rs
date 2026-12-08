@@ -71,6 +71,8 @@ pub(super) struct Workspace {
 pub(super) struct Server {
     pub(super) cfg: Config,
     pub(super) appearance: super::appearance::AppearanceStore,
+    /// The saved Auto or Bypass default for new threads (#137).
+    pub(super) mode_defaults: super::mode_defaults::ModeDefaults,
     pub(super) panes: HashMap<PaneId, Session>,
     pub(super) workspaces: Vec<Workspace>,
     pub(super) archived_workspaces: HashMap<WorkspaceId, Workspace>,
@@ -177,6 +179,7 @@ impl Server {
             whisper,
             cfg,
             appearance: Default::default(),
+            mode_defaults: Default::default(),
             panes: HashMap::new(),
             workspaces: Vec::new(),
             archived_workspaces: HashMap::new(),
@@ -509,6 +512,7 @@ impl Server {
             command,
             Command::NewAgent { .. }
                 | Command::AgentSetMode { .. }
+                | Command::AgentDefaultMode { .. }
                 | Command::AgentSetModel { .. }
                 | Command::AgentAnswer { .. }
                 | Command::AgentQuestionAnswer { .. }
@@ -688,8 +692,21 @@ impl Server {
                     .resolve_agent(provider, preset, cwd, model)
                     .map_err(fail)?;
                 spec.effort = effort.filter(|e| !e.is_empty());
-                if let Some(mode) = permission_mode.filter(|m| *m != spec.permission_mode) {
-                    spec.choose_mode(&mode, confirm_bypass).map_err(fail)?;
+                match permission_mode {
+                    Some(mode) => {
+                        if mode != spec.permission_mode {
+                            spec.choose_mode(&mode, confirm_bypass).map_err(fail)?;
+                        }
+                    }
+                    // The saved default (#137), confirmed when it was saved.
+                    // Never for a continued thread: its prompt is a brief an
+                    // agent wrote.
+                    None if continue_from.is_none() => {
+                        if let Some(mode) = self.mode_defaults.get(&spec.provider) {
+                            spec.choose_mode(mode, true).map_err(fail)?;
+                        }
+                    }
+                    None => {}
                 }
                 // Continuing a thread (#57): its brief must be ready, and the
                 // prompt (the brief as the person sent it) must go out whole,
@@ -782,6 +799,14 @@ impl Server {
                     return Err("this pane now belongs to another thread".into());
                 }
                 self.agent_set_mode(pane, &mode, confirm_bypass)?;
+            }
+            Command::AgentDefaultMode {
+                provider,
+                mode,
+                confirm_bypass,
+            } => {
+                self.mode_defaults
+                    .set(&provider, mode.as_deref(), confirm_bypass)?;
             }
             Command::AgentSetModel {
                 pane,
@@ -2049,6 +2074,7 @@ mod tests {
                     "permission_mode": null,
                 }],
                 "default": "claude",
+                "default_modes": {"claude": null},
             })
         );
         // The web client sends it as `{"op":"presets"}`.

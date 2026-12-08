@@ -916,6 +916,21 @@ mod tests {
     }
 
     #[test]
+    fn a_saved_auto_or_bypass_default_never_reaches_a_scheduled_run() {
+        let mut h = harness("sched-default-mode", false);
+        h.server
+            .mode_defaults
+            .set("claude", Some("bypassPermissions"), true)
+            .unwrap();
+        let id = add(&mut h, "nightly", "0 8 * * *", "summarise");
+        at(&mut h, T0);
+        let pane = runs(&h, id).pop().unwrap().pane.unwrap();
+        let agent = h.server.panes[&pane].agent.as_deref().unwrap();
+        assert_eq!(agent.spec.permission_mode, "default");
+        assert!(!agent.spec.chosen_mode);
+    }
+
+    #[test]
     fn a_run_waits_for_approval_in_the_inbox_and_blocks_the_next() {
         let mut h = harness("sched-ask", false);
         let id = add(&mut h, "ask", "*/5 * * * *", "touch made.txt");

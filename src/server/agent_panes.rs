@@ -2220,6 +2220,8 @@ pub(super) mod tests {
             };
             h.trust_dir();
             h.server.profile_dir = h.dir.join("profiles");
+            h.server.mode_defaults =
+                super::super::mode_defaults::ModeDefaults::open(&h.dir, "test");
             h
         }
 
@@ -2267,6 +2269,8 @@ pub(super) mod tests {
             };
             h.trust_dir();
             h.server.profile_dir = h.dir.join("profiles");
+            h.server.mode_defaults =
+                super::super::mode_defaults::ModeDefaults::open(&h.dir, "test");
             if had_acp {
                 let log = h.dir.join("fake.log");
                 h.server.cfg.presets.push(fake_acp_preset(&log));

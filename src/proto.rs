@@ -204,6 +204,17 @@ pub enum Command {
         #[serde(default, skip_serializing_if = "std::ops::Not::not")]
         confirm_bypass: bool,
     },
+    /// Save Auto or Bypass (`None`: no saved default) as the mode new
+    /// `provider` threads start in when the client names none (#137). Full
+    /// scope, never from inside a pane; Bypass needs `confirm_bypass`. There
+    /// is no request, CLI or MCP tool for it.
+    AgentDefaultMode {
+        provider: String,
+        #[serde(default)]
+        mode: Option<String>,
+        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+        confirm_bypass: bool,
+    },
     /// Switch agent pane `pane` to another model and reasoning effort (#77),
     /// from its next turn on; `None` is the provider's default. Full scope,
     /// never from inside a pane.
