@@ -170,6 +170,24 @@ impl Server {
                 .any(|run| run.agent.as_deref() == Some(id))
     }
 
+    /// The notice a thread restored in Auto or Bypass starts with: the mode a
+    /// person picked comes back after a daemon restart, never silently.
+    pub(super) fn restored_mode_notice(mode: &str) -> Value {
+        // Bypass in red, like its badge.
+        let (level, text) = if mode == "bypassPermissions" {
+            (
+                "error",
+                "Restored in Bypass after a daemon restart: every tool runs without asking. Switch the mode to stop it.",
+            )
+        } else {
+            (
+                "warn",
+                "Restored in Auto after a daemon restart: Claude decides which tools need asking. Switch the mode to stop it.",
+            )
+        };
+        json!({"kind": "notice", "level": level, "mode": mode, "text": text})
+    }
+
     /// Whether the folder `spec` runs in is trusted, read fresh from disk.
     pub(super) fn folder_trusted(&mut self, spec: &AgentSpec) -> bool {
         self.trust.reload();
@@ -996,6 +1014,10 @@ impl Server {
             && agent::provider_modes(&stored_provider).contains(&stored_mode.as_str())
         {
             notes.push(json!({"kind": "mode", "from": stored_mode, "to": mode}));
+        }
+        // A picked Auto or Bypass comes back (#137), never silently.
+        if agent::ELEVATED_MODES.contains(&mode.as_str()) {
+            notes.push(Self::restored_mode_notice(mode));
         }
         notes.extend(untrusted);
         Ok(Rebuilt {

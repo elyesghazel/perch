@@ -187,7 +187,9 @@ only that agent.
     taken from a preset is read from the preset again. With the preset gone, or after a handoff, the agent
     takes its preset's mode (or the stricter of the stored one and `default`), with a `mode` event when that
     differs. A restored agent in Auto or Bypass keeps the red badge and the rules above: it takes prompts
-    only from outside every pane and is never resumed unattended. A watcher's or a schedule's thread switched by hand keeps the mode for that
+    only from outside every pane and is never resumed unattended. It is never silent either: each restart
+    adds a `notice` event with `mode` ("Restored in Bypass after a daemon restart: ...", level `error` for
+    Bypass, `warn` for Auto). A watcher's or a schedule's thread switched by hand keeps the mode for that
     daemon only (`mode_chosen = 0`): after a restart it runs in its preset's mode again.
 - Trusted folders: `claude -p` skips Claude Code's own trust dialog, so perch keeps its own list,
   `trusted-folders.json` in the 0700 state dir (written 0600, shared by every environment, read again before

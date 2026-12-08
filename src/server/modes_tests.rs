@@ -411,6 +411,23 @@ fn a_chosen_mode_survives_a_daemon_restart_and_model_changes() {
             !h.events(pane).iter().any(|e| e["kind"] == "mode"),
             "{mode}: nothing changed, so no mode marker"
         );
+        // But never silently: the thread says it came back in that mode,
+        // Bypass in red.
+        let notice = h
+            .events(pane)
+            .into_iter()
+            .find(|e| e["kind"] == "notice" && e["mode"] == mode)
+            .expect("a restored-mode notice");
+        let label = if mode == "auto" { "Auto" } else { "Bypass" };
+        assert!(
+            notice["text"]
+                .as_str()
+                .unwrap()
+                .starts_with(&format!("Restored in {label}")),
+            "{notice}"
+        );
+        let level = if mode == "auto" { "warn" } else { "error" };
+        assert_eq!(notice["level"], level);
         // The next start runs with it.
         h.server.ensure_running(pane).unwrap();
         h.pump("init", |s| running_now(s, pane));
@@ -447,9 +464,34 @@ fn a_switched_mode_survives_a_restart_and_a_preset_mode_follows_its_preset() {
     let pane = h.new_agent();
     h.pump("init", |s| running_now(s, pane));
     h.server.command(8, set_mode(pane, "auto", false)).unwrap();
-    let h = h.restart();
+    let mut h = h.restart();
     let pane = *h.server.panes.keys().next().unwrap();
     assert_eq!(mode_of(&h, pane), "auto");
+    assert!(
+        h.events(pane)
+            .iter()
+            .any(|e| e["kind"] == "notice" && e["mode"] == "auto")
+    );
+    // Back to Ask: the next restart has nothing to say about modes.
+    h.attach(8);
+    h.server
+        .command(8, set_mode(pane, "default", false))
+        .unwrap();
+    let restored = |h: &Harness, pane| {
+        h.events(pane)
+            .iter()
+            .filter(|e| e["kind"] == "notice" && e.get("mode").is_some())
+            .count()
+    };
+    let before = restored(&h, pane);
+    let h = h.restart();
+    let pane = *h.server.panes.keys().next().unwrap();
+    assert_eq!(mode_of(&h, pane), "default");
+    assert_eq!(
+        restored(&h, pane),
+        before,
+        "no restored-mode notice for Ask"
+    );
     // A mode only taken from a preset is read from the preset again, and a
     // picked one never outlives its preset.
     let stored = |mode: &str, chosen: bool| super::agent::AgentSpec {
