@@ -3468,11 +3468,14 @@ code {
   display: grid;
   gap: var(--gap);
 }
+/* Schedule and watcher cards sit on the kit's card surface (#162). */
 .sched-card,
 .sched-form {
+  --bgc: var(--card);
   padding: var(--pad);
-  border-radius: var(--r);
-  background: var(--raised);
+  border-radius: var(--r-lg);
+  background: var(--card);
+  box-shadow: inset 0 0 0 1px var(--line), var(--card-shadow);
   min-width: 0;
 }
 .sched-card.off {
@@ -3587,7 +3590,7 @@ button.run:hover {
   display: grid;
   gap: 0.75rem;
   margin-bottom: 0.75rem;
-  box-shadow: inset 0 0 0 1px var(--line-2);
+  box-shadow: inset 0 0 0 1px var(--line-2), var(--card-shadow);
 }
 .sched-form label {
   display: grid;
