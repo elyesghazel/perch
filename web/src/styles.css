@@ -7317,3 +7317,35 @@ input[type="radio"] {
 .phone .chat-foot {
   min-height: var(--h);
 }
+
+/* The composer's controls stay in one row on a phone: the chevrons and the
+   mode chip's icon go, the model chip takes what is left and shortens its
+   name, and the lists open across the composer. */
+.phone .composer {
+  flex-wrap: wrap;
+  column-gap: 0.125rem;
+}
+.phone .composer > .mode-pick {
+  position: static;
+}
+.phone .composer > .mode-pick > .chip {
+  padding: 0 var(--s-1);
+}
+.phone .composer > .mode-pick > .chip .cv,
+.phone .composer > .mode-pick:not(:has(> [data-k="model"])) > .chip .icon {
+  display: none;
+}
+.phone .composer > .mode-pick:has(> [data-k="model"]) {
+  flex: 1 1 0;
+  min-width: 0;
+}
+.phone .composer > .mode-pick > [data-k="model"] {
+  max-width: 100%;
+  overflow: hidden;
+}
+.phone .composer .pop.mode-pop.up {
+  right: 0;
+  left: 0;
+  width: auto;
+  max-width: none;
+}
