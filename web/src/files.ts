@@ -59,6 +59,45 @@ async function put(pane: PaneId, file: File, signal: AbortSignal): Promise<Uploa
   }
 }
 
+export type Staged = { Ok: { id: string; name: string; image: string | null } } | { Err: string };
+
+/** Put up a file for a task that has no agent yet (#181). The daemon keeps
+ * it under an id for this device; `new_agent` names the ids. */
+export function stageFile(file: File, signal: AbortSignal): Promise<Staged> {
+  const next = queue.then(() => stage(file, signal));
+  queue = next;
+  return next;
+}
+
+async function stage(file: File, signal: AbortSignal): Promise<Staged> {
+  if (signal.aborted) return { Err: "cancelled" };
+  const url = `/files/new?name=${encodeURIComponent(file.name || "upload")}`;
+  try {
+    const response = await fetch(url, { method: "PUT", body: file, signal, cache: "no-store" });
+    const answer = (await response.json().catch(() => null)) as
+      | { ok?: boolean; id?: unknown; name?: unknown; image?: unknown; error?: unknown }
+      | null;
+    if (response.ok && answer?.ok && typeof answer.id === "string") {
+      return {
+        Ok: { id: answer.id, name: String(answer.name), image: typeof answer.image === "string" ? answer.image : null },
+      };
+    }
+    return { Err: typeof answer?.error === "string" ? answer.error : refusal(response.status) };
+  } catch {
+    if (signal.aborted) return { Err: "cancelled" };
+    return { Err: "upload failed: the connection closed (offline, or the file is far over the size limit)" };
+  }
+}
+
+/** Drop a file put up for a new task that the person removed. */
+export function unstageFile(id: string): void {
+  void fetch(`/files/new?id=${encodeURIComponent(id)}`, { method: "DELETE", cache: "no-store" }).catch(() => undefined);
+}
+
+/** The image types that show as thumbnails and go to the model as images.
+ * SVG is not one: it is markup that can carry script. */
+export const RASTER = ["image/png", "image/jpeg", "image/gif", "image/webp"];
+
 function refusal(status: number): string {
   switch (status) {
     case 401:
@@ -69,6 +108,8 @@ function refusal(status: number): string {
       return "no such file in the agent's folder";
     case 413:
       return "the file is over the size limit";
+    case 429:
+      return "too many files waiting: send or remove some";
     case 503:
       return "too many transfers right now; try again";
     default:

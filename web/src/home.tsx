@@ -4,7 +4,9 @@
 // it with the agent's handoff brief as an editable draft: text only, and
 // sent only when the person presses Send.
 
-import { Fragment, type KeyboardEvent, useEffect, useMemo, useRef, useState } from "react";
+import { type ClipboardEvent, type DragEvent, Fragment, type KeyboardEvent, useEffect, useMemo, useRef, useState } from "react";
+import { StagedList, useStagedFiles } from "./attachments";
+import { carriesFiles } from "./files";
 import { ComposerMenu, useComposerMenu } from "./composer-menu";
 import type { SlashCommand } from "./completions";
 import {
@@ -30,7 +32,7 @@ import { Avatar, shortPath } from "./sidebar";
 import { providerName, visible } from "./agent";
 import { plainText } from "./markdown";
 import { useThreadTitle } from "./thread-titles";
-import { Button, Chip, Pressable } from "./ui";
+import { Button, Chip, IconButton, Pressable } from "./ui";
 
 type HomeProvider = "claude" | "codex" | "acp";
 
@@ -51,6 +53,8 @@ export interface HomeStart {
   effort?: string | null;
   /** Continue this pane's thread (#57). */
   continueFrom?: PaneId;
+  /** Ids of files put up with `PUT /files/new` (#181). */
+  attachments?: string[];
 }
 
 interface Folder {
@@ -87,6 +91,8 @@ interface HomeProps {
   accounts: Account[];
   /** Ask the daemon again for the accounts' models. */
   onRefreshModels?(): void;
+  /** The daemon takes files for a new task (#181). */
+  attach?: boolean;
 }
 
 const homeProvider = (p: string): p is HomeProvider => p === "claude" || p === "codex" || p === "acp";
@@ -113,7 +119,7 @@ function recentFolders(projects: ProjectView[]): Folder[] {
   return [...seen.values()].slice(0, 8);
 }
 
-export function Home({ projects, env, onStart, onOpen, draft, onDiscard, pickFolder: keyPick, onPickDone, noFolder = false, commands, defaultModes, accounts, onRefreshModels }: HomeProps) {
+export function Home({ projects, env, onStart, onOpen, draft, onDiscard, pickFolder: keyPick, onPickDone, noFolder = false, commands, defaultModes, accounts, onRefreshModels, attach = false }: HomeProps) {
   const folders = useMemo(() => recentFolders(projects), [projects]);
   const titleOf = useThreadTitle();
   // The brief goes in as the value of a textarea: text, never markup, with
@@ -192,7 +198,15 @@ export function Home({ projects, env, onStart, onOpen, draft, onDiscard, pickFol
     autoSend.current = dictationPrefs.get().send && !draft && shownMode !== "auto" && shownMode !== BYPASS;
   });
   const dictationKey = useDictationKeys(dictation);
-  const sendAction = homeSendAction(text, cwd, busy || dictation.active, chat);
+  // Files for the first prompt (#181); a brief goes on its own.
+  const canAttach = attach && !draft;
+  const staged = useStagedFiles();
+  const picker = useRef<HTMLInputElement>(null);
+  const [dropping, setDropping] = useState(false);
+  // Every file has to be through, or removed: none is dropped silently.
+  const filesWaiting = staged.list.some((f) => !f.id);
+  const sendAction = homeSendAction(text, cwd, busy || dictation.active || filesWaiting, chat, staged.list.length > 0);
+  const hasImages = staged.list.some((f) => f.image || f.thumb);
   const [active, setActive] = useState(0);
   const folderList = folderChoices(folders, typed, noFolder);
   // Ctrl+N opens the folder list; Ctrl+Alt+N picks No folder (#111, #122).
@@ -240,11 +254,15 @@ export function Home({ projects, env, onStart, onOpen, draft, onDiscard, pickFol
       model: provider === "acp" ? null : model,
       effort: provider === "acp" ? null : choice.effort,
       continueFrom: draft?.from,
+      attachments: staged.list.length ? staged.list.map((f) => f.id!) : undefined,
     });
     setBusy(false);
+    // A started thread used the files up, even if its prompt failed.
+    if (err?.startsWith("the new thread started")) staged.clear();
     if (err) setError(homeStartError(err));
     else {
       if (preset) rememberAccount(preset);
+      staged.clear();
       setText("");
       setDictated(false);
       // A picked mode is for one start: the next one asks again.
@@ -265,6 +283,28 @@ export function Home({ projects, env, onStart, onOpen, draft, onDiscard, pickFol
     setActive(0);
     setOpen(null);
     box.current?.focus();
+  }
+
+  function dragOver(event: DragEvent) {
+    if (!canAttach || !carriesFiles(event.dataTransfer)) return;
+    event.preventDefault();
+    event.dataTransfer.dropEffect = "copy";
+    setDropping(true);
+  }
+
+  function drop(event: DragEvent) {
+    if (!canAttach || !carriesFiles(event.dataTransfer)) return;
+    event.preventDefault();
+    setDropping(false);
+    staged.add(Array.from(event.dataTransfer.files));
+  }
+
+  // A pasted screenshot or file becomes an attachment; text pastes as text.
+  function paste(event: ClipboardEvent<HTMLTextAreaElement>) {
+    const { files } = event.clipboardData;
+    if (!canAttach || !files.length || event.clipboardData.getData("text/plain").trim()) return;
+    event.preventDefault();
+    staged.add(Array.from(files));
   }
 
   function onKey(e: KeyboardEvent<HTMLTextAreaElement>) {
@@ -308,8 +348,17 @@ export function Home({ projects, env, onStart, onOpen, draft, onDiscard, pickFol
             <span>It starts in the folder below. You can close the app, it keeps running on {env}.</span>
           </h1>
         )}
-        <div className="cmp home-cmp">
+        <div
+          className={`cmp home-cmp${dropping ? " dropping" : ""}`}
+          onDragEnter={dragOver}
+          onDragOver={dragOver}
+          onDragLeave={(e) => {
+            if (!e.currentTarget.contains(e.relatedTarget as Node | null)) setDropping(false);
+          }}
+          onDrop={drop}
+        >
           {dictation.active && <DictationPanel dictation={dictation} />}
+          {canAttach && <StagedList list={staged.list} onRemove={(key) => staged.remove([key])} />}
           <textarea
             hidden={dictation.active}
             ref={box}
@@ -325,6 +374,7 @@ export function Home({ projects, env, onStart, onOpen, draft, onDiscard, pickFol
             }}
             onSelect={(e) => setCaret(e.currentTarget.selectionStart)}
             onKeyDown={onKey}
+            onPaste={paste}
           />
           {!dictation.active && <ComposerMenu menu={slash} />}
           {dictated && text !== "" && !dictation.active && (
@@ -385,6 +435,29 @@ export function Home({ projects, env, onStart, onOpen, draft, onDiscard, pickFol
               }}
             />
             <span className="spacer" />
+            {canAttach && (
+              <>
+                <IconButton
+                  className="attach"
+                  aria-label="Attach files"
+                  title="Attach files or photos (or drop or paste them)"
+                  onClick={() => picker.current?.click()}
+                >
+                  <Icon name="paperclip" />
+                </IconButton>
+                {/* No accept filter: a phone offers its photo library and camera with the files. */}
+                <input
+                  ref={picker}
+                  type="file"
+                  multiple
+                  hidden
+                  onChange={(e) => {
+                    staged.add(Array.from(e.target.files ?? []));
+                    e.target.value = "";
+                  }}
+                />
+              </>
+            )}
             <MicButton dictation={dictation} />
             <Pressable
               className="send"
@@ -396,6 +469,16 @@ export function Home({ projects, env, onStart, onOpen, draft, onDiscard, pickFol
               <Icon name="arrowUp" />
             </Pressable>
           </div>
+          {canAttach && provider === "acp" && hasImages && (
+            <p className="home-file-note faint" role="status">
+              An ACP agent gets images as images only if it says it takes them; otherwise it gets their file paths.
+            </p>
+          )}
+          {dropping && (
+            <div className="drop-hint" aria-hidden="true">
+              Drop to attach
+            </div>
+          )}
           {open === "folder" && (
             <div className="pop home-pop" role="listbox" aria-label="Folders">
               {bypassWaits && (

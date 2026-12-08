@@ -137,3 +137,14 @@ test("a pushed default that says the same keeps the old object", () => {
   assert.ok(!sameModes({ claude: "auto" }, {}));
   assert.ok(!sameModes({}, { claude: "auto" }));
 });
+
+test("files alone make a new task sendable, and uploads still going hold it (#181)", () => {
+  assert.deepEqual(homeSendAction("", "/srv/project", false, false, true), {
+    kind: "send",
+    cwd: "/srv/project",
+    prompt: "",
+  });
+  assert.deepEqual(homeSendAction("", "/srv/project", false), { kind: "disabled" });
+  assert.deepEqual(homeSendAction("look", "/srv/project", true, false, true), { kind: "disabled" });
+  assert.deepEqual(homeSendAction("", null, false, true, true), { kind: "send", cwd: null, prompt: "" });
+});

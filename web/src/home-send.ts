@@ -61,9 +61,16 @@ type HomeSendAction =
   | { kind: "send"; cwd: string | null; prompt: string };
 
 /** `chat`: the user picked No folder (#111), so the daemon makes one. */
-export function homeSendAction(text: string, folder: string | null, blocked: boolean, chat = false): HomeSendAction {
+/** `files`: files are attached (#181), which make a prompt on their own. */
+export function homeSendAction(
+  text: string,
+  folder: string | null,
+  blocked: boolean,
+  chat = false,
+  files = false,
+): HomeSendAction {
   const prompt = text.trim();
-  if (!prompt || blocked) return { kind: "disabled" };
+  if ((!prompt && !files) || blocked) return { kind: "disabled" };
   if (chat) return { kind: "send", cwd: null, prompt };
   if (!folder) return { kind: "pick-folder" };
   return { kind: "send", cwd: folder, prompt };
