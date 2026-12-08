@@ -1213,6 +1213,47 @@ mod tests {
     }
 
     #[test]
+    fn a_web_push_title_names_the_folder_never_a_pane_title() {
+        let mut h = Harness::new("push-title");
+        let (post, sent) = recorder(201);
+        h.server.push = Push::open(&h.dir, "test").with_poster(post);
+        h.server
+            .request(subscribe("https://web.push.apple.com/title"));
+        let preset = h.server.cfg.presets[0].name.clone();
+        let pane = h
+            .server
+            .spawn(&preset, Some(h.dir.clone()), 24, 80)
+            .unwrap();
+        h.server
+            .add_workspace(pane, None, ratatui::layout::Rect::new(0, 0, 80, 24));
+        let wi = h.server.ws_of(pane).unwrap();
+        // No folder, and a title from the thread: the workspace label shows
+        // the title, a push must not.
+        let secret = "deploy the key in id_ed25519";
+        {
+            let p = h.server.panes.get_mut(&pane).unwrap();
+            p.cwd = None;
+            p.osc_title = Some(secret.into());
+            p.label = Some(secret.into());
+        }
+        assert_eq!(h.server.ws_name(wi), secret);
+        let title = |h: &mut Harness, n: usize| {
+            h.server
+                .panes
+                .get_mut(&pane)
+                .unwrap()
+                .set_ring(RingKind::Done, "x".into());
+            h.server.fire(pane);
+            wait_for("the push went out", || lock(&sent).len() == n + 1);
+            open_push(&lock(&sent)[n].body)["title"].clone()
+        };
+        assert_eq!(title(&mut h, 0), format!("perch · workspace {}", wi + 1));
+        // With a folder, its name.
+        h.server.panes.get_mut(&pane).unwrap().cwd = Some(h.dir.join("shop-site"));
+        assert_eq!(title(&mut h, 1), "perch · shop-site");
+    }
+
+    #[test]
     fn bad_subscriptions_are_refused() {
         let mut h = Harness::new("push-refused");
         h.server.push = Push::open(&h.dir, "test").with_poster(recorder(201).0);

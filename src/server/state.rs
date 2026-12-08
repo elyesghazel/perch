@@ -1462,6 +1462,17 @@ impl Server {
         )
     }
 
+    /// The workspace as a phone notification names it (#85): the ringing
+    /// pane's folder, or "workspace N". Never a pane title or a name derived
+    /// from one (`ws_name` falls back to the focused pane's title, which an
+    /// agent sets from the thread, and overflow workspaces keep it).
+    pub fn ws_push_name(&self, i: usize, pane: PaneId) -> String {
+        match self.panes.get(&pane).and_then(|p| p.cwd.as_deref()) {
+            Some(cwd) => crate::layout::folder_name(cwd),
+            None => format!("workspace {}", i + 1),
+        }
+    }
+
     pub fn ws_panes(&self, i: usize) -> Vec<PaneId> {
         let mut v = vec![];
         self.workspaces[i].root.panes(&mut v);
@@ -1721,9 +1732,11 @@ impl Server {
             let _ = thread::Builder::new()
                 .spawn(move || run_notification(command, Duration::from_secs(10)));
         }
-        // Phones get it too, through Web Push and ntfy (#35).
+        // Phones get it too, through Web Push and ntfy (#35), under a title
+        // with nothing from the thread in it (#85).
+        let push_title = format!("perch · {}", self.ws_push_name(wi, id));
         self.push
-            .ring(&self.cfg.notify, &title, &message, Some(id), notice);
+            .ring(&self.cfg.notify, &push_title, &message, Some(id), notice);
         self.send(ServerMsg::Ring {
             pane: id,
             kind: ring_kind,
