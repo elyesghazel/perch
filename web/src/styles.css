@@ -2890,6 +2890,11 @@ code {
   border-top: 1px solid var(--line);
   border-radius: 0;
 }
+/* The inbox card's head already says "Needs you"; the request under it
+   names only what it asks. */
+.agent-ask .permission-head > .k-st {
+  display: none;
+}
 .turn,
 .notice {
   color: var(--text-3);
