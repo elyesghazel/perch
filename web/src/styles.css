@@ -5722,8 +5722,22 @@ button.auto-run:hover {
   .auto-bar-note {
     display: none;
   }
+  /* The kinds and New share one line inside the gutter; with long counts
+     the kinds scroll instead of pushing New off the screen. */
+  .auto-bar {
+    gap: var(--s-2);
+  }
+  .auto-bar > .k-navtabs {
+    min-width: 0;
+    overflow-x: auto;
+    scrollbar-width: none;
+  }
   .auto-bar .auto-new-short {
     display: inline-flex;
+    flex: none;
+  }
+  .auto-bar .auto-new-short > .button {
+    padding-inline: var(--s-2);
   }
   .automations > .auto-head + .auto-bar {
     margin-top: 0;
