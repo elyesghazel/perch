@@ -53,6 +53,8 @@
   --hl-fn: #c6b4f0;
   --hl-prop: #86c4d2;
   --hl-var: #e6a27c;
+  /* Code blocks in chat; the code style setting (#176) overrides it. */
+  --code-fs: 0.75rem;
   /* The logo is monochrome: colour is for state only. */
   --logo-dot: var(--text);
 
@@ -144,6 +146,89 @@
   --text-2: #303030;
   --text-3: #4a4a4a;
   --line: #7a7a7a;
+}
+
+/* Code highlighting themes (#176), picked in Settings > Appearance > Code.
+   Each has a dark and a light palette; Perch is the default above. */
+:root[data-code-theme="github"] {
+  --hl-comment: #8b949e;
+  --hl-keyword: #ff7b72;
+  --hl-string: #a5d6ff;
+  --hl-number: #79c0ff;
+  --hl-type: #ffa657;
+  --hl-fn: #d2a8ff;
+  --hl-prop: #79c0ff;
+  --hl-var: #ffa657;
+}
+:root[data-code-theme="github"][data-color-scheme="light"] {
+  --hl-comment: #6e7781;
+  --hl-keyword: #cf222e;
+  --hl-string: #0a3069;
+  --hl-number: #0550ae;
+  --hl-type: #953800;
+  --hl-fn: #8250df;
+  --hl-prop: #0550ae;
+  --hl-var: #953800;
+}
+:root[data-code-theme="one"] {
+  --hl-comment: #7f848e;
+  --hl-keyword: #c678dd;
+  --hl-string: #98c379;
+  --hl-number: #d19a66;
+  --hl-type: #e5c07b;
+  --hl-fn: #61afef;
+  --hl-prop: #e06c75;
+  --hl-var: #e06c75;
+}
+:root[data-code-theme="one"][data-color-scheme="light"] {
+  --hl-comment: #7c7d83;
+  --hl-keyword: #a626a4;
+  --hl-string: #3f8a3e;
+  --hl-number: #986801;
+  --hl-type: #a07000;
+  --hl-fn: #4078f2;
+  --hl-prop: #e45649;
+  --hl-var: #e45649;
+}
+:root[data-code-theme="solarized"] {
+  --hl-comment: #839496;
+  --hl-keyword: #859900;
+  --hl-string: #2aa198;
+  --hl-number: #d33682;
+  --hl-type: #b58900;
+  --hl-fn: #268bd2;
+  --hl-prop: #6c71c4;
+  --hl-var: #cb4b16;
+}
+:root[data-code-theme="solarized"][data-color-scheme="light"] {
+  --hl-comment: #7b8a8b;
+  --hl-keyword: #859900;
+  --hl-string: #2aa198;
+  --hl-number: #d33682;
+  --hl-type: #b58900;
+  --hl-fn: #268bd2;
+  --hl-prop: #6c71c4;
+  --hl-var: #cb4b16;
+}
+:root[data-code-theme="gruvbox"] {
+  --hl-comment: #928374;
+  --hl-keyword: #fb4934;
+  --hl-string: #b8bb26;
+  --hl-number: #d3869b;
+  --hl-type: #fabd2f;
+  --hl-fn: #8ec07c;
+  --hl-prop: #83a598;
+  --hl-var: #fe8019;
+}
+:root[data-code-theme="gruvbox"][data-color-scheme="light"] {
+  --hl-comment: #928374;
+  --hl-keyword: #9d0006;
+  --hl-string: #79740e;
+  --hl-number: #8f3f71;
+  --hl-type: #b57614;
+  --hl-fn: #427b58;
+  --hl-prop: #076678;
+  --hl-var: #af3a03;
 }
 
 /* The phone layout (PHONE_QUERY in viewport.ts) reads at 15px. */

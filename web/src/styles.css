@@ -4022,7 +4022,19 @@ button.search-hit:hover {
   margin: 0;
   padding: 0.625rem 0.75rem;
   overflow-x: auto;
-  font: 0.75rem / 1.55 var(--f-mono);
+  font: var(--code-fs) / 1.55 var(--f-mono);
+}
+/* Code style (#176): wrap instead of scrolling when the user asks for it. */
+:root[data-code-wrap] .md-code pre {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.code-preview {
+  min-width: 0; /* a grid item: long lines scroll instead of widening the group */
+  margin-top: var(--s-2);
+}
+.code-preview .md-code {
+  margin: 0;
 }
 .md-code code {
   padding: 0;

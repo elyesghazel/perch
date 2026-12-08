@@ -8,6 +8,7 @@ import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } fr
 import { nativeContextMenu, setNativeContextMenu } from "./context-menu";
 import type { Appearance } from "./appearance";
 import { AppearanceSettings } from "./appearance-settings";
+import { CodeStyleSettings } from "./code-style-settings";
 import { DictationSettings } from "./dictate-settings";
 import { Icon } from "./icons";
 import type { Binding, Host } from "./keymap";
@@ -302,6 +303,7 @@ export function Settings({
               <section data-sec="appearance" data-title="Appearance">
                 {head("appearance")}
                 <AppearanceSettings appearance={appearance} supported={appearanceSupported} live={live} request={ask} />
+                <CodeStyleSettings />
                 <SettingsGroup title="This client">
                   {import.meta.env.DEV && (
                     <SettingRow label="Browser developer menu" help="show Inspect on right-click">

@@ -99,7 +99,8 @@ test("sql keywords match in any case", () => {
 
 test("every token kind has a colour in both schemes", () => {
   const css = readFileSync(new URL("../src/styles.css", import.meta.url), "utf8");
-  const tokens = readFileSync(new URL("../src/ui/tokens.css", import.meta.url), "utf8");
+  // The base dark and light schemes; code themes (#176) are checked in code-style.test.ts.
+  const tokens = readFileSync(new URL("../src/ui/tokens.css", import.meta.url), "utf8").split("/* Code highlighting themes")[0];
   for (const k of ["c", "k", "s", "n", "t", "f", "p", "v", "a", "d"]) assert.ok(css.includes(`.hl-${k}`), k);
   for (const name of ["comment", "keyword", "string", "number", "type", "fn", "prop", "var"]) {
     assert.equal(tokens.split(`--hl-${name}:`).length - 1, 2, name);
