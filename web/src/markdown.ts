@@ -4,7 +4,8 @@
 // only http(s) and mailto targets. Agent text is untrusted.
 
 export type Inline =
-  | { t: "text"; v: string }
+  /** `label` is set on a link kept as text because its target is no safe one. */
+  | { t: "text"; v: string; label?: string }
   | { t: "code"; v: string }
   | { t: "strong"; c: Inline[] }
   | { t: "em"; c: Inline[] }
@@ -203,7 +204,7 @@ export function inline(src: string, depth = 0): Inline[] {
         flush();
         const href = safeHref(m[2]);
         if (href) out.push({ t: "link", href, c: inline(m[1], depth + 1) });
-        else out.push({ t: "text", v: m[0] });
+        else out.push({ t: "text", v: m[0], label: m[1] });
         i += m[0].length;
         continue;
       }
@@ -223,4 +224,63 @@ export function inline(src: string, depth = 0): Inline[] {
   }
   flush();
   return out;
+}
+
+/** What the daemon puts at the end of a message it cut short. */
+const clipped = /\.\.\. \[\d+ more bytes\]$/;
+
+/** Markdown as one line of plain text, for previews that can't render it: the
+ * chat's parser, keeping link labels and dropping targets and marks. The
+ * daemon sends a reply's last line, cut when long, so that can leave half a
+ * link or a lone table row. */
+export function plainText(src: string): string {
+  const cut = clipped.test(src);
+  let text = (cut ? closeCut(src.replace(clipped, "")) : src).trim();
+  if (!text.includes("\n") && text.startsWith("|") && text.endsWith("|")) {
+    text = tableSep.test(text) ? "" : cells(text).filter(Boolean).join(" · ");
+  }
+  const out = plainBlocks(parse(text), cut).replace(/\s+/g, " ").trim();
+  return cut ? `${out}…` : out;
+}
+
+/** A link the cut left open keeps what there is of its label. */
+function closeCut(s: string): string {
+  const at = s.lastIndexOf("[");
+  const open = at < 0 ? null : /^\[([^\]\n]*)(?:\](?:\([^)\n]*)?)?$/.exec(s.slice(at));
+  return open ? s.slice(0, at).replace(/!$/, "") + open[1] : s;
+}
+
+function plainSpans(nodes: Inline[], cut: boolean): string {
+  let out = "";
+  for (const n of nodes) {
+    // The "!" of an image goes with its target.
+    if (n.t === "link" || (n.t === "text" && n.label !== undefined)) out = out.replace(/!$/, "");
+    if (n.t === "code") out += n.v;
+    else if (n.t !== "text") out += plainSpans(n.c, cut);
+    else if (n.label !== undefined) out += plainSpans(inline(n.label), cut);
+    // A cut message can hold a mark whose other half is gone.
+    else out += cut ? n.v.replace(/\*\*|~~|`/g, "") : n.v;
+  }
+  return out;
+}
+
+function plainBlocks(nodes: Block[], cut: boolean): string {
+  const one = (b: Block): string => {
+    switch (b.t) {
+      case "p":
+      case "h":
+        return plainSpans(b.c, cut);
+      case "code":
+        return b.v;
+      case "quote":
+        return plainBlocks(b.c, cut);
+      case "list":
+        return b.items.map((it, i) => (b.ordered ? `${b.start + i}. ` : "") + plainBlocks(it, cut)).join(" ");
+      case "table":
+        return [b.head, ...b.rows].map((row) => row.map((c) => plainSpans(c, cut)).join(" · ")).join(" ");
+      case "hr":
+        return "";
+    }
+  };
+  return nodes.map(one).join(" ");
 }

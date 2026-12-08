@@ -5,6 +5,7 @@ import { contextTarget, type ContextAction } from "./context-menu";
 // daemon's state, so it is not shown.
 
 import { Icon } from "./icons";
+import { plainText } from "./markdown";
 import { Avatar } from "./sidebar";
 import { BypassBadge } from "./modes";
 import { inputSummary, quickAllow, visible } from "./agent";
@@ -101,7 +102,10 @@ export function Overview({ projects, live, actions, context }: OverviewProps) {
 
 function AgentCard({ card, live, actions, context }: { card: Card; live: boolean; actions: InboxActions; context: OverviewProps["context"] }) {
   const { pane } = card;
-  const message = pane.ring?.message || pane.last_message;
+  const said = pane.ring?.message || pane.last_message;
+  // Shown as plain text. A request that waits for you stays as written: it
+  // can be a command, where * and _ count.
+  const message = said && card.activity !== "needs" ? plainText(said) : said;
   const details = [
     pane.branch ? `on ${pane.branch}` : null,
     // The folder, unless the workspace is already named after it.
@@ -142,7 +146,7 @@ function AgentCard({ card, live, actions, context }: { card: Card; live: boolean
           <span className="split-with">Split with {card.split.others.map((t) => visible(t)).join(", ")}</span>
         </Pressable>
       )}
-      {message ? <p className="message">{visible(message)}</p> : <p className="message muted">No message yet.</p>}
+      {message ? <p className="message">{visible(message)}</p> : <p className="message muted">{said ? "No text to preview." : "No message yet."}</p>}
       {details.length > 0 && <p className="details muted">{details.join(" · ")}</p>}
       {pane.agent && <Meters agent={pane.agent} className="m-card" />}
       {(card.activity === "needs" || card.activity === "parked") && pane.agent && (

@@ -1,7 +1,7 @@
 // node --test test/  (Node 22.6+ strips the types)
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { inline, parse, safeHref } from "../src/markdown.ts";
+import { inline, parse, plainText, safeHref } from "../src/markdown.ts";
 
 const flat = (v: unknown) => JSON.stringify(v);
 
@@ -70,4 +70,24 @@ test("headings drop closing hashes only", () => {
   assert.deepEqual(parse("# C#"), [{ t: "h", level: 1, c: [{ t: "text", v: "C#" }] }]);
   assert.equal(parse("#nope")[0].t, "p");
   assert.deepEqual(parse("| a |\n| --- |\n| 1 |")[0].t, "table");
+});
+
+test("plain text keeps link labels and drops targets and marks", () => {
+  assert.equal(plainText("[Release notes](https://example.com/a/notes/)"), "Release notes");
+  assert.equal(plainText("See [the **new** page](https://example.com/p_(1)), ![shot](https://example.com/s.png)"), "See the new page, shot");
+  assert.equal(plainText("Fixed in [agent.rs](src/server/agent.rs): `snake_case` _now_ ~~not~~ works"), "Fixed in agent.rs: snake_case now not works");
+  assert.equal(plainText("## Done"), "Done");
+  assert.equal(plainText("- one\n- two"), "one two");
+  assert.equal(plainText("3. third"), "3. third");
+  assert.equal(plainText("> quoted"), "quoted");
+  assert.equal(plainText("| name | state |"), "name · state");
+  assert.equal(plainText("```"), "");
+  assert.equal(plainText("a * b = <b>, see https://example.com"), "a * b = <b>, see https://example.com");
+});
+
+test("plain text copes with a message the daemon cut", () => {
+  assert.equal(plainText("Notes: [Release notes](https://example.com/very/lo... [31 more bytes]"), "Notes: Release notes…");
+  assert.equal(plainText("Open [Release no... [90 more bytes]"), "Open Release no…");
+  assert.equal(plainText("The **main point is that... [12 more bytes]"), "The main point is that…");
+  assert.equal(plainText("**Done.** All `tests` pass... [7 more bytes]"), "Done. All tests pass…");
 });
