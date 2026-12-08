@@ -1305,7 +1305,8 @@ fn websocket(
     let ready = Arc::new(AtomicBool::new(true));
     let client = Client::new(stream(&socket).try_clone()?, queue, Arc::clone(&ready))
         .with_device(session.device.clone())
-        .with_in_pane(session.in_pane);
+        .with_in_pane(session.in_pane)
+        .with_view(session.scope == Scope::View);
     let events = &shared.events;
     if events.send(ServerEvent::Attach(id, client)).is_err() {
         return Ok(());

@@ -47,8 +47,9 @@ const ANSWER_MS: u64 = 60_000;
 const PROBE_EVERY_MS: u64 = 300_000;
 /// Most provider processes reading usage at once.
 const MAX_PROBES: usize = 2;
-/// The shortest time between two reads of an account's sign-in.
-const IDENTIFY_EVERY_MS: u64 = 1_800_000;
+/// The shortest time between two reads of an account's sign-in: as for its
+/// usage, so a new sign-in shows at the next read.
+const IDENTIFY_EVERY_MS: u64 = PROBE_EVERY_MS;
 /// Most provider processes reading a sign-in at once.
 const MAX_IDENTIFY: usize = 2;
 /// The largest usage file that is read.
@@ -138,11 +139,17 @@ pub(super) struct UsageBook {
     reading: HashMap<String, u64>,
     /// When a sign-in read last started, per account file key (ms).
     identify_asked: HashMap<String, u64>,
-    /// The sign-in reads out right now, per account file key.
-    identifying: std::collections::HashSet<String>,
+    /// The sign-in reads out right now, per account file key, with the
+    /// `identity_era` each started in.
+    identifying: HashMap<String, u64>,
     /// The last sign-in hash read per account file key, for a row that goes
     /// and comes back with a preset edit.
     identities: HashMap<String, String>,
+    /// Counts the times sign-ins were forgotten: a read that started before
+    /// is stale and dropped.
+    identity_era: u64,
+    /// Sign-in terminals (`SetupSignIn`) still open.
+    pub(super) sign_ins: std::collections::HashSet<PaneId>,
 }
 
 /// The name an account is kept under on disk: a hash, so that the
@@ -674,7 +681,7 @@ impl Server {
     fn usage_identify(&mut self, now: u64) {
         for at in 0..self.usage.accounts.len() {
             let entry = &self.usage.accounts[at];
-            let due = !self.usage.identifying.contains(&entry.stable)
+            let due = !self.usage.identifying.contains_key(&entry.stable)
                 && self
                     .usage
                     .identify_asked
@@ -704,7 +711,9 @@ impl Server {
                     let _ = events.send(ServerEvent::UsageIdentity(answer_to, result));
                 });
             if spawned.is_ok() {
-                self.usage.identifying.insert(key.clone());
+                self.usage
+                    .identifying
+                    .insert(key.clone(), self.usage.identity_era);
                 self.usage.identify_asked.insert(key, now);
             }
         }
@@ -713,7 +722,9 @@ impl Server {
     /// A sign-in read finished. Without an answer the account has no
     /// identity, and is shown once per environment.
     pub(super) fn usage_identified(&mut self, key: &str, result: Result<Option<String>, String>) {
-        self.usage.identifying.remove(key);
+        if self.usage.identifying.remove(key) != Some(self.usage.identity_era) {
+            return;
+        }
         let identity = result.ok().flatten();
         match &identity {
             Some(hash) => self.usage.identities.insert(key.to_string(), hash.clone()),
@@ -729,10 +740,52 @@ impl Server {
         }
     }
 
+    /// Forget the sign-in of the account `key`, or of all of them: a sign-in
+    /// may have changed. It is read again at the next refresh, and reads out
+    /// now are dropped.
+    pub(super) fn usage_forget_sign_ins(&mut self, key: Option<&str>) {
+        self.usage.identity_era += 1;
+        let book = &mut self.usage;
+        match key {
+            Some(key) => {
+                book.identities.remove(key);
+                book.identify_asked.remove(key);
+                book.identifying.remove(key);
+            }
+            None => {
+                book.identities.clear();
+                book.identify_asked.clear();
+                book.identifying.clear();
+            }
+        }
+        let mut changed = false;
+        for entry in book
+            .accounts
+            .iter_mut()
+            .filter(|e| key.is_none_or(|k| e.stable == k))
+        {
+            changed |= entry.usage.identity.take().is_some();
+        }
+        if changed {
+            self.publish_state();
+        }
+    }
+
+    /// A sign-in terminal ended: whoever is signed in now is read again.
+    pub(super) fn usage_sign_in_ended(&mut self, pane: PaneId) {
+        if self.usage.sign_ins.remove(&pane) {
+            self.usage_forget_sign_ins(None);
+        }
+    }
+
     /// A read without an agent finished. `key` names the account in the file,
     /// so the answer still counts as finished when its row is gone.
     pub(super) fn usage_probed(&mut self, key: &str, result: Result<UsageReport, String>) {
         let started = self.usage.reading.remove(key);
+        // A failed read may be a sign-out or an expired sign-in.
+        if result.is_err() {
+            self.usage_forget_sign_ins(Some(key));
+        }
         let running = self
             .usage
             .accounts
@@ -1123,6 +1176,18 @@ mod tests {
         usage
     }
 
+    /// The file key of the account of `provider`'s preset.
+    fn account_key(server: &Server, provider: &str) -> String {
+        server
+            .usage
+            .accounts
+            .iter()
+            .find(|e| e.account.provider == provider)
+            .unwrap()
+            .stable
+            .clone()
+    }
+
     fn preset<'a>(h: &'a mut Harness, name: &str) -> &'a mut crate::config::Preset {
         h.server
             .cfg
@@ -1252,7 +1317,7 @@ mod tests {
     }
 
     #[test]
-    fn a_refresh_reads_each_sign_in_once_in_half_an_hour_and_sends_only_a_hash() {
+    fn a_sign_in_is_read_with_the_usage_and_only_its_hash_is_sent() {
         let mut h = Harness::new("usage-identity");
         h.server.clock = Some(RESETS * 1000 - 3_600_000);
         h.server.usage_due();
@@ -1265,6 +1330,11 @@ mod tests {
         let codex = usage(&h.server, "codex").unwrap().identity.unwrap();
         assert_eq!(claude.len(), 64);
         assert_ne!(claude, codex);
+        // A view-only device gets none.
+        let ServerMsg::State { usage: seen, .. } = h.server.state_for(true) else {
+            unreachable!()
+        };
+        assert!(seen.iter().all(|u| u.identity.is_none()));
         // Nothing the CLIs said is in what clients get.
         let state = serde_json::to_string(&h.server.state_message()).unwrap();
         for said in [
@@ -1283,11 +1353,44 @@ mod tests {
                 .count()
         };
         assert_eq!((auth_reads(&h), account_reads(&h)), (1, 1));
-        // Opening the popup again within half an hour asks nothing.
-        h.server.clock = Some(RESETS * 1000 - 3_600_000 + 600_000);
+        // Opening the popup again within the five minutes of a usage read
+        // asks nothing; after them, the sign-in is read with the usage.
+        let start = RESETS * 1000 - 3_600_000;
+        h.server.clock = Some(start + 180_000);
         h.server.usage_refresh();
         quiet(&mut h);
         assert_eq!((auth_reads(&h), account_reads(&h)), (1, 1));
+        h.server.clock = Some(start + PROBE_EVERY_MS + 1);
+        h.server.usage_refresh();
+        h.pump("both read again", |s| s.usage.identifying.is_empty());
+        assert_eq!((auth_reads(&h), account_reads(&h)), (2, 2));
+
+        // A sign-in terminal ending forgets every sign-in at once, and a read
+        // that was out when it ended doesn't bring the old one back.
+        h.server.clock = Some(start + 2 * PROBE_EVERY_MS + 2);
+        h.server.usage_refresh();
+        assert!(!h.server.usage.identifying.is_empty());
+        let pane = PaneId::MAX;
+        h.server.usage.sign_ins.insert(pane);
+        h.server.usage_sign_in_ended(pane);
+        assert!(rows(&h.server).iter().all(|u| u.identity.is_none()));
+        quiet(&mut h);
+        assert!(rows(&h.server).iter().all(|u| u.identity.is_none()));
+        h.server.usage_refresh();
+        h.pump("sign-ins read again", |s| {
+            rows(s).iter().all(|u| u.identity.is_some())
+        });
+        // A failed usage read forgets that account's sign-in.
+        let key = account_key(&h.server, "claude");
+        h.server.usage_probed(&key, Err("it timed out".into()));
+        assert!(usage(&h.server, "claude").unwrap().identity.is_none());
+        assert!(usage(&h.server, "codex").unwrap().identity.is_some());
+        let reads = auth_reads(&h);
+        h.server.usage_refresh();
+        h.pump("claude read again", |s| {
+            usage(s, "claude").is_some_and(|u| u.identity.is_some())
+        });
+        assert_eq!(auth_reads(&h), reads + 1);
 
         // Signed out (a changed preset is another account): no identity, so
         // the row stays per machine.
@@ -1295,11 +1398,11 @@ mod tests {
             .env
             .insert("FAKE_AUTH".into(), r#"{"loggedIn":false}"#.into());
         h.server.usage_refresh();
-        h.pump("claude read again", |s| {
+        h.pump("claude signed out", |s| {
             s.usage.identifying.is_empty()
                 && usage(s, "claude").is_some_and(|u| u.identity.is_none())
         });
-        assert_eq!(auth_reads(&h), 2);
+        assert_eq!(auth_reads(&h), reads + 2);
     }
 
     #[test]

@@ -612,6 +612,9 @@ impl Server {
                     None,
                     None,
                 )?;
+                // Whoever signs in, the old sign-ins are no longer sure.
+                self.usage.sign_ins.insert(pane);
+                self.usage_forget_sign_ins(None);
                 let wi = self.add_workspace(pane, None, area);
                 self.own(client, pane);
                 self.spawned(pane, wi, true, false);
@@ -1006,7 +1009,8 @@ impl Server {
                 chats_dir: self.chats_dir().ok().map(|d| d.display().to_string()),
             },
         );
-        self.send_to(id, self.state_message());
+        let view = self.clients.get(&id).is_some_and(|c| c.view());
+        self.send_to(id, self.state_for(view));
     }
 
     pub fn subscribe(&mut self, id: ClientId, panes: Vec<Subscription>) {
@@ -1166,9 +1170,32 @@ impl Server {
 
     pub(super) fn publish_state(&mut self) {
         self.rev += 1;
-        if !self.clients.is_empty() {
-            self.send(self.state_message());
+        if self.clients.is_empty() {
+            return;
         }
+        if !self.clients.values().any(|c| c.view()) {
+            return self.send(self.state_message());
+        }
+        for view in [false, true] {
+            let message = self.state_for(view);
+            if let Ok(frame) = transport::encode_server(&message) {
+                for client in self.clients.values_mut().filter(|c| c.view() == view) {
+                    client.control(&message, &frame);
+                }
+            }
+        }
+    }
+
+    /// The state as a client gets it: a view-only device gets no sign-in
+    /// hashes, as it can't act on an account anyway.
+    pub(super) fn state_for(&self, view: bool) -> ServerMsg {
+        let mut message = self.state_message();
+        if view && let ServerMsg::State { usage, .. } = &mut message {
+            for row in usage {
+                row.identity = None;
+            }
+        }
+        message
     }
 
     fn attached_clients(&self) -> u32 {
@@ -1460,6 +1487,7 @@ impl Server {
         if wi.is_none() && !self.archived(id) {
             return;
         }
+        self.usage_sign_in_ended(id);
         if let Some(mut p) = self.panes.remove(&id) {
             if let (Some(agent), Some(store)) = (p.agent.as_deref(), self.store.as_mut()) {
                 store.close_agent(&agent.id, super::agent_panes::now_ms());
@@ -1745,6 +1773,7 @@ impl Server {
 
     pub fn exited(&mut self, id: PaneId) {
         self.flush_pane(id, Instant::now());
+        self.usage_sign_in_ended(id);
         let Some(p) = self.panes.get_mut(&id) else {
             return;
         };
