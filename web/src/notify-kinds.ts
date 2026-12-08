@@ -25,7 +25,8 @@ export function readKinds(value: unknown): NotifyKinds {
 }
 
 /** Options for a browser notification of a ring. An older daemon sends no
- * sound flag: it then sounds as before. */
+ * sound flag: it then sounds as before. The tag is the service worker's, so a
+ * ring that comes both ways (an open tab and Web Push) shows once. */
 export function ringOptions(pane: number, body: string, sound: boolean | undefined): NotificationOptions {
-  return { body, tag: `perch-${pane}`, silent: sound === false };
+  return { body, tag: `perch-pane-${pane}`, silent: sound === false };
 }
