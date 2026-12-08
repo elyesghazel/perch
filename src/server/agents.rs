@@ -106,7 +106,9 @@ impl Server {
             | Request::AgentCommands { .. }
             | Request::AgentFiles { .. }
             | Request::FolderCommands { .. }
-            | Request::ChatToWorkspace { .. } => (None, None),
+            | Request::ChatToWorkspace { .. }
+            | Request::UsageHistory { .. }
+            | Request::UsageScan => (None, None),
         };
         if let Err(e) = self.verify_caller(from, token) {
             return err(e);
@@ -296,6 +298,9 @@ impl Server {
             Request::SmallModelGenerate { .. } => err("small model generation needs a worker"),
             Request::RouteModel { .. } => err("Auto model needs a worker"),
             Request::Providers => err("providers requires an attached client"),
+            Request::UsageHistory { .. } | Request::UsageScan => {
+                err("usage history requires an attached client")
+            }
             Request::DictationSetup
             | Request::DictationInstall { .. }
             | Request::DictationCancel

@@ -52,6 +52,7 @@ mod threads;
 mod titles;
 mod trust;
 mod usage;
+mod usage_history;
 mod usage_probe;
 mod watchers;
 mod web;
@@ -520,6 +521,10 @@ fn run(
                     id: request,
                     req: Request::Providers,
                 } => server.providers_status(id, request),
+                ClientMsg::Request {
+                    id: request,
+                    req: req @ (Request::UsageHistory { .. } | Request::UsageScan),
+                } => server.usage_history_request(id, request, req),
                 ClientMsg::Request {
                     id: request,
                     req: Request::ProviderSuggest,

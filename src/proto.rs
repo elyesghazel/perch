@@ -1836,6 +1836,26 @@ pub enum Request {
         name: String,
         hidden: bool,
     },
+    /// Token history per day, account and model with its API-equivalent
+    /// cost (#220). Read-only: view devices and panes may ask; it never
+    /// starts a scan. `offsets` turns stored UTC time into the viewer's days.
+    UsageHistory {
+        #[serde(default)]
+        offsets: Vec<UtcOffset>,
+        /// Leave out days before this time (ms since the epoch).
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        since: Option<i64>,
+    },
+    /// Read new lines of the session logs now (#220). Refused inside a pane.
+    UsageScan,
+}
+
+/// The viewer's UTC offset from `from_ms` on, for day boundaries (#220): a
+/// client sends the offsets of its time zone over the range it shows.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub struct UtcOffset {
+    pub from_ms: i64,
+    pub minutes: i32,
 }
 
 /// What `McpSet` changes; a field left out stays as it is. A new server
@@ -1982,6 +2002,7 @@ impl Request {
                     ..
                 }
                 | Request::ChatToWorkspace { .. }
+                | Request::UsageScan
         )
     }
 }
