@@ -7263,6 +7263,26 @@ input[type="radio"] {
   padding: 8px 12px;
 }
 
+/* ------------------------------------------------------- phone thread view */
+/* The header of an open thread is one row: back, title, state, commands and
+   the thread menu. It is sticky and opaque, so an installed iOS 26+ web app
+   finds a solid bar at the top centre and fills the strip under the status
+   bar with its colour instead of the scroll-edge blur, which would otherwise
+   soften the title. */
+.phone > .ph-head {
+  position: sticky;
+  top: 0;
+  z-index: 5;
+  background: var(--canvas);
+}
+.phone > .ph-head-term {
+  background: var(--chrome);
+}
+.ph-head-term .thread-more {
+  width: 2.5rem;
+  height: 2.5rem;
+}
+
 /* Under the composer: on a desktop the full status line, on a phone only
    the context gauge, which opens the rest. */
 .m-toggle {

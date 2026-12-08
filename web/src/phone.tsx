@@ -4,7 +4,7 @@
 import { type ReactNode, type PointerEvent as ReactPointerEvent } from "react";
 import { Icon, type IconName, Logo } from "./icons";
 import { activity, activityLabel } from "./model";
-import { PaneBox, type PaneHost } from "./panes";
+import { PaneBox, type PaneHost, PaneThreadMenu } from "./panes";
 import type { PaneId, PaneMeta } from "./protocol";
 import { BypassBadge } from "./modes";
 import { useThreadTitle } from "./thread-titles";
@@ -82,6 +82,10 @@ export function Phone(props: PhoneProps) {
     search: "History",
     term: "Terminal",
   };
+  const title = current ? titleOf(current) : "";
+  // A chat's workspace is often named after the thread: no second line then.
+  const subtitle = current ? [props.wsLabel, current.branch].filter(Boolean).join(" / ") || current.cwd || "" : "";
+  const where = subtitle.trim() === title.trim() ? "" : subtitle;
   const menu = (
     <IconButton className="menu" aria-label="Commands" onClick={props.onPalette}>
       <Icon name="search" />
@@ -96,12 +100,13 @@ export function Phone(props: PhoneProps) {
           </IconButton>
           <div className="ph-title-s">
             <b>
-              {titleOf(current)} <BypassBadge mode={current.agent?.permission_mode} />
+              {title} <BypassBadge mode={current.agent?.permission_mode} />
             </b>
-            <span>{[props.wsLabel, current.branch].filter(Boolean).join(" / ") || current.cwd || ""}</span>
+            {where && <span>{where}</span>}
           </div>
           <span className={`pill ${state}`}>{activityLabel[state]}</span>
           {menu}
+          <PaneThreadMenu meta={current} host={props.host} />
         </header>
       ) : (
         <header className="ph-head">
