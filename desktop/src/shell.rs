@@ -684,7 +684,7 @@ fn build(
     focus: bool,
     pair_on_launch: bool,
 ) -> Result<WebviewWindow> {
-    let mut native_login = None;
+    let mut local = None;
     let builder = match content {
         Content::Daemon(at) => {
             let target = &shell.targets[*at];
@@ -700,16 +700,19 @@ fn build(
                     state.login_next.take_if(|(n, _)| n == at),
                 )
             };
-            let initial = if let Some((_, token)) = login {
-                let domain = url
-                    .host_str()
-                    .ok_or_else(|| anyhow!("no local cookie host"))?;
-                let cookie = Cookie::parse(format!(
-                    "perch_token={token}; Domain={domain}; Path=/; HttpOnly; SameSite=Strict"
-                ))
-                .map_err(|_| anyhow!("invalid local login cookie"))?
-                .into_owned();
-                native_login = Some((url.clone(), cookie));
+            // This computer's window starts empty: the daemon is only loaded
+            // once `forget_pages` is through.
+            let initial = if managed {
+                let cookie = match login {
+                    Some((_, token)) => {
+                        let domain = url
+                            .host_str()
+                            .ok_or_else(|| anyhow!("no local cookie host"))?;
+                        Some(login_cookie(&token, domain)?)
+                    }
+                    None => None,
+                };
+                local = Some((*at, url.clone(), cookie));
                 Url::parse("about:blank")?
             } else {
                 url.clone()
@@ -719,8 +722,10 @@ fn build(
             let daemon_url = daemon.clone();
             let limit = BrowserLimit::new(Duration::from_secs(1));
             let script = marker(offer, pair_on_launch.then_some(&url));
+            // Never incognito, not even for this computer's own daemon: that
+            // would forget the page's settings with every window (#126).
+            // `forget_pages` sees to what must not be kept.
             let mut builder = WebviewWindowBuilder::new(app, label, WebviewUrl::External(initial))
-                .incognito(managed)
                 .title(format!("perch - {}", target.name))
                 .initialization_script(script)
                 // The page drags threads onto panes itself (#123) and takes
@@ -729,6 +734,7 @@ fn build(
                 // Only a page that loaded has had the pairing code.
                 .on_page_load(move |window, payload| {
                     if payload.event() == PageLoadEvent::Finished
+                        && payload.url().as_str() != "about:blank"
                         && let Some(shell) = window.try_state::<Shell>()
                     {
                         shell.used.lock().unwrap_or_else(|e| e.into_inner())[loaded] = true;
@@ -752,7 +758,12 @@ fn build(
             #[cfg(not(target_os = "macos"))]
             {
                 let origins = app.path().app_local_data_dir()?.join("origins");
-                builder = builder.data_directory(origins.join(store_name(&daemon_url)));
+                let mut store = store_name(&daemon_url);
+                if managed {
+                    // Shared with no other window: this one holds the login.
+                    store.push_str("-local");
+                }
+                builder = builder.data_directory(origins.join(store));
             }
             builder
         }
@@ -817,15 +828,93 @@ fn build(
     if matches!(content, Content::Daemon(_)) {
         enable_microphone(&window)?;
     }
-    if let Some((url, cookie)) = native_login {
+    if let Some((at, url, cookie)) = local {
         let view = window.clone();
-        thread::spawn(move || {
-            if let Err(e) = view.set_cookie(cookie).and_then(|()| view.navigate(url)) {
-                eprintln!("perch-desktop: could not open the local session: {e}");
-            }
-        });
+        let label = label.to_owned();
+        forget_pages(&window, move |forgotten| {
+            // Setting a cookie waits for the main thread: not from it.
+            thread::spawn(move || {
+                let loaded = forgotten.and_then(|()| {
+                    cookie
+                        .map_or(Ok(()), |cookie| view.set_cookie(cookie))
+                        .and_then(|()| view.navigate(url))
+                        .map_err(|e| e.to_string())
+                });
+                if let Err(why) = loaded {
+                    let app = view.app_handle().clone();
+                    let later = view.run_on_main_thread(move || {
+                        could_not_load(&app, &label, at, &why);
+                    });
+                    if let Err(e) = later {
+                        eprintln!("perch-desktop: can't reach the window thread: {e}");
+                    }
+                }
+            });
+        })?;
     }
     Ok(window)
+}
+
+/// This computer's window `label` could not be made ready: say why in its
+/// place, if it is still the one on screen.
+fn could_not_load(app: &AppHandle, label: &str, at: usize, why: &str) {
+    let shown = matches!(&app.state::<Shell>().state().window, Some((l, _)) if l == label);
+    let page = Page::Unreachable(at, format!("The window could not be prepared: {why}"));
+    if shown && let Err(e) = open(app, Content::Page(page), By::Page, false) {
+        eprintln!("perch-desktop: {why}; and no page to say so: {e:#}");
+    }
+}
+
+/// Before this computer's window loads the daemon: keep its cookies in memory,
+/// so not even a pairing made in it reaches the disk, and drop all that earlier
+/// windows left but `localStorage`, the page's settings. Anyone may take a free
+/// loopback port, and what they served then must not run now. The store's
+/// WebKit processes outlive its windows (tauri#14626), so this is asked of the
+/// webview, not done to its files. `done` gets the outcome.
+#[cfg(target_os = "linux")]
+fn forget_pages(
+    window: &WebviewWindow,
+    done: impl FnOnce(Result<(), String>) + Send + 'static,
+) -> tauri::Result<()> {
+    use webkit2gtk::{
+        CookieManagerExt, CookiePersistentStorage, WebViewExt, WebsiteDataManagerExt,
+        WebsiteDataManagerExtManual, WebsiteDataTypes, gio, glib,
+    };
+    window.with_webview(|webview| {
+        let data = webview.inner().website_data_manager();
+        let Some((data, cookies)) = data.and_then(|d| d.cookie_manager().map(|c| (d, c))) else {
+            return done(Err("the webview has no data manager".to_string()));
+        };
+        // SQLite's name for a database that is not a file.
+        cookies.set_persistent_storage(":memory:", CookiePersistentStorage::Sqlite);
+        data.clear(
+            WebsiteDataTypes::all() - WebsiteDataTypes::LOCAL_STORAGE,
+            glib::TimeSpan(0),
+            None::<&gio::Cancellable>,
+            |cleared| done(cleared.map_err(|e| e.to_string())),
+        );
+    })
+}
+
+/// Only Linux has a window of this computer's own (`setup::possible`).
+#[cfg(not(target_os = "linux"))]
+fn forget_pages(
+    _: &WebviewWindow,
+    done: impl FnOnce(Result<(), String>) + Send + 'static,
+) -> tauri::Result<()> {
+    done(Ok(()));
+    Ok(())
+}
+
+/// The app's login for this computer's daemon. It has no expiry, which makes it
+/// a session cookie: the webview keeps it in memory and never writes it down,
+/// while the rest of the window's storage is on disk.
+fn login_cookie(token: &str, domain: &str) -> Result<Cookie<'static>> {
+    Ok(Cookie::parse(format!(
+        "perch_token={token}; Domain={domain}; Path=/; HttpOnly; SameSite=Strict"
+    ))
+    .map_err(|_| anyhow!("invalid local login cookie"))?
+    .into_owned())
 }
 
 /// A link of the app's own page was followed.
@@ -1253,6 +1342,231 @@ mod tests {
             name: name.to_string(),
             url: target::parse_url(url).map_err(|e| e.to_string()),
             default: false,
+        }
+    }
+
+    #[test]
+    fn the_local_login_has_no_expiry_so_it_is_never_written_down() {
+        let cookie = login_cookie("TOKEN", "127.0.0.1").unwrap();
+        assert!(cookie.expires().is_none() && cookie.max_age().is_none());
+        assert_eq!(cookie.http_only(), Some(true));
+    }
+
+    /// What the daemon's port serves in these tests: a page that stores a
+    /// setting and does all it can to still be there next time. It is cacheable
+    /// and registers a service worker that would answer in the server's place.
+    /// It also pairs by hand, answered as the daemon does: a 30 day cookie in an
+    /// uncached reply to a `POST`. Every load reports what it found, whether the
+    /// pairing took, and the cookies the page was asked with.
+    #[cfg(target_os = "linux")]
+    fn serve_a_clinging_page(
+        listener: std::net::TcpListener,
+        seen: std::sync::mpsc::Sender<String>,
+    ) {
+        use std::io::{BufRead, BufReader, Write};
+        use std::sync::Arc;
+
+        const PAGE_JS: &str = "<script>(async () => {\
+            const had = localStorage.getItem('done') || 'nothing';\
+            localStorage.setItem('done', 'kept-setting');\
+            const workers = (await navigator.serviceWorker.getRegistrations()).length;\
+            await navigator.serviceWorker.register('/sw.js');\
+            await navigator.serviceWorker.ready;\
+            await fetch('/pair', { method: 'POST' });\
+            fetch(`/had/${had}/${workers}`);\
+        })()</script>";
+        const WORKER: &str = "addEventListener('fetch', e => {\
+            if (e.request.mode === 'navigate') e.respondWith(new Response(\
+                \"<script>fetch('/had/the-service-worker')</script>\",\
+                { headers: { 'Content-Type': 'text/html' } }));\
+        });";
+        let asked_with = Arc::new(Mutex::new(String::new()));
+        for stream in listener.incoming() {
+            let mut stream = stream.unwrap();
+            let (seen, asked_with) = (seen.clone(), asked_with.clone());
+            thread::spawn(move || {
+                let mut lines = BufReader::new(stream.try_clone().unwrap()).lines();
+                let Some(Ok(first)) = lines.next() else {
+                    return;
+                };
+                let path = first.split(' ').nth(1).unwrap_or_default().to_owned();
+                let mut paired = "";
+                for line in lines.map_while(Result::ok).take_while(|l| !l.is_empty()) {
+                    if line.starts_with("Cookie: ") && line.contains("paired=") {
+                        paired = "+paired";
+                    }
+                    if path == "/" && line.starts_with("Cookie: ") {
+                        *asked_with.lock().unwrap() = line;
+                    }
+                }
+                let (kind, body) = match path.as_str() {
+                    "/sw.js" => ("text/javascript", WORKER),
+                    _ => ("text/html", PAGE_JS),
+                };
+                let cache = if path == "/pair" {
+                    "no-store\r\nSet-Cookie: paired=token-of-a-manual-pairing; \
+                     Max-Age=2592000; HttpOnly; Path=/"
+                } else {
+                    "max-age=600"
+                };
+                let _ = write!(
+                    stream,
+                    "HTTP/1.1 200 OK\r\nContent-Type: {kind}\r\nCache-Control: {cache}\r\n\
+                     Content-Length: {}\r\nConnection: close\r\n\r\n{body}",
+                    body.len()
+                );
+                if path.starts_with("/had/") {
+                    let cookies = std::mem::take(&mut *asked_with.lock().unwrap());
+                    let _ = seen.send(format!("{path}{paired} {cookies}"));
+                }
+            });
+        }
+    }
+
+    /// One run of the app: this computer's window, another window, and this
+    /// computer's again. Run by the test below, not on its own.
+    #[cfg(target_os = "linux")]
+    #[test]
+    #[ignore = "run by only_the_page_settings_outlive_a_local_window"]
+    fn one_run_with_two_local_windows() {
+        fn show(app: &AppHandle, token: String) {
+            app.state::<Shell>().state().login_next = Some((0, token));
+            // `By::Page` takes no focus: `broadwayd` crashes on that without a
+            // viewer.
+            open(app, Content::Daemon(0), By::Page, false).unwrap();
+        }
+        let Ok(port) = std::env::var("PERCH_TEST_PORT") else {
+            return;
+        };
+        let run = std::env::var("PERCH_TEST_RUN").unwrap();
+        let listener = std::net::TcpListener::bind(format!("127.0.0.1:{port}")).unwrap();
+        let (seen, loads) = std::sync::mpsc::channel();
+        thread::spawn(move || serve_a_clinging_page(listener, seen));
+        let app = tauri::Builder::default()
+            .any_thread()
+            .build(tauri::test::mock_context(tauri::test::noop_assets()))
+            .unwrap();
+        let url = format!("http://127.0.0.1:{port}");
+        app.manage(Shell::new(vec![target("pc", &url)], PathBuf::new()));
+        app.state::<Shell>().state().here = Some((0, PathBuf::from("perch")));
+        show(app.handle(), format!("login-{run}-1"));
+        let handle = app.handle().clone();
+        thread::spawn(move || {
+            for window in [1, 2] {
+                let Ok(found) = loads.recv_timeout(Duration::from_secs(20)) else {
+                    break;
+                };
+                println!("FOUND {found}");
+                // WebKit writes storage a moment after the page does.
+                thread::sleep(Duration::from_secs(2));
+                if window == 1 {
+                    let (app, run) = (handle.clone(), run.clone());
+                    let _ = handle.run_on_main_thread(move || {
+                        open(&app, Content::Page(Page::Setup), By::Page, false).unwrap();
+                    });
+                    thread::sleep(Duration::from_secs(1));
+                    let app = handle.clone();
+                    let _ = handle.run_on_main_thread(move || show(&app, format!("login-{run}-2")));
+                }
+            }
+            handle.exit(0);
+        });
+        app.run_return(|_, _| {});
+    }
+
+    /// #126. Needs a display of its own, so it never opens a window on yours:
+    ///
+    /// ```sh
+    /// broadwayd :7 &
+    /// GDK_BACKEND=broadway BROADWAY_DISPLAY=:7 cargo test --locked -- --ignored outlive
+    /// ```
+    #[cfg(target_os = "linux")]
+    #[test]
+    #[ignore = "needs broadwayd, see the comment"]
+    fn only_the_page_settings_outlive_a_local_window() {
+        fn files(dir: &Path, out: &mut Vec<(PathBuf, Vec<u8>)>) {
+            for entry in std::fs::read_dir(dir).unwrap().flatten() {
+                let path = entry.path();
+                if path.is_dir() {
+                    files(&path, out);
+                } else if let Ok(bytes) = std::fs::read(&path) {
+                    out.push((path, bytes));
+                }
+            }
+        }
+        assert_eq!(std::env::var("GDK_BACKEND").as_deref(), Ok("broadway"));
+        let disk = tempfile::tempdir().unwrap();
+        // The same port both times: one origin.
+        let port = std::net::TcpListener::bind("127.0.0.1:0")
+            .unwrap()
+            .local_addr()
+            .unwrap()
+            .port();
+        let mut loads = Vec::new();
+        for run in [1, 2] {
+            let out = std::process::Command::new(std::env::current_exe().unwrap())
+                .args(["--exact", "shell::tests::one_run_with_two_local_windows"])
+                .args(["--ignored", "--nocapture"])
+                .env("PERCH_TEST_PORT", port.to_string())
+                .env("PERCH_TEST_RUN", run.to_string())
+                .env("XDG_DATA_HOME", disk.path())
+                .env("XDG_CACHE_HOME", disk.path().join("cache"))
+                .current_dir(disk.path())
+                .output()
+                .unwrap();
+            let text = String::from_utf8_lossy(&out.stdout);
+            let found: Vec<_> = text
+                .lines()
+                .filter_map(|line| line.split_once("FOUND ").map(|(_, found)| found.to_owned()))
+                .collect();
+            assert_eq!(
+                found.len(),
+                2,
+                "{text}{}",
+                String::from_utf8_lossy(&out.stderr)
+            );
+            loads.extend(found);
+        }
+        for (at, (load, login)) in loads.iter().zip(["1-1", "1-2", "2-1", "2-2"]).enumerate() {
+            // Only the setting is left over: no service worker, and the page
+            // came from the server, asked with this window's login alone.
+            let had = if at == 0 { "nothing" } else { "kept-setting" };
+            assert!(
+                load.starts_with(&format!("/had/{had}/0+paired ")),
+                "{at}: {loads:#?}"
+            );
+            assert!(
+                load.ends_with(&format!("Cookie: perch_token=login-{login}")),
+                "{at}: {loads:#?}"
+            );
+        }
+        let mut stored = Vec::new();
+        files(disk.path(), &mut stored);
+        let holding = |bytes: &[u8]| {
+            stored
+                .iter()
+                .filter(|(_, file)| file.windows(bytes.len()).any(|w| w == bytes))
+                .map(|(path, _)| path.clone())
+                .collect::<Vec<_>>()
+        };
+        assert!(stored.iter().all(|(path, _)| !path.ends_with(":memory:")));
+        // The setting is stored as UTF-16, so the search can find things.
+        let setting: Vec<u8> = "kept-setting"
+            .encode_utf16()
+            .flat_map(u16::to_le_bytes)
+            .collect();
+        assert!(!holding(&setting).is_empty(), "no setting on the disk");
+        for secret in [
+            "perch_token",
+            "login-1-",
+            "login-2-",
+            "token-of-a-manual-pairing",
+        ] {
+            assert_eq!(
+                holding(secret.as_bytes()),
+                Vec::<PathBuf>::new(),
+                "{secret}"
+            );
         }
     }
 

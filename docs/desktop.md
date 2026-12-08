@@ -36,10 +36,14 @@ existing `perch.service` is only started, never changed); otherwise it runs
 
 Later launches use the saved desktop device when the default environment points
 at this computer's daemon. The app asks the daemon over its Unix socket to
-verify the listener and create a fresh session. The session cookie stays in the
-local window's private webview store and works only on direct loopback
-connections from the daemon's Linux user. The daemon discards it when the
-listener stops. Revoke the `perch desktop` device to require a manual pairing.
+verify the listener and create a fresh session. The local window keeps its
+cookies in memory only, so neither this session nor a manual pairing made in it
+is written to disk. The session works only on direct loopback connections from
+the daemon's Linux user, and the daemon discards it when the listener stops.
+What the page itself remembers (setup done, zoom, density, shortcuts) is stored
+on disk, per environment. Everything else the local window kept (cached pages,
+service workers, cookies) is dropped each time it opens.
+Revoke the `perch desktop` device to require a manual pairing.
 Other environments keep their regular pairing flow. Automatic setup is
 disabled inside perch panes. If a terminal started a socket-only daemon, the
 app asks you to save your work and stop that daemon before starting the listener.
