@@ -1057,14 +1057,12 @@ export function ChatView({
     >
       {agent.untrusted === true && !trustHidden && (
         <div className="trust-banner" role="status">
-          <span>
-            {agent.provider === "codex"
-              ? "This folder is not trusted in perch: Codex runs read-only, without its .codex/config.toml, hooks and exec policies."
-              : agent.provider === "acp"
-              ? "This folder is not trusted in perch: perch refuses the agent's file writes and asks for every edit."
-              : "Project settings of this folder are not loaded (hooks, permission rules, MCP servers): it is not trusted in perch."}
+          {/* The phone shows the short line; the long one is its tooltip. */}
+          <span className="trust-long">{trustNote(agent.provider).long}</span>
+          <span className="trust-short" title={trustNote(agent.provider).long}>
+            {trustNote(agent.provider).short}
           </span>
-          <Button disabled={!host.live} onClick={() => void trust()}>
+          <Button size="small" disabled={!host.live} onClick={() => void trust()}>
             Trust folder
           </Button>
           <Dismiss label="Hide this notice" onClick={() => setTrustHidden(true)} />
@@ -1950,6 +1948,27 @@ export function QuestionAnswer({ pending, live, answer }: {
       {error && <p role="alert" className="error">{error}</p>}
     </form>
   );
+}
+
+/** Why an untrusted folder matters for this agent: the whole sentence and
+ * the few words a phone has room for. */
+function trustNote(provider: string): { long: string; short: string } {
+  if (provider === "codex") {
+    return {
+      long: "This folder is not trusted in perch: Codex runs read-only, without its .codex/config.toml, hooks and exec policies.",
+      short: "Not trusted: Codex runs read-only.",
+    };
+  }
+  if (provider === "acp") {
+    return {
+      long: "This folder is not trusted in perch: perch refuses the agent's file writes and asks for every edit.",
+      short: "Not trusted: every edit needs your OK.",
+    };
+  }
+  return {
+    long: "Project settings of this folder are not loaded (hooks, permission rules, MCP servers): it is not trusted in perch.",
+    short: "Not trusted: hooks, rules and MCP servers are off.",
+  };
 }
 
 /** The plan's "always" answer, named by what it switches on. */
