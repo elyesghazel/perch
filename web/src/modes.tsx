@@ -405,6 +405,7 @@ export function AutomationMode({
   mode,
   dropped,
   outside,
+  starts,
   disabled,
   onSet,
 }: {
@@ -416,6 +417,8 @@ export function AutomationMode({
   dropped?: boolean;
   /** Its events carry text from other people. */
   outside: boolean;
+  /** Who or what can start a run of it (`whoStarts`), for a watcher. */
+  starts?: string;
   disabled?: boolean;
   onSet(mode: string | null, confirm: boolean): Promise<string | null>;
 }) {
@@ -449,7 +452,8 @@ export function AutomationMode({
       </label>
       {dropped && !mode && (
         <p className="auto-mode-note faint">
-          An edit put this back to Ask. Pick Auto or Bypass again to confirm it for the new version.
+          A change to it, or to its preset, MCP servers or skills, put this back to Ask. Pick Auto or Bypass again to
+          confirm it for the new version.
         </p>
       )}
       {error && <p className="error">{error}</p>}
@@ -458,6 +462,7 @@ export function AutomationMode({
           kind={kind}
           mode={asking}
           outside={outside}
+          starts={starts}
           onCancel={() => setAsking(null)}
           onConfirm={() => void apply(asking, true)}
         />
@@ -472,12 +477,14 @@ export function AutomationConfirm({
   kind,
   mode,
   outside,
+  starts,
   onCancel,
   onConfirm,
 }: {
   kind: AutomationKind;
   mode: string;
   outside: boolean;
+  starts?: string;
   onCancel(): void;
   onConfirm(): void;
 }) {
@@ -512,10 +519,14 @@ export function AutomationConfirm({
             : "Claude's classifier lets the tools it thinks are safe run without asking; risky ones still wait in the inbox."}{" "}
           Nobody watches a run while it works.
         </p>
+        {starts && (
+          <p>
+            <strong>Who can start a run:</strong> {starts}
+          </p>
+        )}
         <ul>
           <li>Only this {kind}; its runs carry the red badge</li>
-          <li>Changing its prompt or trigger puts it back to Ask</li>
-          {outside && <li>Only the allowed authors' events start a run</li>}
+          <li>Changing its prompt or trigger, or its preset, MCP servers or skills, puts it back to Ask</li>
         </ul>
         <div className="dialog-actions">
           <Button autoFocus onClick={onCancel}>

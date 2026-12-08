@@ -3,7 +3,7 @@ import { type FormEvent, useEffect, useRef, useState } from "react";
 
 import { visible } from "./agent";
 import type { PaneId, ReplyResult, Request, WatcherItem, WatcherMeta, WatcherSource, WatcherSpec } from "./protocol";
-import { outsideSource } from "./automation-mode";
+import { outsideSource, whoStarts } from "./automation-mode";
 import { AutomationBadge, AutomationMode } from "./modes";
 import { Button, Pressable, Select } from "./ui";
 
@@ -332,6 +332,7 @@ function WatcherCard({ watcher, provider, setMode, disabled, act, edit, open, de
         mode={watcher.permission_mode}
         dropped={watcher.mode_dropped}
         outside={outsideSource(source.type)}
+        starts={whoStarts(source.type, watcher.gate)}
         disabled={disabled}
         onSet={(mode, confirm) => setMode(id, rev, mode, confirm)}
       />
