@@ -1250,8 +1250,13 @@ ID or revision. Both commands reject unknown JSON fields. New webhook secrets ap
 
 ### Pull requests that wake their thread (#182)
 - **Link.** A thread whose shell tool call (Claude's Bash, Codex's shell, ACP's execute) is a plain
-  `gh pr create ...` (nothing chained, piped, redirected or substituted) and whose output ends with a
-  github.com pull request URL watches that pull request from then on, with a notice in the thread. Threads
+  `gh pr create ...` and whose output ends with a github.com pull request URL watches that pull request
+  from then on, with a notice in the thread. The command is parsed like a shell would (quotes, escapes, line
+  continuations), and it may hold only that one command: optionally after `cd <folder> &&` or `;`, before a
+  trailing `2>&1`, or as the whole script of `sh|bash|zsh|dash -c|-lc`. Quoted strings may span lines. The
+  one substitution allowed is `"$(cat <<'EOF' ... EOF)"` with a quoted delimiter (nothing in it expands),
+  as Claude Code writes PR bodies; a quoted heredoc on stdin must end the command. Everything else (other
+  chaining, pipes, redirects, `$`, backticks, unquoted delimiters, a second line) means no link. Threads
   started by a schedule or watcher, and threads without a folder, never link on their own. Before the first
   fetch, the daemon checks that one of the folder's git remotes names the repository; if none does (or there
   is no folder), the link is dropped with a notice and nothing is fetched. A person can link one by hand

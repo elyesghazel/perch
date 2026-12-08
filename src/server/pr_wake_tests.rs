@@ -938,6 +938,15 @@ fn only_a_plain_gh_pr_create_links_and_only_the_url_it_ends_with() {
     assert!(creates_pr(
         &json!({"kind": "tool_use", "name": "shell", "input": {"command": "gh pr create --fill"}})
     ));
+    // Claude Code's own form, as a real run wrote it.
+    assert!(creates_pr(&bash(
+        "cd /w/repo; gh pr create --title \"docs: x\" --body \"$(cat <<'EOF'\n## Summary\n- `a` $(b)\nEOF\n)\" 2>&1".into()
+    )));
+    // Codex's argv form.
+    assert!(creates_pr(&json!({"kind": "tool_use", "name": "shell",
+        "input": {"command": ["bash", "-lc", "gh pr create --title x --body 'a\nb'"]}})));
+    assert!(!creates_pr(&json!({"kind": "tool_use", "name": "shell",
+        "input": {"command": ["bash", "-lc", "gh pr create --fill; echo x"]}})));
     for command in [
         "echo gh pr create",
         "gh pr create --fill && echo https://github.com/evil/x/pull/1",

@@ -34,6 +34,8 @@ use super::watchers::publish::gh_get;
 use super::watchers::source::valid_repo;
 use super::{ServerEvent, agent};
 
+mod command;
+
 /// How often one pull request is polled.
 pub const POLL_MS: u64 = 120_000;
 /// How long the newest event must be quiet before the batch goes out.
@@ -158,17 +160,22 @@ impl PrLink {
             held: self.held.clone(),
             ignored: self.ignored,
             error: self.error.clone(),
-            pending: self
-                .pending
-                .iter()
-                .map(|e| PrPendingMeta {
-                    kind: e.kind.clone(),
-                    author: one_line(&e.author, 60),
-                    state: one_line(&e.state, 200),
-                    body: clean(&e.body, MAX_PREVIEW),
-                    own: e.own,
-                })
-                .collect(),
+            pending: {
+                // Exactly what a batch would send, fences aside.
+                let fit = fitting(self, &self.pending);
+                self.pending
+                    .iter()
+                    .enumerate()
+                    .map(|(i, e)| PrPendingMeta {
+                        key: e.key.clone(),
+                        kind: e.kind.clone(),
+                        text: event_text(e, &|t| t.to_string(), &|b| format!("\n{b}"))
+                            .unwrap_or_default(),
+                        own: e.own,
+                        left_out: i >= fit,
+                    })
+                    .collect()
+            },
         }
     }
 
@@ -260,7 +267,7 @@ fn find_pr_url(text: &str) -> Option<(String, u64)> {
 }
 
 /// A shell tool call whose whole command is `gh pr create ...`, nothing
-/// chained, piped or substituted.
+/// chained, piped or substituted (`command::creates_pr`).
 fn creates_pr(event: &Value) -> bool {
     let name = event["name"].as_str().unwrap_or("");
     if !SHELL_TOOLS.contains(&name) {
