@@ -1009,8 +1009,8 @@ function Session({ name, openHome, systemLight, onRetry, onPaired }: SessionProp
         const result = await command({ op: "agent_set_mode", pane, mode, confirm_bypass: confirmBypass || undefined });
         return "Err" in result ? result.Err : null;
       },
-      prWatch: async (pane, pr, action, confirm, mode) => {
-        const result = await command({ op: "pr_watch", pane, pr, action, confirm: confirm || undefined, mode });
+      prWatch: async (pane, pr, action, confirm, mode, events) => {
+        const result = await command({ op: "pr_watch", pane, pr, action, confirm: confirm || undefined, mode, events });
         return "Err" in result ? result.Err : null;
       },
       setModel: async (pane, choice) => {

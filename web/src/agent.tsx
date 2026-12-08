@@ -226,7 +226,14 @@ export interface AgentHost {
   /** Switch the permission mode (#62); resolves to an error to show, or null. */
   setMode(pane: PaneId, mode: string, confirmBypass: boolean): Promise<string | null>;
   /** Change a pull request this thread watches (#182); resolves to an error to show, or null. */
-  prWatch?(pane: PaneId, pr: string, action: PrAction, confirm: boolean, mode?: string): Promise<string | null>;
+  prWatch?(
+    pane: PaneId,
+    pr: string,
+    action: PrAction,
+    confirm: boolean,
+    mode?: string,
+    events?: string[],
+  ): Promise<string | null>;
   /** Switch model and effort from the next turn on (#77). */
   setModel(pane: PaneId, choice: ModelChoice): Promise<string | null>;
   /** Ask for a handoff brief (#57): written after the running turn, never
@@ -1155,7 +1162,7 @@ export function ChatView({
       {room && <RoomStatus members={room.members(pane)} open={(id) => host.openPane(id)} />}
       <ContinueBar meta={meta} host={host} />
       {host.prWatch && (
-        <PrBar agent={agent} live={host.live} act={(pr, action, confirm, mode) => host.prWatch!(pane, pr, action, confirm, mode)} />
+        <PrBar agent={agent} live={host.live} act={(pr, action, confirm, mode, events) => host.prWatch!(pane, pr, action, confirm, mode, events)} />
       )}
       <QueueCards agent={agent} live={host.live} act={(action) => host.queue(pane, action)} />
       <form className={tall ? "composer is-tall" : "composer"} onSubmit={send}>

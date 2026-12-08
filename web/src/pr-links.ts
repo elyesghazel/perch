@@ -32,25 +32,16 @@ export function prNeedsAllow(link: PrLinkMeta, provider: string, mode: string): 
   return link.allowed_mode !== mode;
 }
 
-/** One waiting event as plain text for the "Send now" confirm. */
-export function prPendingLine(event: PrPendingMeta): string {
-  const who = event.own ? `${event.author} (perch's own GitHub account)` : event.author;
-  switch (event.kind) {
-    case "comment":
-      return `Comment by ${who}`;
-    case "review":
-      return `Review by ${who}: ${event.state ?? ""}`;
-    case "review_comment":
-      return `Review comment by ${who} on ${event.state ?? ""}`;
-    case "ci":
-      return event.state === "passed" ? `CI passed on ${event.author}` : `CI failed on ${event.author}`;
-    case "conflict":
-      return "The branch conflicts with the base branch";
-    case "merged":
-      return "Merged";
-    case "closed":
-      return "Closed without merging";
-    default:
-      return event.kind;
-  }
+/** One waiting event for the "Send now" confirm: its first line, and the
+ * GitHub text below it, in full. */
+export function prPendingParts(event: PrPendingMeta): { head: string; body: string } {
+  const cut = event.text.indexOf("\n");
+  const head = (cut < 0 ? event.text : event.text.slice(0, cut)).replace(/^- /, "");
+  const body = cut < 0 ? "" : event.text.slice(cut + 1);
+  return { head: event.own ? `${head} (perch's own GitHub account)` : head, body };
+}
+
+/** The keys a confirmed "Send now" names: what the confirm showed. */
+export function prShownKeys(link: PrLinkMeta): string[] {
+  return (link.pending ?? []).map((event) => event.key);
 }

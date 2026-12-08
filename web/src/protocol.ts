@@ -155,17 +155,20 @@ export interface PrLinkMeta {
   held?: string;
   ignored: number;
   error?: string;
-  /** What waits, clipped; every string but `kind` may come from GitHub. */
+  /** What waits, as it would be sent; GitHub text inside `text`. */
   pending?: PrPendingMeta[];
 }
 
 export interface PrPendingMeta {
+  /** Named back in a confirmed "Send now": only these go. */
+  key: string;
   kind: string;
-  author: string;
-  state?: string;
-  body?: string;
+  /** Exactly what the message carries for it, fences aside. */
+  text: string;
   /** Written by the daemon's own GitHub account outside any thread's work. */
   own?: boolean;
+  /** Past what one message holds: it keeps waiting. */
+  left_out?: boolean;
 }
 
 /** A provider's own sub-agent: no pane of its own, listed under its thread. */
@@ -437,7 +440,7 @@ export type Command =
   | { op: "agent_handoff"; pane: PaneId; provider: string }
   | { op: "agent_resume"; pane: PaneId }
   /** A pull request that wakes the thread in `pane` (#182). */
-  | { op: "pr_watch"; pane: PaneId; pr: string; action: PrAction; confirm?: boolean; mode?: string }
+  | { op: "pr_watch"; pane: PaneId; pr: string; action: PrAction; confirm?: boolean; mode?: string; events?: string[] }
   /** Settle, archive, restore or pin the thread `agent` in `pane` (#32). */
   | { op: "agent_thread"; pane: PaneId; agent: string; action: ThreadAction }
   /** Spend a free limit reset (#65); `expect` is the count the person saw. */

@@ -4,12 +4,18 @@ import { useState } from "react";
 import { createPortal } from "react-dom";
 import { Icon } from "./icons";
 import { modeLabel } from "./modes";
-import { prNeedsAllow, prPendingLine, prStatus, prUnattended } from "./pr-links";
+import { prNeedsAllow, prPendingParts, prShownKeys, prStatus, prUnattended } from "./pr-links";
 import type { AgentMeta, PrAction, PrLinkMeta } from "./protocol";
 import { Button, Dialog } from "./ui";
 import { visible } from "./visible";
 
-export type PrWatch = (pr: string, action: PrAction, confirm: boolean, mode?: string) => Promise<string | null>;
+export type PrWatch = (
+  pr: string,
+  action: PrAction,
+  confirm: boolean,
+  mode?: string,
+  events?: string[],
+) => Promise<string | null>;
 
 /** Which confirm is open: let events wake the thread, or send what waits. */
 type Asking = { link: PrLinkMeta; action: "allow_elevated" | "deliver" };
@@ -23,8 +29,10 @@ export function PrBar({ agent, live, act }: { agent: AgentMeta; live: boolean; a
   const label = modeLabel(agent.provider, mode);
   const unattended = prUnattended(agent.provider, mode);
   // Confirms carry the mode the person saw: changed meanwhile, the daemon refuses.
+  // "Send now" names what was shown: what arrives after the click waits.
   const run = async (link: PrLinkMeta, action: PrAction, confirm = false) => {
-    setError(await act(`${link.repo}#${link.number}`, action, confirm, confirm ? mode : undefined));
+    const events = action === "deliver" ? prShownKeys(link) : undefined;
+    setError(await act(`${link.repo}#${link.number}`, action, confirm, confirm ? mode : undefined, events));
   };
   const steer = mode === "bypassPermissions" ? "never asks" : "doesn't ask for most tools";
   return (
@@ -94,12 +102,16 @@ export function PrBar({ agent, live, act }: { agent: AgentMeta; live: boolean; a
                     </strong>
                   </p>
                   <ul className="pr-waiting">
-                    {(asking.link.pending ?? []).map((event, i) => (
-                      <li key={i}>
-                        <span className={event.own ? "pr-state warn" : undefined}>{visible(prPendingLine(event))}</span>
-                        {event.body && <pre className="pr-waiting-body">{visible(event.body)}</pre>}
-                      </li>
-                    ))}
+                    {(asking.link.pending ?? []).map((event) => {
+                      const { head, body } = prPendingParts(event);
+                      return (
+                        <li key={event.key} className={event.left_out ? "faint" : undefined}>
+                          <span className={event.own ? "pr-state warn" : undefined}>{visible(head)}</span>
+                          {event.left_out && <span> (doesn't fit this message, keeps waiting)</span>}
+                          {body && <pre className="pr-waiting-body">{visible(body)}</pre>}
+                        </li>
+                      );
+                    })}
                     {asking.link.waiting > (asking.link.pending?.length ?? 0) && (
                       <li className="faint">
                         {asking.link.waiting - (asking.link.pending?.length ?? 0)} older events, left out

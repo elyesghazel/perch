@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
-import { prName, prNeedsAllow, prPendingLine, prStatus, prUnattended } from "../src/pr-links.ts";
+import { prName, prNeedsAllow, prPendingParts, prShownKeys, prStatus, prUnattended } from "../src/pr-links.ts";
 import type { PrLinkMeta } from "../src/protocol.ts";
 
 const link = (over: Partial<PrLinkMeta> = {}): PrLinkMeta => ({
@@ -44,9 +44,22 @@ test("events wait in Auto or Bypass until a person allows that very mode", () =>
   assert.equal(prUnattended("claude", "plan"), false);
 });
 
-test("the send confirm names the account's own comments", () => {
-  assert.equal(prPendingLine({ kind: "comment", author: "alice" }), "Comment by alice");
-  assert.match(prPendingLine({ kind: "comment", author: "perch-bot", own: true }), /perch's own GitHub account/);
-  assert.equal(prPendingLine({ kind: "review", author: "bob", state: "APPROVED" }), "Review by bob: APPROVED");
-  assert.equal(prPendingLine({ kind: "ci", author: "abcdef1", state: "failed" }), "CI failed on abcdef1");
+test("the send confirm shows each event in full and names the account's own", () => {
+  const body = "x".repeat(1990) + "\nlast line";
+  const comment = { key: "c1", kind: "comment", text: `- Comment by alice https://github.com/o/r/pull/9#c1\n${body}` };
+  assert.deepEqual(prPendingParts(comment), { head: "Comment by alice https://github.com/o/r/pull/9#c1", body });
+  assert.match(prPendingParts({ ...comment, own: true }).head, /perch's own GitHub account/);
+  assert.deepEqual(prPendingParts({ key: "end", kind: "merged", text: "- Merged. Watching has ended." }), {
+    head: "Merged. Watching has ended.",
+    body: "",
+  });
+});
+
+test("send now names every event the confirm showed", () => {
+  const pending = [
+    { key: "c1", kind: "comment", text: "a" },
+    { key: "c2", kind: "comment", text: "b", left_out: true },
+  ];
+  assert.deepEqual(prShownKeys(link({ waiting: 2, pending })), ["c1", "c2"]);
+  assert.deepEqual(prShownKeys(link()), []);
 });
