@@ -985,6 +985,12 @@ pub fn access(message: &ClientMsg) -> Access {
         | ClientMsg::AgentSubscribe { .. }
         | ClientMsg::AgentUnsubscribe { .. }
         | ClientMsg::ScheduleSubscribe => Access::Read,
+        // Token history is read-only, like the plan usage every client sees
+        // (#220); a scan is a command.
+        ClientMsg::Request {
+            req: crate::proto::Request::UsageHistory { .. },
+            ..
+        } => Access::Read,
         ClientMsg::Input { .. } => Access::Input,
         // Focus moves the server's focus and claims pane sizes; acks clear rings
         // for everyone. Like resize, config, commands and requests they mutate state.

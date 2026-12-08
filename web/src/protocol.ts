@@ -546,7 +546,73 @@ export type Request =
   | { op: "profile_get"; handle: string }
   | { op: "profile_save"; handle: string; profile: ProfileFields; create: boolean; rev?: string }
   | { op: "profile_delete"; handle: string; rev: string }
-  | { op: "room_say"; thread: PaneId; handles: string[]; text: string };
+  | { op: "room_say"; thread: PaneId; handles: string[]; text: string }
+  /** Token history (#220); any client may read it. */
+  | { op: "usage_history"; offsets?: UtcOffset[]; since?: number }
+  /** Read new log lines now (#220); full scope, outside panes. */
+  | { op: "usage_scan" };
+
+/** The viewer's UTC offset from `from_ms` on, for day boundaries (#220). */
+export interface UtcOffset {
+  from_ms: number;
+  minutes: number;
+}
+
+/** One day, account, model and tier of token history (#220). */
+export interface UsageHistoryRow {
+  /** The viewer's day, `YYYY-MM-DD`. */
+  day: string;
+  account: string;
+  model: string;
+  /** "standard", or "fast", "long" and "us" joined by "+". */
+  tier: string;
+  input: number;
+  output: number;
+  cache_write_5m: number;
+  cache_write_1h: number;
+  /** A cache write whose duration the log doesn't give (Codex). */
+  cache_write_other: number;
+  cache_read: number;
+  web_searches: number;
+  /** API-equivalent USD at list prices; null when a price is unknown. */
+  cost_usd: number | null;
+}
+
+export interface UsageHistoryAccount {
+  id: string;
+  provider: "claude" | "codex";
+  label: string;
+  /** Used by the current config; false for a folder no preset uses any more. */
+  configured: boolean;
+}
+
+/** The reply to `usage_history`. */
+export interface UsageHistory {
+  ok: true;
+  rows: UsageHistoryRow[];
+  accounts: UsageHistoryAccount[];
+  /** The viewer's day of the oldest record, or null with no history yet. */
+  since: string | null;
+  since_ms: number | null;
+  scan: {
+    running: boolean;
+    started_ms: number | null;
+    finished_ms: number | null;
+    /** A scan finished since the daemon started. */
+    done_once: boolean;
+    error: string | null;
+  };
+  prices: { checked: string; sources: string[] };
+  models: { provider: "claude" | "codex"; model: string; priced: boolean }[];
+  unpriced_models: string[];
+}
+
+/** The reply to `usage_scan`. */
+export interface UsageScanReply {
+  ok: true;
+  started: boolean;
+  running: boolean;
+}
 
 export type WatcherSource =
   | { type: "github_issues" | "github_review_comments" | "github_ci"; repo: string }

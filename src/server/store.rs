@@ -84,6 +84,43 @@ CREATE TABLE IF NOT EXISTS model_reports (
     preset TEXT PRIMARY KEY,
     models TEXT NOT NULL
 );
+CREATE TABLE IF NOT EXISTS usage_ledger (
+    bucket INTEGER NOT NULL,
+    account TEXT NOT NULL,
+    model TEXT NOT NULL,
+    tier TEXT NOT NULL,
+    input INTEGER NOT NULL DEFAULT 0,
+    output INTEGER NOT NULL DEFAULT 0,
+    write_5m INTEGER NOT NULL DEFAULT 0,
+    write_1h INTEGER NOT NULL DEFAULT 0,
+    write_other INTEGER NOT NULL DEFAULT 0,
+    cache_read INTEGER NOT NULL DEFAULT 0,
+    web_searches INTEGER NOT NULL DEFAULT 0,
+    PRIMARY KEY (bucket, account, model, tier)
+) WITHOUT ROWID;
+CREATE TABLE IF NOT EXISTS usage_seen (
+    account TEXT NOT NULL,
+    key BLOB NOT NULL,
+    counts BLOB NOT NULL,
+    PRIMARY KEY (account, key)
+) WITHOUT ROWID;
+CREATE TABLE IF NOT EXISTS usage_files (
+    account TEXT NOT NULL,
+    file BLOB NOT NULL,
+    dev INTEGER NOT NULL,
+    ino INTEGER NOT NULL,
+    size INTEGER NOT NULL,
+    mtime INTEGER NOT NULL,
+    done INTEGER NOT NULL,
+    state TEXT,
+    pass INTEGER NOT NULL,
+    PRIMARY KEY (account, file)
+) WITHOUT ROWID;
+CREATE TABLE IF NOT EXISTS usage_accounts (
+    id TEXT PRIMARY KEY,
+    provider TEXT NOT NULL,
+    label TEXT NOT NULL
+);
 ";
 
 /// How long a write or a purge's checkpoint waits for the search thread.
@@ -95,8 +132,8 @@ const BUSY: std::time::Duration = std::time::Duration::from_secs(5);
 /// (#46), 10 `agents.queue` (#80), 11 the history export feed (#114).
 /// Version 12 adds the native Codex fork boundary (#81), 13 `agents.effort`
 /// (#133), 14 `agents.mode_chosen` (#137), 15 the models each provider
-/// account last reported (#174).
-const VERSION: i64 = 15;
+/// account last reported (#174), 16 the token history (#220).
+const VERSION: i64 = 16;
 /// Pre-profile daemons reject this provider instead of resuming the session
 /// with the ordinary Claude preset. Current readers require its binding.
 const PROFILE_PROVIDER: &str = "claude-profile";
@@ -291,6 +328,7 @@ impl Store {
                 )?;
             }
             // Version 15 (#174): `model_reports` comes with SCHEMA above.
+            // Version 16 (#220): the `usage_*` tables come with SCHEMA above.
             tx.pragma_update(None, "user_version", VERSION)?;
             tx.commit().context("upgrading the agent store")?;
         }

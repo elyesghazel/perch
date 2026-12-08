@@ -140,6 +140,8 @@ pub(super) struct Server {
     pub(super) push: super::push::Push,
     /// Files for a task with no agent yet (#181), shared with the listeners.
     pub(super) staging: Arc<super::files::staging::Staging>,
+    /// The token history scan (#220).
+    pub(super) usage_history: super::usage_history::History,
 }
 
 /// What this daemon can do, for clients to offer.
@@ -153,6 +155,7 @@ fn features() -> Vec<String> {
         "diff",
         "usage",
         "usage_refresh",
+        "usage_history",
         "rooms",
         "threads",
         "thread_forks",
@@ -244,6 +247,7 @@ impl Server {
             staging: Arc::new(super::files::staging::Staging::new(
                 socket_dir.join("staged-files"),
             )),
+            usage_history: Default::default(),
         }
     }
 
@@ -1895,6 +1899,7 @@ impl Server {
     pub fn tick(&mut self) {
         self.resume_due();
         self.usage_due();
+        self.usage_history_due();
         self.schedules_due();
         self.watchers_due();
         self.pr_due();
