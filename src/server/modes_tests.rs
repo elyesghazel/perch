@@ -44,6 +44,7 @@ fn new_agent(mode: Option<&str>, confirm: bool, h: &Harness) -> Command {
         confirm_bypass: confirm,
         continue_from: None,
         chat: None,
+        attachments: Vec::new(),
     }
 }
 

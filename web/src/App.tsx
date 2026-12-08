@@ -1202,6 +1202,7 @@ function Session({ name, openHome, systemLight, onRetry, onPaired }: SessionProp
       model: start.model ?? undefined,
       effort: start.effort ?? undefined,
       continue_from: start.continueFrom,
+      attachments: start.attachments,
     });
     if ("Err" in result) {
       expectSpawn.current = false;
@@ -2355,6 +2356,7 @@ function Session({ name, openHome, systemLight, onRetry, onPaired }: SessionProp
               defaultModes={defaultModes}
               accounts={accounts}
               onRefreshModels={refreshModels}
+              attach={files && features.includes("new_task_files")}
             />
           }
           inbox={inbox}
@@ -2569,6 +2571,7 @@ function Session({ name, openHome, systemLight, onRetry, onPaired }: SessionProp
                 defaultModes={defaultModes}
                 accounts={accounts}
                 onRefreshModels={refreshModels}
+                attach={files && features.includes("new_task_files")}
               />
             )}
           </section>

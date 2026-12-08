@@ -3,6 +3,7 @@ import { test } from "node:test";
 import {
   choiceAfterFolder,
   homeSendAction,
+  homeFilesUsed,
   homeStartError,
   modeForHome,
   sameModes,
@@ -136,4 +137,22 @@ test("a pushed default that says the same keeps the old object", () => {
   assert.ok(!sameModes({ claude: "auto" }, { claude: "bypassPermissions" }));
   assert.ok(!sameModes({ claude: "auto" }, {}));
   assert.ok(!sameModes({}, { claude: "auto" }));
+});
+
+test("files alone make a new task sendable, and uploads still going hold it (#181)", () => {
+  assert.deepEqual(homeSendAction("", "/srv/project", false, false, true), {
+    kind: "send",
+    cwd: "/srv/project",
+    prompt: "",
+  });
+  assert.deepEqual(homeSendAction("", "/srv/project", false), { kind: "disabled" });
+  assert.deepEqual(homeSendAction("look", "/srv/project", true, false, true), { kind: "disabled" });
+  assert.deepEqual(homeSendAction("", null, false, true, true), { kind: "send", cwd: null, prompt: "" });
+});
+
+test("files the daemon could not place stay in the box to send again (#181)", () => {
+  assert.ok(homeFilesUsed(null));
+  assert.ok(homeFilesUsed("the new thread started, but its prompt was not sent: agent stopped"));
+  assert.ok(!homeFilesUsed("the new thread started, but its files could not be placed, so nothing was sent: disk full"));
+  assert.ok(!homeFilesUsed("an attached file is gone: attach it again"));
 });

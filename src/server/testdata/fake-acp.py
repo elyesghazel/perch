@@ -175,8 +175,11 @@ for line in sys.stdin:
         if params.get("protocolVersion") != 1:
             fail(f"protocolVersion {params.get('protocolVersion')!r}")
         version = int(os.environ.get("FAKE_ACP_VERSION", "1"))
+        caps = {"loadSession": True}
+        if os.environ.get("FAKE_ACP_IMAGES"):
+            caps["promptCapabilities"] = {"image": True}
         out({"id": id, "result": {"protocolVersion": version,
-                                   "agentCapabilities": {"loadSession": True}, "authMethods": []}})
+                                   "agentCapabilities": caps, "authMethods": []}})
     elif method in ("session/new", "session/load"):
         cwd = params.get("cwd")
         servers = params.get("mcpServers")

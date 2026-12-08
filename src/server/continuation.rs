@@ -335,6 +335,7 @@ mod tests {
                 confirm_bypass: cmd.confirm,
                 continue_from: cmd.from,
                 chat: None,
+                attachments: Vec::new(),
             },
         )?;
         let after = h.server.panes.keys().max().copied();
@@ -1089,6 +1090,7 @@ mod tests {
                     confirm_bypass: false,
                     continue_from: Some(pane),
                     chat: None,
+                    attachments: Vec::new(),
                 },
             )
             .unwrap();

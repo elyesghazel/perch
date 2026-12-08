@@ -62,6 +62,26 @@ const TERMINAL_INPUT_LINES: usize = 40;
 const TERMINAL_INPUT_BYTES: usize = 4096;
 /// Longest prompt a client may send.
 pub const MAX_PROMPT: usize = 64 << 10;
+
+/// An image that goes to the model with a prompt (#181): a file perch placed
+/// in the agent's uploads folder, its type read from its bytes (never SVG).
+#[derive(Debug, Clone)]
+pub struct PromptImage {
+    pub path: PathBuf,
+    pub mime: &'static str,
+    /// The bytes, read from perch's own copy, for providers that take an
+    /// image inline (Claude, ACP); `None` when it is too large for that.
+    pub data: Option<Arc<Vec<u8>>>,
+}
+
+impl PromptImage {
+    /// The image as base64, or `None` when it only goes as a path.
+    fn base64(&self) -> Option<String> {
+        use base64::Engine as _;
+        let data = self.data.as_ref()?;
+        Some(base64::engine::general_purpose::STANDARD.encode(data.as_slice()))
+    }
+}
 /// Open permission requests per agent; more are denied at once.
 pub const MAX_PENDING: usize = 16;
 /// Longest deny message a client may send back to the agent.
@@ -889,6 +909,20 @@ impl AgentPane {
         context: &str,
         replies: bool,
     ) -> Result<Value, String> {
+        self.prompt_with_images(text, context, replies, Vec::new())
+    }
+
+    /// A prompt with images (#181): Claude gets each small enough one as an
+    /// image block, Codex each as a local image it reads itself, an ACP agent
+    /// image blocks if it says it takes them. The prompt names every file's
+    /// path either way.
+    pub(super) fn prompt_with_images(
+        &mut self,
+        text: &str,
+        context: &str,
+        replies: bool,
+        images: Vec<PromptImage>,
+    ) -> Result<Value, String> {
         let text = text.trim_end();
         if text.trim().is_empty() {
             return Err("empty prompt".into());
@@ -912,23 +946,70 @@ impl AgentPane {
         } else {
             std::borrow::Cow::Owned(format!("{context}{block}{text}"))
         };
+        // Which images reach the model as images, as far as known now.
+        let mut shown: Vec<Value> = Vec::new();
+        let mut note: Option<String> = None;
         if self.spec.provider == "codex" || self.spec.provider == "acp" {
             if self.spec.provider == "acp" {
-                self.acp_prompt(&sent)?;
+                for image in &images {
+                    shown.push(json!({"path": image.path.display().to_string()}));
+                }
+                let mut notes = Vec::new();
+                self.acp_prompt(&sent, images, &mut notes)?;
+                // Known at once only when the session was open already.
+                note = notes
+                    .first()
+                    .and_then(|n| n["text"].as_str())
+                    .map(String::from);
             } else {
-                self.codex_prompt(&sent)?;
+                let paths: Vec<PathBuf> = images.into_iter().map(|i| i.path).collect();
+                for path in &paths {
+                    shown.push(json!({"path": path.display().to_string(), "inline": true}));
+                }
+                self.codex_prompt(&sent, paths)?;
             }
-        } else {
+        } else if images.is_empty() {
             self.send(&json!({
                 "type": "user",
                 "message": {"role": "user", "content": sent},
+            }))?;
+        } else {
+            let mut content = vec![json!({"type": "text", "text": sent})];
+            let as_paths = images.iter().filter(|i| i.data.is_none()).count();
+            if as_paths > 0 {
+                note = Some(format!(
+                    "{as_paths} image(s) went to the agent as file paths only: too large to send inline. It can still open the files."
+                ));
+            }
+            for image in &images {
+                let data = image.base64();
+                shown.push(
+                    json!({"path": image.path.display().to_string(), "inline": data.is_some()}),
+                );
+                if let Some(data) = data {
+                    content.push(json!({
+                        "type": "image",
+                        "source": {"type": "base64", "media_type": image.mime, "data": data},
+                    }));
+                }
+            }
+            self.send(&json!({
+                "type": "user",
+                "message": {"role": "user", "content": content},
             }))?;
         }
         self.memory.drop_candidate();
         self.busy = true;
         self.subagents.turn_started();
         self.meters.begin_turn(super::agent_panes::now_ms());
-        Ok(self.sent_user_event(json!({"kind": "user", "text": text}), attached))
+        let mut event = json!({"kind": "user", "text": text});
+        if !shown.is_empty() {
+            event["images"] = shown.into();
+        }
+        if let Some(note) = note {
+            event["image_note"] = note.into();
+        }
+        Ok(self.sent_user_event(event, attached))
     }
 
     /// The replies went out: they are seen, and the event says how many.

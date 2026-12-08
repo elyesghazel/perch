@@ -223,6 +223,38 @@ fn the_system_guard_covers_keys_tokens_and_perch_itself() {
 }
 
 #[test]
+fn uploads_stay_out_of_git_even_with_a_gitignore_already_there() {
+    // An empty one, as a repo could track it: perch makes it ignore everything.
+    let tree = Tree::new();
+    fs::create_dir_all(tree.at("agent/.perch-uploads")).unwrap();
+    fs::write(tree.at("agent/.perch-uploads/.gitignore"), "").unwrap();
+    tree.upload("a.txt", Dest::Uploads, Exists::Fail, "one")
+        .unwrap();
+    assert_eq!(
+        fs::read_to_string(tree.at("agent/.perch-uploads/.gitignore")).unwrap(),
+        "*\n"
+    );
+    // One that lets files through is refused, and left as it was.
+    for rules in ["!*\n", "*\n!*.png\n", "build/\n"] {
+        fs::write(tree.at("agent/.perch-uploads/.gitignore"), rules).unwrap();
+        let refused = tree.upload("b.png", Dest::Uploads, Exists::Fail, "two");
+        assert_eq!(status(refused), 409, "{rules:?}");
+        assert_eq!(
+            fs::read_to_string(tree.at("agent/.perch-uploads/.gitignore")).unwrap(),
+            rules
+        );
+        assert!(!tree.at("agent/.perch-uploads/abc123/b.png").exists());
+    }
+    // A symlink in its place is not followed.
+    fs::remove_file(tree.at("agent/.perch-uploads/.gitignore")).unwrap();
+    std::os::unix::fs::symlink("/dev/null", tree.at("agent/.perch-uploads/.gitignore")).unwrap();
+    assert!(
+        tree.upload("c.txt", Dest::Uploads, Exists::Fail, "x")
+            .is_err()
+    );
+}
+
+#[test]
 fn uploads_land_in_the_uploads_folder_and_never_overwrite_unasked() {
     let tree = Tree::new();
     let path = tree

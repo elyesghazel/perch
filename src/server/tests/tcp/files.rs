@@ -473,3 +473,53 @@ fn the_unix_socket_serves_files_to_the_user_but_not_to_panes() {
     assert_eq!(status, 404, "{response}");
     assert!(response.contains("not an agent pane"), "{response}");
 }
+
+/// `PUT /files/new` for a task with no agent yet (#181): full scope only, an
+/// id back and nothing in any agent's folder; `DELETE` drops it, for the
+/// device that put it up only.
+#[test]
+fn a_new_task_file_waits_under_an_id_for_its_device() {
+    let s = setup();
+    let staged = |extra: &str, method: &str, query: &str, body: &str| {
+        let request = format!(
+            "{method} /files/new?{query} HTTP/1.1\r\nHost: {}\r\n{extra}Content-Length: {}\r\n\r\n{body}",
+            s.authority,
+            body.len()
+        );
+        parsed(http(&s.authority, &request))
+    };
+    let png = "\u{89}PNG";
+    let (status, reply, response) = staged(&bearer(&s.token), "PUT", "name=..%2Fshot.png", png);
+    assert_eq!(status, 200, "{response}");
+    let id = reply["id"].as_str().unwrap().to_owned();
+    assert_eq!(id.len(), 32);
+    assert_eq!(reply["name"], "shot.png");
+    assert!(reply.get("path").is_none(), "no path goes back");
+    assert!(s.uploaded().is_empty(), "nothing in the agent's folder yet");
+
+    let (viewer, _) = pair(&s.daemon, "viewer", "view");
+    assert_eq!(staged(&bearer(&viewer), "PUT", "name=a.png", "x").0, 403);
+    assert_eq!(staged("", "PUT", "name=a.png", "x").0, 401);
+    let (laptop, _) = pair(&s.daemon, "laptop", "full");
+    assert_eq!(
+        staged(&bearer(&laptop), "DELETE", &format!("id={id}"), "").0,
+        404
+    );
+    assert_eq!(
+        staged(&bearer(&s.token), "GET", &format!("id={id}"), "").0,
+        405
+    );
+    let big = "x".repeat(1024 * 1024 + 1);
+    assert_eq!(
+        staged(&bearer(&s.token), "PUT", "name=big.png", &big).0,
+        413
+    );
+    assert_eq!(
+        staged(&bearer(&s.token), "DELETE", &format!("id={id}"), "").0,
+        200
+    );
+    assert_eq!(
+        staged(&bearer(&s.token), "DELETE", &format!("id={id}"), "").0,
+        404
+    );
+}

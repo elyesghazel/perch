@@ -23,7 +23,7 @@ use std::path::{Component, Path, PathBuf};
 use serde_json::{Value, json};
 
 use super::{
-    AgentPane, AgentSpec, MAX_INPUT_JSON, MAX_TEXT, clip, clip_json, meters, str_at,
+    AgentPane, AgentSpec, MAX_INPUT_JSON, MAX_TEXT, PromptImage, clip, clip_json, meters, str_at,
     valid_session_id,
 };
 
@@ -69,7 +69,10 @@ pub(super) struct Acp {
     ready: bool,
     /// `session/load` runs: its replayed history is not new.
     loading: bool,
-    queued: VecDeque<String>,
+    /// Prompts waiting, each with the images that go along (#181).
+    queued: VecDeque<(String, Vec<PromptImage>)>,
+    /// `agentCapabilities.promptCapabilities.image`: image blocks are taken.
+    can_image: bool,
     /// A `session/prompt` is out.
     turn_active: bool,
     /// The agent's message and thoughts of the running turn, not yet emitted.
@@ -383,16 +386,44 @@ impl AgentPane {
         }
     }
 
-    fn acp_turn(&mut self, text: &str) -> Result<(), String> {
+    /// `out` hears when images went as paths only.
+    fn acp_turn(
+        &mut self,
+        text: &str,
+        images: &[PromptImage],
+        out: &mut Vec<Value>,
+    ) -> Result<(), String> {
         let session = self
             .session_id
             .clone()
             .ok_or("the ACP session is not open")?;
+        let mut prompt = vec![json!({"type": "text", "text": text})];
+        let mut as_paths = 0;
+        for image in images {
+            match image.base64().filter(|_| self.acp().can_image) {
+                Some(data) => {
+                    prompt.push(json!({"type": "image", "mimeType": image.mime, "data": data}))
+                }
+                None => as_paths += 1,
+            }
+        }
+        if as_paths > 0 {
+            let why = match self.acp().can_image {
+                false => "this agent doesn't take images",
+                true => "too large to send inline",
+            };
+            out.push(notice(
+                "warn",
+                &format!(
+                    "{as_paths} image(s) went to the agent as file paths only: {why}. It can still open the files."
+                ),
+            ));
+        }
         self.acp().turn_active = true;
         let sent = self.acp_call(
             Call::Prompt,
             "session/prompt",
-            json!({"sessionId": session, "prompt": [{"type": "text", "text": text}]}),
+            json!({"sessionId": session, "prompt": prompt}),
         );
         if sent.is_err() {
             self.acp().turn_active = false;
@@ -401,10 +432,16 @@ impl AgentPane {
     }
 
     /// Send a prompt, or hold it while the session opens or a turn runs.
-    pub(super) fn acp_prompt(&mut self, text: &str) -> Result<(), String> {
+    /// `out` hears when images went as paths only.
+    pub(super) fn acp_prompt(
+        &mut self,
+        text: &str,
+        images: Vec<PromptImage>,
+        out: &mut Vec<Value>,
+    ) -> Result<(), String> {
         let acp = self.acp();
         if acp.ready && !acp.turn_active {
-            return self.acp_turn(text);
+            return self.acp_turn(text, &images, out);
         }
         if acp.queued.len() >= MAX_QUEUED {
             return Err(if acp.ready {
@@ -413,7 +450,7 @@ impl AgentPane {
                 "the agent is still starting; try again in a moment".into()
             });
         }
-        acp.queued.push_back(text.to_owned());
+        acp.queued.push_back((text.to_owned(), images));
         Ok(())
     }
 
@@ -422,9 +459,9 @@ impl AgentPane {
     }
 
     fn acp_next_prompt(&mut self, out: &mut Vec<Value>) {
-        if let Some(text) = self.acp().queued.pop_front() {
+        if let Some((text, images)) = self.acp().queued.pop_front() {
             self.busy = true;
-            if let Err(e) = self.acp_turn(&text) {
+            if let Err(e) = self.acp_turn(&text, &images, out) {
                 out.push(notice("error", &e));
             }
         }
@@ -615,6 +652,8 @@ impl AgentPane {
                     return out;
                 }
                 self.acp().can_load = result["agentCapabilities"]["loadSession"] == true;
+                self.acp().can_image =
+                    result["agentCapabilities"]["promptCapabilities"]["image"] == true;
                 self.acp_open_session(&mut out);
             }
             (Call::Initialize, Some(e)) => {

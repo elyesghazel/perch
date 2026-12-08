@@ -254,9 +254,34 @@ fn serve_at(
     // reader waits for the actor, whose socket handoffs are all nonblocking.
     let (events, rx) = mpsc::sync_channel(64);
     let scratch = socket.with_file_name(format!("dictation-{env}"));
-    let files = Arc::new(files::Files::new(&cfg.server).with_dictation(
-        dictation::Dictation::open(&cfg.dictation, scratch, &crate::config::config_path()),
-    ));
+    // Files for a task with no agent yet (#181), in the private runtime
+    // folder next to the socket; short-lived and capped per device.
+    let staging = Arc::new(
+        files::staging::Staging::new(socket.with_file_name(format!("staged-{env}"))).cleared(),
+    );
+    {
+        let staging = Arc::downgrade(&staging);
+        let _ = std::thread::Builder::new()
+            .name("perch-staging-sweep".into())
+            .spawn(move || {
+                loop {
+                    std::thread::sleep(files::staging::SWEEP_EVERY);
+                    match staging.upgrade() {
+                        Some(staging) => staging.sweep_now(),
+                        None => break,
+                    }
+                }
+            });
+    }
+    let files = Arc::new(
+        files::Files::new(&cfg.server)
+            .with_staging(Arc::clone(&staging))
+            .with_dictation(dictation::Dictation::open(
+                &cfg.dictation,
+                scratch,
+                &crate::config::config_path(),
+            )),
+    );
     let mut shared = listen::Shared {
         files: Arc::clone(&files),
         ports: Arc::default(),
@@ -323,6 +348,7 @@ fn serve_at(
         }
     };
     let mut server = Server::new(cfg, events, socket, env, claude);
+    server.staging = staging;
     server.config_file = config;
     match ipc::private_state_dir() {
         Ok(dir) => {
@@ -666,6 +692,8 @@ mod composer_tests;
 mod model_tests;
 #[cfg(test)]
 mod modes_tests;
+#[cfg(test)]
+mod new_task_files_tests;
 #[cfg(test)]
 mod queue_tests;
 #[cfg(test)]

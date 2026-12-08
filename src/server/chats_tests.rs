@@ -31,6 +31,7 @@ fn chat_agent(title: Option<&str>, prompt: Option<&str>) -> Command {
         chat: Some(NewChat {
             title: title.map(String::from),
         }),
+        attachments: Vec::new(),
     }
 }
 

@@ -21,7 +21,7 @@ import {
   useState,
   useSyncExternalStore,
 } from "react";
-import { AttachmentList, FileLinks, useAttachments, withAttachments } from "./attachments";
+import { AttachmentList, FileLinks, SentFiles, splitAttached, useAttachments, withAttachments } from "./attachments";
 import { FilePreview, type PreviewSelection } from "./file-preview";
 import { carriesFiles, inFolder } from "./files";
 import { Icon, ProviderMark } from "./icons";
@@ -397,7 +397,16 @@ export function prettyJson(value: unknown): string {
 }
 
 type Item =
-  | { type: "user"; id: number; text: string; editable?: boolean; replies?: number }
+  | {
+      type: "user";
+      id: number;
+      text: string;
+      editable?: boolean;
+      replies?: number;
+      /** Images that went as images; `inline` false: only by path (#181). */
+      images?: { path: string; inline?: boolean }[];
+      imageNote?: string;
+    }
   | { type: "text"; id: number; text: string; inherited: boolean }
   | { type: "reasoning"; id: number; text: string }
   | {
@@ -459,7 +468,14 @@ function toItems(events: AgentEvent[]): Item[] {
     switch (e.kind) {
       case "user": {
         const replies = typeof e.room_replies === "number" && e.room_replies > 0 ? e.room_replies : undefined;
-        const user = { type: "user" as const, id: e.id, text: str(e.text), replies };
+        const images = Array.isArray(e.images)
+          ? (e.images as unknown[]).flatMap((i) => {
+              const image = i as { path?: unknown; inline?: unknown };
+              return typeof image?.path === "string" ? [{ path: image.path, inline: image.inline !== false }] : [];
+            })
+          : undefined;
+        const imageNote = typeof e.image_note === "string" ? e.image_note : undefined;
+        const user = { type: "user" as const, id: e.id, text: str(e.text), replies, images, imageNote };
         if (e.steer !== true) userTurn = user;
         items.push(user);
         break;
@@ -1007,6 +1023,7 @@ export function ChatView({
             ? { pane, paths: touchedFiles(item.name, item.input, meta.cwd), onPreview: showPreview }
             : undefined
         }
+        sent={host.files ? { pane, folder: meta.cwd, onPreview: showPreview } : undefined}
         host={host}
         menu={messageActions(item)}
         forkControls={forkControls(item)}
@@ -1442,9 +1459,12 @@ function ChatItem({
   menu,
   reply,
   note,
+  sent,
 }: {
   item: Item;
   host: AgentHost;
+  /** Where the files a user message carried load from (#181). */
+  sent?: { pane: PaneId; folder: string | null | undefined; onPreview(file: PreviewSelection, trigger: HTMLButtonElement): void };
   open: boolean;
   answer: React.ReactNode;
   /** The pane's current parking, shown under its own `limit` event. */
@@ -1462,7 +1482,23 @@ function ChatItem({
   const menuRef = menu ? contextTarget(menu) : undefined;
   switch (item.type) {
     case "user": {
-      let bubble = <div className="msg user" data-event={item.id} ref={menuRef} tabIndex={0}>{visible(item.text)}</div>;
+      // The "Attached files:" note shows as the files themselves (#181).
+      const { words, paths } = sent ? splitAttached(item.text) : { words: item.text, paths: [] };
+      let bubble = (
+        <div className="msg user" data-event={item.id} ref={menuRef} tabIndex={0}>
+          {words.trim() !== "" && visible(words)}
+          {sent && paths.length > 0 && (
+            <SentFiles
+              pane={sent.pane}
+              folder={sent.folder}
+              paths={paths}
+              notInline={new Set((item.images ?? []).filter((i) => !i.inline).map((i) => i.path))}
+              note={item.imageNote}
+              onPreview={sent.onPreview}
+            />
+          )}
+        </div>
+      );
       // Room replies the thread's agent had not seen went along (#161).
       if (item.replies) {
         bubble = (

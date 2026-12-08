@@ -740,6 +740,7 @@ impl App {
             confirm_bypass: h.mode == BYPASS && h.bypass_confirmed,
             continue_from: h.continue_from,
             chat: None,
+            attachments: Vec::new(),
         });
         self.home = HomeDraft {
             folder: h.folder,

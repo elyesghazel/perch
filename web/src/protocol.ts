@@ -381,6 +381,8 @@ export type Command =
       effort?: string;
       /** Continue this agent pane's thread with its ready brief (#57). */
       continue_from?: PaneId;
+      /** Ids from `PUT /files/new` (#181), for the first prompt. */
+      attachments?: string[];
     }
   | { op: "agent_brief"; pane: PaneId }
   | { op: "agent_rename"; pane: PaneId; agent: string; title: string }

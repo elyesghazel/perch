@@ -4,11 +4,13 @@ import { contextTarget, copyContextText } from "./context-menu";
 
 import { type MouseEvent, useEffect, useRef, useState } from "react";
 import { visible } from "./agent";
-import { baseName, download, fileUrl, previewFormat, uploadFile } from "./files";
+import {
+  RASTER, baseName, download, fetchPreview, fileUrl, inFolder, previewFormat, rasterImage, stageFile, unstageFile, uploadFile,
+} from "./files";
 import type { PreviewSelection } from "./file-preview";
 import { Icon } from "./icons";
 import type { PaneId } from "./protocol";
-import { Button, ButtonLink, IconButton } from "./ui";
+import { Button, ButtonLink, IconButton, Pressable } from "./ui";
 
 export interface Attachment {
   key: number;
@@ -58,6 +60,179 @@ export function useAttachments(pane: PaneId) {
   }
 
   return { list, add, remove };
+}
+
+/** A file for a task that has no agent yet (#181): put up to the daemon,
+ * which keeps it under `id` until the task starts. */
+export interface StagedFile {
+  key: number;
+  name: string;
+  size: number;
+  id?: string;
+  error?: string;
+  /** A local preview of a raster image (never SVG), as an object URL. */
+  thumb?: string;
+  /** The daemon read an image type from its bytes. */
+  image?: boolean;
+}
+
+/** As the daemon's limits for a new task (`files/staging.rs`). */
+export const NEW_TASK_MAX_FILES = 10;
+export const NEW_TASK_MAX_BYTES = 20 * 1024 * 1024;
+
+export function useStagedFiles() {
+  const [list, setList] = useState<StagedFile[]>([]);
+  const running = useRef(new Map<number, AbortController>());
+  const current = useRef(list);
+  current.current = list;
+
+  // Leaving the box stops uploads, and what was put up but not sent goes.
+  useEffect(() => {
+    const uploads = running.current;
+    return () => {
+      uploads.forEach((u) => u.abort());
+      for (const f of current.current) {
+        if (f.thumb) URL.revokeObjectURL(f.thumb);
+        if (f.id) unstageFile(f.id);
+      }
+    };
+  }, []);
+
+  function update(key: number, change: Partial<StagedFile>) {
+    setList((all) => all.map((a) => (a.key === key ? { ...a, ...change } : a)));
+  }
+
+  function add(files: Iterable<File>) {
+    let count = current.current.filter((f) => !f.error).length;
+    for (const file of files) {
+      const key = nextKey++;
+      const name = file.name || "upload";
+      const tooMany = count >= NEW_TASK_MAX_FILES;
+      const tooBig = file.size > NEW_TASK_MAX_BYTES;
+      if (tooMany || tooBig) {
+        const error = tooMany ? `a new task takes ${NEW_TASK_MAX_FILES} files at most` : "over the 20 MB limit for a new task";
+        setList((all) => [...all, { key, name, size: file.size, error }]);
+        continue;
+      }
+      count++;
+      const thumb = RASTER.includes(file.type) ? URL.createObjectURL(file) : undefined;
+      const upload = new AbortController();
+      running.current.set(key, upload);
+      setList((all) => [...all, { key, name, size: file.size, thumb }]);
+      void stageFile(file, upload.signal).then((result) => {
+        running.current.delete(key);
+        if (upload.signal.aborted) return;
+        if ("Ok" in result) update(key, { id: result.Ok.id, name: result.Ok.name, image: result.Ok.image !== null });
+        else update(key, { error: result.Err });
+      });
+    }
+  }
+
+  function remove(keys: number[]) {
+    for (const key of keys) {
+      running.current.get(key)?.abort();
+      running.current.delete(key);
+      const f = current.current.find((a) => a.key === key);
+      if (f?.thumb) URL.revokeObjectURL(f.thumb);
+      if (f?.id) unstageFile(f.id);
+    }
+    setList((all) => all.filter((a) => !keys.includes(a.key)));
+  }
+
+  /** The task started with them: the daemon used the ids up. */
+  function clear() {
+    for (const f of current.current) if (f.thumb) URL.revokeObjectURL(f.thumb);
+    setList([]);
+  }
+
+  return { list, add, remove, clear };
+}
+
+export function StagedList({ list, onRemove }: { list: StagedFile[]; onRemove(key: number): void }) {
+  if (!list.length) return null;
+  return (
+    <ul className="attachments" aria-label="Attached files">
+      {list.map((a) => (
+        <li key={a.key} className={`${a.error ? "failed" : a.id ? "ready" : "sending"}${a.thumb ? " has-thumb" : ""}`}
+          title={visible(a.name)}>
+          {a.thumb && !a.error ? <img className="attachment-thumb" src={a.thumb} alt="" /> : <Icon name="file" />}
+          <span className="attachment-name">{visible(a.name)}</span>
+          <span className="attachment-state" role="status">
+            {a.error ? visible(a.error) : a.id ? sizeText(a.size) : "uploading"}
+          </span>
+          <IconButton aria-label={`Remove ${visible(a.name)}`} onClick={() => onRemove(a.key)}>
+            <Icon name="x" />
+          </IconButton>
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+/** The files a sent message carried, under its text: raster images as
+ * thumbnails that open full size, other files by name. Images load through
+ * the download endpoint, under its rules, as blobs of a known image type. */
+export { splitAttached } from "./files";
+
+export function SentFiles({ pane, folder, paths, notInline, note, onPreview }: {
+  pane: PaneId;
+  folder: string | null | undefined;
+  paths: string[];
+  /** Images that reached the model as a path only. */
+  notInline: Set<string>;
+  note?: string;
+  onPreview(file: PreviewSelection, trigger: HTMLButtonElement): void;
+}) {
+  return (
+    <div className="sent-files">
+      {paths.map((path) => {
+        const relative = inFolder(path, folder);
+        const format = relative ? rasterImage(relative) : undefined;
+        if (!relative || !format) {
+          return (
+            <span key={path} className="sent-file" title={visible(path)}>
+              <Icon name="file" />
+              {visible(baseName(path))}
+            </span>
+          );
+        }
+        return (
+          <figure key={path} className="sent-image">
+            <Pressable className="sent-thumb" aria-label={`Open ${visible(baseName(path))} full size`}
+              onClick={(event) => onPreview({ path: relative, format }, event.currentTarget)}>
+              <Thumb pane={pane} path={relative} mime={format.mime} />
+            </Pressable>
+            {notInline.has(path) && <figcaption className="faint">sent as a file path</figcaption>}
+          </figure>
+        );
+      })}
+      {note && <p className="sent-note faint" role="status">{visible(note)}</p>}
+    </div>
+  );
+}
+
+function Thumb({ pane, path, mime }: { pane: PaneId; path: string; mime: string }) {
+  const [url, setUrl] = useState<string | null>(null);
+  const [failed, setFailed] = useState(false);
+  useEffect(() => {
+    const abort = new AbortController();
+    let made: string | null = null;
+    fetchPreview(pane, path, { kind: "image", mime }, abort.signal).then(
+      ({ blob }) => {
+        made = URL.createObjectURL(blob);
+        setUrl(made);
+      },
+      () => {
+        if (!abort.signal.aborted) setFailed(true);
+      },
+    );
+    return () => {
+      abort.abort();
+      if (made) URL.revokeObjectURL(made);
+    };
+  }, [pane, path, mime]);
+  if (failed) return <span className="sent-thumb-missing"><Icon name="file" />{visible(baseName(path))}</span>;
+  return url ? <img src={url} alt={visible(baseName(path))} /> : <span className="sent-thumb-wait" aria-label="loading" />;
 }
 
 /** The prompt that goes to the agent: the text, then the attached paths. */

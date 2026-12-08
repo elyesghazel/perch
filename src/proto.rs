@@ -174,6 +174,12 @@ pub enum Command {
         /// or `cwd_from`; the folder is not trusted.
         #[serde(default, skip_serializing_if = "Option::is_none")]
         chat: Option<NewChat>,
+        /// Files the same device put up with `PUT /files/new` (#181), by
+        /// the ids it got back. They are placed in the agent's uploads
+        /// folder and named in the first prompt; images also go to the
+        /// model as images where the provider takes them.
+        #[serde(default, skip_serializing_if = "Vec::is_empty")]
+        attachments: Vec<String>,
     },
     /// Open a terminal pane running the sign-in of `target` ("claude",
     /// "codex" or "tailscale") in a new workspace (#35). The command is the
