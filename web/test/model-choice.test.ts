@@ -51,3 +51,73 @@ test("the chip names the model and effort", () => {
   assert.equal(choiceLabel({ model: null, effort: null }), "Default");
   assert.equal(choiceLabel({ model: "opus", effort: "high" }), "opus · high");
 });
+
+import { accountName, accountsOf, defaultName, listedModels, modelEfforts, modelName } from "../src/model-choice.ts";
+import type { Presets } from "../src/protocol.ts";
+
+const reported: Presets = {
+  default: "claude",
+  presets: [
+    { name: "shell", command: [] },
+    {
+      name: "claude",
+      command: ["claude"],
+      agent: "claude",
+      models: ["claude-opus-5", "--bad"],
+      color: "#0090ff",
+      catalog: {
+        source: "reported",
+        models: [
+          { id: "opus", name: "Opus 5.5", resolved: "claude-opus-5-5", efforts: ["low", "max", "turbo"], default: true },
+          { id: "haiku", name: "Haiku 5.5", resolved: "claude-haiku-5-5" },
+          { id: "claude-opus-5", name: "Opus 5", more: true },
+        ],
+      },
+    },
+    {
+      name: "claude-work",
+      command: ["claude"],
+      agent: "claude",
+      color: "url(x)",
+      catalog: { source: "fallback", models: [{ id: "claude-opus-5-5", name: "Opus 5.5" }] },
+    },
+    { name: "opencode", command: ["opencode", "acp"], agent: "acp" },
+  ],
+};
+
+test("agent presets become accounts with the daemon's names and checked colours", () => {
+  const accounts = accountsOf(reported);
+  assert.deepEqual(accounts.map((a) => a.preset), ["claude", "claude-work", "opencode"]);
+  const [main, work, acp] = accounts;
+  assert.equal(main.color, "#0090ff");
+  assert.equal(work.color, null, "anything but #rrggbb is dropped");
+  assert.deepEqual(main.extra, ["claude-opus-5"]);
+  assert.equal(accountName(main), "Claude");
+  assert.equal(accountName(work), "Claude · work");
+  assert.equal(accountName(acp), "OpenCode · opencode");
+  // Names come from the report, by id or by the full id an alias stands for.
+  assert.equal(modelName(main, "opus"), "Opus 5.5");
+  assert.equal(modelName(main, "claude-opus-5-5"), "Opus 5.5");
+  assert.equal(modelName(main, "opus[1m]"), "Opus 5.5 (1M)");
+  assert.equal(modelName(main, "some-new-model"), "some-new-model");
+  assert.equal(defaultName(main), "Opus 5.5");
+  assert.equal(defaultName(work), null, "a fallback list names no default");
+  // Older models wait behind "Other model id"; the preset's extra ids show.
+  assert.deepEqual(listedModels(main).map((m) => [m.id, m.name]), [
+    ["opus", "Opus 5.5"],
+    ["haiku", "Haiku 5.5"],
+    ["claude-opus-5", "Opus 5"],
+  ]);
+  assert.deepEqual(listedModels(acp), [], "an ACP agent's model is its own config's");
+  // Efforts follow the model where reported, always within perch's levels.
+  assert.deepEqual(modelEfforts(main, "claude", "opus"), ["low", "max"]);
+  assert.deepEqual(modelEfforts(main, "claude", null), ["low", "max"]);
+  assert.deepEqual(modelEfforts(main, "claude", "haiku"), effortOptions("claude"));
+  assert.deepEqual(modelEfforts(acp, "acp", null), []);
+});
+
+test("without a presets reply each provider is one account with no names", () => {
+  const accounts = accountsOf(null);
+  assert.deepEqual(accounts.map((a) => a.provider), ["claude", "codex", "acp"]);
+  assert.equal(modelName(accounts[0], "opus"), "opus");
+});

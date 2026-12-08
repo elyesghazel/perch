@@ -2,27 +2,14 @@
 // and the last choice per provider, remembered in this browser. The daemon
 // checks both again; these lists only feed the pickers.
 
+import type { CatalogModel, Presets } from "./protocol";
+
 export interface ModelChoice {
   /** null: the provider's (or preset's) default model. */
   model: string | null;
   /** null: the provider's default effort. */
   effort: string | null;
 }
-
-export interface ModelOption {
-  id: string;
-  label: string;
-  note: string;
-}
-
-const MODELS: Record<string, ModelOption[]> = {
-  claude: [
-    { id: "opus", label: "Opus", note: "most capable" },
-    { id: "sonnet", label: "Sonnet", note: "balanced" },
-    { id: "haiku", label: "Haiku", note: "fastest" },
-  ],
-  codex: [],
-};
 
 /** The levels each provider takes, as the daemon checks them. */
 const EFFORTS: Record<string, string[]> = {
@@ -31,10 +18,6 @@ const EFFORTS: Record<string, string[]> = {
 };
 
 const own = (o: object, key: string) => Object.prototype.hasOwnProperty.call(o, key);
-
-export function modelOptions(provider: string): ModelOption[] {
-  return own(MODELS, provider) ? MODELS[provider] : [];
-}
 
 export function effortOptions(provider: string): string[] {
   return own(EFFORTS, provider) ? EFFORTS[provider] : [];
@@ -58,6 +41,129 @@ export function cleanChoice(provider: string, choice: Partial<ModelChoice> | nul
 export function choiceLabel(choice: ModelChoice): string {
   const model = choice.model ?? "Default";
   return choice.effort ? `${model} · ${choice.effort}` : model;
+}
+
+// Accounts and model names (#174). The names come from the daemon: what each
+// provider reported, or the daemon's own fallback table until it has. Nothing
+// here invents a name: an id perch can't name shows as itself.
+
+/** One agent preset: a provider account the picker offers. */
+export interface Account {
+  preset: string;
+  provider: string;
+  /** `#rrggbb`, or null. */
+  color: string | null;
+  /** The preset's own default model. */
+  model: string | null;
+  /** Extra model ids set in the Providers tab. */
+  extra: string[];
+  models: CatalogModel[];
+  /** The daemon had no list from the provider: its fallback table. */
+  fallback: boolean;
+}
+
+export const COLOR = /^#[0-9a-fA-F]{6}$/;
+
+const BRANDS: Record<string, string> = { claude: "Claude", codex: "Codex", acp: "OpenCode" };
+
+export function brandName(provider: string): string {
+  return own(BRANDS, provider) ? BRANDS[provider] : provider;
+}
+
+/** The agent presets of a `presets` reply, as accounts. Without one (an
+ * older daemon), one account per provider, named by the provider. */
+export function accountsOf(presets: Presets | null): Account[] {
+  if (!presets) {
+    return Object.keys(BRANDS).map((provider) => ({
+      preset: "", provider, color: null, model: null, extra: [], models: [], fallback: true,
+    }));
+  }
+  return presets.presets
+    .filter((p) => typeof p.agent === "string" && p.agent)
+    .map((p) => ({
+      preset: p.name,
+      provider: p.agent!,
+      color: typeof p.color === "string" && COLOR.test(p.color) ? p.color : null,
+      model: typeof p.model === "string" && validModel(p.model) ? p.model : null,
+      extra: Array.isArray(p.models) ? p.models.filter((m) => typeof m === "string" && validModel(m)) : [],
+      models: Array.isArray(p.catalog?.models)
+        ? p.catalog.models.filter((m) => typeof m?.id === "string" && typeof m.name === "string")
+        : [],
+      fallback: p.catalog?.source !== "reported",
+    }));
+}
+
+/** The account's name in the picker: the brand, and the preset's own name
+ * when it says more ("Claude · work" for preset `claude-work`). */
+export function accountName(account: Pick<Account, "preset" | "provider">): string {
+  const brand = brandName(account.provider);
+  const suffix = account.preset.startsWith(`${account.provider}-`)
+    ? account.preset.slice(account.provider.length + 1)
+    : account.preset;
+  return !suffix || suffix === account.provider ? brand : `${brand} · ${suffix}`;
+}
+
+/** The name of model `id` for `account`: what its provider reported (by id
+ * or by the full id an alias stands for), else the id itself. */
+export function modelName(account: Account | undefined, id: string): string {
+  const long = id.endsWith("[1m]");
+  const base = long ? id.slice(0, -4) : id;
+  const models = account?.models ?? [];
+  const found = models.find((m) => m.id === base) ?? models.find((m) => m.resolved === base);
+  if (!found) return id;
+  return long ? `${found.name} (1M)` : found.name;
+}
+
+/** What Default means for `account`: its preset's model, else the
+ * provider's reported default; null when neither is known. */
+export function defaultName(account: Account | undefined): string | null {
+  if (!account) return null;
+  if (account.model) return modelName(account, account.model);
+  const reported = account.models.find((m) => m.default && !account.fallback);
+  return reported ? reported.name : null;
+}
+
+/** The models the picker lists for `account`: the provider's own (older
+ * ones left to "Other model id"), then the preset's extra ids. */
+export function listedModels(account: Account): CatalogModel[] {
+  // perch doesn't switch an ACP agent's model: it comes from its own config.
+  if (account.provider === "acp") return [];
+  const out = account.models.filter((m) => !m.more);
+  for (const id of [account.model, ...account.extra]) {
+    if (id && !out.some((m) => m.id === id || m.resolved === id)) out.push({ id, name: modelName(account, id) });
+  }
+  return out;
+}
+
+/** The efforts model `id` takes on `account`: the levels its provider
+ * reported for it, within those perch accepts; else all of those. */
+export function modelEfforts(account: Account | undefined, provider: string, id: string | null): string[] {
+  const all = effortOptions(provider);
+  const model =
+    id === null
+      ? account?.models.find((m) => m.default)
+      : account?.models.find((m) => m.id === id || m.resolved === id);
+  const reported = model?.efforts?.filter((e) => all.includes(e));
+  return reported && reported.length ? reported : all;
+}
+
+const ACCOUNT_KEY = "perch.account";
+
+/** The account last started from on the home composer. */
+export function lastAccount(store: Store | null = storage()): string | null {
+  try {
+    return store?.getItem(ACCOUNT_KEY) ?? null;
+  } catch {
+    return null;
+  }
+}
+
+export function rememberAccount(preset: string, store: Store | null = storage()) {
+  try {
+    store?.setItem(ACCOUNT_KEY, preset);
+  } catch {
+    // Not saved; the pick still applies here.
+  }
 }
 
 const KEY = "perch.models";

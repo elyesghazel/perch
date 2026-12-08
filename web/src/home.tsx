@@ -17,13 +17,13 @@ import {
   shownHomeMode,
   startHomeMode,
 } from "./home-send";
-import { Icon, Logo, ProviderMark } from "./icons";
+import { Icon, Logo } from "./icons";
 import { appended, dictationPrefs } from "./dictation";
 import { DictationPanel, InstallOffer, MicButton, useDictation, useDictationKeys } from "./dictate";
 import { type ProjectView, activity, basename } from "./model";
 import { BYPASS, ModePicker, modeLabel } from "./modes";
 import { ModelPicker } from "./model-picker";
-import { type ModelChoice, lastChoice, rememberChoice } from "./model-choice";
+import { type Account, type ModelChoice, lastAccount, lastChoice, rememberAccount, rememberChoice } from "./model-choice";
 import type { ContinueDraft } from "./continuation";
 import type { PaneId, PaneMeta } from "./protocol";
 import { Avatar, shortPath } from "./sidebar";
@@ -34,6 +34,8 @@ type HomeProvider = "claude" | "codex" | "acp";
 
 export interface HomeStart {
   provider: HomeProvider;
+  /** The account (agent preset) picked (#174); absent: the provider's first. */
+  preset?: string;
   /** The mode the chip showed: a pick or the saved default (#137); null
    * keeps the preset's. */
   mode?: string | null;
@@ -79,14 +81,22 @@ interface HomeProps {
   /** The saved Auto or Bypass default per provider (#137), as the daemon
    * last pushed it: the chip shows it and Send sends it. */
   defaultModes?: Record<string, string | null>;
+  /** The provider accounts to start from, with their models (#174). */
+  accounts: Account[];
+  /** Ask the daemon again for the accounts' models. */
+  onRefreshModels?(): void;
 }
 
-const providers = [
-  { id: "claude", name: "Claude", note: "Anthropic" },
-  { id: "codex", name: "Codex", note: "OpenAI" },
-  // An ACP agent (#78); the vetted install (#79) sets it up on a local model.
-  { id: "acp", name: "OpenCode", note: "ACP · local models" },
-] as const;
+const homeProvider = (p: string): p is HomeProvider => p === "claude" || p === "codex" || p === "acp";
+
+/** The account a new home composer starts on: a continued thread's
+ * provider, else the one last started from, else the first Claude one. */
+function firstAccount(accounts: Account[], provider: string | undefined): Account | undefined {
+  const usable = accounts.filter((a) => homeProvider(a.provider));
+  if (provider) return usable.find((a) => a.provider === provider);
+  const last = lastAccount();
+  return usable.find((a) => a.preset === last) ?? usable.find((a) => a.provider === "claude") ?? usable[0];
+}
 
 /** Folders agents and terminals already run in, most recent workspace first. */
 function recentFolders(projects: ProjectView[]): Folder[] {
@@ -101,7 +111,7 @@ function recentFolders(projects: ProjectView[]): Folder[] {
   return [...seen.values()].slice(0, 8);
 }
 
-export function Home({ projects, env, onStart, onOpen, draft, onDiscard, pickFolder: keyPick, onPickDone, noFolder = false, commands, defaultModes }: HomeProps) {
+export function Home({ projects, env, onStart, onOpen, draft, onDiscard, pickFolder: keyPick, onPickDone, noFolder = false, commands, defaultModes, accounts, onRefreshModels }: HomeProps) {
   const folders = useMemo(() => recentFolders(projects), [projects]);
   // The brief goes in as the value of a textarea: text, never markup, with
   // invisible characters shown.
@@ -109,7 +119,14 @@ export function Home({ projects, env, onStart, onOpen, draft, onDiscard, pickFol
   const [folder, setFolder] = useState<Folder | null>(() =>
     draft?.cwd ? { path: draft.cwd, branch: draft.branch } : null,
   );
-  const [provider, setProvider] = useState<HomeProvider>(draft?.provider ?? "claude");
+  const [chosen, setChosen] = useState<{ provider: HomeProvider; preset: string | null } | null>(() =>
+    draft ? { provider: draft.provider, preset: null } : null,
+  );
+  // Until something is picked, the account follows the daemon's list as it
+  // arrives.
+  const start = firstAccount(accounts, draft?.provider);
+  const provider: HomeProvider = chosen?.provider ?? (start && homeProvider(start.provider) ? start.provider : "claude");
+  const preset = chosen ? chosen.preset : (start?.preset ?? null);
   // Auto and Bypass are not in a draft's mode: the person picks them again.
   const [modeChoice, setModeChoice] = useState<HomeModeChoice | null>(() =>
     draft?.mode ? { mode: draft.mode, provider: draft.provider, cwd: draft.cwd } : null,
@@ -132,7 +149,7 @@ export function Home({ projects, env, onStart, onOpen, draft, onDiscard, pickFol
       ? { model: draft.model, effort: choices[provider].effort }
       : choices[provider];
   const model = choice.model;
-  const [open, setOpen] = useState<"folder" | "model" | null>(null);
+  const [open, setOpen] = useState<"folder" | null>(null);
   const [typed, setTyped] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -211,6 +228,7 @@ export function Home({ projects, env, onStart, onOpen, draft, onDiscard, pickFol
     setError(null);
     const err = await onStart({
       provider,
+      preset: preset || undefined,
       mode: sentMode,
       cwd: sendAction.cwd,
       chat: sendAction.cwd === null,
@@ -223,6 +241,7 @@ export function Home({ projects, env, onStart, onOpen, draft, onDiscard, pickFol
     setBusy(false);
     if (err) setError(homeStartError(err));
     else {
+      if (preset) rememberAccount(preset);
       setText("");
       setDictated(false);
       // A picked mode is for one start: the next one asks again.
@@ -328,22 +347,21 @@ export function Home({ projects, env, onStart, onOpen, draft, onDiscard, pickFol
               )}
               <Icon name="chevDown" className="cv" />
             </Chip>
-            <Chip
-             
-              aria-expanded={open === "model"}
-              onClick={() => setOpen(open === "model" ? null : "model")}
-            >
-              <ProviderMark provider={provider} />
-              {providers.find((p) => p.id === provider)?.name}
-              <Icon name="chevDown" className="cv" />
-            </Chip>
             <ModelPicker
+              accounts={accounts.filter((a) => homeProvider(a.provider))}
+              preset={preset}
               provider={provider}
               choice={choice}
               below
-              onPick={async (picked) => {
-                setChoices((now) => ({ ...now, [provider]: picked }));
-                rememberChoice(provider, picked);
+              onOpen={onRefreshModels}
+              onPick={async (next, account) => {
+                const to = account && homeProvider(account.provider) ? account.provider : provider;
+                if (account) {
+                  setChosen({ provider: to, preset: account.preset || null });
+                  if (to !== provider) setModeChoice(null);
+                }
+                setChoices((now) => ({ ...now, [to]: next }));
+                rememberChoice(to, next);
                 return null;
               }}
             />
@@ -444,28 +462,6 @@ export function Home({ projects, env, onStart, onOpen, draft, onDiscard, pickFol
                   </Fragment>
                 );
               })}
-            </div>
-          )}
-          {open === "model" && (
-            <div className="pop home-pop model" role="listbox" aria-label="Provider">
-              {providers.map((p) => (
-                <Pressable
-                  key={p.id}
-                  role="option"
-                  aria-selected={p.id === provider}
-                  className="pop-o"
-                  onClick={() => {
-                    setProvider(p.id);
-                    if (p.id !== provider) setModeChoice(null);
-                    setOpen(null);
-                  }}
-                >
-                  <ProviderMark provider={p.id} />
-                  {p.name}
-                  <span className="r faint">{p.note}</span>
-                  {p.id === provider && <Icon name="check" className="ok" />}
-                </Pressable>
-              ))}
             </div>
           )}
         </div>

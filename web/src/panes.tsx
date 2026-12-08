@@ -203,7 +203,7 @@ function ThreadTabs({ pane, state, threads, open, live, onAction }: {
               <span className="pane-tab-main" aria-current="page">
                 <Avatar pane={t} state={state} />
                 <span className="title">{title}</span>
-                {t.agent?.model && <span className="faint pane-model">{visible(t.agent.model)}</span>}
+                {t.agent?.model && <span className="faint pane-model">{visible(t.agent.model_name ?? t.agent.model)}</span>}
                 <span className="sr">, {activityLabel[state]}</span>
               </span>
             ) : (
