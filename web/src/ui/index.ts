@@ -6,3 +6,16 @@ export { ActivityRow, type ActivityRowProps, type ActivityState } from "./activi
 export { Dialog, Menu, MenuItem, MenuSeparator, Popover, Tabs, Toast, Tooltip } from "./overlay.tsx";
 export { RowStatus, SettingRow, SettingsGroup, SwitchRow } from "./settings.tsx";
 export { SavedContext, useSaved } from "./saved.ts";
+export {
+  AccountDot,
+  GroupRow,
+  ListCard,
+  type NavTab,
+  NavTabs,
+  ProviderAvatar,
+  SectionLabel,
+  StatusTag,
+  type StatusTone,
+  ThreadRow,
+  type ThreadRowProps,
+} from "./shell.tsx";
