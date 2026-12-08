@@ -885,14 +885,15 @@ button.is-loading::after {
   padding-bottom: var(--s-4);
 }
 .k-group-t {
-  margin: var(--s-3) 0 0;
-  padding-bottom: var(--s-1);
-  color: var(--text-3);
-  font-size: var(--fs-s);
+  margin: var(--s-4) 0 0;
+  padding-bottom: var(--s-2);
+  color: var(--text);
+  font-size: var(--fs);
+  font-weight: 600;
 }
 .k-group-note {
   margin: 0;
-  padding: var(--s-1) 0;
+  padding: 0 0 var(--s-2);
   color: var(--text-3);
   font-size: var(--fs-s);
 }
@@ -1528,4 +1529,74 @@ summary.act-head:focus-visible > .act-chev,
 }
 .k-list > * + * {
   border-top: 1px solid var(--line);
+}
+
+/* A short label in a thin outline (an automation's mode); red when it runs
+   without asking. */
+.k-tag {
+  display: inline-flex;
+  align-items: center;
+  flex: none;
+  gap: var(--s-1);
+  height: var(--h-sm);
+  padding: 0 var(--s-2);
+  border-radius: var(--r-sm);
+  box-shadow: inset 0 0 0 1px var(--line-2);
+  color: var(--text-2);
+  font-size: var(--t-s);
+  font-weight: 500;
+  white-space: nowrap;
+}
+.k-tag .icon {
+  width: var(--i-sm);
+  height: var(--i-sm);
+}
+.k-tag.is-bad {
+  background: var(--bad);
+  box-shadow: none;
+  color: var(--bad-ink);
+}
+.k-tag.is-bad-soft {
+  background: var(--bad-soft);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--bad) 45%, transparent);
+  color: var(--bad);
+}
+
+/* A button with its menu below it. */
+.k-menubtn {
+  position: relative;
+  display: inline-flex;
+}
+.k-menubtn-pop {
+  position: absolute;
+  top: calc(100% + var(--s-1));
+  right: 0;
+  z-index: var(--z-float);
+  min-width: 13rem;
+}
+.k-menubtn-pop.is-start {
+  right: auto;
+  left: 0;
+}
+
+/* Settings rows of one group share a card, divided by hairlines. */
+.k-group-card {
+  --bgc: var(--card);
+  display: grid;
+  padding: 0 var(--s-4);
+  border-radius: var(--r-lg);
+  background: var(--card);
+  box-shadow: inset 0 0 0 1px var(--line), var(--card-shadow);
+}
+.k-group-card:empty {
+  display: none;
+}
+.k-group-card > .k-set-row {
+  border-bottom: 0;
+}
+.k-group-card > * + .k-set-row {
+  border-top: 1px solid var(--line);
+}
+.k-group-card > .k-status {
+  margin: var(--s-2) 0;
 }
