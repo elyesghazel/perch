@@ -31,6 +31,13 @@ export function AccountMark({ provider, color }: { provider: string; color: stri
   );
 }
 
+/** A model's name, or a bare alias the provider hasn't named yet
+ * capitalised ("opus" as "Opus"). */
+function aliasName(account: Account | undefined, id: string): string {
+  const name = modelName(account, id);
+  return name === id ? id.charAt(0).toUpperCase() + id.slice(1) : name;
+}
+
 /** "xhigh" as "XHigh", "low" as "Low". */
 function effortLabel(effort: string): string {
   return effort === "xhigh" ? "XHigh" : effort.charAt(0).toUpperCase() + effort.slice(1);
@@ -55,6 +62,12 @@ export interface ModelPickerProps {
   onOpen?(): void;
   /** Apply the pick; resolves to an error to show, or null. */
   onPick(choice: ModelChoice, account: Account | null): Promise<string | null>;
+  /** Auto model (#159): offered with this, in the new-task box only (never
+   * in a running thread). `on`: it is the pick; `picked`: the model it chose
+   * for the message, once asked. */
+  auto?: { on: boolean; picked: string | null };
+  /** Auto model was picked, on Claude account `account`. */
+  onAuto?(account: Account): void;
 }
 
 /** The account's mark in the chip and over its models: the provider's mark,
@@ -63,7 +76,7 @@ function Mark({ provider, color }: { provider: string; color: string | null }) {
   return <ProviderAvatar bare mark={<ProviderMark provider={provider} />} color={color} />;
 }
 
-export function ModelPicker({ accounts: given, preset, provider, choice, named, running, disabled, below, onOpen, onPick }: ModelPickerProps) {
+export function ModelPicker({ accounts: given, preset, provider, choice, named, running, disabled, below, onOpen, onPick, auto, onAuto }: ModelPickerProps) {
   const [open, setOpen] = useState(false);
   // In the phone layout the list is a sheet from the bottom edge (02).
   const [sheet, setSheet] = useState(false);
@@ -109,10 +122,16 @@ export function ModelPicker({ accounts: given, preset, provider, choice, named, 
     : [{ preset: preset ?? "", provider, color: null, model: null, extra: [], models: [], fallback: true }];
   const account =
     accounts.find((a) => a.preset === preset && a.provider === provider) ?? accounts.find((a) => a.provider === provider);
-  const efforts = modelEfforts(account, provider, choice.model);
+  // Auto model is for Claude accounts: the one picked, else the first.
+  const autoAccount = onAuto && auto ? (account?.provider === "claude" ? account : accounts.find((a) => a.provider === "claude")) : undefined;
+  const autoOn = !!autoAccount && !!auto?.on && provider === "claude";
+  const efforts = modelEfforts(account, provider, autoOn ? (auto?.picked ?? null) : choice.model);
   const fallbackName = defaultName(account);
-  const shown =
-    named ??
+  const shown = autoOn
+    ? auto?.picked
+      ? `Auto: ${aliasName(account, auto.picked)}`
+      : "Auto model"
+    : named ??
     (choice.model !== null
       ? modelName(account, choice.model)
       : running
@@ -126,7 +145,8 @@ export function ModelPicker({ accounts: given, preset, provider, choice, named, 
   async function pick(next: ModelChoice, to: Account | null, close: boolean) {
     if (close) setOpen(false);
     const same = (to?.preset ?? null) === (account?.preset ?? null) || !to;
-    if (same && next.model === choice.model && next.effort === choice.effort) return;
+    // With Auto on, picking the remembered model is still a pick.
+    if (same && next.model === choice.model && next.effort === choice.effort && !(autoOn && to)) return;
     // A level the new model doesn't take goes back to its default.
     const effort =
       next.effort && !modelEfforts(to ?? account, to?.provider ?? provider, next.model).includes(next.effort)
@@ -183,21 +203,21 @@ export function ModelPicker({ accounts: given, preset, provider, choice, named, 
     // The default model is the Default row: it is not listed a second time.
     const models = listedModels(a).filter((m) => def === null || m.name !== def || (here && m.id === choice.model));
     const is = (m: { id: string; resolved?: string }) =>
-      here && choice.model !== null && (m.id === choice.model || m.resolved === choice.model);
+      here && !autoOn && choice.model !== null && (m.id === choice.model || m.resolved === choice.model);
     const custom = here && choice.model !== null && !models.some(is);
     const list = [...models, ...(custom ? [{ id: choice.model!, name: modelName(a, choice.model!) }] : [])];
     return (
       <>
         <Pressable
           role="option"
-          aria-selected={here && choice.model === null}
+          aria-selected={here && !autoOn && choice.model === null}
           className="pop-o"
           title={a.provider === "acp" ? "The model from the agent's own config" : undefined}
           onClick={() => void pick({ ...choice, model: null }, a, true)}
         >
           {a.provider === "acp" ? "From its own config" : (def ?? "Default")}
           <span className="r faint">Default</span>
-          {here && choice.model === null && <Icon name="check" className="ok" />}
+          {here && !autoOn && choice.model === null && <Icon name="check" className="ok" />}
         </Pressable>
         {list.map((m) => (
           <Pressable
@@ -264,7 +284,24 @@ export function ModelPicker({ accounts: given, preset, provider, choice, named, 
         >
           {sheet && <div className="sheet-grab" aria-hidden="true" />}
           {sheet && <div className="sheet-h">Model</div>}
-          {/* An entry above the accounts goes here (#159: Auto model). */}
+          {autoAccount && (
+            <Pressable
+              role="option"
+              aria-selected={autoOn}
+              className="pop-o model-auto"
+              title="A quick Haiku call reads the task and picks Haiku, Sonnet or Opus before it starts"
+              onClick={() => {
+                setOpen(false);
+                setError(null);
+                onAuto?.(autoAccount);
+              }}
+            >
+              <Icon name="brain" />
+              Auto model
+              <span className="r faint">picks per task</span>
+              {autoOn && <Icon name="check" className="ok" />}
+            </Pressable>
+          )}
           {accounts.map(group)}
           <div className="pop-sep" />
           {(target?.provider ?? provider) !== "acp" && (

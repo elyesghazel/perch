@@ -418,6 +418,8 @@ export type Command =
       continue_from?: PaneId;
       /** Ids from `PUT /files/new` (#181), for the first prompt. */
       attachments?: string[];
+      /** How Auto model chose `model` (#159); `model` is the resolved one. */
+      model_route?: { suggested: string; why: string; overridden?: boolean };
     }
   | { op: "agent_brief"; pane: PaneId }
   | { op: "agent_rename"; pane: PaneId; agent: string; title: string }
@@ -519,6 +521,8 @@ export type Request =
   | { op: "settings_set"; values: Record<string, string | number | boolean | string[] | null> }
   | { op: "small_model_status" }
   | { op: "small_model_generate"; task: SmallModelTask; text?: string }
+  /** Auto model (#159): which model a new thread's first message needs. */
+  | { op: "route_model"; text: string; preset?: string }
   | {
       op: "provider_install";
       package: string;

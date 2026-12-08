@@ -26,7 +26,8 @@ import { DictationPanel, InstallOffer, MicButton, useDictation, useDictationKeys
 import { type ProjectView, activity, basename } from "./model";
 import { BYPASS, ModePicker, modeLabel } from "./modes";
 import { ModelPicker } from "./model-picker";
-import { type Account, type ModelChoice, lastAccount, lastChoice, rememberAccount, rememberChoice } from "./model-choice";
+import { type Account, type ModelChoice, lastAccount, lastChoice, modelName, rememberAccount, rememberChoice } from "./model-choice";
+import { type ModelRoute, type RoutePick, autoStart, lastAuto, livePick, pickLine, readPick, rememberAuto } from "./auto-model";
 import type { ContinueDraft } from "./continuation";
 import type { PaneId, PaneMeta } from "./protocol";
 import { Avatar, shortPath } from "./sidebar";
@@ -52,6 +53,8 @@ export interface HomeStart {
   model?: string | null;
   /** A reasoning effort for it (#77). */
   effort?: string | null;
+  /** How Auto model chose `model` (#159). */
+  modelRoute?: ModelRoute;
   /** Continue this pane's thread (#57). */
   continueFrom?: PaneId;
   /** Ids of files put up with `PUT /files/new` (#181). */
@@ -97,6 +100,10 @@ interface HomeProps {
   /** Only the task box, for the top of the overview (#162): no heading or
    * recent threads, and it takes no focus by itself. */
   compact?: boolean;
+  /** Ask the daemon which model a task needs (#159), with the Claude
+   * account `preset`; undefined with a daemon that can't. Resolves to the
+   * `route_model` reply. */
+  routeModel?(text: string, preset: string | null): Promise<unknown>;
 }
 
 const homeProvider = (p: string): p is HomeProvider => p === "claude" || p === "codex" || p === "acp";
@@ -108,6 +115,15 @@ function firstAccount(accounts: Account[], provider: string | undefined): Accoun
   if (provider) return usable.find((a) => a.provider === provider);
   const last = lastAccount();
   return usable.find((a) => a.preset === last) ?? usable.find((a) => a.provider === "claude") ?? usable[0];
+}
+
+/** A model's name on the Claude account `preset` ("Opus 5.5"), else the id
+ * capitalised ("Opus"). */
+function routedName(accounts: Account[], preset: string | null, id: string): string {
+  const account =
+    accounts.find((a) => a.provider === "claude" && a.preset === preset) ?? accounts.find((a) => a.provider === "claude");
+  const name = modelName(account, id);
+  return name === id ? id.charAt(0).toUpperCase() + id.slice(1) : name;
 }
 
 /** Folders agents and terminals already run in, most recent workspace first. */
@@ -127,7 +143,7 @@ function recentFolders(projects: ProjectView[]): Folder[] {
  * yet. Both boxes share it, and it stays when a box goes away on a view change. */
 let unsent = "";
 
-export function Home({ projects, env, onStart, onOpen, draft, onDiscard, pickFolder: keyPick, onPickDone, noFolder = false, commands, defaultModes, accounts, onRefreshModels, attach = false, compact = false }: HomeProps) {
+export function Home({ projects, env, onStart, onOpen, draft, onDiscard, pickFolder: keyPick, onPickDone, noFolder = false, commands, defaultModes, accounts, onRefreshModels, attach = false, compact = false, routeModel }: HomeProps) {
   const folders = useMemo(() => recentFolders(projects), [projects]);
   const titleOf = useThreadTitle();
   // The brief goes in as the value of a textarea: text, never markup, with
@@ -169,6 +185,16 @@ export function Home({ projects, env, onStart, onOpen, draft, onDiscard, pickFol
       ? { model: draft.model, effort: choices[provider].effort }
       : choices[provider];
   const model = choice.model;
+  // Auto model (#159): for a new Claude thread. Enter asks for a pick first;
+  // the pick holds while the message stays as it was.
+  const [autoPicked, setAutoPicked] = useState(lastAuto);
+  const [pick, setPick] = useState<RoutePick | null>(null);
+  const [override, setOverride] = useState<ModelChoice | null>(null);
+  const [routing, setRouting] = useState(false);
+  const autoOffered = !!routeModel && !draft;
+  const autoOn = autoOffered && autoPicked && provider === "claude";
+  const shownPick = autoOn ? livePick(pick, text) : null;
+  const shownOverride = shownPick ? override : null;
   const [open, setOpen] = useState<"folder" | null>(null);
   const [typed, setTyped] = useState("");
   const [busy, setBusy] = useState(false);
@@ -216,7 +242,7 @@ export function Home({ projects, env, onStart, onOpen, draft, onDiscard, pickFol
   const [dropping, setDropping] = useState(false);
   // Every file has to be through, or removed: none is dropped silently.
   const filesWaiting = staged.list.some((f) => !f.id);
-  const sendAction = homeSendAction(text, cwd, busy || dictation.active || filesWaiting, chat, staged.list.length > 0);
+  const sendAction = homeSendAction(text, cwd, busy || routing || dictation.active || filesWaiting, chat, staged.list.length > 0);
   const hasImages = staged.list.some((f) => f.image || f.thumb);
   const [active, setActive] = useState(0);
   const folderList = folderChoices(folders, typed, noFolder);
@@ -252,8 +278,19 @@ export function Home({ projects, env, onStart, onOpen, draft, onDiscard, pickFol
       setOpen("folder");
       return;
     }
-    setBusy(true);
     setError(null);
+    // Auto model: the first Enter only asks which model; the second starts.
+    if (autoOn && !shownPick) {
+      setRouting(true);
+      const asked = sendAction.prompt;
+      const reply = await routeModel!(asked, preset).catch((e: unknown) => ({ ok: false, error: String(e) }));
+      setRouting(false);
+      setPick(readPick(reply, asked));
+      setOverride(null);
+      return;
+    }
+    const auto = shownPick ? autoStart(shownPick, shownOverride, choice.effort) : null;
+    setBusy(true);
     const err = await onStart({
       provider,
       preset: preset || undefined,
@@ -262,8 +299,9 @@ export function Home({ projects, env, onStart, onOpen, draft, onDiscard, pickFol
       chat: sendAction.cwd === null,
       prompt: sendAction.prompt,
       // ACP agents take their model from their own config (#79).
-      model: provider === "acp" ? null : model,
-      effort: provider === "acp" ? null : choice.effort,
+      model: provider === "acp" ? null : auto ? auto.model : model,
+      effort: provider === "acp" ? null : auto ? auto.effort : choice.effort,
+      modelRoute: auto?.route,
       continueFrom: draft?.from,
       attachments: staged.list.length ? staged.list.map((f) => f.id!) : undefined,
     });
@@ -276,6 +314,8 @@ export function Home({ projects, env, onStart, onOpen, draft, onDiscard, pickFol
       setDictated(false);
       // A picked mode is for one start: the next one asks again.
       setModeChoice(null);
+      setPick(null);
+      setOverride(null);
     }
   }
 
@@ -372,6 +412,14 @@ export function Home({ projects, env, onStart, onOpen, draft, onDiscard, pickFol
           dictated, edit before sending
         </p>
       )}
+      {autoOn && (routing || shownPick) && (
+        <p className={`route-note${shownPick?.fallback && !shownOverride ? " fallback" : ""}`} role="status">
+          <Icon name="brain" />
+          {shownPick
+            ? pickLine(shownPick, (id) => routedName(accounts, preset, id), shownOverride)
+            : "Auto model is reading the task..."}
+        </p>
+      )}
       <div className="cmp-b">
         <Chip
           className="cmp-folder"
@@ -393,17 +441,41 @@ export function Home({ projects, env, onStart, onOpen, draft, onDiscard, pickFol
           accounts={accounts.filter((a) => homeProvider(a.provider))}
           preset={preset}
           provider={provider}
-          choice={choice}
+          choice={shownOverride ?? choice}
           below
           onOpen={onRefreshModels}
+          auto={autoOffered ? { on: autoOn && !shownOverride, picked: shownPick?.model ?? null } : undefined}
+          onAuto={(account) => {
+            setChosen({ provider: "claude", preset: account.preset || null });
+            if (provider !== "claude") setModeChoice(null);
+            setAutoPicked(true);
+            rememberAuto(true);
+            setOverride(null);
+          }}
           onPick={async (next, account) => {
             const to = account && homeProvider(account.provider) ? account.provider : provider;
             if (account) {
               setChosen({ provider: to, preset: account.preset || null });
               if (to !== provider) setModeChoice(null);
             }
-            setChoices((now) => ({ ...now, [to]: next }));
-            rememberChoice(to, next);
+            // A model picked over a shown Auto pick is for this start only.
+            if (shownPick && to === "claude") {
+              if (account) setOverride(next);
+              else if (shownOverride) setOverride(next);
+              else {
+                setChoices((now) => ({ ...now, claude: { ...now.claude, effort: next.effort } }));
+                rememberChoice("claude", { ...choices.claude, effort: next.effort });
+              }
+              return null;
+            }
+            // An effort alone keeps Auto; a model replaces it.
+            if (account && autoPicked) {
+              setAutoPicked(false);
+              rememberAuto(false);
+            }
+            const kept = !account && autoOn ? { ...choices[to], effort: next.effort } : next;
+            setChoices((now) => ({ ...now, [to]: kept }));
+            rememberChoice(to, kept);
             return null;
           }}
         />
@@ -451,7 +523,15 @@ export function Home({ projects, env, onStart, onOpen, draft, onDiscard, pickFol
         <Pressable
           className="send"
           aria-label="Send"
-          title={!folder ? "Pick a folder before sending" : draft ? "Send (Ctrl+Enter)" : "Send (Enter)"}
+          title={
+            !folder
+              ? "Pick a folder before sending"
+              : draft
+                ? "Send (Ctrl+Enter)"
+                : autoOn && !shownPick
+                  ? "Pick the model, then send (Enter)"
+                  : "Send (Enter)"
+          }
           disabled={sendAction.kind === "disabled"}
           onClick={() => void send()}
         >
