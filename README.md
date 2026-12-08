@@ -84,6 +84,47 @@ perch pair --label phone      # single-use link and QR code, valid for 5 minutes
 
 The daemon listens on loopback only and never speaks TLS itself. To reach it from your phone, put `tailscale serve` (or another TLS proxy) in front: see [docs/server.md](docs/server.md).
 
+### Docker
+
+The image runs the daemon (`perch serve`) as a non-root user (uid 1000). Publish the port on the host's loopback only:
+
+```sh
+docker run -d --name perch \
+  -p 127.0.0.1:7878:7878 \
+  -v perch-config:/config -v perch-state:/state -v "$HOME/work:/workspace" \
+  ghcr.io/elyesghazel/perch:edge
+docker exec perch perch pair --label laptop   # prints a link: open it on the host
+```
+
+`:edge` follows `main`. `:latest` and the version tags are published from the first stable release after this image was added.
+
+Open exactly `http://localhost:7878`: that is the URL the image's default config names (`public_url`), and the daemon accepts no other host name.
+
+Or with Compose:
+
+```yaml
+services:
+  perch:
+    image: ghcr.io/elyesghazel/perch:edge
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:7878:7878"
+    volumes:
+      - perch-config:/config   # config.toml
+      - perch-state:/state     # paired devices, agent history, trusted folders
+      - ./work:/workspace      # the folders agents work in
+volumes:
+  perch-config:
+  perch-state:
+```
+
+- Pairing stays on and nothing in the image turns it off. The port speaks plain HTTP, so keep `127.0.0.1:` in front of the port mapping and reach the daemon from other devices through a reverse proxy or Tailscale: see [docs/server.md](docs/server.md).
+- Other containers on the same Docker network can reach the port, so pairing is what protects it. The daemon only listens on `0.0.0.0` because the image sets `PERCH_ALLOW_NON_LOOPBACK_LISTEN=1`; outside the image that listen address is still refused, and the opt-in never applies to the connector listener.
+- The image has a shell, git and a pty, but no agent CLIs. Install `claude` or `codex` in an image of your own (`FROM ghcr.io/elyesghazel/perch:edge`) or mount them, and sign in inside the container. Never put credentials into an image.
+- Agents run as the container user and can reach every mounted folder. Give the mounted folders to uid 1000 (`chown 1000:1000`) so the daemon can write to them.
+- Back up the `/config` and `/state` volumes. Upgrading is pulling a new image and recreating the container.
+- Build it yourself with `docker build -t perch .` (on a small machine add `--build-arg CARGO_BUILD_JOBS=2`).
+
 ## Supported agents
 
 | Agent | How perch runs it |

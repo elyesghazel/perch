@@ -122,10 +122,15 @@ impl RemoteAccess {
     }
 
     /// Serve paired devices on `listener` (bound to a loopback address).
-    pub fn start(self: &Arc<Self>, listener: TcpListener, public_url: Option<&str>) -> Result<()> {
+    pub fn start(
+        self: &Arc<Self>,
+        listener: TcpListener,
+        public_url: Option<&str>,
+        allow_non_loopback: bool,
+    ) -> Result<()> {
         let addr = listener.local_addr()?;
         let mut inner = self.inner();
-        self.start_locked(&mut inner, listener, public_url)?;
+        self.start_locked(&mut inner, listener, public_url, allow_non_loopback)?;
         let paused = inner
             .setup
             .serve
@@ -171,9 +176,13 @@ impl RemoteAccess {
         inner: &mut Inner,
         listener: TcpListener,
         public_url: Option<&str>,
+        allow_non_loopback: bool,
     ) -> Result<()> {
         let addr = listener.local_addr()?;
-        anyhow::ensure!(addr.ip().is_loopback(), "refusing to listen on {addr}");
+        anyhow::ensure!(
+            allow_non_loopback || addr.ip().is_loopback(),
+            "refusing to listen on {addr}"
+        );
         self.remote.set_listener(Some((addr, public_url)))?;
         let shared = Shared {
             events: self.events.clone(),
@@ -383,7 +392,7 @@ impl RemoteAccess {
         }
         let mut wrote_listen = None;
         if let Some(listener) = fresh {
-            if let Err(error) = self.start_locked(inner, listener, public_url.as_deref()) {
+            if let Err(error) = self.start_locked(inner, listener, public_url.as_deref(), false) {
                 let _ = self.serve_off(inner, cfg);
                 return Err(error);
             }
