@@ -415,9 +415,14 @@ export function Home({ projects, env, onStart, onOpen, draft, onDiscard, pickFol
       {autoOn && (routing || shownPick) && (
         <p className={`route-note${shownPick?.fallback && !shownOverride ? " fallback" : ""}`} role="status">
           <Icon name="brain" />
-          {shownPick
-            ? pickLine(shownPick, (id) => routedName(accounts, preset, id), shownOverride)
-            : "Auto model is reading the task..."}
+          {shownPick ? (
+            <>
+              <span className="route-long">{pickLine(shownPick, (id) => routedName(accounts, preset, id), shownOverride)}</span>
+              <span className="route-short">{pickLine(shownPick, (id) => routedName(accounts, preset, id), shownOverride, true)}</span>
+            </>
+          ) : (
+            "Auto model is reading the task..."
+          )}
         </p>
       )}
       <div className="cmp-b">

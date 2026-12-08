@@ -7954,3 +7954,13 @@ input[type="radio"] {
 .route-note.fallback .icon {
   color: var(--need);
 }
+/* A phone has no Enter key: the short line names the send button. */
+.route-short {
+  display: none;
+}
+.phone .route-note > .route-long {
+  display: none;
+}
+.phone .route-note > .route-short {
+  display: inline;
+}

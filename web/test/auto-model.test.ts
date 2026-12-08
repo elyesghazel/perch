@@ -43,6 +43,15 @@ test("the start sends the resolved model, the effort and the route, never auto",
   assert.equal(autoStart(pick, { model: "opus", effort: null }, null).route.overridden, false);
 });
 
+test("on a phone the pick names the send button, not Enter", () => {
+  const pick = readPick({ ok: true, model: "opus", why: "live config migration", fallback: false }, "x");
+  const failed = readPick({ ok: true, model: "sonnet", why: "the routing model failed", fallback: true }, "x");
+  assert.equal(pickLine(pick, name, null, true), "Opus - live config migration. Send to start.");
+  assert.equal(pickLine(failed, name, null, true), "Sonnet: Auto could not pick - the routing model failed. Send to start.");
+  assert.equal(pickLine(pick, name, { model: "sonnet", effort: null }, true), "Sonnet; Auto suggested Opus. Send to start.");
+  for (const line of [pickLine(pick, name, null, true), pickLine(failed, name, null, true)]) assert.doesNotMatch(line, /Enter/);
+});
+
 test("Auto model is remembered in this browser", () => {
   const data = new Map<string, string>();
   const store = { getItem: (k: string) => data.get(k) ?? null, setItem: (k: string, v: string) => void data.set(k, v) };

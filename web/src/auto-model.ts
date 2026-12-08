@@ -64,14 +64,17 @@ export function autoStart(
   return { model: pick.model, effort, route: { suggested: pick.model, why } };
 }
 
-/** What the box says under the message: the pick and why, then what Enter does. */
-export function pickLine(pick: RoutePick, name: (id: string) => string, override: ModelChoice | null): string {
+/** What the box says under the message: the pick and why, then what Enter
+ * does. `touch` is the phone wording: no Enter key there, the send button
+ * starts, and the line stays short enough for one row. */
+export function pickLine(pick: RoutePick, name: (id: string) => string, override: ModelChoice | null, touch = false): string {
   const picked = name(pick.model);
   if (override && override.model !== pick.model) {
     const chosen = override.model === null ? "the default model" : name(override.model);
-    return `Starts on ${chosen}; Auto suggested ${picked}. Enter starts.`;
+    return touch ? `${chosen}; Auto suggested ${picked}. Send to start.` : `Starts on ${chosen}; Auto suggested ${picked}. Enter starts.`;
   }
   const why = pick.why ? ` - ${pick.why}` : "";
+  if (touch) return pick.fallback ? `${picked}: Auto could not pick${why}. Send to start.` : `${picked}${why}. Send to start.`;
   return pick.fallback
     ? `${picked}: Auto model could not pick${why}. Enter starts, or pick another model.`
     : `${picked}${why}. Enter starts, or pick another model.`;
