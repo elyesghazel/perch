@@ -921,6 +921,10 @@ impl Server {
         let model = spec.model.clone();
         // Re-read the preset without losing the helper's permission ceiling.
         spec = self.restored_spec(&preset_name, spec);
+        // Auto model picked it once, before launch: never switched (#159).
+        if links.model_route.is_some() && spec.provider == "claude" {
+            spec.model.clone_from(&model);
+        }
         let mut acp_mode = None;
         if let Some(policy) = &mut links.delegation {
             spec.model = model;
@@ -2496,6 +2500,7 @@ pub(super) mod tests {
                         continue_from: None,
                         chat: None,
                         attachments: Vec::new(),
+                        model_route: None,
                     },
                 )
                 .unwrap();
@@ -3831,6 +3836,7 @@ pub(super) mod tests {
             continue_from: None,
             chat: None,
             attachments: Vec::new(),
+            model_route: None,
         };
         assert!(h.server.command(7, new_agent).is_err());
         assert_eq!(h.server.panes.len(), 1, "no agent was started");
@@ -4297,6 +4303,7 @@ pub(super) mod tests {
                 continue_from: None,
                 chat: None,
                 attachments: Vec::new(),
+                model_route: None,
             };
             let none = h.server.command(0, new(None)).unwrap_err();
             assert!(none.contains("needs a folder"), "{none}");

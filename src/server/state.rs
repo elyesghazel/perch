@@ -161,6 +161,7 @@ fn features() -> Vec<String> {
         "folder_commands",
         "chats",
         "new_task_files",
+        "auto_model",
         "move_pane",
         "appearance",
     ]
@@ -679,6 +680,7 @@ impl Server {
                 continue_from,
                 chat,
                 attachments,
+                model_route,
             } => {
                 let device = self
                     .clients
@@ -731,6 +733,18 @@ impl Server {
                         .map_err(|e| fail(format!("files can't go to this folder: {e}")))?;
                 }
                 spec.effort = effort.filter(|e| !e.is_empty());
+                // Auto model (#159) picked the model before this start: only
+                // a new Claude thread, never "auto" itself.
+                let model_route = match model_route {
+                    Some(_) if spec.provider != "claude" || continue_from.is_some() => {
+                        return Err(fail("Auto model is for new Claude threads only".into()));
+                    }
+                    route => route
+                        .map(super::route_model::checked)
+                        .transpose()
+                        .map_err(fail)?,
+                };
+                let routed_model = spec.model.clone();
                 // No mode named: the preset's. The saved default (#137) is
                 // never applied here: a client shows it and sends it as the
                 // mode, with the Bypass confirm, so a thread never starts in
@@ -767,6 +781,16 @@ impl Server {
                     _ => self.add_workspace(pane, None, area),
                 };
                 self.own(client, pane);
+                // How the model was chosen opens the thread, and the route is
+                // stored so a restart keeps the model (#159).
+                if let Some(route) = model_route {
+                    let note = super::route_model::notice(&route, routed_model.as_deref());
+                    self.agent_emit(pane, vec![note]);
+                    if let Ok(agent) = self.agent_mut(pane) {
+                        agent.links.model_route = Some(route);
+                    }
+                    self.save_links(pane);
+                }
                 let mut sent = Ok(());
                 let mut files_kept = false;
                 if let Some((from, _)) = place {

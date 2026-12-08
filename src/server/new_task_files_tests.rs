@@ -51,6 +51,7 @@ fn start(
             continue_from: None,
             chat: None,
             attachments,
+            model_route: None,
         },
     )?;
     assert_eq!(h.server.panes.len(), before + 1);

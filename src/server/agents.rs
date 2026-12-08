@@ -83,6 +83,7 @@ impl Server {
             | Request::SettingsSet { .. }
             | Request::SmallModelStatus
             | Request::SmallModelGenerate { .. }
+            | Request::RouteModel { .. }
             | Request::ProviderInstall { .. }
             | Request::DictationSetup
             | Request::DictationInstall { .. }
@@ -293,6 +294,7 @@ impl Server {
                 Err(e) => err(format!("{e:#}")),
             },
             Request::SmallModelGenerate { .. } => err("small model generation needs a worker"),
+            Request::RouteModel { .. } => err("Auto model needs a worker"),
             Request::Providers => err("providers requires an attached client"),
             Request::DictationSetup
             | Request::DictationInstall { .. }

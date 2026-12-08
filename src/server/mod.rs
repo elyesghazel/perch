@@ -39,6 +39,7 @@ mod remote_access;
 pub(crate) use remote_access::AUTO_STARTED;
 mod resume;
 mod rooms;
+mod route_model;
 mod schedules;
 mod search;
 mod session;

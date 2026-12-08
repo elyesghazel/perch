@@ -11,7 +11,7 @@
 # (FAKE_BRIEF=tool asks for a tool first, =html writes markup and a bidi
 # override, =empty writes nothing, =limit hits a usage limit; FAKE_BRIEF_DELAY waits that many seconds
 # before answering); anything else is echoed. A title request (#150) gets
-# FAKE_TITLE back.
+# FAKE_TITLE back, an Auto model pick (#159) FAKE_ROUTE.
 import json, os, re, subprocess, sys, time, uuid
 
 args = sys.argv[1:]
@@ -35,6 +35,10 @@ record({"argv": args})
 if "--no-session-persistence" in args and "--input-format" not in args:
     record({"title_stdin": sys.stdin.read()})
     title = os.environ.get("FAKE_TITLE", '"Explain traefik setup."')
+    # An Auto model pick (#159): FAKE_ROUTE is the answer, with the same
+    # "fail" and "hang".
+    if (arg("--system-prompt") or "").startswith("You pick which model"):
+        title = os.environ.get("FAKE_ROUTE", '{"model":"opus","why":"live config migration"}')
     if title == "hang":
         time.sleep(60)
     if title == "fail":

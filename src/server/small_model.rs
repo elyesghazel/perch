@@ -452,11 +452,26 @@ impl Server {
         if spec.provider == "claude" {
             return Some((spec.program.first()?.clone(), spec.env.clone()));
         }
-        let preset = self
-            .cfg
-            .presets
-            .iter()
-            .find(|p| !p.disabled && p.agent.as_deref() == Some("claude"))?;
+        self.claude_cli(None)
+    }
+
+    /// The `claude` of Claude preset `preset` with its environment, else
+    /// of the first Claude preset; `None` when there is none.
+    pub(super) fn claude_cli(
+        &self,
+        preset: Option<&str>,
+    ) -> Option<(String, Vec<(String, String)>)> {
+        let claude =
+            |p: &&crate::config::Preset| !p.disabled && p.agent.as_deref() == Some("claude");
+        let preset = match preset {
+            Some(name) => self
+                .cfg
+                .presets
+                .iter()
+                .filter(claude)
+                .find(|p| p.name == name),
+            None => self.cfg.presets.iter().find(claude),
+        }?;
         let program = preset.command.first().map_or("claude", String::as_str);
         Some((program.to_owned(), preset.env.clone().into_iter().collect()))
     }

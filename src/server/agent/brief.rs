@@ -84,6 +84,10 @@ pub struct Links {
     /// Pull requests that wake this thread (#182).
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub pull_requests: Vec<crate::server::pr_wake::PrLink>,
+    /// Auto model picked this thread's model (#159): a restart keeps the
+    /// stored model instead of taking its preset's.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub model_route: Option<crate::proto::ModelRoute>,
 }
 
 impl AgentPane {

@@ -342,6 +342,7 @@ mod tests {
                 continue_from: cmd.from,
                 chat: None,
                 attachments: Vec::new(),
+                model_route: None,
             },
         )?;
         let after = h.server.panes.keys().max().copied();
@@ -1104,6 +1105,7 @@ mod tests {
                     continue_from: Some(pane),
                     chat: None,
                     attachments: Vec::new(),
+                    model_route: None,
                 },
             )
             .unwrap();

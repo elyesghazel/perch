@@ -180,6 +180,12 @@ pub enum Command {
         /// model as images where the provider takes them.
         #[serde(default, skip_serializing_if = "Vec::is_empty")]
         attachments: Vec<String>,
+        /// How Auto model (#159) chose `model`: the client asked
+        /// `route_model` and sends the resolved model above, never "auto".
+        /// The daemon notes it as the thread's first event and keeps the
+        /// model across restarts. Claude only.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        model_route: Option<ModelRoute>,
     },
     /// Open a terminal pane running the sign-in of `target` ("claude",
     /// "codex" or "tailscale") in a new workspace (#35). The command is the
@@ -1245,6 +1251,18 @@ impl fmt::Debug for PaneToken {
     }
 }
 
+/// `new_agent`'s `model_route` (#159): what Auto model suggested, why, and
+/// whether the person picked another model before starting.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ModelRoute {
+    /// `haiku`, `sonnet` or `opus`.
+    pub suggested: String,
+    #[serde(default)]
+    pub why: String,
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub overridden: bool,
+}
+
 /// `new_agent`'s `chat` (#111).
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct NewChat {
@@ -1644,6 +1662,17 @@ pub enum Request {
         #[serde(default)]
         text: String,
     },
+    /// Auto model (#159): a one-shot Haiku call reads a new thread's first
+    /// message and picks `haiku`, `sonnet` or `opus`. Replies `{ok, model,
+    /// why, fallback}`; anything that fails is `sonnet` with `fallback` and
+    /// the reason in `why`. `preset`: the Claude account to ask with (its
+    /// command and env), else the first Claude preset. Full scope, refused
+    /// inside a pane.
+    RouteModel {
+        text: String,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        preset: Option<String>,
+    },
     /// Install a vetted package (#79). Without `confirm` the reply is the
     /// plan (URL, pinned hash, folder, exact commands, preset) and its hash;
     /// sending that hash back as `confirm` runs exactly that plan.
@@ -1899,6 +1928,7 @@ impl Request {
                 | Request::SettingsSet { .. }
                 | Request::SmallModelStatus
                 | Request::SmallModelGenerate { .. }
+                | Request::RouteModel { .. }
                 | Request::ProviderInstall { .. }
                 | Request::DictationSetup
                 | Request::DictationInstall { .. }
