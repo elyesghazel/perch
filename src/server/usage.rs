@@ -17,6 +17,11 @@
 //! `PROBE_EVERY_MS` and one at a time per account, and shows the age of what
 //! it knows. Only windows and their age are kept on disk, under a hash of the
 //! account's identity, never its environment.
+//!
+//! The same popup asks which sign-in each Claude and Codex account uses
+//! (`usage_probe::identity`), at most once every `IDENTIFY_EVERY_MS` and one
+//! at a time per account, agent or not. Only its hash is kept, in memory, and
+//! sent to clients, which show one login once across environments with it.
 
 use std::collections::HashMap;
 use std::panic::{AssertUnwindSafe, catch_unwind};
@@ -42,6 +47,10 @@ const ANSWER_MS: u64 = 60_000;
 const PROBE_EVERY_MS: u64 = 300_000;
 /// Most provider processes reading usage at once.
 const MAX_PROBES: usize = 2;
+/// The shortest time between two reads of an account's sign-in.
+const IDENTIFY_EVERY_MS: u64 = 1_800_000;
+/// Most provider processes reading a sign-in at once.
+const MAX_IDENTIFY: usize = 2;
 /// The largest usage file that is read.
 const MAX_FILE: u64 = 1 << 20;
 
@@ -127,6 +136,13 @@ pub(super) struct UsageBook {
     /// The reads out right now and when each started (ms): one provider
     /// process per account, whether or not its row still exists.
     reading: HashMap<String, u64>,
+    /// When a sign-in read last started, per account file key (ms).
+    identify_asked: HashMap<String, u64>,
+    /// The sign-in reads out right now, per account file key.
+    identifying: std::collections::HashSet<String>,
+    /// The last sign-in hash read per account file key, for a row that goes
+    /// and comes back with a preset edit.
+    identities: HashMap<String, String>,
 }
 
 /// The name an account is kept under on disk: a hash, so that the
@@ -174,6 +190,7 @@ impl UsageBook {
             provider: account.provider.clone(),
             account: id,
             label,
+            identity: self.identities.get(&stable).cloned(),
             ..ProviderUsage::default()
         };
         if let Some(at) = self.stored.iter().position(|s| s.key == stable) {
@@ -607,6 +624,7 @@ impl Server {
     pub(super) fn usage_refresh(&mut self) {
         let changed = self.usage_sync();
         let now = self.wall_ms();
+        self.usage_identify(now);
         for at in 0..self.usage.accounts.len() {
             let entry = &self.usage.accounts[at];
             let due = !self.usage.reading.contains_key(&entry.stable)
@@ -645,6 +663,66 @@ impl Server {
                 self.usage.reading.insert(key.clone(), now);
                 self.usage.asked.insert(key, now);
             }
+        }
+        if changed {
+            self.publish_state();
+        }
+    }
+
+    /// Ask which sign-in every Claude and Codex account uses, where that is
+    /// due. Running agents don't matter: they never say.
+    fn usage_identify(&mut self, now: u64) {
+        for at in 0..self.usage.accounts.len() {
+            let entry = &self.usage.accounts[at];
+            let due = !self.usage.identifying.contains(&entry.stable)
+                && self
+                    .usage
+                    .identify_asked
+                    .get(&entry.stable)
+                    .is_none_or(|t| now >= t + IDENTIFY_EVERY_MS);
+            if !due
+                || self.usage.identifying.len() >= MAX_IDENTIFY
+                || !matches!(entry.account.provider.as_str(), "claude" | "codex")
+            {
+                continue;
+            }
+            let Some(program) = entry.account.program.first().cloned() else {
+                continue;
+            };
+            let provider = entry.account.provider.clone();
+            let env = entry.account.env.clone();
+            let key = entry.stable.clone();
+            let events = self.events.clone();
+            let answer_to = key.clone();
+            let spawned = std::thread::Builder::new()
+                .name("usage-identity".into())
+                .spawn(move || {
+                    let result = catch_unwind(AssertUnwindSafe(|| {
+                        usage_probe::identity(&provider, &program, &env, usage_probe::TIMEOUT)
+                    }))
+                    .unwrap_or_else(|_| Err("the read stopped unexpectedly".into()));
+                    let _ = events.send(ServerEvent::UsageIdentity(answer_to, result));
+                });
+            if spawned.is_ok() {
+                self.usage.identifying.insert(key.clone());
+                self.usage.identify_asked.insert(key, now);
+            }
+        }
+    }
+
+    /// A sign-in read finished. Without an answer the account has no
+    /// identity, and is shown once per environment.
+    pub(super) fn usage_identified(&mut self, key: &str, result: Result<Option<String>, String>) {
+        self.usage.identifying.remove(key);
+        let identity = result.ok().flatten();
+        match &identity {
+            Some(hash) => self.usage.identities.insert(key.to_string(), hash.clone()),
+            None => self.usage.identities.remove(key),
+        };
+        let mut changed = false;
+        for entry in self.usage.accounts.iter_mut().filter(|e| e.stable == key) {
+            changed |= entry.usage.identity != identity;
+            entry.usage.identity = identity.clone();
         }
         if changed {
             self.publish_state();
@@ -1171,6 +1249,57 @@ mod tests {
             usage(s, "claude").is_some_and(|u| u.updated_at == RESETS - 3600 + 301)
         });
         assert_eq!(reads(&h), 2);
+    }
+
+    #[test]
+    fn a_refresh_reads_each_sign_in_once_in_half_an_hour_and_sends_only_a_hash() {
+        let mut h = Harness::new("usage-identity");
+        h.server.clock = Some(RESETS * 1000 - 3_600_000);
+        h.server.usage_due();
+        assert!(rows(&h.server).iter().all(|u| u.identity.is_none()));
+        h.server.usage_refresh();
+        h.pump("both sign-ins read", |s| {
+            rows(s).iter().all(|u| u.identity.is_some())
+        });
+        let claude = usage(&h.server, "claude").unwrap().identity.unwrap();
+        let codex = usage(&h.server, "codex").unwrap().identity.unwrap();
+        assert_eq!(claude.len(), 64);
+        assert_ne!(claude, codex);
+        // Nothing the CLIs said is in what clients get.
+        let state = serde_json::to_string(&h.server.state_message()).unwrap();
+        for said in [
+            "someone@example.com",
+            "00000000-0000-4000-8000-000000000001",
+            "user-fake0001",
+            "ws-fake0001",
+        ] {
+            assert!(!state.contains(said), "{said} reached the clients");
+        }
+        let auth_reads = |h: &Harness| log(h, "argv").iter().filter(|a| a[0] == "auth").count();
+        let account_reads = |h: &Harness| {
+            log(h, "request")
+                .iter()
+                .filter(|r| *r == "account/read")
+                .count()
+        };
+        assert_eq!((auth_reads(&h), account_reads(&h)), (1, 1));
+        // Opening the popup again within half an hour asks nothing.
+        h.server.clock = Some(RESETS * 1000 - 3_600_000 + 600_000);
+        h.server.usage_refresh();
+        quiet(&mut h);
+        assert_eq!((auth_reads(&h), account_reads(&h)), (1, 1));
+
+        // Signed out (a changed preset is another account): no identity, so
+        // the row stays per machine.
+        preset(&mut h, "fake-agent")
+            .env
+            .insert("FAKE_AUTH".into(), r#"{"loggedIn":false}"#.into());
+        h.server.usage_refresh();
+        h.pump("claude read again", |s| {
+            s.usage.identifying.is_empty()
+                && usage(s, "claude").is_some_and(|u| u.identity.is_none())
+        });
+        assert_eq!(auth_reads(&h), 2);
     }
 
     #[test]

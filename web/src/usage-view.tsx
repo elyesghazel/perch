@@ -18,6 +18,7 @@ import {
   rowName,
   shareRows,
   sharedUsage,
+  unmatched,
 } from "./usage";
 import { Button, Pressable, Tag } from "./ui";
 
@@ -105,7 +106,11 @@ function Row({ row, now, onUse }: { row: UsageRow; now: number; onUse(): void })
         <b>
           <ProviderMark provider={row.provider} />
           {accountName(row, providerName(row.provider))}
-          {row.env && <Tag title={row.remote ? "Another environment's account" : "This environment"}>{row.env}</Tag>}
+          {row.envs.map((env) => (
+            <Tag key={env} title={row.from === env || (!row.from && env === row.envs[0]) ? "The numbers shown were read here" : "Signed in here too"}>
+              {env}
+            </Tag>
+          ))}
         </b>
         {row.atLimit ? (
           <span className="u-amb">At the limit{row.resumesAt ? `, resumes ${resetTime(row.resumesAt)}` : ""}</span>
@@ -123,10 +128,10 @@ function Row({ row, now, onUse }: { row: UsageRow; now: number; onUse(): void })
         {row.updatedAt > 0 && (
           <span className="faint">
             Read {ago(now, row.updatedAt)}
-            {row.remote ? `, last reported by ${row.env}${row.offline ? ", now offline" : ""}` : ""}
+            {row.from ? ` by ${row.from}${row.offline ? ", now offline" : ""}` : ""}
           </span>
         )}
-        {row.remote && row.updatedAt === 0 && row.offline && <span className="faint">{row.env} is offline</span>}
+        {row.from && row.updatedAt === 0 && row.offline && <span className="faint">{row.from} is offline</span>}
         {row.note && row.updatedAt > 0 && <span className="u-amb">{row.note}</span>}
       </div>
       <span className="u-n">{share === null ? "–" : `${share}%`}</span>
@@ -234,7 +239,7 @@ export function Usage({ rows, now, live, open, onOpen, onReset }: UsageProps) {
           )}
           {rows.map((row) => (
             <Row
-              key={`${row.remote ? row.env : ""}:${row.account ?? row.provider}`}
+              key={`${row.remote ? row.from : ""}:${row.account ?? row.provider}`}
               row={row}
               now={now}
               onUse={() => row.account && onOpen({ confirm: row.account })}
@@ -276,8 +281,7 @@ export function Usage({ rows, now, live, open, onOpen, onReset }: UsageProps) {
             <div className="u-pop-f">
               Outer ring Claude, inner ring Codex. Free resets are shown where a provider lets perch use them: Claude
               Code offers its own only in its terminal.
-              {rows.some((r) => r.remote) &&
-                " Other environments show what they last reported in this app. A login set up on two machines is shown once per machine: perch can't tell it is the same."}
+              {unmatched(rows) && " Logins perch can't recognise, such as API keys, show once per machine."}
             </div>
           )}
         </div>

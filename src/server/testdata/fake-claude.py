@@ -30,6 +30,15 @@ def record(entry):
             f.write(json.dumps(entry) + "\n")
 
 record({"argv": args})
+# `auth status` (#135): FAKE_AUTH is the JSON it prints; by default a made-up
+# subscription sign-in, FAKE_EMAIL and FAKE_ORG naming it.
+if args[:2] == ["auth", "status"]:
+    print(os.environ.get("FAKE_AUTH") or json.dumps({
+        "loggedIn": True, "authMethod": "claude.ai", "apiProvider": "firstParty",
+        "email": os.environ.get("FAKE_EMAIL", "someone@example.com"),
+        "orgId": os.environ.get("FAKE_ORG", "00000000-0000-4000-8000-000000000001"),
+        "orgName": "Example", "subscriptionType": "max"}))
+    sys.exit(0)
 # A one-shot title request (#150): FAKE_TITLE is the answer, "fail" fails
 # the way a usage limit does and "hang" never answers.
 if "--no-session-persistence" in args and "--input-format" not in args:

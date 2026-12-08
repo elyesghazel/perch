@@ -5,10 +5,11 @@
 //! Only one window is open at a time, so the shell is the one place that has
 //! seen more than one daemon. It keeps the last report of each environment in
 //! memory only, never on disk, and passes on nothing but what the Usage popup
-//! shows: the provider, the daemon's own id of the account, its preset name,
-//! the percentages with their reset times, when they were read and why there
-//! are none. No credential, path, URL or agent passes through here. Every
-//! field is bounded and cleaned, as the tray's are.
+//! shows: the provider, the daemon's own id of the account, the hash of its
+//! sign-in, its preset name, the percentages with their reset times, when
+//! they were read and why there are none. No credential, email, path, URL or
+//! agent passes through here. Every field is bounded and cleaned, as the
+//! tray's are.
 
 use serde::{Deserialize, Serialize};
 
@@ -48,6 +49,10 @@ pub struct Row {
     updated_at: u64,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     note: Option<String>,
+    /// The daemon's hash of the sign-in: the same login on two machines has
+    /// the same one. Only a hash is let through.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    identity: Option<String>,
 }
 
 /// Another environment's last report.
@@ -72,6 +77,10 @@ fn is_word(text: &str, max: usize) -> bool {
         && text
             .bytes()
             .all(|b| b.is_ascii_alphanumeric() || b == b'-' || b == b'_')
+}
+
+fn is_hash(text: &str) -> bool {
+    text.len() == 64 && text.bytes().all(|b| matches!(b, b'0'..=b'9' | b'a'..=b'f'))
 }
 
 fn time(at: Option<u64>) -> Option<u64> {
@@ -123,6 +132,7 @@ pub fn checked(rows: Vec<Row>) -> Vec<Row> {
                 .note
                 .map(|n| tray::clean(&n, MAX_NOTE))
                 .filter(|n| !n.is_empty()),
+            identity: row.identity.filter(|i| is_hash(i)),
         });
     }
     kept
@@ -144,6 +154,7 @@ mod tests {
             }],
             updated_at: 1_900_000_000,
             note: None,
+            identity: Some("ab".repeat(32)),
         }
     }
 
@@ -153,6 +164,7 @@ mod tests {
         odd.label = "work\u{202e}\nplan".into();
         odd.note = Some("  ".into());
         odd.updated_at = u64::MAX;
+        odd.identity = Some("someone@example.com".into());
         odd.windows = vec![
             Window {
                 kind: "five_hour".into(),
@@ -187,6 +199,8 @@ mod tests {
         assert_eq!(kept[0].label, "work  plan");
         assert_eq!(kept[0].note, None);
         assert_eq!(kept[0].updated_at, 0);
+        assert_eq!(kept[0].identity, None);
+        assert_eq!(kept[1].identity, Some("ab".repeat(32)));
         assert_eq!(
             kept[0].windows,
             vec![Window {
