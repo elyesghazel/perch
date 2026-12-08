@@ -322,7 +322,7 @@ impl Guard {
                 at = self.make_dir(&at, part)?;
                 shown.push(part);
                 if depth == 0 {
-                    keep_out_of_git(&at);
+                    keep_out_of_git(&at)?;
                 }
             }
         }
@@ -409,10 +409,32 @@ fn private(meta: &fs::Metadata, own: bool) -> bool {
 }
 
 /// Uploads are not part of the project: a `.gitignore` keeps them out of it.
-fn keep_out_of_git(dir: &File) {
+fn keep_out_of_git(dir: &File) -> Checked<()> {
     let flags = libc::O_WRONLY | libc::O_CREAT | libc::O_EXCL;
     if let Ok(mut file) = open_at(Some(dir), c".gitignore", flags, 0o600) {
-        let _ = file.write_all(b"*\n");
+        return file
+            .write_all(b"*\n")
+            .map_err(|error| Refusal::io("write the uploads .gitignore", &error));
+    }
+    // One that is already there must ignore everything: a repo can track an
+    // empty or negating one, and then uploads would be committable.
+    let mut file = open_at(Some(dir), c".gitignore", libc::O_RDWR, 0)
+        .map_err(|error| Refusal::io("read the uploads .gitignore", &error))?;
+    let mut text = Vec::new();
+    (&file)
+        .take(4096)
+        .read_to_end(&mut text)
+        .map_err(|error| Refusal::io("read the uploads .gitignore", &error))?;
+    match text.trim_ascii() {
+        b"*" => Ok(()),
+        // Empty, as a crash between create and write leaves it: fill it in.
+        b"" => file
+            .write_all(b"*\n")
+            .map_err(|error| Refusal::io("write the uploads .gitignore", &error)),
+        _ => Err(Refusal::new(
+            409,
+            format!("{UPLOADS_DIR}/.gitignore must contain only `*`, so uploads stay out of git"),
+        )),
     }
 }
 
