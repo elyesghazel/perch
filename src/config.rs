@@ -864,6 +864,8 @@ impl Config {
             self.presets = disk.presets;
             self.mcp = disk.mcp;
             self.skills = disk.skills;
+            // Set from the app's Settings (#173).
+            self.small_model = disk.small_model;
             self.notify.finished = disk.notify.finished;
             self.notify.needs_you = disk.notify.needs_you;
             self.notify.failed = disk.notify.failed;
@@ -878,66 +880,124 @@ impl Config {
         self.save_to_mode(path, false)
     }
 
-    /// Write atomically: a private temp file in the same folder, synced, then
-    /// renamed over `path`, so no reader sees half a file (#35). The file
-    /// keeps its mode; `private` (it holds a secret) makes it 0600 before a
-    /// single byte is written.
+    /// Write the whole config with [`write_atomic`]: comments and keys perch
+    /// doesn't know are not kept. [`edit_file`] keeps them.
     pub fn save_to_mode(&self, path: &Path, private: bool) -> Result<()> {
-        use std::io::Write;
-        let dir = path.parent().context("config path has no parent")?;
-        std::fs::create_dir_all(dir)?;
         let body = toml::to_string_pretty(self)?;
         let body = format!("# perch config - edit here or with prefix + s\n\n{body}");
-        #[cfg(unix)]
-        let mode = {
-            use std::os::unix::fs::PermissionsExt;
-            let kept = std::fs::metadata(path).map(|m| m.permissions().mode() & 0o777);
-            if private {
-                0o600
-            } else {
-                kept.unwrap_or(0o644)
-            }
-        };
-        let name = path.file_name().context("config path has no file name")?;
-        let nanos = std::time::SystemTime::now()
-            .duration_since(std::time::UNIX_EPOCH)
-            .map_or(0, |d| d.subsec_nanos());
-        let tmp = dir.join(format!(
-            ".{}.{}-{nanos}.tmp",
-            name.to_string_lossy(),
-            std::process::id()
-        ));
-        let mut options = std::fs::OpenOptions::new();
-        options.write(true).create_new(true);
-        #[cfg(unix)]
-        {
-            use std::os::unix::fs::OpenOptionsExt;
-            options.mode(0o600);
-        }
-        let written = (|| -> Result<()> {
-            let mut file = options
-                .open(&tmp)
-                .with_context(|| format!("creating {}", tmp.display()))?;
-            file.write_all(body.as_bytes())?;
-            file.sync_all()?;
-            #[cfg(unix)]
-            {
-                use std::os::unix::fs::PermissionsExt;
-                file.set_permissions(std::fs::Permissions::from_mode(mode))?;
-            }
-            std::fs::rename(&tmp, path)?;
-            Ok(())
-        })();
-        if written.is_err() {
-            let _ = std::fs::remove_file(&tmp);
-        }
-        written
+        write_atomic(path, &body, private)
     }
 
     /// The preset called `name`, unless it is switched off.
     pub fn preset(&self, name: &str) -> Option<&Preset> {
         self.presets.iter().find(|p| p.name == name && !p.disabled)
     }
+}
+
+/// Change single keys of config.toml in place (#173): the user's comments,
+/// layout and keys perch doesn't know stay as they are. Each edit is a
+/// dotted path (`agents.max_agents`) and the new value, or `None` to remove
+/// the key so its default applies. The file must parse before and after;
+/// the caller holds [`config_write_lock`]. Returns the config now on disk.
+pub fn edit_file(path: &Path, edits: &[(&str, Option<toml_edit::Value>)]) -> Result<Config> {
+    let text = match std::fs::read_to_string(path) {
+        Ok(text) => text,
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => String::new(),
+        Err(e) => return Err(e).with_context(|| format!("reading {}", path.display())),
+    };
+    if let Err(e) = toml::from_str::<Config>(&text) {
+        anyhow::bail!("config.toml has an error, fix it first: {}", e.message());
+    }
+    let mut doc: toml_edit::DocumentMut = text.parse().context("reading config.toml")?;
+    for (key, value) in edits {
+        let mut parts: Vec<&str> = key.split('.').collect();
+        let last = parts.pop().context("empty setting key")?;
+        let mut table: &mut dyn toml_edit::TableLike = doc.as_table_mut();
+        for part in parts {
+            let item = table.entry(part).or_insert(toml_edit::table());
+            table = item
+                .as_table_like_mut()
+                .with_context(|| format!("[{part}] in config.toml is not a table"))?;
+        }
+        match value {
+            None => {
+                table.remove(last);
+            }
+            Some(value) => {
+                let mut value = value.clone();
+                if let Some(toml_edit::Item::Value(old)) = table.get_mut(last) {
+                    // The comment after the old value stays with the new one.
+                    *value.decor_mut() = old.decor().clone();
+                    *old = value;
+                    continue;
+                }
+                anyhow::ensure!(
+                    table.get(last).is_none_or(toml_edit::Item::is_none),
+                    "{key} in config.toml is a table, not a value"
+                );
+                table.insert(last, toml_edit::Item::Value(value));
+            }
+        }
+    }
+    let body = doc.to_string();
+    let cfg = toml::from_str::<Config>(&body)
+        .map_err(|e| anyhow::anyhow!("the change would break config.toml: {}", e.message()))?;
+    write_atomic(path, &body, cfg.has_secrets())?;
+    Ok(cfg)
+}
+
+/// Write `body` to `path` atomically: a private temp file in the same
+/// folder, synced, then renamed over `path`, so no reader sees half a file
+/// (#35). The file keeps its mode; `private` (it holds a secret) makes it
+/// 0600 before a single byte is written.
+pub fn write_atomic(path: &Path, body: &str, private: bool) -> Result<()> {
+    use std::io::Write;
+    let dir = path.parent().context("config path has no parent")?;
+    std::fs::create_dir_all(dir)?;
+    #[cfg(unix)]
+    let mode = {
+        use std::os::unix::fs::PermissionsExt;
+        let kept = std::fs::metadata(path).map(|m| m.permissions().mode() & 0o777);
+        if private {
+            0o600
+        } else {
+            kept.unwrap_or(0o644)
+        }
+    };
+    let name = path.file_name().context("config path has no file name")?;
+    let nanos = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map_or(0, |d| d.subsec_nanos());
+    let tmp = dir.join(format!(
+        ".{}.{}-{nanos}.tmp",
+        name.to_string_lossy(),
+        std::process::id()
+    ));
+    let mut options = std::fs::OpenOptions::new();
+    options.write(true).create_new(true);
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::OpenOptionsExt;
+        options.mode(0o600);
+    }
+    let written = (|| -> Result<()> {
+        let mut file = options
+            .open(&tmp)
+            .with_context(|| format!("creating {}", tmp.display()))?;
+        file.write_all(body.as_bytes())?;
+        file.sync_all()?;
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            file.set_permissions(std::fs::Permissions::from_mode(mode))?;
+        }
+        std::fs::rename(&tmp, path)?;
+        Ok(())
+    })();
+    if written.is_err() {
+        let _ = std::fs::remove_file(&tmp);
+    }
+    written
 }
 
 pub fn parse_color(s: &str) -> Color {
