@@ -1,4 +1,4 @@
-use std::collections::HashMap;
+use std::collections::{BTreeMap, HashMap};
 use std::io;
 use std::os::unix::process::CommandExt;
 use std::path::PathBuf;
@@ -130,6 +130,9 @@ pub(super) struct Server {
     pub(super) rooms: std::collections::HashMap<String, u8>,
     /// The config.toml setup writes (#35).
     pub(super) config_file: PathBuf,
+    /// Keys that apply at start, with their value on disk before the first
+    /// change from the app (#173): a key whose value differs waits for a restart.
+    pub(super) settings_at_start: BTreeMap<&'static str, serde_json::Value>,
     /// Web Push subscriptions and the sender for them and ntfy (#35).
     pub(super) push: super::push::Push,
 }
@@ -227,6 +230,7 @@ impl Server {
             profile_dir: crate::config::config_dir().join("profiles"),
             rooms: Default::default(),
             config_file,
+            settings_at_start: Default::default(),
             push: Default::default(),
         }
     }

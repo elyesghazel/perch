@@ -29,9 +29,15 @@ const MAX_TEXT: usize = 1024;
 #[derive(Clone, Copy)]
 enum Kind {
     Bool,
+    /// A whole number in this range, both ends included.
+    Int(u64, u64),
     Choice(&'static [&'static str]),
     /// One line; "" clears it, so the default applies.
     Text(fn(&str) -> Result<(), String>),
+    /// A list of short items, each checked, at most this many.
+    List(fn(&str) -> Result<(), String>, usize),
+    /// The name of an enabled preset; `true`: one that starts an agent.
+    Preset(bool),
 }
 
 struct Spec {
@@ -87,6 +93,47 @@ settings! {
     "small_model.base_url" => small_model.base_url: Kind::Text(base_url), true;
     "small_model.allow_loopback_http" => small_model.allow_loopback_http: Kind::Bool, true;
     "small_model.thread_titles" => small_model.thread_titles: Kind::Bool, true;
+
+    "default_preset" => default_preset: Kind::Preset(false), true;
+    "scrollback" => scrollback: Kind::Int(100, 1_000_000), true;
+    "inherit_cwd" => inherit_cwd: Kind::Bool, true;
+    "close_on_clean_exit" => close_on_clean_exit: Kind::Bool, true;
+
+    // The Claude settings perch writes at start carry these two as well.
+    "agents.enabled" => agents.enabled: Kind::Bool, false;
+    "agents.ask_before_spawn" => agents.ask_before_spawn: Kind::Bool, false;
+    "agents.preset" => agents.preset: Kind::Preset(true), true;
+    "agents.max_agents" => agents.max_agents: Kind::Int(1, 100), true;
+    "agents.max_per_workspace" => agents.max_per_workspace: Kind::Int(1, 50), true;
+    "agents.max_depth" => agents.max_depth: Kind::Int(0, 10), true;
+    "agents.control_any" => agents.control_any: Kind::Bool, true;
+    "agents.fallback" => agents.fallback: Kind::List(provider, 3), true;
+    "agents.auto_resume" => agents.auto_resume: Kind::Bool, true;
+    "agents.resume_margin_secs" => agents.resume_margin_secs: Kind::Int(30, 3600), true;
+    "agents.handoff_at" => agents.handoff_at: Kind::Int(0, 100), true;
+    "agents.settle_after_days" => agents.settle_after_days: Kind::Int(0, 3650), true;
+    "agents.archive_after_days" => agents.archive_after_days: Kind::Int(0, 3650), true;
+    "agents.room_turns" => agents.room_turns: Kind::Int(0, 20), true;
+    "agents.auto_title" => agents.auto_title: Kind::Bool, true;
+
+    "rings.on_idle" => rings.on_idle: Kind::Bool, true;
+    "rings.idle_secs" => rings.idle_secs: Kind::Int(1, 3600), true;
+    "rings.agents" => rings.agents: Kind::List(word, 32), true;
+    "notify.command" => notify.command: Kind::Text(shell_line), true;
+
+    "schedules.max_concurrent" => schedules.max_concurrent: Kind::Int(1, 20), true;
+    "schedules.missed_grace_secs" => schedules.missed_grace_secs: Kind::Int(0, 86_400), true;
+    "watchers.max_concurrent" => watchers.max_concurrent: Kind::Int(1, 20), true;
+    "watchers.gh" => watchers.gh: Kind::Text(program), true;
+    "worktrees.dir" => worktrees.dir: Kind::Text(folder), true;
+    "worktrees.env_keys" => worktrees.env_keys: Kind::List(env_key, 64), true;
+
+    // Read once when the daemon starts.
+    "server.max_upload_mb" => server.max_upload_mb: Kind::Int(1, 10_240), false;
+    "server.max_download_mb" => server.max_download_mb: Kind::Int(1, 10_240), false;
+    "server.exit_when_empty" => server.exit_when_empty: Kind::Bool, false;
+    "dictation.enabled" => dictation.enabled: Kind::Bool, false;
+    "dictation.max_seconds" => dictation.max_seconds: Kind::Int(5, 600), false;
 }
 
 impl Server {
@@ -97,12 +144,14 @@ impl Server {
             Ok(cfg) => cfg,
             Err(error) => return json!({"ok": false, "error": format!("{error:#}")}),
         };
-        let running = values(&self.cfg);
         let mut shown = values(&disk);
-        let restart: Vec<&str> = SPECS
+        // Compared with the file, not the running config: `serve --keep`
+        // changes `exit_when_empty` at start without it being a change.
+        let restart: Vec<&str> = self
+            .settings_at_start
             .iter()
-            .filter(|s| !s.live && shown.get(s.key) != running.get(s.key))
-            .map(|s| s.key)
+            .filter(|(key, before)| shown.get(**key) != Some(*before))
+            .map(|(key, _)| *key)
             .collect();
         let key = &disk.small_model.api_key_file;
         shown.insert(
@@ -119,11 +168,18 @@ impl Server {
             .filter(|p| !p.disabled)
             .map(|p| p.name.as_str())
             .collect();
+        let agent_presets: Vec<&str> = disk
+            .presets
+            .iter()
+            .filter(|p| !p.disabled && p.agent.is_some())
+            .map(|p| p.name.as_str())
+            .collect();
         json!({
             "ok": true,
             "values": shown,
             "restart": restart,
             "presets": presets,
+            "agent_presets": agent_presets,
             "small_model_problem": super::small_model::problem(&disk.small_model),
         })
     }
@@ -139,6 +195,7 @@ impl Server {
         let mut cfg = self.read_config_file()?;
         let endpoint = |c: &Config| (c.small_model.provider, c.small_model.base_url.clone());
         let endpoint_before = endpoint(&cfg);
+        let before = values(&cfg);
         let mut edits: Vec<(&str, Option<toml_edit::Value>)> = Vec::new();
         let mut api_key = None;
         for (key, value) in changes {
@@ -149,7 +206,7 @@ impl Server {
             let Some(spec) = SPECS.iter().find(|s| s.key == key) else {
                 bail!("{} is not a setting", clean(&key));
             };
-            let value = check(spec, value)?;
+            let value = check(spec, value, &cfg)?;
             edits.push((spec.key, toml_value(&value)));
             assign(&mut cfg, spec.key, value)?;
         }
@@ -198,8 +255,13 @@ impl Server {
             _ => {}
         }
         for (key, _) in &edits {
-            if SPECS.iter().any(|s| s.key == *key && s.live) {
-                copy(key, &saved, &mut self.cfg);
+            match SPECS.iter().find(|s| s.key == *key) {
+                Some(spec) if spec.live => copy(key, &saved, &mut self.cfg),
+                Some(spec) => {
+                    let was = before.get(spec.key).cloned().unwrap_or(Value::Null);
+                    self.settings_at_start.entry(spec.key).or_insert(was);
+                }
+                None => {}
             }
         }
         if api_key.is_some() {
@@ -215,8 +277,9 @@ impl Server {
     }
 }
 
-/// The checked value of one change, or why it is refused.
-fn check(spec: &Spec, value: Value) -> Result<Value> {
+/// The checked value of one change, or why it is refused. `cfg` is the
+/// config on disk, for preset names.
+fn check(spec: &Spec, value: Value, cfg: &Config) -> Result<Value> {
     let key = spec.key;
     if value.is_null() {
         return Ok(value);
@@ -225,6 +288,42 @@ fn check(spec: &Spec, value: Value) -> Result<Value> {
     Ok(match spec.kind {
         Kind::Bool => {
             ensure!(value.is_boolean(), "{key} is on or off");
+            value
+        }
+        Kind::Int(min, max) => {
+            let n = value.as_u64().filter(|n| (min..=max).contains(n));
+            ensure!(n.is_some(), "{key} is a whole number from {min} to {max}");
+            value
+        }
+        Kind::List(ok, most) => {
+            let items = value
+                .as_array()
+                .context("expected a list")
+                .map_err(|e| fail(e.to_string()))?;
+            ensure!(items.len() <= most, "{key} has at most {most} items");
+            let mut out = Vec::new();
+            for item in items {
+                let text = item.as_str().map(str::trim).unwrap_or_default();
+                ensure!(
+                    !text.is_empty() && text.len() <= 128 && !text.chars().any(char::is_control),
+                    "{key}: each item is a short line of text"
+                );
+                ok(text).map_err(fail)?;
+                if !out.contains(&text) {
+                    out.push(text);
+                }
+            }
+            json!(out)
+        }
+        Kind::Preset(agent) => {
+            let name = value.as_str().unwrap_or_default();
+            let preset = cfg.presets.iter().find(|p| p.name == name && !p.disabled);
+            ensure!(
+                preset.is_some_and(|p| !agent || p.agent.is_some()),
+                "{key}: {} is not an enabled {}preset",
+                clean(name),
+                if agent { "agent " } else { "" }
+            );
             value
         }
         Kind::Choice(options) => {
@@ -305,6 +404,62 @@ fn base_url(url: &str) -> Result<(), String> {
             "use https://, or http:// to 127.0.0.1 or [::1], without a user, query or fragment"
                 .into()
         })
+}
+
+/// An agent provider perch can continue a thread on.
+fn provider(name: &str) -> Result<(), String> {
+    super::agent::PROVIDERS
+        .contains(&name)
+        .then_some(())
+        .ok_or_else(|| format!("{} is not a provider", clean(name)))
+}
+
+/// A process name: letters, digits and `._+-`.
+fn word(text: &str) -> Result<(), String> {
+    (text.len() <= 64
+        && text
+            .chars()
+            .all(|c| c.is_ascii_alphanumeric() || "._+-".contains(c)))
+    .then_some(())
+    .ok_or_else(|| format!("{} is not a process name", clean(text)))
+}
+
+/// An environment variable name, like `DATABASE_URL`.
+fn env_key(text: &str) -> Result<(), String> {
+    let mut chars = text.chars();
+    (chars
+        .next()
+        .is_some_and(|c| c.is_ascii_alphabetic() || c == '_')
+        && chars.all(|c| c.is_ascii_alphanumeric() || c == '_'))
+    .then_some(())
+    .ok_or_else(|| format!("{} is not a variable name", clean(text)))
+}
+
+/// A program: a bare name found on PATH, or an absolute path.
+fn program(text: &str) -> Result<(), String> {
+    let bare = text
+        .chars()
+        .all(|c| c.is_ascii_alphanumeric() || "._+-".contains(c));
+    let absolute = text.starts_with('/') && !text.contains(char::is_whitespace);
+    (bare || absolute)
+        .then_some(())
+        .ok_or_else(|| "a program name, or an absolute path without spaces".into())
+}
+
+/// A folder: absolute, or relative inside the repository without `..`.
+fn folder(text: &str) -> Result<(), String> {
+    let path = std::path::Path::new(text);
+    path.components()
+        .all(|c| !matches!(c, std::path::Component::ParentDir))
+        .then_some(())
+        .ok_or_else(|| "a folder without ..".into())
+}
+
+/// A shell command line (the daemon runs it on every ring).
+fn shell_line(text: &str) -> Result<(), String> {
+    (!text.contains('\0'))
+        .then_some(())
+        .ok_or_else(|| "a command line".into())
 }
 
 #[cfg(test)]
@@ -520,6 +675,83 @@ mod tests {
         }
         assert!(!h.server.config_file.with_file_name(KEY_FILE).exists());
         assert_eq!(h.server.cfg.small_model, Default::default());
+    }
+
+    #[test]
+    fn numbers_lists_and_presets_are_checked_and_restart_keys_wait() {
+        let mut h = harness("settings-kinds");
+        let reply = set(
+            &mut h,
+            json!({
+                "agents.max_agents": 5,
+                "agents.fallback": ["codex", "codex"],
+                "agents.preset": "claude-agent",
+                "rings.agents": ["claude", "aider"],
+                "worktrees.env_keys": ["DATABASE_URL"],
+                "watchers.gh": "/usr/bin/gh",
+                "server.max_upload_mb": 50,
+                "agents.enabled": false,
+            }),
+        );
+        assert_eq!(reply["ok"], true, "{reply}");
+        // Live keys apply at once; start-up keys wait and say so.
+        assert_eq!(h.server.cfg.agents.max_agents, 5);
+        assert_eq!(h.server.cfg.agents.fallback, ["codex"]);
+        assert_eq!(h.server.cfg.watchers.gh, "/usr/bin/gh");
+        assert_eq!(h.server.cfg.server.max_upload_mb, 25);
+        assert!(h.server.cfg.agents.enabled);
+        let restart = reply["restart"].as_array().unwrap();
+        assert!(restart.contains(&json!("server.max_upload_mb")), "{reply}");
+        assert!(restart.contains(&json!("agents.enabled")), "{reply}");
+        assert!(!restart.contains(&json!("agents.max_agents")), "{reply}");
+        assert!(
+            !restart.contains(&json!("server.exit_when_empty")),
+            "{reply}"
+        );
+        let agents = reply["agent_presets"].as_array().unwrap();
+        assert!(
+            agents.contains(&json!("claude-agent")) && !agents.contains(&json!("shell")),
+            "{reply}"
+        );
+        assert_eq!(h.server.cfg.agents.preset, "claude-agent");
+        let text = fs::read_to_string(&h.server.config_file).unwrap();
+        assert!(
+            text.contains("# my perch config") && text.contains("max_agents = 5"),
+            "{text}"
+        );
+
+        let before = fs::read_to_string(&h.server.config_file).unwrap();
+        for bad in [
+            json!({"agents.max_agents": 0}),
+            json!({"agents.max_agents": 101}),
+            json!({"agents.max_agents": -1}),
+            json!({"agents.max_agents": 2.5}),
+            json!({"agents.handoff_at": 101}),
+            json!({"agents.fallback": ["evil"]}),
+            json!({"agents.fallback": "codex"}),
+            json!({"agents.preset": "shell"}),
+            json!({"default_preset": "missing"}),
+            json!({"rings.agents": ["sh -c id"]}),
+            json!({"worktrees.env_keys": ["1BAD"]}),
+            json!({"worktrees.env_keys": ["A=B"]}),
+            json!({"worktrees.dir": "../../etc"}),
+            json!({"watchers.gh": "gh; rm -rf ~"}),
+            json!({"watchers.gh": "relative/gh"}),
+            json!({"notify.command": "echo a\necho b"}),
+            json!({"dictation.max_seconds": 601}),
+        ] {
+            let reply = set(&mut h, bad.clone());
+            assert_eq!(reply["ok"], false, "{bad} was taken: {reply}");
+            assert_eq!(
+                fs::read_to_string(&h.server.config_file).unwrap(),
+                before,
+                "{bad}"
+            );
+        }
+        // Back to the value it started with: nothing waits any more.
+        let reply = set(&mut h, json!({"server.max_upload_mb": null}));
+        let restart = reply["restart"].as_array().unwrap();
+        assert!(!restart.contains(&json!("server.max_upload_mb")), "{reply}");
     }
 
     #[test]
