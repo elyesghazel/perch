@@ -436,6 +436,8 @@ impl Remote {
             // taken): the desktop app pairs itself here, never at a guess.
             "listen": format!("http://{addr}"),
             "local_browser": cfg!(target_os = "linux") && current.alternate_loopback(),
+            // False in the container (#59): `perch pair` words its hint by it.
+            "loopback_listen": current.loopback(),
             "qr": qr_modules(&pair_url),
             "pair_url": pair_url,
             "scope": scope,
