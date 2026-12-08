@@ -384,6 +384,8 @@ export type Command =
   | { op: "pane_context_close"; pane: PaneId; instance: string; agent: string | null }
   | { op: "agent_fork"; pane: PaneId; agent: string; event: number; replacement?: string }
   | { op: "agent_set_mode"; pane: PaneId; agent?: string; mode: string; confirm_bypass?: boolean }
+  /** Save Auto or Bypass (null: none) as new threads' mode (#137); Bypass needs the confirm. */
+  | { op: "agent_default_mode"; provider: string; mode: string | null; confirm_bypass?: boolean }
   /** Switch model and effort from the next turn on (#77); null: the default. */
   | { op: "agent_set_model"; pane: PaneId; model: string | null; effort: string | null }
   | { op: "agent_prompt"; pane: PaneId; text: string }
@@ -667,6 +669,8 @@ export interface Presets {
     permission_mode?: string | null;
   }[];
   default: string;
+  /** The saved Auto or Bypass default per provider (#137); missing on an older daemon. */
+  default_modes?: Record<string, string | null>;
 }
 
 /** serde's `Result<Value, String>`. */

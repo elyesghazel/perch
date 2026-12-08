@@ -1830,6 +1830,18 @@ function Session({ name, openHome, systemLight, onRetry, onPaired }: SessionProp
             setSetupAt(step ?? "Agent accounts");
             setDialog("setup");
           }}
+          defaultModes={presets?.default_modes}
+          onDefaultMode={async (mode, confirmBypass) => {
+            const result = await command({
+              op: "agent_default_mode",
+              provider: "claude",
+              mode,
+              confirm_bypass: confirmBypass || undefined,
+            });
+            if ("Err" in result) return result.Err;
+            setPresetsRev((n) => n + 1);
+            return null;
+          }}
           memorySourceTitle={(agent) => [...panes.values()].find((p) => p.agent?.id === agent)?.title}
           openMemorySource={(agent, event) => {
             const meta = [...panes.values()].find((p) => p.agent?.id === agent);
@@ -2253,6 +2265,7 @@ function Session({ name, openHome, systemLight, onRetry, onPaired }: SessionProp
               onPickDone={() => setHomeKey(null)}
               noFolder={features.includes("chats")}
               commands={homeCommands}
+              defaultModes={presets?.default_modes}
             />
           }
           inbox={inbox}
@@ -2448,6 +2461,7 @@ function Session({ name, openHome, systemLight, onRetry, onPaired }: SessionProp
                 onPickDone={() => setHomeKey(null)}
                 noFolder={features.includes("chats")}
                 commands={homeCommands}
+                defaultModes={presets?.default_modes}
               />
             )}
           </section>

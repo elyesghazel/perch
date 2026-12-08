@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { choiceAfterFolder, homeSendAction, homeStartError, modeForHome } from "../src/home-send.ts";
+import { choiceAfterFolder, homeSendAction, homeStartError, modeForHome, shownHomeMode } from "../src/home-send.ts";
 
 test("the home composer asks for a folder before sending a draft", () => {
   const draft = " Check the readme. ";
@@ -81,4 +81,14 @@ test("the folder list starts with No folder and filters as you type (#111)", asy
 test("an older daemon without chats gets no No folder entry", async () => {
   const { folderChoices } = await import("../src/home-send.ts");
   assert.deepEqual(folderChoices([{ path: "/srv/app", branch: null }], "", false).map((c) => c.kind), ["recent"]);
+});
+
+test("a start without a pick shows the saved default, never for a continued thread", () => {
+  const defaults = { claude: "bypassPermissions" };
+  assert.equal(shownHomeMode(null, "claude", false, defaults), "bypassPermissions");
+  assert.equal(shownHomeMode(null, "claude", true, defaults), "default");
+  assert.equal(shownHomeMode("default", "claude", false, defaults), "default");
+  assert.equal(shownHomeMode(null, "codex", false, defaults), "default");
+  assert.equal(shownHomeMode(null, "claude", false, { claude: null }), "default");
+  assert.equal(shownHomeMode(null, "claude", false, undefined), "default");
 });

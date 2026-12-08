@@ -13,6 +13,19 @@ export function modeForHome(choice: HomeModeChoice | null, provider: string, cwd
   return choice.mode;
 }
 
+/** The mode the home chip shows and a start runs in: the pick, else the
+ * saved default (#137), which the daemon never gives a continued thread
+ * (`continuing`), else Ask. */
+export function shownHomeMode(
+  picked: string | null,
+  provider: string,
+  continuing: boolean,
+  defaults: Record<string, string | null> | undefined,
+): string {
+  if (picked) return picked;
+  return (!continuing && defaults?.[provider]) || "default";
+}
+
 /** The pick after the folder changes: one made before any folder is kept
  * (#105); moving from one folder to another starts over, so neither Auto
  * nor a Bypass confirmed for one folder follows to the next. */
