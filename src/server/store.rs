@@ -80,6 +80,10 @@ CREATE TABLE IF NOT EXISTS meta (
     key TEXT PRIMARY KEY,
     value INTEGER NOT NULL
 );
+CREATE TABLE IF NOT EXISTS model_reports (
+    preset TEXT PRIMARY KEY,
+    models TEXT NOT NULL
+);
 ";
 
 /// How long a write or a purge's checkpoint waits for the search thread.
@@ -90,8 +94,9 @@ const BUSY: std::time::Duration = std::time::Duration::from_secs(5);
 /// (#45), 7 `agents.links` (#57), 8 `agents.profile` (#34), 9 `agents.plan`
 /// (#46), 10 `agents.queue` (#80), 11 the history export feed (#114).
 /// Version 12 adds the native Codex fork boundary (#81), 13 `agents.effort`
-/// (#133), 14 `agents.mode_chosen` (#137).
-const VERSION: i64 = 14;
+/// (#133), 14 `agents.mode_chosen` (#137), 15 the models each provider
+/// account last reported (#174).
+const VERSION: i64 = 15;
 /// Pre-profile daemons reject this provider instead of resuming the session
 /// with the ordinary Claude preset. Current readers require its binding.
 const PROFILE_PROVIDER: &str = "claude-profile";
@@ -285,6 +290,7 @@ impl Store {
                     "ALTER TABLE agents ADD COLUMN mode_chosen INTEGER NOT NULL DEFAULT 0;",
                 )?;
             }
+            // Version 15 (#174): `model_reports` comes with SCHEMA above.
             tx.pragma_update(None, "user_version", VERSION)?;
             tx.commit().context("upgrading the agent store")?;
         }
@@ -934,6 +940,29 @@ impl Store {
             tx.commit()
         })();
         self.check("deleting a watcher", result);
+    }
+
+    /// The models each provider account (agent preset) last reported (#174),
+    /// as `(preset, JSON list)`.
+    pub fn model_reports(&mut self) -> Vec<(String, String)> {
+        let result = (|| {
+            let mut query = self
+                .db
+                .prepare("SELECT preset, models FROM model_reports ORDER BY preset")?;
+            query
+                .query_map([], |row| Ok((row.get(0)?, row.get(1)?)))?
+                .collect::<rusqlite::Result<Vec<(String, String)>>>()
+        })();
+        self.check("loading model lists", result)
+            .unwrap_or_default()
+    }
+
+    pub fn save_model_report(&mut self, preset: &str, models: &str) {
+        let result = self.db.execute(
+            "INSERT OR REPLACE INTO model_reports (preset, models) VALUES (?1, ?2)",
+            params![preset, models],
+        );
+        self.check("saving a model list", result);
     }
 
     /// The next unused watcher (`next_watcher_id`) or item id.

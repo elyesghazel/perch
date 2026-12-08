@@ -781,6 +781,11 @@ impl Server {
     /// again right away with `--resume`, the others on their next prompt.
     pub fn restore_agents(&mut self, mut store: store::Store) {
         let agents = store.open_agents();
+        self.model_reports = store
+            .model_reports()
+            .into_iter()
+            .filter_map(|(preset, body)| Some((preset, serde_json::from_str(&body).ok()?)))
+            .collect();
         self.store = Some(store);
         self.load_watchers();
         for stored in agents {
@@ -1769,7 +1774,16 @@ impl Server {
             }
         }
         if let Some((preset, models)) = reported {
-            self.model_reports.insert(preset, models);
+            // Kept so a fresh home composer names the default after a
+            // restart; written only when the list changed.
+            if self.model_reports.get(&preset) != Some(&models) {
+                if let (Some(store), Ok(body)) =
+                    (self.store.as_mut(), serde_json::to_string(&models))
+                {
+                    store.save_model_report(&preset, &body);
+                }
+                self.model_reports.insert(preset, models);
+            }
         }
         let agent = self.agent_mut(pane).unwrap();
         let after = (agent.busy, agent.pending.len(), agent.session_id.clone());

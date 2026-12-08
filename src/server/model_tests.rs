@@ -421,6 +421,29 @@ fn pickers_get_claudes_own_model_names_once_it_reported_them() {
 }
 
 #[test]
+fn reported_models_survive_a_restart() {
+    let mut h = Harness::with_store("model-names-restart");
+    h.attach(8);
+    h.server.command(8, new_claude(&h, None, None)).unwrap();
+    let pane = *h.server.panes.keys().max().unwrap();
+    h.pump("models", |s| {
+        s.panes[&pane]
+            .agent
+            .as_ref()
+            .unwrap()
+            .reported_models
+            .is_some()
+    });
+    let mut h = h.restart();
+    h.attach(8);
+    // A fresh daemon names the account's default before any agent runs.
+    let entry = catalog(&mut h, "fake-agent");
+    assert_eq!(entry["catalog"]["source"], "reported");
+    assert_eq!(entry["catalog"]["models"][0]["name"], "Opus 5.5");
+    assert_eq!(entry["catalog"]["models"][0]["default"], true);
+}
+
+#[test]
 fn codex_lists_its_visible_models() {
     let mut h = Harness::new("model-names-codex");
     h.attach(8);
