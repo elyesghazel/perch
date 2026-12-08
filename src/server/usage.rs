@@ -18,6 +18,8 @@
 //! it knows. Only windows and their age are kept on disk, under a hash of the
 //! account's identity, never its environment.
 
+use std::collections::HashMap;
+use std::panic::{AssertUnwindSafe, catch_unwind};
 use std::path::PathBuf;
 
 use serde::{Deserialize, Serialize};
@@ -84,10 +86,9 @@ struct Entry {
     key: Option<String>,
     /// What the file keeps this account under.
     stable: String,
-    /// When a read without an agent last started (ms).
-    asked: Option<u64>,
-    /// A read without an agent is out.
-    probing: bool,
+    /// Created for an agent preset (not just by an agent's report): it goes
+    /// when its preset does and no agent uses the account any more.
+    listed: bool,
 }
 
 /// What the file keeps of one account.
@@ -119,6 +120,13 @@ pub(super) struct UsageBook {
     synced: Vec<String>,
     /// The presets were looked at once: later changes are news to clients.
     seeded: bool,
+    /// When a read without an agent last started, per account (ms). Kept by
+    /// the account's file key, not by its row, so a row that goes and comes
+    /// back with a preset edit keeps its five minutes.
+    asked: HashMap<String, u64>,
+    /// The reads out right now and when each started (ms): one provider
+    /// process per account, whether or not its row still exists.
+    reading: HashMap<String, u64>,
 }
 
 /// The name an account is kept under on disk: a hash, so that the
@@ -180,8 +188,7 @@ impl UsageBook {
             attempt: None,
             key: None,
             stable,
-            asked: None,
-            probing: false,
+            listed: false,
         });
         self.accounts.len() - 1
     }
@@ -515,8 +522,10 @@ impl Server {
     }
 
     /// Give every enabled agent preset an account of its own, and drop the
-    /// accounts of presets that are gone once no agent uses them. True when
-    /// the list changed.
+    /// accounts of presets that are gone once no agent uses them. An account
+    /// only an agent reported (started outside any preset) is never dropped:
+    /// it keeps its numbers until the daemon restarts. True when the list
+    /// changed.
     fn usage_sync(&mut self) -> bool {
         let mut wanted: Vec<(Account, String)> = Vec::new();
         for preset in self.cfg.presets.iter().filter(|p| !p.disabled) {
@@ -539,12 +548,19 @@ impl Server {
         self.usage.synced = keys;
         let mut changed = false;
         for (account, label) in &wanted {
-            if self.usage.accounts.iter().any(|e| e.account == *account) {
+            if let Some(entry) = self
+                .usage
+                .accounts
+                .iter_mut()
+                .find(|e| e.account == *account)
+            {
+                entry.listed = true;
                 continue;
             }
             // Without random bytes there is no id to name it by.
             let Ok(id) = new_id() else { continue };
             let at = self.usage.add(account.clone(), id, label.clone());
+            self.usage.accounts[at].listed = true;
             changed = true;
             if account.provider == "acp" {
                 self.usage.accounts[at].usage.note =
@@ -561,7 +577,11 @@ impl Server {
             .usage
             .accounts
             .iter()
-            .map(|e| !wanted.iter().any(|(a, _)| *a == e.account) && !in_use(&e.account, self))
+            .map(|e| {
+                e.listed
+                    && !wanted.iter().any(|(a, _)| *a == e.account)
+                    && !in_use(&e.account, self)
+            })
             .collect();
         changed |= gone.contains(&true);
         let mut gone = gone.into_iter();
@@ -587,12 +607,16 @@ impl Server {
     pub(super) fn usage_refresh(&mut self) {
         let changed = self.usage_sync();
         let now = self.wall_ms();
-        let mut running = self.usage.accounts.iter().filter(|e| e.probing).count();
         for at in 0..self.usage.accounts.len() {
             let entry = &self.usage.accounts[at];
-            let due = !entry.probing && entry.asked.is_none_or(|t| now >= t + PROBE_EVERY_MS);
+            let due = !self.usage.reading.contains_key(&entry.stable)
+                && self
+                    .usage
+                    .asked
+                    .get(&entry.stable)
+                    .is_none_or(|t| now >= t + PROBE_EVERY_MS);
             if !due
-                || running >= MAX_PROBES
+                || self.usage.reading.len() >= MAX_PROBES
                 || !matches!(entry.account.provider.as_str(), "claude" | "codex")
                 || self.usage_agent_running(&entry.account)
             {
@@ -603,34 +627,51 @@ impl Server {
             };
             let provider = entry.account.provider.clone();
             let env = entry.account.env.clone();
-            let id = entry.usage.account.clone();
-            let entry = &mut self.usage.accounts[at];
-            entry.probing = true;
-            entry.asked = Some(now);
-            running += 1;
+            let key = entry.stable.clone();
             let events = self.events.clone();
-            std::thread::spawn(move || {
-                let result = usage_probe::read(&provider, &program, &env, usage_probe::TIMEOUT);
-                let _ = events.send(ServerEvent::UsageProbe(id, result));
-            });
+            let answer_to = key.clone();
+            let spawned = std::thread::Builder::new()
+                .name("usage-probe".into())
+                .spawn(move || {
+                    // Whatever happens, the answer comes back: it is what
+                    // ends the read.
+                    let result = catch_unwind(AssertUnwindSafe(|| {
+                        usage_probe::read(&provider, &program, &env, usage_probe::TIMEOUT)
+                    }))
+                    .unwrap_or_else(|_| Err("the read stopped unexpectedly".into()));
+                    let _ = events.send(ServerEvent::UsageProbe(answer_to, result));
+                });
+            if spawned.is_ok() {
+                self.usage.reading.insert(key.clone(), now);
+                self.usage.asked.insert(key, now);
+            }
         }
         if changed {
             self.publish_state();
         }
     }
 
-    /// A read without an agent finished.
-    pub(super) fn usage_probed(&mut self, id: &str, result: Result<UsageReport, String>) {
-        let now = self.wall_ms();
-        let Some(entry) = self
+    /// A read without an agent finished. `key` names the account in the file,
+    /// so the answer still counts as finished when its row is gone.
+    pub(super) fn usage_probed(&mut self, key: &str, result: Result<UsageReport, String>) {
+        let started = self.usage.reading.remove(key);
+        let running = self
             .usage
             .accounts
-            .iter_mut()
-            .find(|e| e.usage.account == id)
-        else {
+            .iter()
+            .any(|e| e.stable == key && self.usage_agent_running(&e.account));
+        let now = self.wall_ms();
+        let Some(entry) = self.usage.accounts.iter_mut().find(|e| e.stable == key) else {
             return;
         };
-        entry.probing = false;
+        // A running agent reports its own, fresher numbers, and so may one that
+        // ran while this read was out: the read is stale, not the numbers.
+        let newer = started.is_some_and(|at| {
+            entry.usage.updated_at > 0 && (entry.usage.updated_at + 1) * 1000 > at
+        });
+        if running || newer {
+            return;
+        }
         match result {
             Ok(report) if !report.windows.is_empty() => {
                 // Free resets are not taken over: only a running agent can
@@ -1015,6 +1056,39 @@ mod tests {
         log(h, "usage_request").len()
     }
 
+    /// What the file keeps the account of the preset `provider` under.
+    fn key(server: &Server, provider: &str) -> String {
+        server
+            .usage
+            .accounts
+            .iter()
+            .find(|e| e.account.provider == provider)
+            .unwrap()
+            .stable
+            .clone()
+    }
+
+    fn entry<'a>(h: &'a mut Harness, key: &str) -> &'a mut Entry {
+        h.server
+            .usage
+            .accounts
+            .iter_mut()
+            .find(|e| e.stable == key)
+            .unwrap()
+    }
+
+    fn report(used: u8) -> UsageReport {
+        UsageReport {
+            windows: vec![UsageWindow {
+                kind: "five_hour".into(),
+                used,
+                resets_at: None,
+            }],
+            whole: true,
+            resets: None,
+        }
+    }
+
     fn quiet(h: &mut Harness) {
         let start = std::time::Instant::now();
         h.pump("quiet", |_| start.elapsed().as_millis() > 700);
@@ -1124,7 +1198,7 @@ mod tests {
         });
         let known = usage(&h.server, "claude").unwrap();
         h.server
-            .usage_probed(&known.account, Err("it timed out".into()));
+            .usage_probed(&key(&h.server, "claude"), Err("it timed out".into()));
         let after = usage(&h.server, "claude").unwrap();
         assert_eq!(
             (&after.windows, after.updated_at),
@@ -1137,7 +1211,7 @@ mod tests {
         // A later good read clears it.
         h.server.clock = Some(known.updated_at * 1000 + 600_000);
         h.server
-            .usage_probed(&known.account, Ok(Default::default()));
+            .usage_probed(&key(&h.server, "claude"), Ok(Default::default()));
         assert!(
             usage(&h.server, "claude")
                 .unwrap()
@@ -1149,7 +1223,7 @@ mod tests {
             super::super::agent::usage::claude_report(&serde_json::json!({"rate_limits": {
             "five_hour": {"utilization": 9, "resets_at": "2026-01-01T16:00:00+00:00"}}}))
             .unwrap();
-        h.server.usage_probed(&known.account, Ok(report));
+        h.server.usage_probed(&key(&h.server, "claude"), Ok(report));
         let fresh = usage(&h.server, "claude").unwrap();
         assert!(fresh.note.is_none() && fresh.windows[0].used == 9);
         assert!(fresh.updated_at > known.updated_at);
@@ -1207,6 +1281,94 @@ mod tests {
         h.server.usage = UsageBook::open(junk);
         h.server.usage_due();
         assert_eq!(rows(&h.server).len(), 2);
+    }
+
+    #[test]
+    fn a_read_that_ends_after_an_agent_took_over_is_dropped() {
+        let mut h = Harness::new("usage-probe-stale");
+        h.server.usage_due();
+        let claude = key(&h.server, "claude");
+        // A read of claude goes out, then an agent starts and reports.
+        let started = h.server.wall_ms();
+        h.server.usage.reading.insert(claude.clone(), started);
+        h.new_agent();
+        h.pump("the agent's report", |s| {
+            usage(s, "claude").is_some_and(|u| !u.windows.is_empty())
+        });
+        let agent = usage(&h.server, "claude").unwrap();
+        h.server.usage_probed(&claude, Ok(report(99)));
+        let after = usage(&h.server, "claude").unwrap();
+        assert_eq!(
+            (&after.windows, after.updated_at),
+            (&agent.windows, agent.updated_at)
+        );
+        assert!(h.server.usage.reading.is_empty(), "the read is over");
+
+        // Numbers newer than the read's start also win, with no agent running.
+        let codex = key(&h.server, "codex");
+        let numbers = &mut entry(&mut h, &codex).usage;
+        numbers.windows = report(7).windows;
+        numbers.updated_at = 2_000;
+        h.server.usage.reading.insert(codex.clone(), 1_000_000);
+        h.server.usage_probed(&codex, Ok(report(99)));
+        assert_eq!(usage(&h.server, "codex").unwrap().windows[0].used, 7);
+        // A read that started after those numbers replaces them.
+        h.server.usage.reading.insert(codex.clone(), 5_000_000);
+        h.server.usage_probed(&codex, Ok(report(99)));
+        assert_eq!(usage(&h.server, "codex").unwrap().windows[0].used, 99);
+    }
+
+    #[test]
+    fn a_read_still_counts_when_its_row_comes_and_goes() {
+        let mut h = Harness::new("usage-probe-cap");
+        h.server.usage_due();
+        h.server.usage_refresh();
+        assert_eq!(h.server.usage.reading.len(), 2, "both accounts are out");
+        // A preset edit takes both rows away and puts them back mid-read.
+        for name in ["fake-agent", "fake-codex"] {
+            preset(&mut h, name).disabled = true;
+        }
+        h.server.usage_due();
+        assert!(rows(&h.server).is_empty());
+        for name in ["fake-agent", "fake-codex"] {
+            preset(&mut h, name).disabled = false;
+        }
+        h.server.usage_due();
+        assert_eq!(rows(&h.server).len(), 2);
+        h.server.usage_refresh();
+        assert_eq!(h.server.usage.reading.len(), 2, "no third read");
+        h.pump("both answers", |s| rows(s).iter().all(|u| u.updated_at > 0));
+        assert!(h.server.usage.reading.is_empty());
+        // The new rows kept the five minutes of the old ones.
+        h.server.usage_refresh();
+        quiet(&mut h);
+        assert_eq!(reads(&h), 1);
+    }
+
+    #[test]
+    fn an_account_outside_every_preset_keeps_its_numbers() {
+        let mut h = Harness::new("usage-unlisted");
+        h.server.usage_due();
+        let account = Account {
+            provider: "claude".into(),
+            program: vec!["/elsewhere/claude".into()],
+            env: vec![],
+        };
+        let source = Source {
+            pane: 1000,
+            generation: 1,
+        };
+        h.server
+            .usage_report(account, "x".into(), source, report(33));
+        h.server.usage_due();
+        h.server.usage_refresh();
+        let rows = rows(&h.server);
+        assert_eq!(rows.len(), 3);
+        assert!(rows.iter().any(|u| u.windows == report(33).windows));
+        // A preset's row, in contrast, goes with its preset.
+        preset(&mut h, "fake-codex").disabled = true;
+        h.server.usage_due();
+        assert_eq!(self::rows(&h.server).len(), 2);
     }
 
     #[test]
