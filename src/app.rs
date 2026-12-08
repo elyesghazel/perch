@@ -234,6 +234,9 @@ pub enum WsState {
 pub struct App {
     send: Box<dyn Fn(ClientMsg)>,
     pub cfg: Config,
+    /// Settings changed in this TUI since its last save (#173): a save
+    /// writes only these, so changes made elsewhere meanwhile are kept.
+    changed_settings: std::collections::BTreeSet<String>,
     pub views: HashMap<PaneId, PaneView>,
     pub workspaces: Vec<WorkspaceMeta>,
     rev: u64,
@@ -301,6 +304,7 @@ pub struct App {
 impl App {
     pub fn new(cfg: Config, send: impl Fn(ClientMsg) + 'static) -> App {
         let mut app = App {
+            changed_settings: Default::default(),
             send: Box::new(send),
             pal: Palette::from(&cfg.theme),
             appearance: None,
@@ -1736,8 +1740,11 @@ impl App {
             }
             KeyCode::Char('s') | KeyCode::Char('w') => {
                 let path = crate::config::config_path();
-                match self.cfg.save_client_settings(&path) {
-                    Ok(()) => self.flash(format!("saved {}", shorten_path(&path)), false),
+                match self.cfg.save_client_settings(&path, &self.changed_settings) {
+                    Ok(()) => {
+                        self.changed_settings.clear();
+                        self.flash(format!("saved {}", shorten_path(&path)), false);
+                    }
                     Err(e) => self.flash(format!("save failed: {e:#}"), true),
                 }
                 Overlay::Settings {
@@ -1774,6 +1781,7 @@ impl App {
 
     /// A setting changed live.
     fn applied(&mut self, key: &str) {
+        self.changed_settings.insert(key.to_string());
         if key.starts_with("agents.")
             || key.starts_with("rings.")
             || matches!(
@@ -1787,6 +1795,7 @@ impl App {
         {
             (self.send)(ClientMsg::ConfigSet {
                 cfg: Box::new(self.cfg.clone()),
+                keys: Some(vec![key.to_string()]),
             });
         }
         self.pal = Palette::for_appearance(&self.cfg.theme, self.pal.depth, self.appearance);

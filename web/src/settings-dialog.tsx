@@ -9,6 +9,7 @@ import { nativeContextMenu, setNativeContextMenu } from "./context-menu";
 import type { Appearance } from "./appearance";
 import { AppearanceSettings } from "./appearance-settings";
 import { CodeStyleSettings } from "./code-style-settings";
+import { AGENT_GROUPS, DaemonGroups, DICTATION_FIELDS, GENERAL_GROUPS, NOTIFY_FIELDS } from "./daemon-sections";
 import { DictationSettings } from "./dictate-settings";
 import { Icon } from "./icons";
 import type { Binding, Host } from "./keymap";
@@ -62,7 +63,9 @@ interface SettingsProps {
 
 const sections = [
   { id: "appearance", name: "Appearance", icon: "sliders" },
+  { id: "general", name: "General", icon: "frame" },
   { id: "providers", name: "Providers", icon: "users" },
+  { id: "agents", name: "Agents", icon: "brain" },
   { id: "profiles", name: "Profiles", icon: "users" },
   { id: "mcp", name: "MCP and skills", icon: "link" },
   { id: "dictation", name: "Dictation", icon: "mic" },
@@ -341,6 +344,10 @@ export function Settings({
                   </SettingRow>
                 </SettingsGroup>
               </section>
+              <section data-sec="general" data-title="General">
+                {head("general")}
+                <DaemonGroups request={ask} live={live} groups={GENERAL_GROUPS} />
+              </section>
               <section data-sec="providers" data-title="Providers">
                 {head("providers")}
                 <ProvidersSettings request={ask} live={live} onSignIn={onSignIn} />
@@ -350,6 +357,10 @@ export function Settings({
                   onSave={onDefaultMode}
                 />
                 <SmallModelSettings request={ask} live={live} />
+              </section>
+              <section data-sec="agents" data-title="Agents">
+                {head("agents")}
+                <DaemonGroups request={ask} live={live} groups={AGENT_GROUPS} />
               </section>
               <section data-sec="profiles" data-title="Profiles">
                 {head("profiles")}
@@ -363,6 +374,7 @@ export function Settings({
               </section>
               <section data-sec="dictation" data-title="Dictation">
                 {head("dictation")}
+                <DaemonGroups request={ask} live={live} groups={[{ title: "On this machine", fields: DICTATION_FIELDS }]} />
                 <DictationSettings env={env} live={live} request={ask} />
               </section>
               <section data-sec="memory" data-title="Memory">
@@ -376,6 +388,7 @@ export function Settings({
               <section data-sec="notifications" data-title="Notifications">
                 {head("notifications")}
                 <NotifyKindsSettings request={ask} live={live} />
+                <DaemonGroups request={ask} live={live} groups={[{ title: "Command", fields: NOTIFY_FIELDS }]} />
                 <SettingsGroup title="Where they arrive">
                   <SettingRow label="Web Push and ntfy" help="reach a phone while perch is closed">
                     <Button onClick={() => onSetup("Notifications")}>Set up</Button>

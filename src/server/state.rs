@@ -1,4 +1,4 @@
-use std::collections::HashMap;
+use std::collections::{BTreeMap, HashMap};
 use std::io;
 use std::os::unix::process::CommandExt;
 use std::path::PathBuf;
@@ -130,6 +130,9 @@ pub(super) struct Server {
     pub(super) rooms: std::collections::HashMap<String, u8>,
     /// The config.toml setup writes (#35).
     pub(super) config_file: PathBuf,
+    /// Keys that apply at start, with their value on disk before the first
+    /// change from the app (#173): a key whose value differs waits for a restart.
+    pub(super) settings_at_start: BTreeMap<&'static str, serde_json::Value>,
     /// Web Push subscriptions and the sender for them and ntfy (#35).
     pub(super) push: super::push::Push,
 }
@@ -227,6 +230,7 @@ impl Server {
             profile_dir: crate::config::config_dir().join("profiles"),
             rooms: Default::default(),
             config_file,
+            settings_at_start: Default::default(),
             push: Default::default(),
         }
     }
@@ -1112,6 +1116,36 @@ impl Server {
             appearance: self.appearance.current,
             default_modes: self.mode_defaults.saved(),
         }
+    }
+
+    /// `config_set` naming the keys the client changed (#173): only those are
+    /// taken, so a client's copy loaded before a change from the app's
+    /// Settings doesn't undo it. Without keys (an older client), as before.
+    pub fn config_set_keys(&mut self, client: ClientId, cfg: Config, keys: Option<Vec<String>>) {
+        let Some(keys) = keys else {
+            return self.config_set(client, cfg);
+        };
+        if self.client_in_pane(client) {
+            self.send_to(
+                client,
+                ServerMsg::Error {
+                    message: IN_PANE.into(),
+                },
+            );
+            return;
+        }
+        for key in &keys {
+            if let Err(error) = self.cfg.copy_key(&cfg, key) {
+                self.send_to(
+                    client,
+                    ServerMsg::Error {
+                        message: format!("{error:#}"),
+                    },
+                );
+            }
+        }
+        self.apply_continue_at();
+        self.publish_state();
     }
 
     /// `config_set` from a client. Presets decide what agents run, so a

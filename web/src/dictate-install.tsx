@@ -216,7 +216,7 @@ export function DictationInstall({
               </Button>
             </div>
           )}
-          {!setup.enabled && <p className="muted small">Dictation is turned off in the server's config.toml.</p>}
+          {!setup.enabled && <p className="muted small">Dictation is turned off on this machine: turn it on above, then restart perch.</p>}
         </>
       )}
       {plan && !running && (

@@ -416,6 +416,10 @@ pub enum ClientMsg {
     },
     ConfigSet {
         cfg: Box<Config>,
+        /// The keys this client changed (#173): only these are taken. An
+        /// older client sends none, and the whole live part is taken.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        keys: Option<Vec<String>>,
     },
     /// Structured events of agent panes, from after each cursor on.
     AgentSubscribe {

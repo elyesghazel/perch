@@ -9,12 +9,23 @@ type Ask = (req: Request) => Promise<ReplyResult>;
 
 export type SettingValue = string | number | boolean | string[] | null;
 
+export type Field = { key: string; label: string; help?: string } & (
+  | { kind: "bool" }
+  | { kind: "int"; min: number; max: number }
+  | { kind: "text"; placeholder?: string; mono?: boolean }
+  /** Comma-separated items. */
+  | { kind: "list"; placeholder?: string }
+  | { kind: "preset"; agent?: boolean }
+);
+
 export interface DaemonSettings {
   values: Record<string, SettingValue>;
   /** Keys changed on disk that wait for a restart of the daemon. */
   restart: string[];
   /** Enabled presets, for preset pickers. */
   presets: string[];
+  /** Enabled presets that start an agent. */
+  agentPresets: string[];
   /** What keeps the small model from working, if anything. */
   small_model_problem: string | null;
   /** The last change moved the small model to another endpoint, so its key was dropped. */
@@ -24,7 +35,7 @@ export interface DaemonSettings {
 /** The reply to `settings` or `settings_set`, or why there is none. */
 export function readSettings(result: ReplyResult): DaemonSettings | { error: string } {
   if ("Err" in result) return { error: result.Err };
-  const body = result.Ok as Partial<DaemonSettings> & { ok?: boolean; error?: string; key_dropped?: boolean } | null;
+  const body = result.Ok as Partial<DaemonSettings> & { ok?: boolean; error?: string; key_dropped?: boolean; agent_presets?: string[] } | null;
   if (body?.ok !== true) return { error: body?.error ?? "perch did not answer" };
   if (!body.values || typeof body.values !== "object") {
     return { error: "Update the daemon to change these settings here." };
@@ -33,6 +44,7 @@ export function readSettings(result: ReplyResult): DaemonSettings | { error: str
     values: body.values,
     restart: Array.isArray(body.restart) ? body.restart : [],
     presets: Array.isArray(body.presets) ? body.presets : [],
+    agentPresets: Array.isArray(body.agent_presets) ? body.agent_presets : [],
     small_model_problem: typeof body.small_model_problem === "string" ? body.small_model_problem : null,
     keyDropped: body.key_dropped === true,
   };
@@ -78,4 +90,21 @@ export function useDaemonSettings(request: Ask, live: boolean) {
     return true;
   }, [request]);
   return { settings, error, busy, save };
+}
+
+/** How a saved value reads in a text field. */
+export function shown(value: SettingValue | undefined): string {
+  if (value === null || value === undefined) return "";
+  return Array.isArray(value) ? value.join(", ") : String(value);
+}
+
+/** What a text field holds as the value to save; `undefined` when it isn't one. */
+export function parsed(field: Field, text: string | null): SettingValue | undefined {
+  if (text === null) return null;
+  if (field.kind === "int") {
+    const n = Number(text);
+    return Number.isInteger(n) && n >= field.min && n <= field.max ? n : undefined;
+  }
+  if (field.kind === "list") return text.split(",").map((item) => item.trim()).filter(Boolean);
+  return text;
 }

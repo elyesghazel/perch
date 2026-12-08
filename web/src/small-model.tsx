@@ -1,5 +1,6 @@
 import { useEffect, useId, useState } from "react";
-import { type SettingValue, textChange, useDaemonSettings } from "./daemon-settings";
+import { TextSetting } from "./daemon-fields";
+import { type SettingValue, useDaemonSettings } from "./daemon-settings";
 import type { ReplyResult, Request, SmallModelTask } from "./protocol";
 import { Button, Input, RowStatus, Select, SettingRow, SettingsGroup, SwitchRow } from "./ui";
 
@@ -51,40 +52,6 @@ const RESPONDED = "The model responded.";
 
 const PROVIDERS = ["anthropic", "openai", "openrouter", "compatible"] as const;
 type Provider = (typeof PROVIDERS)[number];
-
-/** One line of text that saves when it is left or on Enter. */
-function TextSetting({ id, value, saved, placeholder, disabled, mono, onChange, onSave }: {
-  id: string;
-  value: string;
-  saved: SettingValue;
-  placeholder?: string;
-  disabled: boolean;
-  mono?: boolean;
-  onChange(value: string): void;
-  onSave(value: string | null): void;
-}) {
-  const change = textChange(value, saved);
-  return (
-    <Input
-      id={id}
-      className={mono ? "mono" : undefined}
-      value={value}
-      placeholder={placeholder}
-      disabled={disabled}
-      spellCheck={false}
-      autoComplete="off"
-      data-unsaved={change === undefined ? undefined : ""}
-      onChange={(e) => onChange(e.target.value)}
-      onKeyDown={(e) => {
-        if (e.key === "Enter") e.currentTarget.blur();
-      }}
-      onBlur={() => {
-        // Leaving a field keeps it; switching to another window doesn't.
-        if (change !== undefined && document.hasFocus()) onSave(change);
-      }}
-    />
-  );
-}
 
 export function SmallModelSettings({ request, live }: { request: Ask; live: boolean }) {
   const { settings, error, busy, save } = useDaemonSettings(request, live);

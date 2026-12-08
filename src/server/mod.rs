@@ -570,7 +570,7 @@ fn run(
                         server.answer(req, worktree::Reply::Req(id, request));
                     }
                 }
-                ClientMsg::ConfigSet { cfg } => server.config_set(id, *cfg),
+                ClientMsg::ConfigSet { cfg, keys } => server.config_set_keys(id, *cfg, keys),
                 ClientMsg::AgentSubscribe { panes } => server.agent_subscribe(id, panes),
                 ClientMsg::AgentUnsubscribe { panes } => server.agent_unsubscribe(id, panes),
                 ClientMsg::ScheduleSubscribe => server.schedule_subscribe(id),
