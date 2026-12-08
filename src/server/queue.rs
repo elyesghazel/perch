@@ -97,7 +97,7 @@ impl Server {
                     agent.queue_held = false;
                     self.room_stop(pane);
                     self.queue_saved(pane);
-                    self.agent_emit(pane, vec![event]);
+                    self.agent_emit(pane, event.into_iter().collect());
                     self.publish_state();
                     return Ok(());
                 }

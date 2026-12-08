@@ -933,7 +933,9 @@ impl AgentPane {
     /// `turn/steer`. Other providers can't, and the message stays queued.
     /// The user queued it, so the room replies the agent has not seen go
     /// along (#161).
-    pub fn steer(&mut self, item: &crate::proto::QueuedPrompt) -> Result<Value, String> {
+    /// The `user` event to write, or None when it comes with the provider's
+    /// answer.
+    pub fn steer(&mut self, item: &crate::proto::QueuedPrompt) -> Result<Option<Value>, String> {
         let text = item.text.trim_end();
         if text.trim().is_empty() {
             return Err("empty prompt".into());
@@ -949,25 +951,34 @@ impl AgentPane {
             Some(a) => format!("{}{text}", a.block),
             None => text.to_string(),
         };
+        let event = json!({"kind": "user", "text": text, "steer": true});
         match self.spec.provider.as_str() {
-            // Codex answers later: a refusal puts these replies back.
+            // Codex answers later: the event is written once it takes the
+            // message (#164), and a refusal puts these replies back.
             "codex" => {
                 let taken = match attached {
                     Some(_) => self.unseen.clone(),
                     None => Default::default(),
                 };
-                self.codex_steer(item, &sent, taken)?;
+                let mut event = event;
+                if let Some(attached) = &attached {
+                    event["room_replies"] = attached.count.into();
+                }
+                self.codex_steer(item, &sent, taken, event)?;
+                if attached.is_some() {
+                    self.unseen = Default::default();
+                }
+                Ok(None)
             }
-            "claude" => self.send(&json!({
-                "type": "user",
-                "message": {"role": "user", "content": sent},
-            }))?,
-            other => return Err(format!("{other} can't take a message during a turn")),
+            "claude" => {
+                self.send(&json!({
+                    "type": "user",
+                    "message": {"role": "user", "content": sent},
+                }))?;
+                Ok(Some(self.sent_user_event(event, attached)))
+            }
+            other => Err(format!("{other} can't take a message during a turn")),
         }
-        Ok(self.sent_user_event(
-            json!({"kind": "user", "text": text, "steer": true}),
-            attached,
-        ))
     }
 
     /// Claude: ask for the context report, which says where it compacts on
