@@ -366,3 +366,122 @@ fn panes_and_view_devices_cannot_switch_models() {
     assert!(Scope::View.check(access(&message)).is_err());
     assert!(Scope::Full.check(access(&message)).is_ok());
 }
+
+fn catalog(h: &mut Harness, preset: &str) -> Value {
+    let reply = h.server.request(crate::proto::Request::Presets);
+    reply["presets"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|p| p["name"] == preset)
+        .unwrap_or_else(|| panic!("no preset {preset} in {reply}"))
+        .clone()
+}
+
+#[test]
+fn pickers_get_claudes_own_model_names_once_it_reported_them() {
+    let mut h = Harness::new("model-names-claude");
+    h.attach(8);
+    // Nothing reported yet: the fallback table, marked as such.
+    let before = catalog(&mut h, "fake-agent");
+    assert_eq!(before["catalog"]["source"], "fallback");
+    assert_eq!(before["catalog"]["models"][1]["name"], "Opus 5.5");
+    h.server
+        .command(8, new_claude(&h, Some("opus"), None))
+        .unwrap();
+    let pane = *h.server.panes.keys().max().unwrap();
+    h.pump("models", |s| {
+        s.panes[&pane]
+            .agent
+            .as_ref()
+            .unwrap()
+            .reported_models
+            .is_some()
+    });
+    // The alias picked, named with the version Claude reported for it (the
+    // fallback table would say only "Opus").
+    let meta = h.server.panes[&pane].agent.as_ref().unwrap().meta();
+    assert_eq!(meta.model_name.as_deref(), Some("Opus 5.5"));
+    assert_eq!(meta.preset.as_deref(), Some("fake-agent"));
+    // The report outlives the pane.
+    h.server.command(8, Command::Close { pane }).unwrap();
+    let after = catalog(&mut h, "fake-agent");
+    assert_eq!(after["catalog"]["source"], "reported");
+    let models = after["catalog"]["models"].as_array().unwrap();
+    let ids: Vec<_> = models.iter().map(|m| m["id"].as_str().unwrap()).collect();
+    assert_eq!(ids, ["opus", "sonnet", "haiku", "claude-opus-5"]);
+    assert_eq!(models[0]["name"], "Opus 5.5");
+    assert_eq!(models[0]["resolved"], "claude-opus-5-5");
+    assert_eq!(models[0]["default"], true);
+    assert_eq!(
+        models[2]["efforts"],
+        serde_json::json!(["low", "medium", "high"])
+    );
+    assert_eq!(models[3]["more"], true);
+}
+
+#[test]
+fn reported_models_survive_a_restart() {
+    let mut h = Harness::with_store("model-names-restart");
+    h.attach(8);
+    h.server.command(8, new_claude(&h, None, None)).unwrap();
+    let pane = *h.server.panes.keys().max().unwrap();
+    h.pump("models", |s| {
+        s.panes[&pane]
+            .agent
+            .as_ref()
+            .unwrap()
+            .reported_models
+            .is_some()
+    });
+    let mut h = h.restart();
+    h.attach(8);
+    // A fresh daemon names the account's default before any agent runs.
+    let entry = catalog(&mut h, "fake-agent");
+    assert_eq!(entry["catalog"]["source"], "reported");
+    assert_eq!(entry["catalog"]["models"][0]["name"], "Opus 5.5");
+    assert_eq!(entry["catalog"]["models"][0]["default"], true);
+}
+
+#[test]
+fn codex_lists_its_visible_models() {
+    let mut h = Harness::new("model-names-codex");
+    h.attach(8);
+    let pane = h.new_codex(Some("hello"));
+    h.pump("models", |s| {
+        s.panes[&pane]
+            .agent
+            .as_ref()
+            .unwrap()
+            .reported_models
+            .is_some()
+    });
+    let entry = catalog(&mut h, "fake-codex");
+    let models = entry["catalog"]["models"].as_array().unwrap();
+    assert_eq!(models.len(), 1);
+    assert_eq!(models[0]["name"], "GPT-6.2-Sol");
+    assert_eq!(models[0]["efforts"], serde_json::json!(["low", "high"]));
+    let meta = h.server.panes[&pane].agent.as_ref().unwrap().meta();
+    assert_eq!(meta.model_name, None, "the fake reports no running model");
+}
+
+#[test]
+fn a_provider_colour_is_checked_and_reaches_the_picker() {
+    let mut h = Harness::new("model-colour");
+    let set = |h: &mut Harness, color: &str| {
+        h.server.request(crate::proto::Request::ProviderSet {
+            preset: "fake-agent".into(),
+            change: crate::proto::ProviderChange {
+                color: Some(color.into()),
+                ..Default::default()
+            },
+        })
+    };
+    assert_eq!(set(&mut h, "#3b82f6")["ok"], true);
+    assert_eq!(catalog(&mut h, "fake-agent")["color"], "#3b82f6");
+    for bad in ["red", "#12345", "#1234567", "url(x)", "#zzzzzz"] {
+        assert_eq!(set(&mut h, bad)["ok"], false, "{bad}");
+    }
+    assert_eq!(set(&mut h, "")["ok"], true);
+    assert!(catalog(&mut h, "fake-agent")["color"].is_null());
+}

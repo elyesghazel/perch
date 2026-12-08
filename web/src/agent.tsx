@@ -36,7 +36,7 @@ import type { SlashCommand } from "./completions";
 import { RoomAsk, type RoomHost, RoomReply, RoomStatus } from "./rooms";
 import { BYPASS, ModePicker, modeLabel, modeNote, nextSafeMode } from "./modes";
 import { ModelPicker } from "./model-picker";
-import { type ModelChoice, choiceLabel, rememberChoice } from "./model-choice";
+import { type Account, type ModelChoice, choiceLabel, rememberChoice } from "./model-choice";
 import type { AgentDecision, AgentEvent, AgentLimit, MemoryAction, PaneId, PaneMeta, PendingPermission, QueueAction, ReplyResult, ThreadAction } from "./protocol";
 import { QueueCards } from "./queue-cards";
 import { composerQueues } from "./queue";
@@ -201,6 +201,10 @@ export class AgentLogs {
 }
 
 export interface AgentHost {
+  /** Provider accounts and their models, for the model chip (#174). */
+  accounts?: Account[];
+  /** Ask the daemon again for the accounts' models. */
+  refreshModels?(): void;
   logs: AgentLogs;
   live: boolean;
   /** The daemon takes uploads and serves downloads (`/files/<pane>`). */
@@ -250,6 +254,13 @@ export interface AgentHost {
   findFiles?: (pane: PaneId, query: string) => Promise<string[] | null>;
   /** The machine the daemon runs on, as shown to people. */
   machine?: string;
+}
+
+/** The account a thread runs on, alone: its provider can't change there. */
+function threadAccounts(accounts: Account[], provider: string, preset: string | undefined): Account[] {
+  const own =
+    accounts.find((a) => a.provider === provider && a.preset === preset) ?? accounts.find((a) => a.provider === provider);
+  return own ? [own] : [];
 }
 
 /** A provider's name for people. */
@@ -1189,8 +1200,13 @@ export function ChatView({
           onPick={(mode, confirm) => host.setMode(pane, mode, confirm)}
         />
         <ModelPicker
+          accounts={threadAccounts(host.accounts ?? [], agent.provider, agent.preset)}
+          preset={agent.preset ?? null}
           provider={agent.provider}
           choice={{ model: agent.picked_model ?? null, effort: agent.effort ?? null }}
+          named={agent.model_name ?? null}
+          running={agent.model ?? null}
+          onOpen={host.refreshModels}
           disabled={!host.live}
           onPick={async (choice) => {
             const error = await host.setModel(pane, choice);

@@ -601,9 +601,11 @@ fn draw_agent_pane(f: &mut Frame, app: &App, p: &PaneView, rect: Rect) {
     while cl.len() < draft_h as usize {
         cl.push(Line::from(bar.clone()));
     }
+    // The model's own name where perch knows it (#174), else its id.
     let model = meta
-        .picked_model
+        .model_name
         .as_deref()
+        .or(meta.picked_model.as_deref())
         .or(meta.model.as_deref())
         .map(chat_clean)
         .unwrap_or_else(|| "default model".into());
@@ -868,7 +870,8 @@ fn draw_home(f: &mut Frame, app: &App, area: Rect) {
                 chat::provider_name(&h.provider),
                 h.model
                     .as_deref()
-                    .map(chat_clean)
+                    .map(|id| crate::models::name_of(&h.provider, id, &[])
+                        .unwrap_or_else(|| chat_clean(id)))
                     .unwrap_or_else(|| "default model".into())
             ),
             Style::default().fg(if h.field == 2 { pal.text } else { pal.text2 }),

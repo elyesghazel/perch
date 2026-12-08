@@ -781,6 +781,11 @@ impl Server {
     /// again right away with `--resume`, the others on their next prompt.
     pub fn restore_agents(&mut self, mut store: store::Store) {
         let agents = store.open_agents();
+        self.model_reports = store
+            .model_reports()
+            .into_iter()
+            .filter_map(|(preset, body)| Some((preset, serde_json::from_str(&body).ok()?)))
+            .collect();
         self.store = Some(store);
         self.load_watchers();
         for stored in agents {
@@ -1716,6 +1721,7 @@ impl Server {
             return;
         }
         let before = (agent.busy, agent.pending.len(), agent.session_id.clone());
+        let had_models = agent.reported_models.is_some();
         let queued = agent.queue.len();
         let meters = agent.meters.clone();
         let plan = agent.plan.clone();
@@ -1744,6 +1750,13 @@ impl Server {
                 events
             }
         };
+        // The provider's models (#174), kept for pickers after the pane goes.
+        let reported = match &agent.reported_models {
+            Some(models) if !had_models && !agent.preset.is_empty() => {
+                Some((agent.preset.clone(), models.clone()))
+            }
+            _ => None,
+        };
         let new_fork =
             agent.codex_fork.is_some() && before.2.is_none() && agent.session_id.is_some();
         let mut replacement = None;
@@ -1758,6 +1771,18 @@ impl Server {
             agent.codex_fork_saved(saved, &mut events);
             if saved {
                 replacement = agent.fork_replacement.take();
+            }
+        }
+        if let Some((preset, models)) = reported {
+            // Kept so a fresh home composer names the default after a
+            // restart; written only when the list changed.
+            if self.model_reports.get(&preset) != Some(&models) {
+                if let (Some(store), Ok(body)) =
+                    (self.store.as_mut(), serde_json::to_string(&models))
+                {
+                    store.save_model_report(&preset, &body);
+                }
+                self.model_reports.insert(preset, models);
             }
         }
         let agent = self.agent_mut(pane).unwrap();

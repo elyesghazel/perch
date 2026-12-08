@@ -19,6 +19,7 @@ import { usageRows } from "./usage";
 import { desktopNotify } from "./tray";
 import { ringOptions } from "./notify-kinds";
 import { useTray } from "./use-tray";
+import { accountsOf } from "./model-choice";
 import { type Dismissal, activity, activityLabel, buildTree, panesWithHelperUsage, dismissal, inboxItems, moreUrgent, workspaceOf } from "./model";
 import { Overview } from "./overview";
 import { type ScheduleActions, Schedules } from "./schedules";
@@ -328,6 +329,10 @@ function Session({ name, openHome, systemLight, onRetry, onPaired }: SessionProp
   // The chat pane whose folder is being turned into a workspace (#111).
   const [movingChat, setMovingChat] = useState<PaneId | null>(null);
   const [presets, setPresets] = useState<Presets | null>(null);
+  // Provider accounts and their models for the model pickers (#174); asked
+  // for again whenever a picker opens.
+  const accounts = useMemo(() => accountsOf(presets), [presets]);
+  const refreshModels = useCallback(() => setPresetsRev((n) => n + 1), []);
   const [pendingOpen, setPendingOpen] = useState<PaneId | null>(null);
   const expectSpawn = useRef(false);
   // Bumped by an explicit pick (palette, inbox, overview): focus that pane.
@@ -972,6 +977,8 @@ function Session({ name, openHome, systemLight, onRetry, onPaired }: SessionProp
 
   const agents: AgentHost = useMemo(
     () => ({
+      accounts,
+      refreshModels,
       logs: agentLogs,
       live,
       files,
@@ -1054,7 +1061,7 @@ function Session({ name, openHome, systemLight, onRetry, onPaired }: SessionProp
         : undefined,
       machine,
     }),
-    [agentLogs, live, files, command, request, continueIn, openPane, threads, restore, features, machine],
+    [agentLogs, live, files, command, request, continueIn, openPane, threads, restore, features, machine, accounts, refreshModels],
   );
 
   const host: PaneHost = useMemo(
@@ -1175,6 +1182,7 @@ function Session({ name, openHome, systemLight, onRetry, onPaired }: SessionProp
     const result = await command({
       op: "new_agent",
       provider: start.provider,
+      preset: start.preset,
       cwd: start.cwd ?? undefined,
       // No folder (#111): the daemon makes an empty chat folder.
       chat: start.chat ? {} : undefined,
@@ -2337,6 +2345,8 @@ function Session({ name, openHome, systemLight, onRetry, onPaired }: SessionProp
               noFolder={features.includes("chats")}
               commands={homeCommands}
               defaultModes={defaultModes}
+              accounts={accounts}
+              onRefreshModels={refreshModels}
             />
           }
           inbox={inbox}
@@ -2549,6 +2559,8 @@ function Session({ name, openHome, systemLight, onRetry, onPaired }: SessionProp
                 noFolder={features.includes("chats")}
                 commands={homeCommands}
                 defaultModes={defaultModes}
+                accounts={accounts}
+                onRefreshModels={refreshModels}
               />
             )}
           </section>

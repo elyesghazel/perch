@@ -3,9 +3,11 @@
 // step, and edits the preset in the daemon's config.toml. Environment values
 // are write-only: the daemon only ever sends their names back.
 
-import { useCallback, useEffect, useState } from "react";
+import { type CSSProperties, useCallback, useEffect, useState } from "react";
 
-import { Icon, ProviderMark } from "./icons";
+import { Icon } from "./icons";
+import { COLOR } from "./model-choice";
+import { AccountMark } from "./model-picker";
 import { SuggestedProviders } from "./provider-install";
 import type {
   ProviderCard,
@@ -13,7 +15,20 @@ import type {
   ReplyResult,
   Request,
 } from "./protocol";
-import { Button, IconButton, Input, RowStatus, Skeleton, Toggle } from "./ui";
+import { Button, IconButton, Input, Pressable, RowStatus, Skeleton, Toggle } from "./ui";
+
+/** Colours an account can take in the model picker (#174): distinct from
+ * each other in light and dark, none of them a provider's own. */
+const COLORS: { color: string; name: string }[] = [
+  { color: "#e5484d", name: "red" },
+  { color: "#f76b15", name: "orange" },
+  { color: "#e2a336", name: "amber" },
+  { color: "#46a758", name: "green" },
+  { color: "#12a594", name: "teal" },
+  { color: "#0090ff", name: "blue" },
+  { color: "#8e4ec6", name: "purple" },
+  { color: "#d6409f", name: "pink" },
+];
 
 type Ask = (req: Request) => Promise<ReplyResult>;
 
@@ -179,10 +194,11 @@ function Card({
   };
   const s = status(card);
   const id = `prov-${card.preset}`;
+  const color = typeof card.color === "string" && COLOR.test(card.color) ? card.color.toLowerCase() : null;
   return (
     <section className="prov-card" aria-labelledby={id} data-row="">
       <div className="prov-head">
-        <ProviderMark provider={card.provider} />
+        <AccountMark provider={card.provider} color={color} />
         <span className="prov-title">
           <b id={id}>{card.preset}</b>
           <span className="faint">
@@ -219,6 +235,29 @@ function Card({
         </label>
       </div>
       {s.next && <p className="muted small">{s.next}</p>}
+      <div className="prov-colors" role="group" aria-label={`Colour of ${card.preset} in the model picker`}>
+        <span className="faint small">Colour in the model picker</span>
+        <Pressable
+          className="swatch none"
+          aria-pressed={color === null}
+          aria-label="No colour"
+          title="No colour"
+          disabled={busy}
+          onClick={() => void run(() => onSave(card.preset, { color: "" }))}
+        />
+        {COLORS.map((c) => (
+          <Pressable
+            key={c.color}
+            className="swatch"
+            style={{ "--sw": c.color } as CSSProperties}
+            aria-pressed={color === c.color}
+            aria-label={c.name}
+            title={c.name}
+            disabled={busy}
+            onClick={() => void run(() => onSave(card.preset, { color: c.color }))}
+          />
+        ))}
+      </div>
       <details className="prov-more">
         <summary>Details</summary>
         <form

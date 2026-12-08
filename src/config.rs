@@ -518,6 +518,16 @@ pub struct Preset {
     /// this mode and confirm setting it before perch sends the task.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub acp_delegate_mode: Option<String>,
+    /// Tells accounts of one provider apart in the model picker (#174):
+    /// `#rrggbb`, set in the Providers tab.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub color: Option<String>,
+}
+
+/// A colour a preset may carry: `#rrggbb`, nothing a stylesheet could read
+/// as anything else.
+pub fn color_ok(color: &str) -> bool {
+    color.len() == 7 && color.starts_with('#') && color[1..].bytes().all(|b| b.is_ascii_hexdigit())
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]

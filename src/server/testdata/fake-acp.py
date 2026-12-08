@@ -193,7 +193,8 @@ for line in sys.stdin:
             sessions[session] = []
             save_sessions(sessions)
             out({"id": id, "result": {"sessionId": session, "modes": modes,
-                                       "models": {"currentModelId": "fake-acp-model", "availableModels": []}}})
+                                       "models": {"currentModelId": "fake-acp-model", "availableModels": [
+                                           {"modelId": "fake-acp-model", "name": "Fake ACP Model"}]}}})
         else:
             if params.get("sessionId") not in sessions:
                 out({"id": id, "error": {"code": -32002, "message": "session not found"}})

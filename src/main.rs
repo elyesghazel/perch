@@ -27,6 +27,8 @@ mod markdown;
 #[cfg(unix)]
 mod mcp;
 #[cfg(unix)]
+mod models;
+#[cfg(unix)]
 mod pairing;
 #[cfg(unix)]
 mod proto;

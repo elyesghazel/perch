@@ -555,6 +555,8 @@ pub struct AgentPane {
     pub(super) memory: super::memory::ThreadMemory,
     /// The provider's slash commands, as it reported them (#82).
     pub commands: Vec<commands::SlashCommand>,
+    /// The models the running process reported (#174); None: not (yet).
+    pub reported_models: Option<Vec<crate::models::ModelInfo>>,
 }
 
 impl AgentPane {
@@ -610,6 +612,7 @@ impl AgentPane {
             acp_delegate_mode: None,
             links: Links::default(),
             pending_title: false,
+            reported_models: None,
             archived_from: None,
             profile: None,
             profile_meta: None,
@@ -826,8 +829,9 @@ impl AgentPane {
             lines,
         });
         self.busy = false;
-        // The new process reports its own commands.
+        // The new process reports its own commands and models.
         self.commands.clear();
+        self.reported_models = None;
         if self.spec.provider == "codex" {
             return self.codex_start();
         }
@@ -1411,6 +1415,8 @@ impl AgentPane {
                             &mut self.commands,
                             &response["response"]["commands"],
                         );
+                        self.reported_models =
+                            crate::models::from_claude(&response["response"], CLAUDE_EFFORTS);
                     }
                 } else if str_at(response, "request_id")
                     .is_some_and(|id| id.starts_with(usage::USAGE_REQUEST))
@@ -1652,6 +1658,14 @@ impl AgentPane {
         self.tail.front().map(|(id, _)| *id)
     }
 
+    /// The name of the model it runs (#174): the picked one, else the one
+    /// the agent reported, named from its own report or the fallback table.
+    fn model_name(&self) -> Option<String> {
+        let id = self.spec.model.as_deref().or(self.model.as_deref())?;
+        let reported = self.reported_models.as_deref().unwrap_or_default();
+        crate::models::name_of(&self.spec.provider, id, reported)
+    }
+
     pub fn meta(&self) -> AgentMeta {
         AgentMeta {
             profile: self.profile_meta.clone(),
@@ -1660,6 +1674,8 @@ impl AgentPane {
             provider: self.spec.provider.clone(),
             session_id: self.session_id.clone(),
             model: self.model.clone().or_else(|| self.spec.model.clone()),
+            model_name: self.model_name(),
+            preset: Some(self.preset.clone()).filter(|p| !p.is_empty()),
             picked_model: self.spec.model.clone(),
             effort: self.spec.effort.clone(),
             permission_mode: self.spec.permission_mode.clone(),

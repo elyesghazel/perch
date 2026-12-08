@@ -123,6 +123,7 @@ fn card(preset: &Preset, default: &str) -> Value {
         "model": preset.model,
         "models": preset.models,
         "permission_mode": preset.permission_mode,
+        "color": preset.color.as_deref().filter(|c| crate::config::color_ok(c)),
         "own_account": account,
     })
 }
@@ -325,6 +326,14 @@ impl Server {
             ensure!(models.iter().all(|m| model_token(m)), "not a model name");
             preset.models = models;
         }
+        if let Some(color) = change.color {
+            if color.is_empty() {
+                preset.color = None;
+            } else {
+                ensure!(crate::config::color_ok(&color), "a colour is #rrggbb");
+                preset.color = Some(color);
+            }
+        }
         for key in &change.env_remove {
             preset.env.remove(key);
         }
@@ -387,6 +396,8 @@ impl Server {
         let mut preset = source.clone();
         preset.name = new_name.clone();
         preset.disabled = false;
+        // Told apart from the source by a colour of its own (#174).
+        preset.color = None;
         // A separate account: none of the source's keys or tokens.
         preset
             .env

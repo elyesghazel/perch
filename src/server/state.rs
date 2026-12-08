@@ -117,6 +117,9 @@ pub(super) struct Server {
     /// A setup check is running (#35): one at a time.
     pub(super) delegate_probes: std::sync::Arc<std::sync::Mutex<super::providers::DelegateProbes>>,
     pub(super) setup_busy: std::sync::Arc<std::sync::atomic::AtomicBool>,
+    /// The newest models each agent preset's provider reported (#174), kept
+    /// after its panes close, for pickers with no agent running.
+    pub(super) model_reports: HashMap<String, Vec<crate::models::ModelInfo>>,
     /// The vetted packages and runtime addresses (#79).
     pub(crate) installer: super::install::Installer,
     /// Installing the speech engine and its models (#72).
@@ -218,6 +221,7 @@ impl Server {
             delegate_worktree_running: false,
             worktree_envs: Default::default(),
             setup_busy: Default::default(),
+            model_reports: HashMap::new(),
             delegate_probes: Default::default(),
             installer: Default::default(),
             profile_dir: crate::config::config_dir().join("profiles"),

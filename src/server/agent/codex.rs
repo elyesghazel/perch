@@ -68,6 +68,8 @@ enum Call {
     Config,
     Limits,
     ResetCredit,
+    /// `model/list` (#174): the models' names for the picker.
+    Models,
 }
 
 enum ThreadOpen {
@@ -684,6 +686,10 @@ impl AgentPane {
                 }
                 self.codex().ready = true;
                 self.codex_read_config();
+                // Names only: a Codex without `model/list` just has none.
+                if self.reported_models.is_none() {
+                    let _ = self.codex_call(Call::Models, "model/list", json!({}));
+                }
                 self.ask_usage(true);
                 if let Some(dir) = self.spec.workdir()
                     && let Some(what) = protected_folder(&dir)
@@ -771,6 +777,10 @@ impl AgentPane {
             }
             // Only the compaction point is missing then.
             (Call::Config, Some(_)) => {}
+            (Call::Models, None) => {
+                self.reported_models = crate::models::from_codex(result, super::CODEX_EFFORTS);
+            }
+            (Call::Models, Some(_)) => {}
             (Call::Limits, None) => {
                 self.usage_report = usage::codex_report(result);
                 self.codex_limits_answered();

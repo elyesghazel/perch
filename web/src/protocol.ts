@@ -87,6 +87,11 @@ export interface AgentMeta {
   provider: string;
   session_id?: string;
   model?: string;
+  /** The name of the model it runs, e.g. "Opus 5.5" (#174): the provider's
+   * own or perch's fallback table's. Absent: unknown, show the id. */
+  model_name?: string;
+  /** The agent preset (provider account) it runs from (#174). */
+  preset?: string;
   /** The model picked for it (#77); `model` is what it reports running. */
   picked_model?: string;
   /** Reasoning effort picked for it (#77); absent: the default. */
@@ -667,10 +672,29 @@ export interface Presets {
     agent?: string | null;
     model?: string | null;
     permission_mode?: string | null;
+    /** Agent presets (#174): extra model ids from the Providers tab. */
+    models?: string[];
+    /** `#rrggbb`, telling accounts of one provider apart. */
+    color?: string | null;
+    /** The models its provider reported last, or perch's fallback table. */
+    catalog?: { source: "reported" | "fallback"; models: CatalogModel[] };
   }[];
   default: string;
   /** The saved Auto or Bypass default per provider (#137); missing on an older daemon. */
   default_modes?: Record<string, string | null>;
+}
+
+/** A model as a provider reported it (#174). Every string is the
+ * provider's: render as text only. */
+export interface CatalogModel {
+  id: string;
+  name: string;
+  /** The full id an alias stands for. */
+  resolved?: string;
+  efforts?: string[];
+  default?: boolean;
+  /** Listed apart by the provider (older models). */
+  more?: boolean;
 }
 
 /** serde's `Result<Value, String>`. */
@@ -837,6 +861,8 @@ export interface ProviderCard {
   model: string | null;
   models: string[];
   permission_mode: string | null;
+  /** `#rrggbb` in the model picker (#174). */
+  color?: string | null;
   own_account: boolean;
   installed: boolean | null;
   version: string | null;
@@ -885,6 +911,8 @@ export interface ProviderChange {
   /** "" clears it. */
   model?: string;
   models?: string[];
+  /** `#rrggbb`; "" clears it (#174). */
+  color?: string;
   env_set?: Record<string, string>;
   env_remove?: string[];
 }

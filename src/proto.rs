@@ -639,6 +639,13 @@ pub struct AgentMeta {
     pub session_id: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub model: Option<String>,
+    /// The name of the model it runs, e.g. "Opus 5.5" (#174), from the
+    /// provider's own report or perch's fallback table; absent: unknown.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub model_name: Option<String>,
+    /// The agent preset (provider account) it runs from (#174).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub preset: Option<String>,
     /// The model picked for it (#77), as given; `model` is what the agent
     /// reports running. Absent: the preset's or the provider's default.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -1787,6 +1794,9 @@ pub struct ProviderChange {
     pub model: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub models: Option<Vec<String>>,
+    /// The account's colour in the model picker (#174), `#rrggbb`; "" clears it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub color: Option<String>,
     /// Environment variables to set. Write-only: never sent back.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub env_set: BTreeMap<String, String>,
