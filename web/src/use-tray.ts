@@ -5,6 +5,7 @@ import { useEffect, useRef, useState } from "react";
 import { providerName } from "./agent";
 import type { InboxItem } from "./model";
 import { activity, activityLabel } from "./model";
+import { previewText } from "./preview";
 import type { PaneId, PaneMeta, ReplyResult, Request, ScheduleMeta } from "./protocol";
 import { type TrayAction, type TraySettings, desktopTray, loadTray, trayAction, trayModel } from "./tray";
 import { type UsageRow, rowName } from "./usage";
@@ -26,7 +27,7 @@ export interface TrayState {
 
 function waitingFor(pane: PaneMeta): string {
   const asked = pane.agent?.pending[0]?.tool_name;
-  return asked ? `wants ${asked}` : pane.ring?.message || activityLabel[activity(pane)];
+  return asked ? `wants ${asked}` : previewText(pane, pane.ring?.message ?? "") || activityLabel[activity(pane)];
 }
 
 export function useTray(state: TrayState) {
