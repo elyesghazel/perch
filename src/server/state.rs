@@ -1007,6 +1007,18 @@ impl Server {
         }
     }
 
+    /// The devices with a connection attached right now.
+    pub fn attached_devices(&self) -> Vec<String> {
+        let mut devices: Vec<String> = self
+            .clients
+            .values()
+            .filter_map(|client| client.device().map(str::to_owned))
+            .collect();
+        devices.sort();
+        devices.dedup();
+        devices
+    }
+
     /// Drop every paired device's connection (remote access turned off).
     pub fn drop_devices(&mut self) {
         self.rotate_previews();

@@ -32,6 +32,7 @@ import { ChatMove } from "./chat-move";
 import { SetupWizard, type SetupStep, setupDone } from "./setup";
 import { shouldSubmitPairLink } from "./pair-code";
 import { PairForm, Refused, defaultLabel, takePairCode } from "./pair";
+import { SIGNED_OUT, notePaired, renewIfDue, wasPaired } from "./session";
 import { Layout, type PaneHost } from "./panes";
 import type { Side } from "./splits";
 import { parsePorts } from "./ports";
@@ -522,6 +523,10 @@ function Session({ name, openHome, systemLight, onRetry, onPaired }: SessionProp
     const connection = new Connection(name, {
       status(status) {
         setStatus(status);
+        if (status.kind === "live") {
+          notePaired();
+          void renewIfDue();
+        }
         if (status.kind !== "live") {
           for (const resolve of pending.current.values()) resolve({ Err: "disconnected" });
           pending.current.clear();
@@ -637,7 +642,11 @@ function Session({ name, openHome, systemLight, onRetry, onPaired }: SessionProp
       }
     }
 
-    const onFocus = () => sendFocus();
+    const onFocus = () => {
+      sendFocus();
+      // A phone keeps the app open for weeks: top the pairing up on return.
+      if (document.visibilityState === "visible" && connection.live) void renewIfDue();
+    };
     window.addEventListener("focus", onFocus);
     window.addEventListener("blur", onFocus);
     document.addEventListener("visibilitychange", onFocus);
@@ -1516,7 +1525,9 @@ function Session({ name, openHome, systemLight, onRetry, onPaired }: SessionProp
     };
   }, [prWs, request, notePr]);
 
-  if (status.kind === "unpaired") return <PairForm onPaired={onPaired} />;
+  if (status.kind === "unpaired") {
+    return <PairForm onPaired={onPaired} notice={wasPaired() ? SIGNED_OUT : undefined} />;
+  }
   if (status.kind === "failed") return <Refused reason={status.reason} onRetry={onRetry} />;
 
   const current = focused !== null ? panes.get(focused) : undefined;

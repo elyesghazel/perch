@@ -3158,6 +3158,11 @@ with open(sys.argv[2], "w") as out:
                 )
                 .unwrap();
             assert!(matches!(receive(&mut browser), ServerMsg::Welcome { .. }));
+            // A session cookie stays one: renewal sets nothing.
+            let (status, head, renewed) = renew_raw(&authority, &authority, &cookie);
+            assert_eq!(status, 200, "{renewed}");
+            assert_eq!(renewed["session"], true);
+            assert_eq!(set_cookie(&head), None);
             let push = request(
                 &mut browser,
                 1,
@@ -3241,6 +3246,95 @@ with open(sys.argv[2], "w") as out:
         assert_eq!(status, 403);
         assert!(body.get("token").is_none());
         assert_eq!(set_cookie(&head), None);
+    }
+
+    /// `POST /session` with the given Host and extra header lines.
+    fn renew_raw(authority: &str, host: &str, extra: &str) -> (u16, String, Value) {
+        let (status, response) = http(
+            authority,
+            &format!("POST /session HTTP/1.1\r\nHost: {host}\r\n{extra}Content-Length: 0\r\n\r\n"),
+        );
+        let (head, body) = response.split_once("\r\n\r\n").unwrap();
+        (status, head.to_owned(), serde_json::from_str(body).unwrap())
+    }
+
+    #[test]
+    fn the_served_app_renews_its_cookie_until_the_device_is_revoked() {
+        const PUBLIC: &str = "perch.example.ts.net";
+        let authority = std::net::TcpListener::bind("127.0.0.1:0")
+            .unwrap()
+            .local_addr()
+            .unwrap()
+            .to_string();
+        let listen = authority.clone();
+        let daemon = TestDaemon::start_inner(
+            move |_| {
+                let mut cfg = Config::default();
+                cfg.server.exit_when_empty = false;
+                cfg.server.listen = Some(listen);
+                cfg.server.public_url = Some(format!("https://{PUBLIC}"));
+                cfg.server.allowed_origins = vec!["tauri://localhost".into()];
+                cfg
+            },
+            true,
+        );
+        let issue = || {
+            let reply = daemon.legacy(r#"{"op":"pair","scope":"full"}"#);
+            reply["code"].as_str().unwrap().to_owned()
+        };
+        let origin = format!("Origin: https://{PUBLIC}\r\n");
+        let (status, head, body) = redeem_raw(&authority, PUBLIC, &issue(), &origin);
+        assert_eq!(status, 200, "{body}");
+        let (pair, _) = set_cookie(&head).unwrap();
+        let cookie = format!("Cookie: {pair}\r\n");
+
+        // Same token, a fresh Max-Age.
+        let site = "Sec-Fetch-Site: same-origin\r\n";
+        let (status, head, body) =
+            renew_raw(&authority, PUBLIC, &format!("{cookie}{origin}{site}"));
+        assert_eq!(status, 200, "{body}");
+        assert!(body["device"].is_string(), "{body}");
+        assert_eq!(body["idle_days"], 30);
+        let (renewed, attributes) = set_cookie(&head).unwrap();
+        assert_eq!(renewed, pair);
+        assert_eq!(
+            attributes,
+            "Secure; HttpOnly; SameSite=Strict; Path=/; Max-Age=2592000"
+        );
+        // Older browsers send no Sec-Fetch-Site.
+        assert_eq!(
+            renew_raw(&authority, PUBLIC, &format!("{cookie}{origin}")).0,
+            200
+        );
+
+        // Only the served app, by cookie, same-origin.
+        assert_eq!(renew_raw(&authority, PUBLIC, &cookie).0, 403);
+        let evil = format!("{cookie}Origin: https://evil.test\r\n");
+        assert_eq!(renew_raw(&authority, PUBLIC, &evil).0, 403);
+        let tauri = format!("{cookie}Origin: tauri://localhost\r\n");
+        assert_eq!(renew_raw(&authority, PUBLIC, &tauri).0, 403);
+        let cross = format!("{cookie}{origin}Sec-Fetch-Site: same-site\r\n");
+        assert_eq!(renew_raw(&authority, PUBLIC, &cross).0, 403);
+        let (status, head, _) = renew_raw(&authority, "evil.test", &format!("{cookie}{origin}"));
+        assert_eq!(status, 403);
+        assert_eq!(set_cookie(&head), None);
+        let token = pair.strip_prefix("__Host-perch_token=").unwrap();
+        let (status, head, _) =
+            renew_raw(&authority, PUBLIC, &format!("{}{origin}", bearer(token)));
+        assert_eq!(status, 401);
+        assert_eq!(set_cookie(&head), None);
+        assert_eq!(renew_raw(&authority, PUBLIC, &origin).0, 401);
+
+        // Revoking ends it at once: no renewal, no upgrade.
+        let revoke = json!({"op": "revoke", "device": body["device"]});
+        assert_eq!(daemon.legacy(&revoke.to_string())["ok"], true);
+        let (status, head, body) = renew_raw(&authority, PUBLIC, &format!("{cookie}{origin}"));
+        assert_eq!(status, 401, "{body}");
+        assert_eq!(set_cookie(&head), None);
+        assert_eq!(
+            upgrade(&authority, "/", PUBLIC, &format!("{cookie}{origin}")),
+            401
+        );
     }
 
     /// A plain GET with the given target, Host and extra header lines.
