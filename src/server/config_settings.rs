@@ -432,7 +432,14 @@ fn env_key(text: &str) -> Result<(), String> {
         .is_some_and(|c| c.is_ascii_alphabetic() || c == '_')
         && chars.all(|c| c.is_ascii_alphanumeric() || c == '_'))
     .then_some(())
-    .ok_or_else(|| format!("{} is not a variable name", clean(text)))
+    .ok_or_else(|| format!("{} is not a variable name", clean(text)))?;
+    // Never taken from a .env anyway: refuse it here so the list says so.
+    if super::worktree_env::reserved_key(text) {
+        return Err(format!(
+            "{text} picks what code runs, so perch never takes it from a .env"
+        ));
+    }
+    Ok(())
 }
 
 /// A program: a bare name found on PATH, or an absolute path.
@@ -734,6 +741,8 @@ mod tests {
             json!({"rings.agents": ["sh -c id"]}),
             json!({"worktrees.env_keys": ["1BAD"]}),
             json!({"worktrees.env_keys": ["A=B"]}),
+            json!({"worktrees.env_keys": ["PATH"]}),
+            json!({"worktrees.env_keys": ["DATABASE_URL", "LD_PRELOAD"]}),
             json!({"worktrees.dir": "../../etc"}),
             json!({"watchers.gh": "gh; rm -rf ~"}),
             json!({"watchers.gh": "relative/gh"}),

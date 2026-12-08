@@ -100,7 +100,8 @@ export const GENERAL_GROUPS: { title: string; note?: string; fields: Field[] }[]
 export const NOTIFY_FIELDS: Field[] = [
   {
     key: "notify.command", kind: "text", mono: true, placeholder: "notify-send \"$PERCH_TITLE\" \"$PERCH_MESSAGE\"",
-    label: "Run a command", help: "a shell command perch runs on every notification, with PERCH_TITLE and PERCH_MESSAGE set",
+    label: "Run a command",
+    help: "a shell command perch runs on every notification, with PERCH_TITLE and PERCH_MESSAGE set. Every full device that opens Settings sees it, so keep secrets out of it",
   },
 ];
 
