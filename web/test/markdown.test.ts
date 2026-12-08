@@ -1,6 +1,7 @@
 // node --test test/  (Node 22.6+ strips the types)
 import { test } from "node:test";
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import { inline, parse, plainText, safeHref } from "../src/markdown.ts";
 
 const flat = (v: unknown) => JSON.stringify(v);
@@ -90,4 +91,12 @@ test("plain text copes with a message the daemon cut", () => {
   assert.equal(plainText("Open [Release no... [90 more bytes]"), "Open Release no…");
   assert.equal(plainText("The **main point is that... [12 more bytes]"), "The main point is that…");
   assert.equal(plainText("**Done.** All `tests` pass... [7 more bytes]"), "Done. All tests pass…");
+});
+
+test("a recent thread's row has the provider's mark, named, and no word for it", () => {
+  const home = readFileSync(new URL("../src/home.tsx", import.meta.url), "utf8");
+  const row = home.slice(home.indexOf('aria-label="Recent threads"'));
+  assert.ok(row.includes("<Avatar pane={pane} label={providerName("));
+  assert.ok(row.includes("plainText(said)"));
+  assert.ok(!row.includes("ag-name"));
 });

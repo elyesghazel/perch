@@ -41,11 +41,19 @@ export type DeskView = "home" | "panes" | "inbox" | "overview" | "watchers" | "s
  * warm arc while working, a closed green ring when done, red after a failed
  * exit, dashed while parked. The provider's mark for agent panes, a prompt
  * for terminals. */
-export function Avatar({ pane, state }: { pane: PaneMeta; state?: Activity }) {
+/** `label` names the mark where no text beside it does. */
+export function Avatar({ pane, state, label }: { pane: PaneMeta; state?: Activity; label?: string }) {
   const s = state ?? activity(pane);
   const failed = s === "exited" && pane.exited !== null && pane.exited !== 0;
   return (
-    <span className={`av ${s}${failed ? " err" : ""}`} data-p={pane.agent?.provider} aria-hidden="true">
+    <span
+      className={`av ${s}${failed ? " err" : ""}`}
+      data-p={pane.agent?.provider}
+      role={label ? "img" : undefined}
+      aria-label={label}
+      title={label}
+      aria-hidden={label ? undefined : true}
+    >
       {pane.agent ? <ProviderMark provider={pane.agent.provider} /> : <Icon name="term" />}
     </span>
   );

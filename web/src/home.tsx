@@ -18,7 +18,9 @@ import { type ModelChoice, lastChoice, rememberChoice } from "./model-choice";
 import type { ContinueDraft } from "./continuation";
 import type { PaneId, PaneMeta } from "./protocol";
 import { Avatar, shortPath } from "./sidebar";
-import { visible } from "./agent";
+import { providerName, visible } from "./agent";
+import { plainText } from "./markdown";
+import { useThreadTitle } from "./thread-titles";
 import { Button, Chip, Pressable } from "./ui";
 
 type HomeProvider = "claude" | "codex" | "acp";
@@ -90,6 +92,7 @@ function recentFolders(projects: ProjectView[]): Folder[] {
 
 export function Home({ projects, env, onStart, onOpen, draft, onDiscard, pickFolder: keyPick, onPickDone, noFolder = false, commands }: HomeProps) {
   const folders = useMemo(() => recentFolders(projects), [projects]);
+  const titleOf = useThreadTitle();
   // The brief goes in as the value of a textarea: text, never markup, with
   // invisible characters shown.
   const [text, setText] = useState(() => (draft ? visible(draft.text) : ""));
@@ -483,18 +486,22 @@ export function Home({ projects, env, onStart, onOpen, draft, onDiscard, pickFol
               Recent<span className="spacer" />
               <span className="faint">Ctrl K to search all</span>
             </div>
-            {recent.slice(0, 6).map(({ pane, ws, where }) => (
-              <Pressable
-                key={pane.id}
-                className={`ag flat ${activity(pane)}`}
-                onClick={() => onOpen(ws, pane.id)}
-              >
-                <Avatar pane={pane} />
-                <span className="ag-name">{pane.agent?.provider ?? pane.title}</span>
-                <span className="ag-msg">{visible(pane.last_message || pane.title)}</span>
-                <span className="home-w mono">{where}</span>
-              </Pressable>
-            ))}
+            {recent.slice(0, 6).map(({ pane, ws, where }) => {
+              const said = pane.last_message;
+              // A request that waits for you stays as written (a command).
+              const message = said && activity(pane) !== "needs" ? plainText(said) : said;
+              return (
+                <Pressable
+                  key={pane.id}
+                  className={`ag flat ${activity(pane)}`}
+                  onClick={() => onOpen(ws, pane.id)}
+                >
+                  <Avatar pane={pane} label={providerName(pane.agent!.provider)} />
+                  <span className="ag-msg">{message ? visible(message) : titleOf(pane)}</span>
+                  <span className="home-w mono">{where}</span>
+                </Pressable>
+              );
+            })}
           </section>
         )}
       </div>
