@@ -15,6 +15,7 @@ import {
   homeStartError,
   modeForHome,
   shownHomeMode,
+  startHomeMode,
 } from "./home-send";
 import { Icon, Logo, ProviderMark } from "./icons";
 import { appended, dictationPrefs } from "./dictation";
@@ -33,7 +34,8 @@ type HomeProvider = "claude" | "codex" | "acp";
 
 export interface HomeStart {
   provider: HomeProvider;
-  /** A mode picked on the home prompt; null keeps the preset's. */
+  /** The mode the chip showed: a pick or the saved default (#137); null
+   * keeps the preset's. */
   mode?: string | null;
   /** null with `chat`: No folder, the daemon makes an empty one (#111). */
   cwd: string | null;
@@ -74,8 +76,8 @@ interface HomeProps {
   /** The slash commands an agent started here would have (#122); undefined
    * with a daemon that can't list them. */
   commands?(provider: string, cwd: string | null): Promise<SlashCommand[] | null>;
-  /** The saved Auto or Bypass default per provider (#137): what a start
-   * without a picked mode runs in. */
+  /** The saved Auto or Bypass default per provider (#137), as the daemon
+   * last pushed it: the chip shows it and Send sends it. */
   defaultModes?: Record<string, string | null>;
 }
 
@@ -116,6 +118,8 @@ export function Home({ projects, env, onStart, onOpen, draft, onDiscard, pickFol
   const cwd = folder && !folder.chat ? folder.path : null;
   const mode = modeForHome(modeChoice, provider, cwd);
   const shownMode = shownHomeMode(mode, provider, !!draft, defaultModes);
+  // What Send asks for: the mode on the chip, never one it didn't show.
+  const sentMode = startHomeMode(mode, provider, !!draft, defaultModes);
   // The last model and effort per provider (#77); a continued thread keeps
   // its own model.
   const [choices, setChoices] = useState<Record<string, ModelChoice>>(() => ({
@@ -207,7 +211,7 @@ export function Home({ projects, env, onStart, onOpen, draft, onDiscard, pickFol
     setError(null);
     const err = await onStart({
       provider,
-      mode,
+      mode: sentMode,
       cwd: sendAction.cwd,
       chat: sendAction.cwd === null,
       prompt: sendAction.prompt,

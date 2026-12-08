@@ -692,21 +692,14 @@ impl Server {
                     .resolve_agent(provider, preset, cwd, model)
                     .map_err(fail)?;
                 spec.effort = effort.filter(|e| !e.is_empty());
-                match permission_mode {
-                    Some(mode) => {
-                        if mode != spec.permission_mode {
-                            spec.choose_mode(&mode, confirm_bypass).map_err(fail)?;
-                        }
-                    }
-                    // The saved default (#137), confirmed when it was saved.
-                    // Never for a continued thread: its prompt is a brief an
-                    // agent wrote.
-                    None if continue_from.is_none() => {
-                        if let Some(mode) = self.mode_defaults.get(&spec.provider) {
-                            spec.choose_mode(mode, true).map_err(fail)?;
-                        }
-                    }
-                    None => {}
+                // No mode named: the preset's. The saved default (#137) is
+                // never applied here: a client shows it and sends it as the
+                // mode, with the Bypass confirm, so a thread never starts in
+                // a mode the person didn't see.
+                if let Some(mode) = permission_mode
+                    && mode != spec.permission_mode
+                {
+                    spec.choose_mode(&mode, confirm_bypass).map_err(fail)?;
                 }
                 // Continuing a thread (#57): its brief must be ready, and the
                 // prompt (the brief as the person sent it) must go out whole,
@@ -805,8 +798,13 @@ impl Server {
                 mode,
                 confirm_bypass,
             } => {
-                self.mode_defaults
-                    .set(&provider, mode.as_deref(), confirm_bypass)?;
+                // Every attached client's mode chip follows at once.
+                if self
+                    .mode_defaults
+                    .set(&provider, mode.as_deref(), confirm_bypass)?
+                {
+                    self.publish_state();
+                }
             }
             Command::AgentSetModel {
                 pane,
@@ -1096,6 +1094,7 @@ impl Server {
             usage: self.usage_list(),
             clients: self.attached_clients(),
             appearance: self.appearance.current,
+            default_modes: self.mode_defaults.saved(),
         }
     }
 

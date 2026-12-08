@@ -7,9 +7,11 @@
 //! 0600 file), and not in config.toml, which `config_set`, `setup_defaults`
 //! and hand-copied dotfiles write. Only `cmd{op:"agent_default_mode"}` writes
 //! it: full scope, refused from inside a pane, Bypass only with
-//! `confirm_bypass`. It applies only to `new_agent` from such a client when
-//! that client names no mode, never to a continued thread, `perch spawn`, MCP,
-//! a schedule, a watcher, a delegation or a handoff.
+//! `confirm_bypass`. The daemon never applies it by itself: it goes out in
+//! `state` to the attached clients, which show it on a new thread's mode chip
+//! and send it as that thread's `permission_mode` (Bypass with its confirm).
+//! So a thread never starts in a mode the person didn't see, and `perch
+//! spawn`, MCP, schedules, watchers, delegations and handoffs never get it.
 
 use std::fs::OpenOptions;
 use std::io::{self, Read, Write};
@@ -69,7 +71,7 @@ impl ModeDefaults {
         }
     }
 
-    /// The mode a new `provider` thread starts in when the client names none.
+    #[cfg(test)]
     pub(super) fn get(&self, provider: &str) -> Option<&str> {
         match provider {
             "claude" => self.current.claude.as_deref(),
@@ -77,14 +79,24 @@ impl ModeDefaults {
         }
     }
 
+    /// For `state`: the providers that have a saved default, with it.
+    pub(super) fn saved(&self) -> std::collections::BTreeMap<String, String> {
+        self.current
+            .claude
+            .iter()
+            .map(|mode| ("claude".to_owned(), mode.clone()))
+            .collect()
+    }
+
     /// Save `mode` (None: back to the preset's mode) as `provider`'s default.
     /// The caller made sure the client is full scope and outside every pane.
+    /// Whether it changed.
     pub(super) fn set(
         &mut self,
         provider: &str,
         mode: Option<&str>,
         confirm_bypass: bool,
-    ) -> Result<(), String> {
+    ) -> Result<bool, String> {
         if !PROVIDERS.contains(&provider) {
             return Err("only Claude threads take a saved Auto or Bypass default".into());
         }
@@ -105,7 +117,7 @@ impl ModeDefaults {
             claude: mode.map(str::to_owned),
         };
         if next == self.current {
-            return Ok(());
+            return Ok(false);
         }
         let path = self
             .path
@@ -116,7 +128,7 @@ impl ModeDefaults {
             return Err("could not save the default permission mode".into());
         }
         self.current = next;
-        Ok(())
+        Ok(true)
     }
 
     /// For the `presets` reply: each provider's saved default, or null.

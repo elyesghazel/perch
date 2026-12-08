@@ -1947,6 +1947,7 @@ mod tests {
             usage: Vec::new(),
             clients: 0,
             appearance: None,
+            default_modes: Default::default(),
         });
     }
 
@@ -1969,6 +1970,7 @@ mod tests {
                 theme: ColorTheme::HighContrast,
                 ..Appearance::default()
             }),
+            default_modes: Default::default(),
         });
         assert_eq!(app.pal.canvas, Color::Rgb(255, 255, 255));
         assert_eq!(app.pal.text, Color::Rgb(0, 0, 0));
@@ -1996,6 +1998,7 @@ mod tests {
             usage: Vec::new(),
             clients: 0,
             appearance: None,
+            default_modes: Default::default(),
         });
         assert!(!app.views.contains_key(&2));
     }

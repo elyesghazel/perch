@@ -1,6 +1,14 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { choiceAfterFolder, homeSendAction, homeStartError, modeForHome, shownHomeMode } from "../src/home-send.ts";
+import {
+  choiceAfterFolder,
+  homeSendAction,
+  homeStartError,
+  modeForHome,
+  sameModes,
+  shownHomeMode,
+  startHomeMode,
+} from "../src/home-send.ts";
 
 test("the home composer asks for a folder before sending a draft", () => {
   const draft = " Check the readme. ";
@@ -91,4 +99,41 @@ test("a start without a pick shows the saved default, never for a continued thre
   assert.equal(shownHomeMode(null, "codex", false, defaults), "default");
   assert.equal(shownHomeMode(null, "claude", false, { claude: null }), "default");
   assert.equal(shownHomeMode(null, "claude", false, undefined), "default");
+});
+
+test("a start sends exactly the mode the chip shows, the saved default included", () => {
+  const defaults = { claude: "bypassPermissions" };
+  const cases: [string | null, string, boolean, Record<string, string | null> | undefined][] = [
+    [null, "claude", false, defaults],
+    [null, "claude", true, defaults],
+    ["auto", "claude", false, defaults],
+    ["default", "claude", false, defaults],
+    [null, "codex", false, defaults],
+    [null, "claude", false, {}],
+    [null, "claude", false, undefined],
+  ];
+  for (const [picked, provider, continuing, saved] of cases) {
+    const sent = startHomeMode(picked, provider, continuing, saved);
+    // null asks for the preset's mode, which the chip shows as Ask.
+    assert.equal(sent ?? "default", shownHomeMode(picked, provider, continuing, saved));
+  }
+  // The saved default goes out by name: the daemon never fills it in.
+  assert.equal(startHomeMode(null, "claude", false, defaults), "bypassPermissions");
+  assert.equal(startHomeMode(null, "claude", true, defaults), null);
+  assert.equal(startHomeMode(null, "claude", false, {}), null);
+  // A Bypass picked for one folder is gone in the next: the chip and the
+  // start fall back to the default together.
+  const pick = { mode: "bypassPermissions", provider: "claude", cwd: "/srv/a" };
+  const other = modeForHome(choiceAfterFolder(pick, "/srv/a", "/srv/b"), "claude", "/srv/b");
+  assert.equal(startHomeMode(other, "claude", false, { claude: "auto" }), "auto");
+  assert.equal(shownHomeMode(other, "claude", false, { claude: "auto" }), "auto");
+  assert.equal(startHomeMode(other, "claude", false, {}), null);
+});
+
+test("a pushed default that says the same keeps the old object", () => {
+  assert.ok(sameModes({}, {}));
+  assert.ok(sameModes({ claude: "auto" }, { claude: "auto" }));
+  assert.ok(!sameModes({ claude: "auto" }, { claude: "bypassPermissions" }));
+  assert.ok(!sameModes({ claude: "auto" }, {}));
+  assert.ok(!sameModes({}, { claude: "auto" }));
 });

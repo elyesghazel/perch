@@ -62,6 +62,7 @@ import {
 import { usePrefs } from "./prefs";
 import { DEFAULT_APPEARANCE, readAppearance } from "./appearance";
 import { Home, type HomeStart } from "./home";
+import { sameModes } from "./home-send";
 import { Icon, type IconName, Logo } from "./icons";
 import { SearchView } from "./search";
 import { type DeskView, Sidebar, type SidebarProps, shortPath } from "./sidebar";
@@ -313,6 +314,9 @@ function Session({ name, openHome, systemLight, onRetry, onPaired }: SessionProp
   >(null);
   const [setupAt, setSetupAt] = useState<SetupStep>("Agent accounts");
   const [presetsRev, setPresetsRev] = useState(0);
+  // The saved default permission mode per provider (#137), as the daemon
+  // last pushed it in `state`: every chip shows it, every Send sends it.
+  const [defaultModes, setDefaultModes] = useState<Record<string, string>>({});
   // The workspace the close dialog is for, fixed when it opens.
   const [closingWs, setClosingWs] = useState<number | null>(null);
   const [repoTrusted, setRepoTrusted] = useState<boolean | null>(null);
@@ -549,6 +553,10 @@ function Session({ name, openHome, systemLight, onRetry, onPaired }: SessionProp
             setPanes(panesWithHelperUsage(message.panes));
             setUsage(message.usage ?? []);
             setClients(message.clients ?? null);
+            {
+              const next = message.default_modes ?? {};
+              setDefaultModes((current) => (sameModes(current, next) ? current : next));
+            }
             {
               const next = readAppearance(message.appearance) ?? DEFAULT_APPEARANCE;
               setAppearance((current) =>
@@ -1830,7 +1838,7 @@ function Session({ name, openHome, systemLight, onRetry, onPaired }: SessionProp
             setSetupAt(step ?? "Agent accounts");
             setDialog("setup");
           }}
-          defaultModes={presets?.default_modes}
+          defaultModes={defaultModes}
           onDefaultMode={async (mode, confirmBypass) => {
             const result = await command({
               op: "agent_default_mode",
@@ -1838,9 +1846,8 @@ function Session({ name, openHome, systemLight, onRetry, onPaired }: SessionProp
               mode,
               confirm_bypass: confirmBypass || undefined,
             });
-            if ("Err" in result) return result.Err;
-            setPresetsRev((n) => n + 1);
-            return null;
+            // The daemon pushes the new default to every client in `state`.
+            return "Err" in result ? result.Err : null;
           }}
           memorySourceTitle={(agent) => [...panes.values()].find((p) => p.agent?.id === agent)?.title}
           openMemorySource={(agent, event) => {
@@ -2265,7 +2272,7 @@ function Session({ name, openHome, systemLight, onRetry, onPaired }: SessionProp
               onPickDone={() => setHomeKey(null)}
               noFolder={features.includes("chats")}
               commands={homeCommands}
-              defaultModes={presets?.default_modes}
+              defaultModes={defaultModes}
             />
           }
           inbox={inbox}
@@ -2461,7 +2468,7 @@ function Session({ name, openHome, systemLight, onRetry, onPaired }: SessionProp
                 onPickDone={() => setHomeKey(null)}
                 noFolder={features.includes("chats")}
                 commands={homeCommands}
-                defaultModes={presets?.default_modes}
+                defaultModes={defaultModes}
               />
             )}
           </section>

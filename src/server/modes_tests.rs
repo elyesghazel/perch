@@ -489,48 +489,75 @@ fn saved_default(h: &mut Harness) -> Value {
     h.server.request(Request::Presets)["default_modes"]["claude"].clone()
 }
 
+/// The `default_modes` of the last `state` client `index` got.
+fn pushed_defaults(h: &mut Harness, index: usize) -> Value {
+    h.messages(index)
+        .into_iter()
+        .rfind(|m| m["t"] == "state")
+        .map(|m| m.get("default_modes").cloned().unwrap_or(Value::Null))
+        .expect("a state message")
+}
+
 #[test]
-fn the_saved_default_starts_new_threads_and_survives_a_restart() {
+fn the_saved_default_is_pushed_to_every_client_and_never_applied_by_itself() {
     for (mode, confirm) in [("auto", false), ("bypassPermissions", true)] {
         let mut h = Harness::with_store(&format!("mode-default-{mode}"));
         h.attach(8);
+        h.attach(9);
+        h.messages(0);
+        h.messages(1);
         h.server
             .command(8, set_default("claude", Some(mode), confirm))
             .unwrap();
         assert_eq!(saved_default(&mut h), mode);
-        // A new thread with no mode named starts in it.
+        // Every attached client hears of it at once, not only the one that
+        // saved it, so no mode chip shows a stale default.
+        for index in [0, 1] {
+            assert_eq!(pushed_defaults(&mut h, index), json!({"claude": mode}));
+        }
+        // Saving it again changes nothing and sends nothing.
+        h.server
+            .command(8, set_default("claude", Some(mode), confirm))
+            .unwrap();
+        assert!(h.messages(1).iter().all(|m| m["t"] != "state"));
+        // A new thread with no mode named takes its preset's mode: the
+        // daemon never applies the default for a client that didn't send it.
         h.server.command(8, new_agent(None, false, &h)).unwrap();
         let pane = *h.server.panes.keys().max().unwrap();
         h.pump("init", |s| running_now(s, pane));
-        assert_eq!(mode_of(&h, pane), mode);
+        assert_eq!(mode_of(&h, pane), "default");
         assert_eq!(
             flag_value(&last_argv(&h), "--permission-mode").as_deref(),
-            Some(mode)
+            Some("default")
         );
-        // A mode the client names wins, Ask too.
+        // The client sends the mode it showed; Bypass still needs its confirm.
+        if mode == "bypassPermissions" {
+            assert!(
+                h.server
+                    .command(8, new_agent(Some(mode), false, &h))
+                    .is_err()
+            );
+        }
         h.server
-            .command(8, new_agent(Some("default"), false, &h))
+            .command(8, new_agent(Some(mode), confirm, &h))
             .unwrap();
-        let ask = *h.server.panes.keys().max().unwrap();
-        assert_eq!(mode_of(&h, ask), "default");
-        // The default and the thread's mode outlive the daemon.
+        let picked = *h.server.panes.keys().max().unwrap();
+        assert_eq!(mode_of(&h, picked), mode);
+        // The default outlives the daemon and comes with the first state.
         let mut h = h.restart();
         assert_eq!(saved_default(&mut h), mode);
-        let modes: Vec<String> = {
-            let mut panes: Vec<_> = h.server.panes.keys().copied().collect();
-            panes.sort();
-            panes.into_iter().map(|p| mode_of(&h, p)).collect()
-        };
-        assert_eq!(modes, [mode, "default"]);
-        // Cleared: new threads take the preset's mode again.
         h.attach(8);
+        assert_eq!(
+            serde_json::to_value(h.server.state_message()).unwrap()["default_modes"],
+            json!({"claude": mode})
+        );
+        // Cleared: pushed as no default at all.
+        h.messages(0);
         h.server
             .command(8, set_default("claude", None, false))
             .unwrap();
         assert_eq!(saved_default(&mut h), Value::Null);
-        h.server.command(8, new_agent(None, false, &h)).unwrap();
-        let pane = *h.server.panes.keys().max().unwrap();
-        assert_eq!(mode_of(&h, pane), "default");
+        assert_eq!(pushed_defaults(&mut h, 0), Value::Null);
     }
 }
 

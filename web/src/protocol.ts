@@ -288,7 +288,7 @@ export type ServerMsg =
       /** Where No folder chats live (#111); older daemons leave it out. */
       chats_dir?: string;
     }
-  | { t: "state"; rev: number; workspaces: WorkspaceMeta[]; panes: PaneMeta[]; usage?: ProviderUsage[]; clients?: number; appearance?: Appearance }
+  | { t: "state"; rev: number; workspaces: WorkspaceMeta[]; panes: PaneMeta[]; usage?: ProviderUsage[]; clients?: number; appearance?: Appearance; default_modes?: Record<string, string> }
   | { t: "snapshot_begin"; pane: PaneId; epoch: number; offset: number; rows: number; cols: number }
   | { t: "size"; pane: PaneId; rows: number; cols: number; epoch: number; owner: number | null }
   | { t: "error"; message: string }
