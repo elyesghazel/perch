@@ -79,6 +79,7 @@ import { SideEdge, useSideSize } from "./side-resize";
 import { type WatchSelection, roomRows, when } from "./side-rows";
 import { askMention } from "./mention-ask";
 import { useMemoryCount } from "./memory";
+import { UsagePage } from "./usage-page";
 import { EnvStatus, Machines, useEnvironments } from "./env-view";
 import { environmentLabel } from "./environments";
 import { type TermEvents, Terminals, termTheme } from "./terminal";
@@ -943,6 +944,9 @@ function Session({ name, openHome, systemLight, onRetry, onPaired }: SessionProp
       onReset={(provider, account, expect) => command({ op: "usage_reset", provider, account, expect })}
     />
   ) : null;
+
+  // The Usage page (#220): token history; a daemon without it gets one line.
+  const usagePage = <UsagePage request={request} live={live} supported={features.includes("usage_history")} />;
 
   const rings = [...panes.values()].filter((p) => p.ring).length;
   useEffect(() => {
@@ -2452,6 +2456,7 @@ function Session({ name, openHome, systemLight, onRetry, onPaired }: SessionProp
           usage={usagePill}
           overview={overview}
           watchers={watchersView}
+          usagePage={usagePage}
           search={search}
           diff={canDiff && diffOpen && workspace ? diffPanel(workspace.id) : undefined}
           onPalette={() => setDialog("palette")}
@@ -2521,6 +2526,7 @@ function Session({ name, openHome, systemLight, onRetry, onPaired }: SessionProp
               { value: "inbox", label: "Inbox", icon: <Icon name="inbox" />, count: inboxCount, need: true },
               { value: "automations", label: "Automations", icon: <Icon name="bolt" /> },
               { value: "memory", label: "Memory", icon: <Icon name="book" />, count: memories ?? undefined },
+              { value: "usage", label: "Usage", icon: <Icon name="chart" /> },
             ]}
           />
           <div className="top-right">
@@ -2601,6 +2607,7 @@ function Session({ name, openHome, systemLight, onRetry, onPaired }: SessionProp
             {deskView === "overview" && overview}
             {deskView === "watchers" && watchersView}
             {deskView === "search" && search}
+            {deskView === "usage" && usagePage}
             <div className="layout" ref={layoutBox} hidden={deskView !== "panes" || !workspace}>
               <DictationShown.Provider value={deskView === "panes"}>
                 {workspace && (
@@ -2677,11 +2684,11 @@ function Session({ name, openHome, systemLight, onRetry, onPaired }: SessionProp
 
 const COUNTER_ICON = { needs: "needCircle", working: "arc", done: "doneCircle" } as const;
 
-type DeskTab = "overview" | "inbox" | "automations" | "memory";
+type DeskTab = "overview" | "inbox" | "automations" | "memory" | "usage";
 
 /** The top tab a view belongs to; none while a thread or the new task is open. */
 function deskTab(view: DeskView): DeskTab | null {
-  return view === "overview" || view === "inbox" ? view : view === "watchers" ? "automations" : null;
+  return view === "overview" || view === "inbox" || view === "usage" ? view : view === "watchers" ? "automations" : null;
 }
 
 export function StatusLine({ status }: { status: Status }) {
