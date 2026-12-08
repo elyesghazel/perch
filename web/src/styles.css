@@ -1061,6 +1061,12 @@ code {
 .m-card .m-bar {
   flex: 1;
 }
+/* High contrast: a grey track reads as filled next to the fill, so the
+   track is only outlined. */
+:root[data-theme="high_contrast"] .m-bar {
+  background: transparent;
+  box-shadow: inset 0 0 0 1px var(--line);
+}
 .m-fill {
   position: absolute;
   inset: 0 auto 0 0;

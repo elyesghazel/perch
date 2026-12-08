@@ -1813,6 +1813,10 @@ summary.act-head:focus-visible > .act-chev,
   corner-shape: round;
   background: var(--line-2);
 }
+:root[data-theme="high_contrast"] .k-bar {
+  background: transparent;
+  box-shadow: inset 0 0 0 1px var(--line);
+}
 .k-bar > i {
   position: absolute;
   inset: 0 auto 0 0;
