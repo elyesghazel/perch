@@ -231,6 +231,23 @@ pub enum Command {
         #[serde(default)]
         effort: Option<String>,
     },
+    /// Let schedule or watcher `id` start its agents in Auto or Bypass
+    /// (`None`: Ask, the preset's own mode) (#183), when it is still at
+    /// revision `rev`. Full scope, never from inside a pane, and there is no
+    /// request, CLI or MCP tool for it. `confirm`: the person confirmed it;
+    /// needed for Bypass, and for either mode on a watcher whose events
+    /// carry outside text.
+    AutomationMode {
+        kind: AutomationKind,
+        /// The schedule's or watcher's id. Not `id`: `ClientMsg::Cmd`
+        /// flattens commands next to its own `id`.
+        automation: u64,
+        rev: u64,
+        #[serde(default)]
+        mode: Option<String>,
+        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+        confirm: bool,
+    },
     /// Send a user prompt to an agent pane.
     AgentPrompt {
         pane: PaneId,
@@ -1924,6 +1941,14 @@ pub enum HunkAction {
     StageFile,
 }
 
+/// What an `automation_mode` command names (#183).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum AutomationKind {
+    Schedule,
+    Watcher,
+}
+
 /// A schedule as a client creates or edits it (#26): an agent preset, a
 /// prompt and a folder, started on a five-field cron expression in the
 /// daemon's local time.
@@ -1959,6 +1984,14 @@ pub struct ScheduleMeta {
     /// the whole one.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub prompt_clipped: bool,
+    /// `auto` or `bypassPermissions` when a person let the schedule run in
+    /// it (#183); None: the preset's mode. Not part of `ScheduleSpec`, so a
+    /// save can't set it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub permission_mode: Option<String>,
+    /// An edit put it back to Ask (#183).
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub mode_dropped: bool,
     /// The newest runs first.
     pub runs: Vec<RunMeta>,
 }
@@ -2190,6 +2223,11 @@ pub struct WatcherMeta {
     /// `spec.action.prompt` is cut short (`watchers` to subscribers).
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub prompt_clipped: bool,
+    /// See `ScheduleMeta::permission_mode` (#183).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub permission_mode: Option<String>,
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub mode_dropped: bool,
     /// The newest items first.
     pub items: Vec<ItemMeta>,
 }

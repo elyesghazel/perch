@@ -10,6 +10,11 @@
 //! Scheduled agents go through the same path as any agent pane: the preset is
 //! checked like a new agent's, the folder must exist, trust and sandbox rules
 //! apply, and permission requests wait in the inbox. Nothing auto-approves.
+//! A schedule runs in Auto or Bypass only when a person picked that for it
+//! with `automation_mode` (#183); then a run that would have asked goes on by
+//! itself (Auto: Claude's classifier still asks for risky tools, and those
+//! requests wait in the inbox; Bypass: nothing asks). A save that changes the
+//! prompt, time, preset or folder puts it back to Ask.
 
 use std::collections::HashSet;
 use std::path::Path;
@@ -19,6 +24,7 @@ use serde_json::Value;
 
 use super::ClientId;
 use super::agent;
+use super::automation_mode;
 use super::cron::Cron;
 use super::state::Server;
 use crate::layout::{PaneId, inner};
@@ -51,6 +57,12 @@ pub struct Schedule {
     /// Cleared when the cron or `enabled` changes.
     #[serde(skip)]
     due: Option<(i64, Option<i64>)>,
+    /// Auto or Bypass, set only by `automation_mode` (#183).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub permission_mode: Option<String>,
+    /// A save put the mode back to Ask.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub mode_dropped: bool,
 }
 
 /// How far ahead of the clock `checked` may be before perch takes it that the
@@ -188,6 +200,8 @@ impl Server {
                     spec: s.spec.clone(),
                     next_run,
                     prompt_clipped: false,
+                    permission_mode: s.permission_mode.clone(),
+                    mode_dropped: s.mode_dropped,
                     runs,
                 }
             })
@@ -237,10 +251,12 @@ impl Server {
             .cfg
             .preset(name)
             .ok_or_else(|| format!("no preset named '{name}'"))?;
-        // Nobody watches a scheduled run: never Auto or Bypass (#62).
+        // A preset never carries Auto or Bypass into an unattended run (#62):
+        // only a person's `automation_mode` does (#183).
         if let Some(mode @ ("auto" | "bypassPermissions")) = preset.permission_mode.as_deref() {
             return Err(format!(
-                "preset '{name}' runs in {mode}: schedules never run in auto or bypassPermissions"
+                "preset '{name}' runs in {mode}: presets never run in auto or bypassPermissions; \
+                 pick Auto or Bypass for the schedule or watcher itself in a client instead"
             ));
         }
         preset
@@ -305,6 +321,17 @@ impl Server {
                 if old.spec.cron != spec.cron || (spec.enabled && !old.spec.enabled) {
                     old.checked = now;
                 }
+                // A mode a person confirmed was for what the schedule did
+                // then: a new prompt, time, preset or folder goes back to Ask.
+                if old.permission_mode.is_some()
+                    && (old.spec.prompt != spec.prompt
+                        || old.spec.cron != spec.cron
+                        || old.spec.preset != spec.preset
+                        || old.spec.cwd != spec.cwd)
+                {
+                    old.permission_mode = None;
+                    old.mode_dropped = true;
+                }
                 old.spec = spec;
                 old.due = None;
                 old.clone()
@@ -320,6 +347,8 @@ impl Server {
                     spec,
                     checked: now,
                     due: None,
+                    permission_mode: None,
+                    mode_dropped: false,
                 };
                 self.schedules.list.push(schedule.clone());
                 schedule
@@ -406,6 +435,34 @@ impl Server {
             .into_iter()
             .find(|m| m.spec.id == Some(id))
             .unwrap())
+    }
+
+    /// Let schedule `id` run in Auto or Bypass, or back in Ask (#183). The
+    /// caller checked the scope and that the client runs outside every pane.
+    pub(super) fn schedule_mode(
+        &mut self,
+        id: u64,
+        rev: u64,
+        mode: Option<&str>,
+        confirm: bool,
+    ) -> Result<(), String> {
+        let spec = self.schedule_spec(id)?;
+        Self::check_rev(spec, Some(rev))?;
+        let provider = self.schedule_preset(&spec.preset)?;
+        let mode = automation_mode::check(&provider, mode, confirm, false)?;
+        let schedule = self
+            .schedules
+            .list
+            .iter_mut()
+            .find(|s| s.spec.id == Some(id))
+            .unwrap();
+        schedule.permission_mode = mode;
+        schedule.mode_dropped = false;
+        schedule.spec.rev += 1;
+        let schedule = schedule.clone();
+        self.save_schedule(&schedule);
+        self.publish_schedules();
+        Ok(())
     }
 
     /// Delete a schedule and its history. A run still going keeps its pane.
@@ -515,13 +572,20 @@ impl Server {
                 real.display()
             ));
         }
+        let mode = self
+            .schedules
+            .list
+            .iter()
+            .find(|s| s.spec.id == Some(id))
+            .and_then(|s| s.permission_mode.clone());
         self.close_finished_run(id);
-        let (name, agent) = self.resolve_agent(
+        let (name, mut agent) = self.resolve_agent(
             Some(provider),
             Some(spec.preset.clone()),
             Some(spec.cwd.clone()),
             None,
         )?;
+        automation_mode::apply(&mut agent, mode.as_deref())?;
         let area = self.nominal(0);
         let r = inner(area);
         let pane = self.spawn_structured(

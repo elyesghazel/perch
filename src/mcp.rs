@@ -32,6 +32,17 @@ that pane.
 - close_agent when you no longer need a pane. Don't spawn agents for small work \
 you can do yourself.";
 
+/// The names of the tools perch's MCP server offers.
+#[cfg(test)]
+pub fn tool_names() -> Vec<String> {
+    tools()
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter_map(|t| t["name"].as_str().map(String::from))
+        .collect()
+}
+
 fn tools() -> Value {
     json!([
         {
