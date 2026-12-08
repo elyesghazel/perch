@@ -556,18 +556,6 @@ fn bind(listen: Option<&str>) -> Result<TcpListener> {
 }
 
 pub(super) fn write_private(path: &Path, text: &str) -> Result<()> {
-    use std::io::Write;
-    use std::os::unix::fs::OpenOptionsExt;
-    let tmp = path.with_extension("tmp");
-    let mut file = std::fs::OpenOptions::new()
-        .write(true)
-        .create(true)
-        .truncate(true)
-        .mode(0o600)
-        .open(&tmp)
-        .with_context(|| format!("writing {}", tmp.display()))?;
-    file.write_all(text.as_bytes())?;
-    file.sync_all()?;
-    std::fs::rename(&tmp, path)?;
-    Ok(())
+    // A fresh 0600 temp file (create-new, unique name), synced, then renamed.
+    crate::config::write_atomic(path, text, true)
 }
