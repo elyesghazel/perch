@@ -20,5 +20,6 @@ test("a ring is silent only when the daemon says so", () => {
   assert.equal(ringOptions(3, "b", false).silent, true);
   assert.equal(ringOptions(3, "b", true).silent, false);
   assert.equal(ringOptions(3, "b", undefined).silent, false);
-  assert.equal(ringOptions(3, "b", true).tag, "perch-3");
+  // The same tag as the service worker's push, so one ring shows once.
+  assert.equal(ringOptions(3, "b", true).tag, "perch-pane-3");
 });

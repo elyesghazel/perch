@@ -37,6 +37,7 @@ import { SIGNED_OUT, notePaired, renewIfDue, wasPaired } from "./session";
 import { Layout, type PaneHost } from "./panes";
 import type { Side } from "./splits";
 import { parsePorts } from "./ports";
+import { resyncPush } from "./push-sync";
 import { commandsOf, filesOf } from "./completions";
 import { type Key, Phone, type PhoneView, ctrlChar, keyBytes } from "./phone";
 import {
@@ -436,6 +437,13 @@ function Session({ name, openHome, systemLight, onRetry, onPaired }: SessionProp
       conn.current.send({ t: "request", id, req });
     });
   }, []);
+
+  // Each connection hands an existing Web Push subscription over again, so
+  // one the daemon dropped comes back without a trip to Settings (#85).
+  const connected = status.kind === "live";
+  useEffect(() => {
+    if (connected) void resyncPush(request).catch(() => undefined);
+  }, [connected, request]);
 
   // Set below, once openPane exists.
   const openPaneRef = useRef<(pane: PaneId) => void>(() => {});

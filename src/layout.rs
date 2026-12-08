@@ -20,16 +20,19 @@ pub fn workspace_name(
         return format!("workspace {}", index + 1);
     };
     match cwd {
-        Some(cwd) => {
-            let path = crate::config::shorten_path(cwd);
-            if path == "~" {
-                path
-            } else {
-                cwd.file_name()
-                    .map_or(path, |name| name.to_string_lossy().into_owned())
-            }
-        }
+        Some(cwd) => folder_name(cwd),
         None => title.to_string(),
+    }
+}
+
+/// A folder as workspace labels show it: its last component, or `~`.
+pub fn folder_name(cwd: &Path) -> String {
+    let path = crate::config::shorten_path(cwd);
+    if path == "~" {
+        path
+    } else {
+        cwd.file_name()
+            .map_or(path, |name| name.to_string_lossy().into_owned())
     }
 }
 
