@@ -36,8 +36,9 @@ import type { SlashCommand } from "./completions";
 import { RoomAsk, type RoomHost, RoomReply, RoomStatus } from "./rooms";
 import { BYPASS, ModePicker, modeLabel, modeNote, nextSafeMode } from "./modes";
 import { ModelPicker } from "./model-picker";
+import { PrBar } from "./pr-bar";
 import { type Account, type ModelChoice, choiceLabel, rememberChoice } from "./model-choice";
-import type { AgentDecision, AgentEvent, AgentLimit, MemoryAction, PaneId, PaneMeta, PendingPermission, QueueAction, ReplyResult, ThreadAction } from "./protocol";
+import type { AgentDecision, AgentEvent, AgentLimit, MemoryAction, PaneId, PaneMeta, PendingPermission, PrAction, QueueAction, ReplyResult, ThreadAction } from "./protocol";
 import { QueueCards } from "./queue-cards";
 import { composerQueues } from "./queue";
 import { PlanCard } from "./plan-card";
@@ -224,6 +225,8 @@ export interface AgentHost {
   resume(pane: PaneId): Promise<ReplyResult>;
   /** Switch the permission mode (#62); resolves to an error to show, or null. */
   setMode(pane: PaneId, mode: string, confirmBypass: boolean): Promise<string | null>;
+  /** Change a pull request this thread watches (#182); resolves to an error to show, or null. */
+  prWatch?(pane: PaneId, pr: string, action: PrAction, confirm: boolean): Promise<string | null>;
   /** Switch model and effort from the next turn on (#77). */
   setModel(pane: PaneId, choice: ModelChoice): Promise<string | null>;
   /** Ask for a handoff brief (#57): written after the running turn, never
@@ -1151,6 +1154,9 @@ export function ChatView({
       )}
       {room && <RoomStatus members={room.members(pane)} open={(id) => host.openPane(id)} />}
       <ContinueBar meta={meta} host={host} />
+      {host.prWatch && (
+        <PrBar agent={agent} live={host.live} act={(pr, action, confirm) => host.prWatch!(pane, pr, action, confirm)} />
+      )}
       <QueueCards agent={agent} live={host.live} act={(action) => host.queue(pane, action)} />
       <form className={tall ? "composer is-tall" : "composer"} onSubmit={send}>
         <ComposerMenu menu={mentions} />

@@ -134,6 +134,27 @@ export interface AgentMeta {
   memory_notice?: MemoryNotice;
   /** Sub-agents the provider runs inside this thread (#121). */
   subagents?: SubAgent[];
+  /** Pull requests whose reviews, comments, CI and merge wake this thread (#182). */
+  pull_requests?: PrLinkMeta[];
+}
+
+export type PrAction = "link" | "unlink" | "stop" | "resume" | "deliver" | "allow_elevated" | "deny_elevated";
+
+/** A pull request a thread watches (#182). */
+export interface PrLinkMeta {
+  repo: string;
+  number: number;
+  url: string;
+  /** "created": the thread opened it; "manual": a person linked it. */
+  how: "created" | "manual";
+  watching: boolean;
+  ended?: "merged" | "closed";
+  /** The Auto or Bypass mode a person let events wake the thread in. */
+  allowed_mode?: string;
+  waiting: number;
+  held?: string;
+  ignored: number;
+  error?: string;
 }
 
 /** A provider's own sub-agent: no pane of its own, listed under its thread. */
@@ -404,6 +425,8 @@ export type Command =
   | { op: "trust_folder"; pane: PaneId }
   | { op: "agent_handoff"; pane: PaneId; provider: string }
   | { op: "agent_resume"; pane: PaneId }
+  /** A pull request that wakes the thread in `pane` (#182). */
+  | { op: "pr_watch"; pane: PaneId; pr: string; action: PrAction; confirm?: boolean }
   /** Settle, archive, restore or pin the thread `agent` in `pane` (#32). */
   | { op: "agent_thread"; pane: PaneId; agent: string; action: ThreadAction }
   /** Spend a free limit reset (#65); `expect` is the count the person saw. */
