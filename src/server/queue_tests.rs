@@ -277,6 +277,42 @@ fn room_replies_steered_to_codex_come_back_if_it_refuses() {
 }
 
 #[test]
+fn a_refused_codex_steer_owes_its_room_replies_after_a_restart() {
+    let mut h = Harness::with_store("queue-codex-refused-restart");
+    let pane = h.new_codex(Some("hold"));
+    h.pump("turn id", |s| {
+        s.panes[&pane].agent.as_ref().unwrap().busy && codex_turn_known(s, pane)
+    });
+    // A reply from the room, as the log and the agent hold it.
+    h.server.agent_emit(
+        pane,
+        vec![serde_json::json!({
+            "kind": "room_reply", "from": {"handle": "ada"}, "text": "the review",
+        })],
+    );
+    unseen(&mut h, pane).push("ada", "the review");
+    add(&mut h, pane, "refuse this");
+    let id = queued(&h, pane)[0].0;
+    h.server
+        .command(0, queue(pane, QueueAction::Send, Some(id), None))
+        .unwrap();
+    h.pump("back in the queue", |s| {
+        !s.panes[&pane].agent.as_ref().unwrap().queue.is_empty()
+    });
+    // Never delivered: no `user` event says it went out with the replies.
+    assert!(
+        h.events(pane)
+            .iter()
+            .all(|e| e["kind"] != "user" || e["text"] != "refuse this"),
+        "{:?}",
+        h.events(pane)
+    );
+    let mut h = h.restart();
+    let (&pane, _) = h.server.panes.iter().next().expect("agent pane restored");
+    assert!(!unseen(&mut h, pane).is_empty());
+}
+
+#[test]
 fn a_steer_refused_at_once_keeps_the_room_replies() {
     let mut h = Harness::new("queue-steer-early-replies");
     let pane = h.new_codex(None);

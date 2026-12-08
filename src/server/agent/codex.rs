@@ -57,8 +57,13 @@ enum Call {
     Thread(ThreadOpen),
     Turn,
     /// The steered prompt goes back to the queue if Codex refuses it, and
-    /// the room replies sent with it are unseen again (#161).
-    Steer(crate::proto::QueuedPrompt, crate::server::rooms::Unseen),
+    /// the room replies sent with it are unseen again (#161). Its `user`
+    /// event is written only once Codex takes it (#164).
+    Steer(
+        crate::proto::QueuedPrompt,
+        crate::server::rooms::Unseen,
+        Value,
+    ),
     Interrupt,
     Config,
     Limits,
@@ -432,6 +437,7 @@ impl AgentPane {
         item: &crate::proto::QueuedPrompt,
         text: &str,
         unseen: crate::server::rooms::Unseen,
+        event: Value,
     ) -> Result<(), String> {
         let Some(turn) = self.codex().turn_id.clone() else {
             return Err("the Codex turn has not started yet; try again in a moment".into());
@@ -441,7 +447,7 @@ impl AgentPane {
             .clone()
             .ok_or("the Codex thread is not open")?;
         self.codex_call(
-            Call::Steer(item.clone(), unseen),
+            Call::Steer(item.clone(), unseen, event),
             "turn/steer",
             json!({
                 "threadId": thread,
@@ -779,8 +785,8 @@ impl AgentPane {
             (Call::ResetCredit, Some(e)) => {
                 self.reset_answer = Some(Err(clip(&e, 300)));
             }
-            (Call::Steer(..), None) => {}
-            (Call::Steer(item, unseen), Some(e)) => {
+            (Call::Steer(_, _, event), None) => out.push(event),
+            (Call::Steer(item, unseen, _), Some(e)) => {
                 self.unseen.restore(unseen);
                 // Back at the head of the queue: it goes out as the next turn.
                 if self.queue.len() < super::super::queue::MAX_QUEUE {
