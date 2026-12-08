@@ -8,14 +8,21 @@ export { RowStatus, SettingRow, SettingsGroup, SwitchRow } from "./settings.tsx"
 export { SavedContext, useSaved } from "./saved.ts";
 export {
   AccountDot,
+  CardHead,
+  FeedRow,
   GroupRow,
   ListCard,
+  ListHead,
+  MeterRow,
   type NavTab,
   NavTabs,
+  ProgressBar,
   ProviderAvatar,
   SectionLabel,
   StatusTag,
   type StatusTone,
   ThreadRow,
   type ThreadRowProps,
+  TaskRow,
+  type TaskRowProps,
 } from "./shell.tsx";

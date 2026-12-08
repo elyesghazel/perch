@@ -3,7 +3,7 @@
 // variant C) and folder rows. Screens pass marks and icons in; the look is
 // drawn here and in ui.css only.
 
-import type { CSSProperties, ReactNode } from "react";
+import type { ComponentPropsWithRef, CSSProperties, ReactNode } from "react";
 import { type PressProps, Pressable } from "./button.tsx";
 import { cx } from "./cx.ts";
 
@@ -164,5 +164,128 @@ export function ListCard({ className, children, label }: { className?: string; c
     <div className={cx("k-list", className)} aria-label={label}>
       {children}
     </div>
+  );
+}
+
+/** A heading over a list in the main area: "Needs you 1", with an optional
+ * note on the right. `tone` adds the needs-you dot. */
+export function ListHead({ title, count, aside, tone, id }: {
+  title: ReactNode;
+  count?: number;
+  aside?: ReactNode;
+  tone?: "need";
+  id?: string;
+}) {
+  return (
+    <div className={cx("k-lhead", tone && `is-${tone}`)}>
+      {tone && <i className="k-lhead-dot" aria-hidden="true" />}
+      <h3 id={id}>{title}</h3>
+      {count !== undefined && <span className="k-lhead-n">{count}</span>}
+      {aside && <span className="k-lhead-aside">{aside}</span>}
+    </div>
+  );
+}
+
+export interface TaskRowProps extends Omit<ComponentPropsWithRef<"div">, "title"> {
+  /** A ProviderAvatar. */
+  lead: ReactNode;
+  title: ReactNode;
+  /** The folder, quiet, after the title. */
+  where?: ReactNode;
+  /** One line under the title: what it does now or said last, as plain text. */
+  preview?: ReactNode;
+  /** Between the text and the time, e.g. plan progress. */
+  aside?: ReactNode;
+  /** Right-aligned: elapsed time, "12 min ago", a paused tag. */
+  time?: ReactNode;
+  /** Buttons at the right end (on a phone, a row of their own). */
+  actions?: ReactNode;
+  /** `need`: the amber card of a thread that waits for you. */
+  tone?: "need";
+  /** The row's tooltip. */
+  hint?: string;
+  onOpen(): void;
+}
+
+/** One agent in a list card (overview): avatar, title and folder, a line of
+ * what it does, the time, and its buttons. Pressing the row opens it. */
+export function TaskRow({ lead, title, where, preview, aside, time, actions, tone, hint, onOpen, className, ...rest }: TaskRowProps) {
+  return (
+    <div {...rest} className={cx("k-task", tone && `is-${tone}`, className)}>
+      <Pressable className="k-task-main" title={hint} onClick={onOpen}>
+        {lead}
+        <span className="k-task-text">
+          <span className="k-task-l1">
+            <span className="k-task-ttl">{title}</span>
+            {where && <span className="k-task-where">{where}</span>}
+          </span>
+          {preview && (
+            // Plain text gets its own span: only an element can end in "…".
+            <span className="k-task-l2">{typeof preview === "string" ? <span>{preview}</span> : preview}</span>
+          )}
+        </span>
+        {aside && <span className="k-task-aside">{aside}</span>}
+        {time && <span className="k-task-time">{time}</span>}
+      </Pressable>
+      {actions && <span className="k-task-acts">{actions}</span>}
+    </div>
+  );
+}
+
+/** How far something is, as a thin bar: a plan's steps, a usage window. */
+export function ProgressBar({ value, max = 100, tone, label }: { value: number; max?: number; tone?: "bad"; label?: string }) {
+  const share = max > 0 ? Math.max(0, Math.min(1, value / max)) : 0;
+  return (
+    <span
+      className={cx("k-bar", tone && `is-${tone}`)}
+      role="progressbar"
+      aria-label={label}
+      aria-valuemin={0}
+      aria-valuemax={max}
+      aria-valuenow={value}
+    >
+      <i style={{ width: `${share * 100}%` }} />
+    </span>
+  );
+}
+
+/** A label, a bar and its number in columns (Usage: "5 h ▬▬ 42%"). */
+export function MeterRow({ label, value, tone, note }: { label: string; value: number | null; tone?: "bad"; note?: string }) {
+  return (
+    <div className="k-meter">
+      <span className="k-meter-l">{label}</span>
+      <ProgressBar value={value ?? 0} tone={tone} label={label} />
+      <span className="k-meter-n">{value === null ? (note ?? "–") : `${value}%`}</span>
+    </div>
+  );
+}
+
+/** A card's heading: a title and a quiet note or link on the right. */
+export function CardHead({ title, aside }: { title: ReactNode; aside?: ReactNode }) {
+  return (
+    <div className="k-card-h">
+      <h3>{title}</h3>
+      {aside && <span className="k-card-h-aside">{aside}</span>}
+    </div>
+  );
+}
+
+/** One event in a feed (Activity): a state icon, what happened and when,
+ * and which thread on a second line. */
+export function FeedRow({ icon, title, time, detail, onClick, hint }: {
+  icon: ReactNode;
+  title: ReactNode;
+  time?: ReactNode;
+  detail?: ReactNode;
+  hint?: string;
+  onClick?(): void;
+}) {
+  return (
+    <Pressable className="k-feed" title={hint} onClick={onClick} disabled={!onClick}>
+      <span className="k-feed-ic">{icon}</span>
+      <span className="k-feed-a">{title}</span>
+      {time && <span className="k-feed-t">{time}</span>}
+      {detail && <span className="k-feed-b">{detail}</span>}
+    </Pressable>
   );
 }

@@ -5,7 +5,8 @@
 import type { ReactNode } from "react";
 import { Icon, ProviderMark } from "../icons.tsx";
 import {
-  AccountDot, ActivityRow, GroupRow, ListCard, NavTabs, ProviderAvatar, SectionLabel, StatusTag, ThreadRow,
+  AccountDot, ActivityRow, CardHead, FeedRow, GroupRow, ListCard, ListHead, MeterRow, NavTabs, ProgressBar, ProviderAvatar,
+  SectionLabel, StatusTag, TaskRow, ThreadRow,
   Badge, Button, ButtonLink, Card, Checkbox, Chip, Count, Dialog, EmptyState, Field, IconButton, Input, Kbd, ListRow, Menu,
   MenuItem, MenuSeparator, Popover, Pressable, RadioCard, RingAvatar, RowStatus, Segmented, Select, SettingRow,
   SettingsGroup, Skeleton, SwitchRow, Tabs, Tag, Textarea, Toast, Toggle, Tooltip, MenuButton,
@@ -295,6 +296,39 @@ function Components({ id }: { id: string }) {
           <ListRow lead={<ProviderAvatar mark={<ProviderMark provider="claude" />} color="#0090ff" />} title="One row" note="on a card" />
           <ListRow lead={<ProviderAvatar mark={<ProviderMark provider="codex" />} />} title="Another row" note="a hairline between" />
         </ListCard>
+      </Section>
+      <Section title="Shell: overview lists and cards">
+        <ListHead tone="need" title="Needs you" count={1} />
+        <ListCard>
+          <TaskRow tone="need" onOpen={noop} lead={<ProviderAvatar mark={<ProviderMark provider="claude" />} color="#0090ff" />}
+            title="Add rate limiting to the upload endpoint" where="lumen-api"
+            preview={<><span>Run</span><code>npm run migrate -- --env staging</code></>}
+            actions={<><Button size="small">Deny</Button><Button size="small" variant="primary">Allow</Button></>} />
+        </ListCard>
+        <ListHead title="Running" count={2} aside="Elapsed time of the current turn" />
+        <ListCard>
+          <TaskRow onOpen={noop} lead={<ProviderAvatar mark={<ProviderMark provider="claude" />} color="#8e4ec6" />}
+            title="Fix flaky checkout test" where="harbor" preview="Running npm test -- checkout --repeat 50"
+            aside={<><ProgressBar value={3} max={5} label="Plan" />3 of 5</>} time="4m 12s"
+            actions={<IconButton label="More" size="small"><Icon name="more" /></IconButton>} />
+          <TaskRow onOpen={noop} lead={<ProviderAvatar mark={<ProviderMark provider="codex" />} />}
+            title="Bump sharp to 0.34" where="harbor"
+            preview={<><StatusTag tone="bad" icon={<Icon name="failCircle" />}>Failed</StatusTag><span>npm install failed</span></>}
+            time="25 min ago" />
+        </ListCard>
+        <Card>
+          <CardHead title="Usage" aside="Reported 14:08" />
+          <MeterRow label="5 h" value={42} />
+          <MeterRow label="Week" value={100} tone="bad" />
+          <MeterRow label="Week" value={null} />
+        </Card>
+        <Card>
+          <CardHead title="Activity" />
+          <FeedRow onClick={noop} icon={<StatusTag tone="done" icon={<Icon name="doneCircle" />} />} title="Finished" time="14:07"
+            detail="Write release notes for 2.4" />
+          <FeedRow onClick={noop} icon={<StatusTag tone="need" icon={<Icon name="needCircle" />} />} title="Asks to run a command"
+            time="14:06" detail="Add rate limiting to the upload endpoint" />
+        </Card>
       </Section>
       <Section title="Settings rows and statuses">
         <SettingsGroup title="Group" note="A short note under the heading.">
