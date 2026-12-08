@@ -648,6 +648,16 @@ impl Session {
             && agents.contains(&self.fg)
     }
 
+    /// The title the thread was given (renamed, named at start or generated),
+    /// not one standing in for it like the provider's name.
+    pub fn own_title(&self) -> Option<&String> {
+        let links = self.agent.as_ref().map(|a| &a.links);
+        links
+            .and_then(|l| l.custom_title.as_ref())
+            .or(self.label.as_ref())
+            .or_else(|| links.and_then(|l| l.title.as_ref()))
+    }
+
     pub fn title(&self) -> String {
         if let Some(title) = self
             .agent

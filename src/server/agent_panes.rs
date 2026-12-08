@@ -57,6 +57,16 @@ fn pending_attention(pending: &agent::Pending) -> String {
     )
 }
 
+/// The first words of a thread's first message, when `head` starts at the
+/// thread's first event.
+fn first_message_title(head: &[(u64, Arc<str>)]) -> Option<String> {
+    head.first().filter(|(id, _)| *id == 1)?;
+    head.iter()
+        .filter_map(|(_, json)| serde_json::from_str::<Value>(json).ok())
+        .find(|event| event["kind"] == "user")
+        .and_then(|event| super::titles::fallback(event["text"].as_str()?))
+}
+
 /// What the last finished turn in `tail` said, as its ring put it.
 fn last_turn_message(tail: &[(u64, Arc<str>)]) -> Option<String> {
     let end = tail.iter().rev().find_map(|(_, json)| {
@@ -986,6 +996,21 @@ impl Server {
         if agent.profile.is_none() {
             agent.unseen = super::rooms::Unseen::from_tail(&tail);
         }
+        // Stored before spawned and sent threads were named: from the first
+        // message, when the log still starts with the thread's first event.
+        if self.cfg.agents.auto_title
+            && agent.profile.is_none()
+            && agent.links.title.is_none()
+            && agent.links.custom_title.is_none()
+            && let Some(store) = self.store.as_mut()
+        {
+            agent.links.title = first_message_title(&store.events_after(&stored.id, 0, 20));
+            if agent.links.title.is_some()
+                && let Ok(json) = serde_json::to_string(&agent.links)
+            {
+                store.set_links(&stored.id, &json);
+            }
+        }
         let last_message = last_turn_message(&tail);
         for (event, json) in tail {
             agent.remember(event, json);
@@ -1315,8 +1340,9 @@ impl Server {
             let id = &self.panes[&pane].agent.as_deref().unwrap().id;
             store.set_limit(id, None);
         }
-        if let Some(input) = title_input {
-            self.start_thread_title(pane, input);
+        match title_input {
+            Some(input) => self.start_thread_title(pane, input),
+            None => self.first_words_title(pane, text),
         }
         let p = self.panes.get_mut(&pane).unwrap();
         p.ring = None;
@@ -2375,11 +2401,17 @@ pub(super) mod tests {
         /// Stop the daemon (its agent processes die with it) and start a new
         /// one on the same store.
         pub fn restart(self) -> Self {
+            self.restart_with(|_| {})
+        }
+
+        /// [`Self::restart`] with a changed config for the new daemon.
+        pub fn restart_with(self, set: impl FnOnce(&mut Config)) -> Self {
             let dir = self.dir.clone();
             let had_acp = self.server.cfg.presets.iter().any(|p| p.name == "fake-acp");
             drop(self.server);
             let (events, rx) = mpsc::sync_channel(1024);
-            let cfg = fake_config(&dir);
+            let mut cfg = fake_config(&dir);
+            set(&mut cfg);
             let server = Server::new(
                 cfg,
                 events,

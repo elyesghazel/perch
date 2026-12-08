@@ -8,6 +8,7 @@ use crate::layout::{PaneId, inner};
 
 use super::ClientId;
 use super::agent::{AgentPane, CodexForkPoint, MAX_PROMPT, new_agent_id, valid_session_id};
+use super::session::Session;
 use super::state::Server;
 use super::store::Store;
 
@@ -160,6 +161,14 @@ impl Server {
             None,
             history.events,
         )?;
+        // A fork goes on under its source's title; one that replaces the first
+        // message is named from the replacement below.
+        if !(immediate && replacement.is_some())
+            && let Some(title) = self.panes.get(&pane).and_then(Session::own_title)
+        {
+            let title = title.clone();
+            self.set_thread_title(copy, title);
+        }
         if !immediate {
             // Set once the process runs: starting it clears this.
             self.agent_mut(copy)?.fork_replacement = replacement.clone();
