@@ -20,8 +20,10 @@ def load():
     except FileNotFoundError:
         return {}
 def save(config):
-    with open(state, "w") as f:
+    # Replaced in one step: a test may read it while this is running.
+    with open(state + ".tmp", "w") as f:
         json.dump(config, f)
+    os.replace(state + ".tmp", state)
 if args == ["status", "--json"]:
     backend = "Running"
     if os.path.exists(os.path.join(here, "logged-out")):
