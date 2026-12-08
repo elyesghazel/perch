@@ -364,6 +364,8 @@ function Session({ name, openHome, systemLight, onRetry, onPaired }: SessionProp
   const [focusByWs, setFocusByWs] = useState<Map<number, PaneId>>(new Map());
   const [permission, setPermission] = useState(notificationPermission);
   const [notice, setNotice] = useState<string | null>(null);
+  // The daemon's own standing warning: it stays as long as the daemon says so.
+  const [warning, setWarning] = useState<string | null>(null);
   // The home view's draft for continuing a thread (#57), and the panes whose
   // brief this window asked for: their draft opens once the brief is ready.
   const [draft, setDraft] = useState<ContinueDraft | null>(null);
@@ -568,6 +570,7 @@ function Session({ name, openHome, systemLight, onRetry, onPaired }: SessionProp
             setFiles(message.features?.includes("files") === true);
             setFeatures(message.features ?? []);
             setChatsDir(message.chats_dir ?? null);
+            setWarning(message.warning ?? null);
             // Older daemons don't know the message; they would drop us.
             if (message.features?.includes("schedules")) conn.current?.send({ t: "schedule_subscribe" });
             else setSchedules(null);
@@ -2354,6 +2357,7 @@ function Session({ name, openHome, systemLight, onRetry, onPaired }: SessionProp
           <StatusLine status={status} />
         </div>
       )}
+      {warning && <div className="banner error" role="alert">{visible(warning)}</div>}
       {notice && (
         <div className="banner error dismissable" role="alert">
           <span>{notice}</span>

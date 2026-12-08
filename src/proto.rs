@@ -514,6 +514,10 @@ pub enum ServerMsg {
         /// them under "Chats". Absent from older daemons.
         #[serde(default, skip_serializing_if = "Option::is_none")]
         chats_dir: Option<String>,
+        /// Something wrong with the daemon that the user must know about for
+        /// as long as it runs, e.g. history it can't read.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        warning: Option<String>,
     },
     State {
         rev: u64,

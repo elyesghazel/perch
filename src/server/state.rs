@@ -99,6 +99,8 @@ pub(super) struct Server {
     pub(super) usage: super::usage::UsageBook,
     /// The agent event store; None in tests and when it couldn't be opened.
     pub(super) store: Option<super::store::Store>,
+    /// Something every client must be told, in its welcome.
+    pub(super) warning: Option<String>,
     /// Folders whose project settings agent panes load.
     pub(super) trust: super::trust::TrustedFolders,
     /// Scheduled agents and their runs (#26).
@@ -224,6 +226,7 @@ impl Server {
             meters_dirty: false,
             usage: Default::default(),
             store: None,
+            warning: None,
             trust: Default::default(),
             schedules: Default::default(),
             watchers: Default::default(),
@@ -1011,6 +1014,7 @@ impl Server {
                 instance: self.instance.clone(),
                 features: features(),
                 chats_dir: self.chats_dir().ok().map(|d| d.display().to_string()),
+                warning: self.warning.clone(),
             },
         );
         let view = self.clients.get(&id).is_some_and(|c| c.view());

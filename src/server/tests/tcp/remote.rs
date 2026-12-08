@@ -131,7 +131,7 @@ fn start_again(daemon: TestDaemon) -> TestDaemon {
         thread: Some(thread::spawn(move || {
             let devices = Some(path.with_file_name("devices.toml"));
             let config = path.with_file_name("config.toml");
-            serve_at(cfg, "test".into(), path, devices, None, config)
+            serve_at(cfg, "test".into(), path, devices, None, None, config)
         })),
     };
     let deadline = Instant::now() + TIMEOUT;
