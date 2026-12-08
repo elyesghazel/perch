@@ -21,8 +21,8 @@ kbd {
   height: 1.25rem;
   padding: 0 0.375rem;
   border-radius: var(--r-xs);
-  background: var(--hover);
-  box-shadow: inset 0 0 0 1px var(--line);
+  background: var(--field);
+  box-shadow: inset 0 0 0 1px var(--edge);
   color: var(--text-3);
   font: 500 var(--t-s) / 1 var(--f-ui);
   font-variant-numeric: tabular-nums;
@@ -281,7 +281,7 @@ kbd {
   gap: 2px;
   padding: 2px;
   border-radius: var(--r);
-  background: var(--raised);
+  background: var(--field);
 }
 .segmented .button {
   height: var(--h-sm);
@@ -432,20 +432,19 @@ kbd {
   padding: 0 0.625rem;
   border: 0;
   border-radius: var(--r);
-  background: var(--inset);
-  box-shadow: inset 0 0 0 1px var(--line-2);
+  background-color: var(--field);
+  box-shadow: inset 0 0 0 1px var(--edge);
   color: var(--text);
   font: inherit;
   font-size: var(--fs);
   outline: none;
 }
 .k-input:hover:not(:disabled) {
-  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--line-2) 60%, var(--text-3));
+  background-color: var(--field-hover);
 }
+/* A filled field has no outline; the keyboard still gets a ring. */
 .k-input:focus-visible {
-  box-shadow:
-    inset 0 0 0 1px var(--focus),
-    0 0 0 3px var(--hover);
+  box-shadow: inset 0 0 0 1px var(--focus);
 }
 .k-input:disabled {
   cursor: not-allowed;
@@ -467,7 +466,7 @@ kbd {
   -webkit-appearance: none;
   max-width: 100%;
   padding: 0 1.625rem 0 0.625rem;
-  background: var(--inset)
+  background: var(--field)
     url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 24 24' fill='none' stroke='%23888' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E")
     no-repeat right 0.375rem center / 0.875rem;
   line-height: var(--h);
@@ -501,15 +500,16 @@ kbd {
   gap: 0.625rem;
   padding: 0.625rem 0.75rem;
   border-radius: var(--r);
-  box-shadow: inset 0 0 0 1px var(--line);
+  background: var(--field);
+  box-shadow: inset 0 0 0 1px var(--edge);
   cursor: pointer;
 }
 .set-opt.is-on {
   background: var(--sel);
-  box-shadow: inset 0 0 0 1px var(--line-2);
+  box-shadow: inset 0 0 0 1px var(--edge);
 }
 .set-opt:hover:not(.is-on):not(.is-off) {
-  background: var(--hover);
+  background: var(--field-hover);
 }
 .set-opt.is-off {
   cursor: not-allowed;
@@ -840,7 +840,16 @@ button.is-loading::after {
   padding: 0.875rem var(--s-4) var(--s-4);
   border-radius: var(--r-lg);
   background: var(--card);
-  box-shadow: inset 0 0 0 1px var(--line), var(--card-shadow);
+  box-shadow: inset 0 0 0 1px var(--edge), var(--card-shadow);
+}
+/* Fields and code on a card take the card's own field tone (white on the
+   light card), so they stay apart from it without an outline. */
+.k-card,
+.k-list,
+.k-group-card {
+  --field: var(--field-on-card);
+  --field-hover: var(--field-on-card-hover);
+  --inset: var(--inset-on-card);
 }
 .k-empty {
   display: grid;
@@ -906,7 +915,7 @@ button.is-loading::after {
   gap: var(--s-2) var(--s-4);
   min-height: 3.25rem;
   padding: var(--s-2) 0;
-  border-bottom: 1px solid var(--line);
+  border-bottom: 1px solid var(--rule);
 }
 .k-set-text {
   display: grid;
@@ -936,7 +945,7 @@ button.is-loading::after {
   gap: var(--s-2);
   padding: var(--s-2) var(--s-3);
   border-radius: var(--r);
-  background: var(--raised);
+  background: var(--field);
   color: var(--text-2);
   font-size: var(--fs-s);
   overflow-wrap: anywhere;
@@ -1305,7 +1314,7 @@ summary.act-head:focus-visible > .act-chev,
   padding: 3px;
   border-radius: var(--r-lg);
   background: var(--hover);
-  box-shadow: inset 0 0 0 1px var(--line);
+  box-shadow: inset 0 0 0 1px var(--edge);
 }
 .k-navtab {
   display: inline-flex;
@@ -1330,8 +1339,8 @@ summary.act-head:focus-visible > .act-chev,
   color: var(--text);
 }
 .k-navtab[aria-current="page"] {
-  background: var(--card);
-  box-shadow: var(--shadow-sm), inset 0 0 0 1px var(--line);
+  background: var(--canvas);
+  box-shadow: inset 0 0 0 1px var(--edge);
   color: var(--text);
 }
 :root:not([data-color-scheme="light"]) .k-navtab[aria-current="page"] {
@@ -1534,15 +1543,26 @@ summary.act-head:focus-visible > .act-chev,
 }
 
 /* Rows on one card with hairlines between them. */
+/* Rows on a list card stand apart by spacing; hover and selection tint the
+   row itself. High contrast draws a rule between them as well. */
 .k-list {
   --bgc: var(--card);
+  display: grid;
+  gap: var(--s-1);
+  padding: var(--s-1);
   overflow: hidden;
   border-radius: var(--r-lg);
   background: var(--card);
-  box-shadow: inset 0 0 0 1px var(--line), var(--card-shadow);
+  box-shadow: inset 0 0 0 1px var(--edge), var(--card-shadow);
+}
+.k-list > * {
+  border-radius: var(--r);
 }
 .k-list > * + * {
-  border-top: 1px solid var(--line);
+  border-top: 1px solid var(--rule);
+}
+:root[data-theme="high_contrast"] .k-list > * {
+  border-radius: 0;
 }
 
 /* A short label in a thin outline (an automation's mode); red when it runs
@@ -1555,7 +1575,8 @@ summary.act-head:focus-visible > .act-chev,
   height: var(--h-sm);
   padding: 0 var(--s-2);
   border-radius: var(--r-sm);
-  box-shadow: inset 0 0 0 1px var(--line-2);
+  background: var(--field);
+  box-shadow: inset 0 0 0 1px var(--edge);
   color: var(--text-2);
   font-size: var(--t-s);
   font-weight: 500;
@@ -1593,7 +1614,7 @@ summary.act-head:focus-visible > .act-chev,
   left: 0;
 }
 
-/* Settings rows of one group share a card, divided by hairlines. */
+/* Settings rows of one group share a card, apart by their own height. */
 .k-group-card {
   --bgc: var(--card);
   display: grid;
@@ -1601,7 +1622,7 @@ summary.act-head:focus-visible > .act-chev,
   padding: 0 var(--s-4);
   border-radius: var(--r-lg);
   background: var(--card);
-  box-shadow: inset 0 0 0 1px var(--line), var(--card-shadow);
+  box-shadow: inset 0 0 0 1px var(--edge), var(--card-shadow);
 }
 .k-group-card:empty {
   display: none;
@@ -1610,7 +1631,7 @@ summary.act-head:focus-visible > .act-chev,
   border-bottom: 0;
 }
 .k-group-card > * + .k-set-row {
-  border-top: 1px solid var(--line);
+  border-top: 1px solid var(--rule);
 }
 .k-group-card > .k-status {
   margin: var(--s-2) 0;
@@ -1761,11 +1782,10 @@ summary.act-head:focus-visible > .act-chev,
   flex: none;
   gap: var(--s-1);
 }
-.k-task.is-need {
-  background: var(--need-soft);
-}
+/* Waiting on you: the "Needs you" heading and label say it, the card is an
+   ordinary card. High contrast keeps the edge in the needs-you colour. */
 .k-list:has(> .k-task.is-need) {
-  box-shadow: inset 0 0 0 1px var(--need-line);
+  box-shadow: inset 0 0 0 1px var(--need-edge), var(--card-shadow);
 }
 @media (max-width: 720px), (pointer: coarse) and (max-height: 500px) {
   .k-task {

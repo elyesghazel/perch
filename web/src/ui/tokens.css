@@ -9,8 +9,8 @@
   --f-mono: "JetBrains Mono", ui-monospace, "SF Mono", Menlo, Consolas, "DejaVu Sans Mono", monospace;
   --ease: cubic-bezier(0.22, 1, 0.36, 1);
 
-  --canvas: #0f0f10; /* main area, panes */
-  --chrome: #141415; /* top bar, sidebar, status bar */
+  --canvas: #0e0e0f; /* main area, panes */
+  --chrome: #151517; /* top bar, sidebar, status bar */
   --raised: #19191b; /* cards, bubbles, fields */
   --raised-2: #232325; /* selected, pressed, avatars */
   --float: #1c1c1e; /* menus, dialogs */
@@ -19,14 +19,26 @@
   --sel: rgba(255, 255, 255, 0.075);
   --line: rgba(255, 255, 255, 0.08);
   --line-2: rgba(255, 255, 255, 0.12);
+  /* Surfaces are told apart by tone and spacing, not strokes. --edge is the
+     outline of a card, field, chip or composer; --rule a divider between
+     regions or rows. Both are clear here and drawn in high contrast. --line
+     stays for lines that carry meaning: tables, the active tab, menus. */
+  --edge: transparent;
+  --rule: transparent;
+  --need-edge: transparent; /* a card that waits on you (high contrast only) */
+  --field: rgba(255, 255, 255, 0.055); /* a text field or quiet control */
+  --field-hover: rgba(255, 255, 255, 0.08);
+  --field-on-card: var(--field); /* the same inside a card */
+  --field-on-card-hover: var(--field-hover);
+  --inset-on-card: #0b0b0c; /* terminal and code inside a card */
   --text: #ededed;
   --text-2: #b0b0b5;
   --text-3: #8c8c93;
   --focus: rgba(255, 255, 255, 0.55);
   --btn: #ededed; /* primary: off-white, not coloured */
   --btn-ink: #111112;
-  --btn-2: #232325;
-  --btn-2-line: rgba(255, 255, 255, 0.06);
+  --btn-2: rgba(255, 255, 255, 0.075);
+  --btn-2-line: var(--edge);
   --need: #e0b056;
   --need-soft: rgba(224, 176, 86, 0.12);
   --need-line: rgba(224, 176, 86, 0.32); /* the edge of a card that waits on you */
@@ -38,8 +50,8 @@
   --bad: #ef6b63;
   --bad-soft: rgba(239, 107, 99, 0.12);
   /* Cards and lists in the main area (the redesign, #162): a step above the
-     canvas in dark, white with a soft shadow in light. */
-  --card: #161618;
+     canvas, without an outline. */
+  --card: #1a1a1c;
   --card-shadow: 0 0 transparent;
   --paper: #ffffff; /* QR codes stay black on white in both themes */
   /* A float's shadow is a drop plus a hairline; squircle.css draws them apart. */
@@ -104,7 +116,7 @@
 :root[data-color-scheme="light"],
 [data-color-scheme] [data-color-scheme="light"] {
   --canvas: #ffffff;
-  --chrome: #f7f7f8;
+  --chrome: #f5f5f6;
   --raised: #f5f5f6;
   --raised-2: #ebebed;
   --float: #ffffff;
@@ -113,14 +125,18 @@
   --sel: rgba(0, 0, 0, 0.06);
   --line: rgba(0, 0, 0, 0.08);
   --line-2: rgba(0, 0, 0, 0.13);
+  --field: rgba(0, 0, 0, 0.045);
+  --field-hover: rgba(0, 0, 0, 0.07);
+  --field-on-card: #ffffff;
+  --field-on-card-hover: #fbfbfb;
+  --inset-on-card: #ffffff;
   --text: #171717;
   --text-2: #525252;
   --text-3: #6b6b70;
   --focus: rgba(0, 0, 0, 0.5);
   --btn: #171717;
   --btn-ink: #ffffff;
-  --btn-2: #ffffff;
-  --btn-2-line: rgba(0, 0, 0, 0.12);
+  --btn-2: rgba(0, 0, 0, 0.055);
   --need: #a46a00;
   --need-soft: rgba(196, 130, 0, 0.1);
   --need-line: rgba(164, 106, 0, 0.3);
@@ -131,8 +147,7 @@
   --ok-soft: rgba(30, 122, 68, 0.09);
   --bad: #c4281f;
   --bad-soft: rgba(196, 40, 31, 0.08);
-  --card: #ffffff;
-  --card-shadow: 0 1px 2px rgba(0, 0, 0, 0.04);
+  --card: #f4f4f5;
   --shadow-c: rgba(0, 0, 0, 0.12);
   --float-line: rgba(0, 0, 0, 0.08);
   --shadow: 0 12px 32px var(--shadow-c), 0 0 0 1px var(--float-line);
@@ -159,8 +174,18 @@
   --text-3: #bcbcbc;
   --line: #787878;
   --line-2: var(--line);
+  /* Every outline and divider comes back, and fields sit on the inset tone. */
+  --edge: var(--line);
+  --rule: var(--line);
+  --need-edge: var(--need-line);
+  --field: var(--inset);
+  --field-hover: var(--inset);
+  --field-on-card: var(--inset);
+  --field-on-card-hover: var(--inset);
+  --btn-2: var(--raised-2);
 }
 :root[data-theme="high_contrast"][data-color-scheme="light"] {
+  --btn-2: #ffffff;
   --text: #000000;
   --text-2: #303030;
   --text-3: #4a4a4a;

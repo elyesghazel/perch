@@ -282,8 +282,8 @@ code {
   padding: 0 0.625rem;
   border: 0;
   border-radius: var(--r);
-  background: var(--inset);
-  box-shadow: inset 0 0 0 1px var(--line-2);
+  background: var(--field);
+  box-shadow: inset 0 0 0 1px var(--edge);
   color: var(--text);
   outline: none;
 }
@@ -390,8 +390,8 @@ code {
   max-width: 2.5rem;
   height: 3rem;
   border-radius: var(--r);
-  background: var(--raised);
-  box-shadow: inset 0 0 0 1px var(--line-2);
+  background: var(--field);
+  box-shadow: inset 0 0 0 1px var(--edge);
   font-family: var(--f-mono);
   font-size: var(--t-xl);
 }
@@ -432,7 +432,7 @@ code {
   align-items: center;
   gap: 0.5rem;
   padding: 0 0.75rem 0 0.5rem;
-  border-bottom: 1px solid var(--line);
+  border-bottom: 1px solid var(--rule);
   background: var(--chrome);
   white-space: nowrap;
   min-width: 0;
@@ -571,7 +571,7 @@ code {
   align-items: center;
   gap: 1rem;
   padding: 0 0.75rem;
-  border-top: 1px solid var(--line);
+  border-top: 1px solid var(--rule);
   background: var(--chrome);
   color: var(--text-2);
   font-size: var(--fs-s);
@@ -605,7 +605,7 @@ code {
   /* Only the middle scrolls; the whole bar does on a very short window. */
   overflow-y: auto;
   scrollbar-width: none;
-  border-right: 1px solid var(--line);
+  border-right: 1px solid var(--rule);
   background: var(--chrome);
 }
 .ag:hover {
@@ -662,7 +662,7 @@ code {
   gap: 0.25rem 0.5rem;
   margin: 0 -0.5rem;
   padding: 0.5rem;
-  border-top: 1px solid var(--line);
+  border-top: 1px solid var(--rule);
   background: var(--chrome);
   font-size: var(--fs-s);
 }
@@ -684,7 +684,7 @@ code {
   height: 2.5rem;
   flex: none;
   padding: 0 0.5rem 0 1rem;
-  border-bottom: 1px solid var(--line);
+  border-bottom: 1px solid var(--rule);
   color: var(--text-2);
   font-size: var(--fs-s);
   white-space: nowrap;
@@ -724,7 +724,7 @@ code {
   height: 3rem;
   flex: none;
   padding: 0 1rem;
-  border-bottom: 1px solid var(--line);
+  border-bottom: 1px solid var(--rule);
   background: var(--canvas);
   font-size: var(--fs-s);
   white-space: nowrap;
@@ -739,7 +739,7 @@ code {
 .banner {
   flex: none;
   padding: 0.5rem 1rem;
-  border-bottom: 1px solid var(--line);
+  border-bottom: 1px solid var(--rule);
   background: var(--raised);
   color: var(--text-2);
   font-size: var(--fs-s);
@@ -853,7 +853,7 @@ code {
   height: 2.25rem;
   flex: none;
   padding: 0 0.75rem 0 0.5rem;
-  border-bottom: 1px solid var(--line);
+  border-bottom: 1px solid var(--rule);
   white-space: nowrap;
   overflow: hidden;
   cursor: default;
@@ -1129,7 +1129,7 @@ code {
   height: 1.75rem;
   padding: 0 1rem;
   overflow: hidden;
-  border-top: 1px solid var(--line);
+  border-top: 1px solid var(--rule);
   background: var(--inset);
   color: var(--text-3);
   font-size: var(--t-xs);
@@ -1163,14 +1163,23 @@ code {
   padding: var(--s-3) var(--s-4) var(--s-4);
   border-radius: var(--r-lg);
   background: var(--card);
-  box-shadow: inset 0 0 0 1px var(--line), var(--card-shadow);
+  box-shadow: inset 0 0 0 1px var(--edge), var(--card-shadow);
+}
+/* Fields and code on these cards take the card's field tone, as on .k-card. */
+.ask,
+.permission.open,
+.sched-form,
+.prov-card {
+  --field: var(--field-on-card);
+  --field-hover: var(--field-on-card-hover);
+  --inset: var(--inset-on-card);
 }
 .ask.needs {
-  box-shadow: inset 0 0 0 1px var(--need-line), var(--card-shadow);
+  box-shadow: inset 0 0 0 1px var(--need-edge), var(--card-shadow);
 }
 /* Parked at a usage limit: it waits for the clock, not for you. */
 .ask.paused {
-  box-shadow: inset 0 0 0 1px var(--line), var(--card-shadow);
+  box-shadow: inset 0 0 0 1px var(--edge), var(--card-shadow);
 }
 .ask-head {
   display: flex;
@@ -1218,7 +1227,7 @@ code {
   overflow: auto;
   border-radius: var(--r);
   background: var(--inset);
-  box-shadow: inset 0 0 0 1px var(--line);
+  box-shadow: inset 0 0 0 1px var(--edge);
   font: 0.71875rem / 1.5 var(--f-mono);
   white-space: pre-wrap;
   overflow-wrap: anywhere;
@@ -1283,10 +1292,10 @@ code {
 }
 .ov .home-box .cmp {
   background: var(--card);
-  box-shadow: inset 0 0 0 1px var(--line), var(--card-shadow);
+  box-shadow: inset 0 0 0 1px var(--edge), var(--card-shadow);
 }
 .ov .home-box .cmp:focus-within {
-  box-shadow: inset 0 0 0 1px var(--line-2), 0 0 0 3px var(--hover);
+  box-shadow: inset 0 0 0 1px var(--line-2);
 }
 .ov .home-box .cmp-t {
   field-sizing: content;
@@ -1431,7 +1440,7 @@ code {
   height: 3rem;
   flex: none;
   padding: 0 0.75rem 0 1rem;
-  border-bottom: 1px solid var(--line);
+  border-bottom: 1px solid var(--rule);
   color: var(--text-3);
 }
 .palette input {
@@ -1529,7 +1538,7 @@ code {
   flex: none;
   height: 2.25rem;
   padding: 0 1rem;
-  border-top: 1px solid var(--line);
+  border-top: 1px solid var(--rule);
   color: var(--text-3);
   font-size: var(--t-xs);
 }
@@ -1554,7 +1563,7 @@ code {
   height: 3rem;
   margin: -1rem -1.25rem 0.25rem;
   padding: 0 1.25rem;
-  border-bottom: 1px solid var(--line);
+  border-bottom: 1px solid var(--rule);
   font-size: var(--t-l);
   font-weight: 500;
 }
@@ -1566,7 +1575,7 @@ code {
   gap: 0.5rem;
   min-height: 3rem;
   padding: 0.5rem 0;
-  border-bottom: 1px solid var(--line);
+  border-bottom: 1px solid var(--rule);
 }
 .appearance-export {
   display: grid;
@@ -1575,9 +1584,9 @@ code {
 .appearance-export textarea {
   width: 100%;
   padding: var(--pad);
-  border: 1px solid var(--line-2);
+  border: 1px solid var(--edge);
   border-radius: var(--r);
-  background: var(--inset);
+  background: var(--field);
   font-family: var(--f-mono);
 }
 .small {
@@ -1667,8 +1676,8 @@ code {
   min-width: 0;
   padding: 0.625rem;
   border-radius: var(--r);
-  background: var(--raised);
-  box-shadow: inset 0 0 0 1px var(--line);
+  background: var(--field);
+  box-shadow: inset 0 0 0 1px var(--edge);
   cursor: pointer;
 }
 .tile input {
@@ -1721,8 +1730,8 @@ code {
   min-height: 2.25rem;
   padding: 0 0.625rem;
   border-radius: var(--r);
-  background: var(--raised);
-  box-shadow: inset 0 0 0 1px var(--line);
+  background: var(--field);
+  box-shadow: inset 0 0 0 1px var(--edge);
   font-size: var(--fs-s);
 }
 .dlg-in .icon,
@@ -1773,7 +1782,7 @@ code {
   gap: 0.5rem;
   flex: none;
   padding: 0.75rem 1rem;
-  border-top: 1px solid var(--line);
+  border-top: 1px solid var(--rule);
 }
 .dlg-key {
   margin-right: auto;
@@ -2147,7 +2156,7 @@ code {
   padding: var(--s-3) var(--s-4);
   border-radius: var(--r-lg);
   background: var(--raised);
-  box-shadow: inset 0 0 0 1px var(--line);
+  box-shadow: inset 0 0 0 1px var(--edge);
 }
 .widget p {
   margin: 0;
@@ -2325,9 +2334,9 @@ code {
   min-width: 0;
   height: 1.625rem;
   padding: 0 0.5rem;
-  border: 1px solid var(--line);
+  border: 1px solid var(--edge);
   border-radius: var(--r-sm);
-  background: var(--raised);
+  background: var(--field);
   font-size: var(--t-xs);
 }
 .port-address:focus-within {
@@ -2352,9 +2361,9 @@ code {
   height: 1.625rem;
   line-height: 1.625rem;
   padding: 0 1.375rem 0 0.375rem;
-  border: 1px solid var(--line);
+  border: 1px solid var(--edge);
   border-radius: var(--r-sm);
-  background: var(--raised);
+  background: var(--field);
   color: var(--text-2);
   font-size: var(--t-s);
   text-overflow: ellipsis;
@@ -2487,7 +2496,8 @@ code {
   min-height: 1.75rem;
   padding: 0.25rem 0.625rem;
   border-radius: var(--r);
-  box-shadow: inset 0 0 0 1px var(--line-2);
+  background: var(--field);
+  box-shadow: inset 0 0 0 1px var(--edge);
   color: var(--text);
   text-decoration: none;
 }
@@ -2517,7 +2527,7 @@ code {
   padding: var(--s-3) var(--s-3) var(--s-3) var(--s-4);
   border-radius: var(--r-lg);
   background: var(--card);
-  box-shadow: inset 0 0 0 1px var(--need-line), var(--card-shadow);
+  box-shadow: inset 0 0 0 1px var(--need-edge), var(--card-shadow);
 }
 .permission-head {
   display: flex;
@@ -2629,7 +2639,7 @@ code {
   padding: var(--s-3) var(--s-4);
   border-radius: var(--r);
   background: var(--inset);
-  box-shadow: inset 0 0 0 1px var(--line);
+  box-shadow: inset 0 0 0 1px var(--edge);
   color: var(--text);
   font-size: var(--fs);
   line-height: 1.55;
@@ -2702,7 +2712,7 @@ code {
 .permission .tool-input {
   border: 0;
   border-radius: var(--r);
-  box-shadow: inset 0 0 0 1px var(--line);
+  box-shadow: inset 0 0 0 1px var(--edge);
 }
 /* A request shows all of its summary: nothing is cut off at the edge. */
 .permission .tool-what {
@@ -2819,7 +2829,7 @@ code {
   padding: 0 var(--s-2);
   border-radius: 0 var(--r) var(--r) 0;
   background: var(--inset);
-  box-shadow: inset 0 0 0 1px var(--line);
+  box-shadow: inset 0 0 0 1px var(--edge);
   color: var(--text-2);
   font-size: var(--fs-s);
   text-overflow: ellipsis;
@@ -2899,7 +2909,7 @@ code {
 }
 .agent-ask .permission + .permission {
   padding-top: 0.75rem;
-  border-top: 1px solid var(--line);
+  border-top: 1px solid var(--rule);
   border-radius: 0;
 }
 /* The inbox card's head already says "Needs you"; the request under it
@@ -2934,9 +2944,9 @@ code {
   width: 100%;
   min-width: 0;
   padding: 0.5rem 0.75rem;
-  border: 1px solid var(--line);
+  border: 1px solid var(--edge);
   border-radius: var(--r);
-  background: var(--raised);
+  background: var(--field);
   color: inherit;
   font: inherit;
   resize: vertical;
@@ -2992,8 +3002,8 @@ code {
   max-width: 100%;
   padding: 0.125rem 0.125rem 0.125rem 0.5rem;
   border-radius: var(--r);
-  background: var(--inset);
-  box-shadow: inset 0 0 0 1px var(--line-2);
+  background: var(--field);
+  box-shadow: inset 0 0 0 1px var(--edge);
   font-size: var(--fs-s);
 }
 .attachments li > .icon {
@@ -3062,7 +3072,7 @@ code {
   align-items: center;
   justify-content: space-between;
   padding: 0.5rem 1rem;
-  border-bottom: 1px solid var(--line);
+  border-bottom: 1px solid var(--rule);
   background: var(--raised);
   color: var(--text-2);
   font-size: var(--fs-s);
@@ -3186,7 +3196,7 @@ code {
 }
 .ph-head-term {
   padding: max(0.5rem, env(safe-area-inset-top)) 0.5rem 0.5rem 0.25rem;
-  border-bottom: 1px solid var(--line);
+  border-bottom: 1px solid var(--rule);
   background: var(--chrome);
 }
 .ph-title-s {
@@ -3242,7 +3252,7 @@ code {
   grid-template-columns: repeat(5, minmax(0, 1fr));
   flex: none;
   padding: 0.375rem 0.25rem max(0.5rem, env(safe-area-inset-bottom));
-  border-top: 1px solid var(--line);
+  border-top: 1px solid var(--rule);
   background: var(--chrome);
 }
 /* Typing on a touch screen with the on-screen keyboard up (102; data-kb
@@ -3365,7 +3375,7 @@ code {
   font-size: var(--t-s);
 }
 .phone-agents li + li > .ag {
-  box-shadow: 0 -1px 0 var(--line);
+  box-shadow: 0 -1px 0 var(--rule);
 }
 
 .phone-term {
@@ -3387,7 +3397,7 @@ code {
   gap: 0.25rem;
   flex: none;
   padding: 0.5rem 0.5rem max(0.5rem, env(safe-area-inset-bottom));
-  border-top: 1px solid var(--line);
+  border-top: 1px solid var(--rule);
   background: var(--chrome);
 }
 .key {
@@ -3396,7 +3406,7 @@ code {
   padding: 0;
   border-radius: var(--r);
   background: var(--raised-2);
-  box-shadow: inset 0 -1px 0 var(--line-2);
+  box-shadow: inset 0 -1px 0 var(--edge);
   color: var(--text);
   font-size: var(--fs);
   touch-action: manipulation;
@@ -3499,7 +3509,7 @@ code {
   padding: var(--pad);
   border-radius: var(--r-lg);
   background: var(--card);
-  box-shadow: inset 0 0 0 1px var(--line), var(--card-shadow);
+  box-shadow: inset 0 0 0 1px var(--edge), var(--card-shadow);
   min-width: 0;
 }
 .sched-card.off {
@@ -3572,7 +3582,7 @@ code {
   list-style: none;
   margin: 0.75rem 0 0;
   padding: 0.5rem 0 0;
-  border-top: 1px solid var(--line);
+  border-top: 1px solid var(--rule);
   display: grid;
   gap: 0.125rem;
 }
@@ -3614,7 +3624,7 @@ button.run:hover {
   display: grid;
   gap: 0.75rem;
   margin-bottom: 0.75rem;
-  box-shadow: inset 0 0 0 1px var(--line-2), var(--card-shadow);
+  box-shadow: inset 0 0 0 1px var(--edge), var(--card-shadow);
 }
 .sched-form label {
   display: grid;
@@ -3633,9 +3643,9 @@ button.run:hover {
   width: 100%;
   min-width: 0;
   padding: 0.375rem 0.5rem;
-  border: 1px solid var(--line-2);
+  border: 1px solid var(--edge);
   border-radius: var(--r-sm);
-  background: var(--inset);
+  background: var(--field);
   color: var(--text);
   font-size: var(--fs);
 }
@@ -3683,7 +3693,7 @@ button.run:hover {
   display: grid;
   gap: 0.5rem;
   padding: 0.75rem 1rem;
-  border-bottom: 1px solid var(--line);
+  border-bottom: 1px solid var(--rule);
 }
 .search-box {
   display: flex;
@@ -3693,8 +3703,8 @@ button.run:hover {
   height: 2.25rem;
   padding: 0 0.625rem;
   border-radius: var(--r);
-  background: var(--raised);
-  box-shadow: inset 0 0 0 1px var(--line);
+  background: var(--field);
+  box-shadow: inset 0 0 0 1px var(--edge);
   color: var(--text-3);
 }
 .search-box:focus-within {
@@ -3724,8 +3734,8 @@ button.run:hover {
   padding: 0 0.375rem;
   border: 0;
   border-radius: var(--r-sm);
-  background: var(--raised);
-  box-shadow: inset 0 0 0 1px var(--line);
+  background: var(--field);
+  box-shadow: inset 0 0 0 1px var(--edge);
   color: var(--text);
   font-size: var(--fs-s);
   color-scheme: light dark;
@@ -3816,7 +3826,7 @@ button.search-hit:hover {
   align-items: center;
   gap: 0.75rem;
   padding: 0.375rem 0.75rem;
-  border-bottom: 1px solid var(--line);
+  border-bottom: 1px solid var(--rule);
   font-size: var(--fs-s);
 }
 .history-banner .button {
@@ -3879,12 +3889,12 @@ button.search-hit:hover {
 .cmp {
   position: relative;
   border-radius: var(--r-lg);
-  background: var(--raised);
-  box-shadow: inset 0 0 0 1px var(--line);
+  background: var(--card);
+  box-shadow: inset 0 0 0 1px var(--edge);
   transition: box-shadow 140ms var(--ease);
 }
 .cmp:focus-within {
-  box-shadow: inset 0 0 0 1px var(--line-2), 0 0 0 3px var(--hover);
+  box-shadow: inset 0 0 0 1px var(--line-2);
 }
 .cmp-t {
   display: block;
@@ -4210,7 +4220,8 @@ button.search-hit:hover {
   font: 0.625rem var(--f-ui);
   padding: 0 0.25rem;
   border-radius: var(--r-xs);
-  box-shadow: inset 0 0 0 1px var(--line-2);
+  background: var(--field);
+  box-shadow: inset 0 0 0 1px var(--edge);
 }
 
 
@@ -4275,7 +4286,8 @@ button.search-hit:hover {
   height: 1.875rem;
   padding: 0 0.625rem;
   border-radius: var(--r);
-  box-shadow: inset 0 0 0 1px var(--line);
+  background: var(--field);
+  box-shadow: inset 0 0 0 1px var(--edge);
   color: var(--text-2);
   font-size: var(--t-s);
   white-space: nowrap;
@@ -4283,7 +4295,7 @@ button.search-hit:hover {
 }
 .mx-m.is-on {
   background: var(--raised-2);
-  box-shadow: inset 0 0 0 1px var(--line-2);
+  box-shadow: inset 0 0 0 1px var(--edge);
 }
 .mx-m b {
   font-weight: 600;
@@ -4450,7 +4462,7 @@ button.search-hit:hover {
   margin: 0.5rem 0.25rem 0.25rem;
   padding: 0.75rem;
   border-radius: var(--r);
-  box-shadow: inset 0 0 0 1px var(--line-2);
+  box-shadow: inset 0 0 0 1px var(--edge);
   color: var(--text-2);
   font-size: var(--t-s);
 }
@@ -4556,7 +4568,7 @@ button.search-hit:hover {
   height: 3rem;
   margin: -1rem -1.25rem 0;
   padding: 0 0.75rem 0 1.25rem;
-  border-bottom: 1px solid var(--line);
+  border-bottom: 1px solid var(--rule);
 }
 .app-settings .set-head h2 {
   flex: 1;
@@ -4583,7 +4595,7 @@ button.search-hit:hover {
   gap: 0.5rem;
   min-height: 0;
   padding: 0.75rem 0.5rem;
-  border-right: 1px solid var(--line);
+  border-right: 1px solid var(--rule);
 }
 .set-search {
   flex: none;
@@ -4674,7 +4686,7 @@ button.search-hit:hover {
   }
   .set-nav button {
     min-height: 2.75rem;
-    border-bottom: 1px solid var(--line);
+    border-bottom: 1px solid var(--rule);
     border-radius: 0;
     color: var(--text);
   }
@@ -4979,7 +4991,7 @@ button.search-hit:hover {
   display: grid;
   gap: 0.5rem;
   padding: 0.75rem 0;
-  border-top: 1px solid var(--line);
+  border-top: 1px solid var(--rule);
 }
 .remote .set-g:first-child {
   border-top: 0;
@@ -5146,7 +5158,7 @@ button.search-hit:hover {
   gap: 2px;
   margin: 0;
   padding: 1.25rem 0.75rem;
-  border-right: 1px solid var(--line);
+  border-right: 1px solid var(--rule);
   list-style: none;
 }
 .wzd-s {
@@ -5568,7 +5580,7 @@ button.search-hit:hover {
 .bare-strip {
   display: flex;
   flex: none;
-  border-bottom: 1px solid var(--line);
+  border-bottom: 1px solid var(--rule);
   align-items: center;
   justify-content: flex-end;
   gap: 0.25rem;
@@ -5607,7 +5619,7 @@ button.search-hit:hover {
   display: grid;
   gap: 6px;
   padding: 10px 0;
-  border-top: 1px solid var(--line);
+  border-top: 1px solid var(--rule);
 }
 .memory-entry p {
   margin: 0;
@@ -5622,8 +5634,8 @@ button.search-hit:hover {
   min-width: 0;
   width: 100%;
   color: var(--text);
-  background: var(--raised);
-  border: 1px solid var(--line);
+  background: var(--field);
+  border: 1px solid var(--edge);
   border-radius: var(--r);
   padding: 8px;
   font: inherit;
@@ -5766,7 +5778,7 @@ button.search-hit:hover {
   display: grid;
   gap: var(--s-2);
   padding: var(--s-3) var(--s-4) var(--s-4) 3.75rem;
-  border-top: 1px solid var(--line);
+  border-top: 1px solid var(--rule);
 }
 .auto-row-body p {
   margin: 0;
@@ -5928,7 +5940,7 @@ button.auto-run:hover {
 .watchers:not(:last-child) {
   margin-bottom: 1.25rem;
   padding-bottom: 1rem;
-  border-bottom: 1px solid var(--line);
+  border-bottom: 1px solid var(--rule);
 }
 .watcher-bar {
   flex-wrap: wrap;
@@ -6062,8 +6074,8 @@ button.auto-run:hover {
   border: 0;
   border-radius: var(--r-pill);
   corner-shape: round;
-  background: var(--raised);
-  box-shadow: inset 0 0 0 1px var(--line);
+  background: var(--field);
+  box-shadow: inset 0 0 0 1px var(--edge);
   color: inherit;
   font: inherit;
   font-size: var(--fs);
@@ -6101,9 +6113,9 @@ button.auto-run:hover {
   display: flex;
   align-items: center;
   width: 7.5rem;
-  border: 1px solid var(--line-2);
+  border: 1px solid var(--edge);
   border-radius: var(--r-sm);
-  background: var(--inset);
+  background: var(--field);
 }
 .time-in:focus-within {
   border-color: var(--focus);
@@ -6183,9 +6195,9 @@ input[type="radio"] {
   width: 100%;
   min-width: 0;
   padding: 0.375rem 0.5rem;
-  border: 1px solid var(--line-2);
+  border: 1px solid var(--edge);
   border-radius: var(--r-sm);
-  background: var(--inset);
+  background: var(--field);
   color: var(--text);
   font-size: var(--fs);
 }
@@ -6206,7 +6218,7 @@ input[type="radio"] {
   gap: 0.75rem;
   min-height: 2.75rem;
   padding: 0.5rem 0;
-  border-bottom: 1px solid var(--line);
+  border-bottom: 1px solid var(--rule);
 }
 .wzd-row:last-child {
   border-bottom: 0;
@@ -6268,7 +6280,7 @@ input[type="radio"] {
   height: 2.25rem;
   flex: none;
   padding: 0 0.5rem 0 0.875rem;
-  border-bottom: 1px solid var(--line);
+  border-bottom: 1px solid var(--rule);
   color: var(--text);
   font-size: var(--fs-s);
   font-weight: 500;
@@ -6373,8 +6385,8 @@ input[type="radio"] {
 }
 .dp-hunk {
   border-radius: var(--r);
-  background: var(--inset);
-  box-shadow: inset 0 0 0 1px var(--line);
+  background: var(--card);
+  box-shadow: inset 0 0 0 1px var(--edge);
   overflow: hidden;
 }
 .dp-hh {
@@ -6437,7 +6449,7 @@ input[type="radio"] {
   padding: 0.5rem 0.625rem;
   border-radius: var(--r);
   background: var(--raised);
-  box-shadow: inset 0 0 0 1px var(--line-2);
+  box-shadow: inset 0 0 0 1px var(--edge);
   display: grid;
   gap: 0.375rem;
 }
@@ -6445,9 +6457,9 @@ input[type="radio"] {
   width: 100%;
   resize: vertical;
   padding: 0.375rem 0.5rem;
-  border: 1px solid var(--line-2);
+  border: 1px solid var(--edge);
   border-radius: var(--r-sm);
-  background: var(--canvas);
+  background: var(--field);
   font-size: var(--fs-s);
 }
 .dp-c-row {
@@ -6494,7 +6506,7 @@ input[type="radio"] {
   padding: 0.75rem var(--s-4);
   border-radius: var(--r-lg);
   background: var(--card);
-  box-shadow: inset 0 0 0 1px var(--line), var(--card-shadow);
+  box-shadow: inset 0 0 0 1px var(--edge), var(--card-shadow);
 }
 /* An account (06): its head, then colour and details under a hairline. */
 .prov-acct {
@@ -6508,7 +6520,7 @@ input[type="radio"] {
   display: grid;
   gap: var(--s-3);
   padding: var(--s-3) var(--s-4);
-  border-top: 1px solid var(--line);
+  border-top: 1px solid var(--rule);
 }
 .prov-body > p {
   margin: 0;
@@ -6579,7 +6591,7 @@ input[type="radio"] {
   display: grid;
   gap: 0.375rem;
   padding-top: 0.5rem;
-  border-top: 1px solid var(--line);
+  border-top: 1px solid var(--rule);
 }
 .prov-var {
   display: flex;
@@ -6652,8 +6664,9 @@ input[type="radio"] {
   display: grid;
   gap: 0.375rem;
   padding: 0.5rem;
-  border: 1px solid var(--line);
+  border: 1px solid var(--edge);
   border-radius: var(--r);
+  background: var(--field);
   min-width: 0;
 }
 .prov-plan pre {
@@ -6686,8 +6699,9 @@ input[type="radio"] {
 .effort-o {
   height: 1.5rem;
   padding: 0 0.5rem;
-  border: 1px solid var(--line);
+  border: 1px solid var(--edge);
   border-radius: var(--r-sm);
+  background: var(--field);
   color: var(--text-2);
   font-size: var(--t-s);
 }
@@ -6803,11 +6817,11 @@ input[type="radio"] {
   gap: 0.5rem;
   padding: 0.25rem 0.25rem 0.25rem 0.75rem;
   border-radius: var(--r);
-  background: var(--raised);
-  box-shadow: inset 0 0 0 1px var(--line-2);
+  background: var(--field);
+  box-shadow: inset 0 0 0 1px var(--edge);
 }
 .queue-card.next {
-  box-shadow: inset 0 0 0 1px var(--line-2), inset 2px 0 0 var(--text-3);
+  box-shadow: inset 0 0 0 1px var(--edge), inset 2px 0 0 var(--text-3);
 }
 .queue-card.editing {
   flex-direction: column;
@@ -6820,9 +6834,9 @@ input[type="radio"] {
   padding: 0.375rem 0.5rem;
   border-radius: var(--r);
   border: 0;
-  background: var(--bg, transparent);
+  background: var(--field);
   color: var(--text);
-  box-shadow: inset 0 0 0 1px var(--line-2);
+  box-shadow: inset 0 0 0 1px var(--edge);
   line-height: 1.5;
 }
 .queue-text {
@@ -6872,7 +6886,7 @@ input[type="radio"] {
   padding: 0.625rem;
   border-radius: var(--r);
   background: var(--raised);
-  box-shadow: inset 0 0 0 1px var(--line);
+  box-shadow: inset 0 0 0 1px var(--edge);
 }
 .ship-h,
 .ship-row {
@@ -6896,9 +6910,9 @@ input[type="radio"] {
   width: 100%;
   resize: vertical;
   padding: 0.375rem 0.5rem;
-  border: 1px solid var(--line-2);
+  border: 1px solid var(--edge);
   border-radius: var(--r-sm);
-  background: var(--canvas);
+  background: var(--field);
   color: var(--text);
   font-size: var(--fs-s);
 }
@@ -7324,7 +7338,7 @@ input[type="radio"] {
   align-items: center;
   gap: 0.5rem;
   padding: 0.375rem 0.75rem;
-  border-bottom: 1px solid var(--line);
+  border-bottom: 1px solid var(--rule);
   background: var(--chrome);
 }
 .findbar input {
@@ -7579,7 +7593,7 @@ input[type="radio"] {
 .pr-waiting-body {
   margin: 0.25rem 0 0.5rem;
   padding: 0.375rem 0.5rem;
-  border: 1px solid var(--line);
+  border: 1px solid var(--edge);
   border-radius: var(--r);
   background: var(--panel);
   white-space: pre-wrap;
@@ -7609,11 +7623,11 @@ input[type="radio"] {
   padding: var(--s-2) var(--s-2) var(--s-1);
   border-radius: var(--r-xl);
   background: var(--card);
-  box-shadow: inset 0 0 0 1px var(--line-2), var(--card-shadow);
+  box-shadow: inset 0 0 0 1px var(--edge), var(--card-shadow);
   transition: box-shadow var(--fast) var(--ease);
 }
 .composer:focus-within {
-  box-shadow: inset 0 0 0 1px var(--line-2), 0 0 0 3px var(--hover), var(--card-shadow);
+  box-shadow: inset 0 0 0 1px var(--line-2), var(--card-shadow);
 }
 .composer textarea {
   display: block;
@@ -7778,7 +7792,7 @@ input[type="radio"] {
 .model-effort > .segmented {
   margin-left: auto;
   background: var(--hover);
-  box-shadow: inset 0 0 0 1px var(--line);
+  box-shadow: inset 0 0 0 1px var(--edge);
 }
 .model-effort .segmented .button {
   padding: 0 var(--s-2);
@@ -7899,13 +7913,13 @@ input[type="radio"] {
   height: var(--i-sm);
 }
 /* The other threads of the folder on a phone: chips under the header (04). */
-.bare-strip .pane-tabs > .pane-tab {
+.pane-box .bare-strip .pane-tabs > .pane-tab {
   height: 1.875rem;
   padding: 0;
   border-radius: var(--r-pill);
   corner-shape: round;
-  background: none;
-  box-shadow: inset 0 0 0 1px var(--line-2);
+  background: var(--field);
+  box-shadow: inset 0 0 0 1px var(--edge);
   color: var(--text-2);
 }
 
@@ -7915,10 +7929,10 @@ input[type="radio"] {
   --bgc: var(--card);
   border-radius: var(--r-xl);
   background: var(--card);
-  box-shadow: inset 0 0 0 1px var(--line-2), var(--card-shadow);
+  box-shadow: inset 0 0 0 1px var(--edge), var(--card-shadow);
 }
 .cmp.home-cmp:focus-within {
-  box-shadow: inset 0 0 0 1px var(--line-2), 0 0 0 3px var(--hover), var(--card-shadow);
+  box-shadow: inset 0 0 0 1px var(--line-2), var(--card-shadow);
 }
 .home-cmp .cmp-t {
   min-height: 4.5rem;
