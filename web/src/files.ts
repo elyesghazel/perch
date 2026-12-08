@@ -98,6 +98,11 @@ export function unstageFile(id: string): void {
  * SVG is not one: it is markup that can carry script. */
 export const RASTER = ["image/png", "image/jpeg", "image/gif", "image/webp"];
 
+export function rasterImage(path: string): PreviewFormat | undefined {
+  const format = previewFormat(path);
+  return format && RASTER.includes(format.mime) ? format : undefined;
+}
+
 function refusal(status: number): string {
   switch (status) {
     case 401:
@@ -225,4 +230,16 @@ export function guardDrops() {
   };
   window.addEventListener("dragover", guard);
   window.addEventListener("drop", guard);
+}
+
+/** A user message split into the person's words and the files its
+ * "Attached files:" note names (as `withAttachments` and the daemon write it). */
+export function splitAttached(text: string): { words: string; paths: string[] } {
+  const marker = "Attached files:\n";
+  const at = text.startsWith(marker) ? 0 : text.lastIndexOf(`\n\n${marker}`);
+  if (at < 0) return { words: text, paths: [] };
+  const start = at === 0 ? marker.length : at + 2 + marker.length;
+  const lines = text.slice(start).split("\n");
+  if (!lines.length || !lines.every((l) => l.startsWith("- ") && l.length > 2)) return { words: text, paths: [] };
+  return { words: text.slice(0, at), paths: lines.map((l) => l.slice(2)) };
 }

@@ -5,12 +5,12 @@ import { contextTarget, copyContextText } from "./context-menu";
 import { type MouseEvent, useEffect, useRef, useState } from "react";
 import { visible } from "./agent";
 import {
-  RASTER, baseName, download, fileUrl, previewFormat, stageFile, unstageFile, uploadFile,
+  RASTER, baseName, download, fetchPreview, fileUrl, inFolder, previewFormat, rasterImage, stageFile, unstageFile, uploadFile,
 } from "./files";
 import type { PreviewSelection } from "./file-preview";
 import { Icon } from "./icons";
 import type { PaneId } from "./protocol";
-import { Button, ButtonLink, IconButton } from "./ui";
+import { Button, ButtonLink, IconButton, Pressable } from "./ui";
 
 export interface Attachment {
   key: number;
@@ -172,6 +172,69 @@ export function StagedList({ list, onRemove }: { list: StagedFile[]; onRemove(ke
 /** The files a sent message carried, under its text: raster images as
  * thumbnails that open full size, other files by name. Images load through
  * the download endpoint, under its rules, as blobs of a known image type. */
+export { splitAttached } from "./files";
+
+export function SentFiles({ pane, folder, paths, notInline, note, onPreview }: {
+  pane: PaneId;
+  folder: string | null | undefined;
+  paths: string[];
+  /** Images that reached the model as a path only. */
+  notInline: Set<string>;
+  note?: string;
+  onPreview(file: PreviewSelection, trigger: HTMLButtonElement): void;
+}) {
+  return (
+    <div className="sent-files">
+      {paths.map((path) => {
+        const relative = inFolder(path, folder);
+        const format = relative ? rasterImage(relative) : undefined;
+        if (!relative || !format) {
+          return (
+            <span key={path} className="sent-file" title={visible(path)}>
+              <Icon name="file" />
+              {visible(baseName(path))}
+            </span>
+          );
+        }
+        return (
+          <figure key={path} className="sent-image">
+            <Pressable className="sent-thumb" aria-label={`Open ${visible(baseName(path))} full size`}
+              onClick={(event) => onPreview({ path: relative, format }, event.currentTarget)}>
+              <Thumb pane={pane} path={relative} mime={format.mime} />
+            </Pressable>
+            {notInline.has(path) && <figcaption className="faint">sent as a file path</figcaption>}
+          </figure>
+        );
+      })}
+      {note && <p className="sent-note faint" role="status">{visible(note)}</p>}
+    </div>
+  );
+}
+
+function Thumb({ pane, path, mime }: { pane: PaneId; path: string; mime: string }) {
+  const [url, setUrl] = useState<string | null>(null);
+  const [failed, setFailed] = useState(false);
+  useEffect(() => {
+    const abort = new AbortController();
+    let made: string | null = null;
+    fetchPreview(pane, path, { kind: "image", mime }, abort.signal).then(
+      ({ blob }) => {
+        made = URL.createObjectURL(blob);
+        setUrl(made);
+      },
+      () => {
+        if (!abort.signal.aborted) setFailed(true);
+      },
+    );
+    return () => {
+      abort.abort();
+      if (made) URL.revokeObjectURL(made);
+    };
+  }, [pane, path, mime]);
+  if (failed) return <span className="sent-thumb-missing"><Icon name="file" />{visible(baseName(path))}</span>;
+  return url ? <img src={url} alt={visible(baseName(path))} /> : <span className="sent-thumb-wait" aria-label="loading" />;
+}
+
 /** The prompt that goes to the agent: the text, then the attached paths. */
 export function withAttachments(text: string, files: Attachment[]): string {
   const paths = files.flatMap((a) => (a.path ? [`- ${a.path}`] : []));

@@ -2074,6 +2074,59 @@ code {
   border-radius: var(--r);
   background: var(--raised);
 }
+/* Files a message carried (#181): images as thumbnails that open full size. */
+.sent-files {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--s-2);
+  margin-top: var(--s-2);
+  white-space: normal;
+}
+.msg.user > .sent-files:first-child {
+  margin-top: 0;
+}
+.sent-image {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s-1);
+  margin: 0;
+  font-size: var(--t-xs);
+}
+.sent-thumb {
+  display: block;
+  padding: 0;
+  border: 0;
+  border-radius: var(--r);
+  overflow: hidden;
+  background: var(--raised-2);
+  cursor: zoom-in;
+}
+.sent-thumb img {
+  display: block;
+  max-width: min(14rem, 60vw);
+  max-height: 10rem;
+  object-fit: contain;
+}
+.sent-thumb-wait {
+  display: block;
+  width: 6rem;
+  height: 4.5rem;
+}
+.sent-thumb-missing,
+.sent-file {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--s-1);
+  padding: var(--s-1) var(--s-2);
+  border-radius: var(--r-sm);
+  background: var(--inset);
+  font-size: var(--fs-s);
+}
+.sent-note {
+  flex: 0 0 100%;
+  margin: 0;
+  font-size: var(--t-xs);
+}
 .msg.assistant {
   align-self: stretch;
   line-height: 1.6;

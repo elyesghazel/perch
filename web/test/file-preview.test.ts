@@ -63,3 +63,21 @@ test("preview cancels a download over its limit even without a content length", 
     fetch.mock.restore();
   }
 });
+
+test("sent messages split into words and the files their note names (#181)", async () => {
+  const { splitAttached, rasterImage } = await import("../src/files.ts");
+  assert.deepEqual(splitAttached("look\n\nAttached files:\n- /w/.perch-uploads/a1/shot.png\n- /w/x.txt"), {
+    words: "look",
+    paths: ["/w/.perch-uploads/a1/shot.png", "/w/x.txt"],
+  });
+  assert.deepEqual(splitAttached("Attached files:\n- /w/shot.png"), { words: "", paths: ["/w/shot.png"] });
+  // Anything else after the note means it is just text.
+  for (const text of ["plain", "a\n\nAttached files:\n- /w/a\nmore", "Attached files:\n", "a\nAttached files:\n- /w/a"]) {
+    assert.deepEqual(splitAttached(text), { words: text, paths: [] });
+  }
+  // Thumbnails only for raster images; SVG is markup and stays a file.
+  assert.equal(rasterImage("shot.PNG")?.mime, "image/png");
+  assert.equal(rasterImage("a.webp")?.mime, "image/webp");
+  assert.equal(rasterImage("logo.svg"), undefined);
+  assert.equal(rasterImage("clip.mp4"), undefined);
+});
