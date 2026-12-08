@@ -19,9 +19,19 @@ pub const MAX_FILES: usize = 10;
 /// ACP): the Anthropic API takes up to 5 MiB of base64. A larger one still
 /// reaches the agent as a file path.
 pub const MAX_INLINE: u64 = 5 * 1024 * 1024 / 4 * 3;
+/// All inline images of one prompt together, about 20 MB of base64: well under
+/// a request the API takes, and a size a transcript can carry. Images past it
+/// reach the agent as file paths.
+pub const MAX_INLINE_TOTAL: u64 = 20 * 1000 * 1000 / 4 * 3;
+/// Everything waiting from all devices together: the folder is often on a
+/// tmpfs, so memory.
+pub const MAX_STAGED: u64 = 100 * 1024 * 1024;
+/// How often files nobody sent are looked for, besides on every new upload.
+pub const SWEEP_EVERY: Duration = Duration::from_secs(5 * 60);
 /// How long an unsent file waits before it is dropped.
 const KEEP: Duration = Duration::from_secs(if cfg!(test) { 2 } else { 60 * 60 });
 
+#[derive(Clone)]
 struct Staged {
     device: Option<String>,
     name: String,
@@ -100,6 +110,17 @@ impl Staging {
         Ok(dir)
     }
 
+    /// Drop finished files nobody sent in time, from a timer: an idle daemon
+    /// would otherwise keep them until the next upload.
+    pub fn sweep_now(&self) {
+        if self.entries().is_empty() {
+            return;
+        }
+        if let Ok(dir) = self.open_dir() {
+            Self::sweep(&mut self.entries(), &dir);
+        }
+    }
+
     /// Drop finished files nobody sent in time.
     fn sweep(entries: &mut HashMap<String, Staged>, dir: &File) {
         entries.retain(|id, staged| {
@@ -134,6 +155,13 @@ impl Staging {
             return Err(Refusal::new(
                 429,
                 format!("a new task takes {MAX_FILES} files at most: send it or remove some"),
+            ));
+        }
+        let waiting: u64 = entries.values().map(|s| s.bytes).sum();
+        if waiting.saturating_add(length) > MAX_STAGED {
+            return Err(Refusal::new(
+                507,
+                "too many files are waiting for new tasks: send or remove some",
             ));
         }
         let file = open_at(
@@ -208,8 +236,10 @@ impl Staging {
             .map_err(|refusal| refusal.message)
     }
 
-    /// Move the files into `<folder>/.perch-uploads/<agent>/`, as an upload
-    /// there with a new name on a clash. Each id is used up, placed or not.
+    /// Copy the files into `<folder>/.perch-uploads/<agent>/`, as an upload
+    /// there with a new name on a clash. All or nothing: the ids are used up
+    /// only once every file is in place; otherwise the copies made so far are
+    /// removed and the ids stay good for another try.
     pub fn place(
         &self,
         device: Option<&str>,
@@ -218,61 +248,102 @@ impl Staging {
         agent: &str,
     ) -> Result<Vec<Placed>, String> {
         self.check(device, ids)?;
-        let taken: Vec<(String, Staged)> = {
-            let mut entries = self.entries();
+        let wanted: Vec<Staged> = {
+            let entries = self.entries();
             ids.iter()
-                .filter_map(|id| entries.remove_entry(id))
+                .filter_map(|id| entries.get(id).cloned())
                 .collect()
         };
+        if wanted.len() != ids.len() {
+            return Err("an attached file is gone: attach it again".into());
+        }
         let dir = self.open_dir().map_err(|r| r.message)?;
-        let mut placed = Vec::new();
-        let mut failed = None;
-        for (id, staged) in taken {
-            let name = CString::new(id).map_err(|_| "bad id".to_string())?;
-            let result = self.place_one(&dir, &name, &staged, folder, agent);
-            unlink_at(&dir, &name);
-            match result {
-                Ok(one) => placed.push(one),
-                Err(refusal) => failed = failed.or(Some(refusal.message)),
+        // Every file is written to a temporary name before any gets its own,
+        // so most failures leave nothing behind (an unfinished upload removes
+        // itself).
+        let mut inline_left = MAX_INLINE_TOTAL;
+        let mut pending = Vec::new();
+        for (id, staged) in ids.iter().zip(&wanted) {
+            let name = CString::new(id.as_str()).map_err(|_| "bad id".to_string())?;
+            let (upload, data) = self
+                .copy_one(&dir, &name, staged, folder, agent, &mut inline_left)
+                .map_err(|r| r.message)?;
+            pending.push((upload, staged.image, data));
+        }
+        let mut placed: Vec<(Placed, File)> = Vec::new();
+        for (upload, image, data) in pending {
+            let finished = upload
+                .dir
+                .try_clone()
+                .map_err(|e| Refusal::io("open the uploads folder", &e))
+                .and_then(|at| upload.finish().map(|path| (path, at)));
+            match finished {
+                Ok((path, at)) => placed.push((Placed { path, image, data }, at)),
+                Err(refusal) => {
+                    for (done, at) in &placed {
+                        if let Some(name) = done.path.file_name()
+                            && let Ok(name) = c_name(name)
+                        {
+                            unlink_at(at, &name);
+                        }
+                    }
+                    return Err(refusal.message);
+                }
             }
         }
-        match failed {
-            Some(why) => Err(why),
-            None => Ok(placed),
+        let mut entries = self.entries();
+        for id in ids {
+            entries.remove(id);
+            if let Ok(name) = CString::new(id.as_str()) {
+                unlink_at(&dir, &name);
+            }
         }
+        Ok(placed.into_iter().map(|(p, _)| p).collect())
     }
 
-    fn place_one(
+    /// One staged file written under a temporary name in the uploads folder,
+    /// and its bytes if it goes to the model inline.
+    fn copy_one(
         &self,
         dir: &File,
         id: &CStr,
         staged: &Staged,
         folder: &Path,
         agent: &str,
-    ) -> Checked<Placed> {
-        let file = open_at(Some(dir), id, libc::O_RDONLY, 0)
+        inline_left: &mut u64,
+    ) -> Checked<(Upload, Option<Vec<u8>>)> {
+        let mut file = open_at(Some(dir), id, libc::O_RDONLY, 0)
             .map_err(|e| Refusal::io("open a file for the new task", &e))?;
-        let mut data = Vec::new();
-        file.take(MAX_BYTES + 1)
-            .read_to_end(&mut data)
-            .map_err(|e| Refusal::io("read a file for the new task", &e))?;
-        if data.len() as u64 != staged.bytes {
-            return Err(Refusal::new(500, "a file for the new task changed"));
-        }
+        let inline =
+            staged.image.is_some() && staged.bytes <= MAX_INLINE && staged.bytes <= *inline_left;
         let mut upload =
             self.guard
                 .upload(folder, agent, &staged.name, Dest::Uploads, Exists::Rename)?;
-        upload
-            .file
-            .write_all(&data)
-            .map_err(|e| Refusal::io("write the file", &e))?;
-        let path = upload.finish()?;
-        let inline = staged.image.is_some() && staged.bytes <= MAX_INLINE;
-        Ok(Placed {
-            path,
-            image: staged.image,
-            data: inline.then_some(data),
-        })
+        let changed = || Refusal::new(500, "a file for the new task changed");
+        let data = if inline {
+            let mut data = Vec::new();
+            (&mut file)
+                .take(MAX_INLINE + 1)
+                .read_to_end(&mut data)
+                .map_err(|e| Refusal::io("read a file for the new task", &e))?;
+            if data.len() as u64 != staged.bytes {
+                return Err(changed());
+            }
+            upload
+                .file
+                .write_all(&data)
+                .map_err(|e| Refusal::io("write the file", &e))?;
+            *inline_left -= staged.bytes;
+            Some(data)
+        } else {
+            let copied = io::copy(&mut (&mut file).take(MAX_BYTES + 1), &mut upload.file)
+                .map_err(|e| Refusal::io("write the file", &e))?;
+            if copied != staged.bytes {
+                return Err(changed());
+            }
+            None
+        };
+        Ok((upload, data))
     }
 }
 
@@ -442,6 +513,81 @@ mod tests {
             .place(None, &[svg, fake], &s.base.join("agent"), "abc123")
             .unwrap();
         assert!(placed.iter().all(|p| p.image.is_none() && p.data.is_none()));
+    }
+
+    #[test]
+    fn a_failed_placement_leaves_nothing_and_keeps_the_ids() {
+        let s = scratch();
+        let one = stage(&s, None, "one.png", PNG).unwrap();
+        let two = stage(&s, None, "two.txt", b"twelve bytes").unwrap();
+        let three = stage(&s, None, "three.txt", b"more").unwrap();
+        // The second file changes under perch: placing it fails.
+        fs::write(s.base.join("state/staged").join(&two), b"short").unwrap();
+        let ids = [one, two.clone(), three];
+        let err = s
+            .staging
+            .place(None, &ids, &s.base.join("agent"), "abc123")
+            .unwrap_err();
+        assert!(err.contains("changed"), "{err}");
+        let left: Vec<_> = fs::read_dir(s.base.join("agent/.perch-uploads/abc123"))
+            .unwrap()
+            .map(|e| e.unwrap().file_name())
+            .collect();
+        assert!(left.is_empty(), "no copies or partial files: {left:?}");
+        assert!(s.staging.check(None, &ids).is_ok(), "the ids still work");
+        // Put right, the same ids go through.
+        fs::write(s.base.join("state/staged").join(&two), b"twelve bytes").unwrap();
+        let placed = s
+            .staging
+            .place(None, &ids, &s.base.join("agent"), "abc123")
+            .unwrap();
+        assert_eq!(placed.len(), 3);
+        assert!(s.staging.check(None, &ids).is_err(), "used up");
+    }
+
+    #[test]
+    fn inline_images_stop_at_the_total() {
+        let s = scratch();
+        let mut big = PNG.to_vec();
+        big.resize(MAX_INLINE as usize, 0);
+        let fits = (MAX_INLINE_TOTAL / MAX_INLINE) as usize;
+        let ids: Vec<String> = (0..=fits)
+            .map(|i| stage(&s, None, &format!("{i}.png"), &big).unwrap())
+            .collect();
+        let placed = s
+            .staging
+            .place(None, &ids, &s.base.join("agent"), "abc123")
+            .unwrap();
+        let inline = placed.iter().filter(|p| p.data.is_some()).count();
+        assert_eq!(inline, fits);
+        assert!(
+            placed[fits].data.is_none(),
+            "the one past the total goes as a path"
+        );
+        assert!(placed.iter().all(|p| p.image == Some("image/png")));
+    }
+
+    #[test]
+    fn all_waiting_files_together_are_capped_and_old_ones_swept() {
+        let s = scratch();
+        let mut big = PNG.to_vec();
+        big.resize(MAX_BYTES as usize, 0);
+        let per_device = (MAX_STAGED / MAX_BYTES) as usize;
+        for i in 0..per_device {
+            stage(&s, Some(&format!("d{i}")), "big.png", &big).unwrap();
+        }
+        assert_eq!(
+            stage(&s, Some("late"), "big.png", &big).unwrap_err().status,
+            507
+        );
+        std::thread::sleep(KEEP + Duration::from_millis(100));
+        s.staging.sweep_now();
+        assert!(s.staging.entries().is_empty());
+        assert_eq!(
+            fs::read_dir(s.base.join("state/staged")).unwrap().count(),
+            0
+        );
+        stage(&s, Some("late"), "big.png", &big).unwrap();
     }
 
     #[test]

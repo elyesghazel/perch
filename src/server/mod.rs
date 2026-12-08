@@ -259,6 +259,20 @@ fn serve_at(
     let staging = Arc::new(
         files::staging::Staging::new(socket.with_file_name(format!("staged-{env}"))).cleared(),
     );
+    {
+        let staging = Arc::downgrade(&staging);
+        let _ = std::thread::Builder::new()
+            .name("perch-staging-sweep".into())
+            .spawn(move || {
+                loop {
+                    std::thread::sleep(files::staging::SWEEP_EVERY);
+                    match staging.upgrade() {
+                        Some(staging) => staging.sweep_now(),
+                        None => break,
+                    }
+                }
+            });
+    }
     let files = Arc::new(
         files::Files::new(&cfg.server)
             .with_staging(Arc::clone(&staging))

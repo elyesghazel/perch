@@ -79,6 +79,14 @@ fn lost_claude_question(event: &Value) -> bool {
         && event["tool_name"] == "AskUserQuestion"
 }
 
+/// Why the first prompt of a new task with files did not go out (#181).
+pub(super) enum NewTaskFail {
+    /// The files could not be placed: none were, and their ids still work.
+    Files(String),
+    /// The files were placed (their ids are used up), the prompt failed.
+    Prompt(String),
+}
+
 impl Server {
     /// The agent spec for a preset, with `cwd` and an optional model override.
     pub(super) fn agent_spec(
@@ -1230,10 +1238,17 @@ impl Server {
         device: Option<&str>,
         ids: &[String],
         text: Option<&str>,
-    ) -> Result<(), String> {
-        let folder = self.agent_folder(pane).ok_or("not an agent pane")?;
-        let dir = folder.dir.ok_or("this agent has no folder")?;
-        let placed = self.staging.place(device, ids, &dir, &folder.agent)?;
+    ) -> Result<(), NewTaskFail> {
+        let folder = self
+            .agent_folder(pane)
+            .ok_or(NewTaskFail::Files("not an agent pane".into()))?;
+        let dir = folder
+            .dir
+            .ok_or(NewTaskFail::Files("this agent has no folder".into()))?;
+        let placed = self
+            .staging
+            .place(device, ids, &dir, &folder.agent)
+            .map_err(NewTaskFail::Files)?;
         let words = text.unwrap_or("").trim_end();
         let note = std::iter::once("Attached files:".to_string())
             .chain(placed.iter().map(|p| format!("- {}", p.path.display())))
@@ -1261,6 +1276,7 @@ impl Server {
         let title = title.to_owned();
         self.room_stop(pane);
         self.send_agent_prompt(pane, &prompt, Some(true), Some(&title), true, images)
+            .map_err(NewTaskFail::Prompt)
     }
 
     /// `person`: sent by a client outside panes; true when the words are theirs.

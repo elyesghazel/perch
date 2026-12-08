@@ -975,6 +975,12 @@ impl AgentPane {
             }))?;
         } else {
             let mut content = vec![json!({"type": "text", "text": sent})];
+            let as_paths = images.iter().filter(|i| i.data.is_none()).count();
+            if as_paths > 0 {
+                note = Some(format!(
+                    "{as_paths} image(s) went to the agent as file paths only: too large to send inline. It can still open the files."
+                ));
+            }
             for image in &images {
                 let data = image.base64();
                 shown.push(

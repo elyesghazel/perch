@@ -242,3 +242,50 @@ fn unknown_or_foreign_ids_start_nothing() {
         "still the phone's"
     );
 }
+
+#[test]
+fn images_past_the_inline_total_go_as_paths_and_the_thread_says_so() {
+    use crate::server::files::staging::{MAX_INLINE, MAX_INLINE_TOTAL};
+    let mut h = Harness::new("new-task-inline-total");
+    let mut big = PNG.to_vec();
+    big.resize(MAX_INLINE as usize, 0);
+    let fits = (MAX_INLINE_TOTAL / MAX_INLINE) as usize;
+    let ids: Vec<String> = (0..=fits)
+        .map(|i| stage(&h, None, &format!("{i}.png"), &big))
+        .collect();
+    let pane = start(&mut h, None, "fake-agent", Some("look"), ids).unwrap();
+    h.pump("reply", |s| s.panes[&pane].state == AgentState::Done);
+    let prompt = log(&h)
+        .into_iter()
+        .find_map(|v| v.get("prompt").cloned())
+        .unwrap();
+    let images = prompt
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter(|b| b["type"] == "image")
+        .count();
+    assert_eq!(images, fits);
+    let event = user_event(&h, pane);
+    assert_eq!(event["images"][fits]["inline"], false);
+    let note = event["image_note"].as_str().unwrap();
+    assert!(
+        note.starts_with("1 image(s) went to the agent as file paths only"),
+        "{note}"
+    );
+}
+
+#[test]
+fn files_that_cannot_be_placed_keep_their_ids() {
+    let mut h = Harness::new("new-task-place-fails");
+    let shot = stage(&h, None, "shot.png", PNG);
+    // The folder's uploads .gitignore lets files through: placing is refused.
+    std::fs::create_dir_all(h.dir.join(".perch-uploads")).unwrap();
+    std::fs::write(h.dir.join(".perch-uploads/.gitignore"), "!*\n").unwrap();
+    let err = start(&mut h, None, "fake-agent", Some("hi"), vec![shot.clone()]).unwrap_err();
+    assert!(err.contains("files could not be placed"), "{err}");
+    assert!(
+        h.server.staging.check(None, &[shot]).is_ok(),
+        "still good to send"
+    );
+}

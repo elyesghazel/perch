@@ -763,16 +763,20 @@ impl Server {
                 };
                 self.own(client, pane);
                 let mut sent = Ok(());
+                let mut files_kept = false;
                 if let Some((from, _)) = place {
                     self.continue_link(from, pane);
                 }
                 if !attachments.is_empty() {
-                    sent = self.new_task_files(
-                        pane,
-                        device.as_deref(),
-                        &attachments,
-                        prompt.as_deref(),
-                    );
+                    sent = self
+                        .new_task_files(pane, device.as_deref(), &attachments, prompt.as_deref())
+                        .map_err(|fail| match fail {
+                            super::agent_panes::NewTaskFail::Files(e) => {
+                                files_kept = true;
+                                e
+                            }
+                            super::agent_panes::NewTaskFail::Prompt(e) => e,
+                        });
                 } else if let Some(text) = prompt.as_deref().filter(|text| !text.trim().is_empty())
                 {
                     sent = match place {
@@ -782,8 +786,12 @@ impl Server {
                 }
                 // The new thread exists either way: show it before reporting a send failure.
                 self.spawned(pane, wi, true, false);
-                sent.map_err(|e| {
-                    format!("the new thread started, but its prompt was not sent: {e}")
+                sent.map_err(|e| match files_kept {
+                    // The person can send the same files again.
+                    true => format!(
+                        "the new thread started, but its files could not be placed, so nothing was sent: {e}"
+                    ),
+                    false => format!("the new thread started, but its prompt was not sent: {e}"),
                 })?;
             }
             Command::AgentPrompt { pane, text } => {
