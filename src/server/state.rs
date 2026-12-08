@@ -105,6 +105,8 @@ pub(super) struct Server {
     pub(super) schedules: super::schedules::Schedules,
     /// Watchers and their items (#30).
     pub(super) watchers: super::watchers::Watchers,
+    /// Pull requests that wake their thread (#182).
+    pub(super) pr: super::pr_wake::PrWake,
     /// A fixed wall clock in ms (tests); None reads the system clock.
     pub(super) clock: Option<u64>,
     /// Local time for schedules and reset times (tests use UTC).
@@ -221,6 +223,7 @@ impl Server {
             trust: Default::default(),
             schedules: Default::default(),
             watchers: Default::default(),
+            pr: Default::default(),
             clock: None,
             zone: super::cron::local,
             searcher: None,
@@ -529,6 +532,7 @@ impl Server {
             Command::NewAgent { .. }
                 | Command::AgentSetMode { .. }
                 | Command::AgentDefaultMode { .. }
+                | Command::PrWatch { .. }
                 | Command::AgentSetModel { .. }
                 | Command::AutomationMode { .. }
                 | Command::AgentAnswer { .. }
@@ -844,6 +848,12 @@ impl Server {
                 }
                 self.agent_set_mode(pane, &mode, confirm_bypass)?;
             }
+            Command::PrWatch {
+                pane,
+                pr,
+                action,
+                confirm,
+            } => self.pr_watch(pane, &pr, action, confirm)?,
             Command::AgentDefaultMode {
                 provider,
                 mode,
@@ -1861,6 +1871,7 @@ impl Server {
         self.usage_due();
         self.schedules_due();
         self.watchers_due();
+        self.pr_due();
         self.forks_due(Instant::now());
         let mut changed = false;
         if self.last_info.elapsed() >= Duration::from_secs(1) {

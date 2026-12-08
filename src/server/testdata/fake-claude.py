@@ -377,6 +377,15 @@ for line in sys.stdin:
                 finish("You've hit your limit")
             else:
                 brief()
+        elif text == "open pr":
+            # `gh pr create` as a Bash tool call, and the URL it prints (#182).
+            out({"type": "assistant", "session_id": session, "message": {"content": [
+                {"type": "tool_use", "id": "tu-pr", "name": "Bash",
+                 "input": {"command": "gh pr create --fill"}}]}})
+            out({"type": "user", "session_id": session, "message": {"content": [
+                {"type": "tool_result", "tool_use_id": "tu-pr", "is_error": False,
+                 "content": "https://github.com/octo/demo/pull/9\n"}]}})
+            finish("opened")
         elif text.startswith("[perch]"):
             finish("echo: " + text[:60])  # a handoff transcript
         else:

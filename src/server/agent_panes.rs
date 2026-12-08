@@ -1894,6 +1894,7 @@ impl Server {
         }
         self.run_observe(pane, &events);
         self.watch_observe(pane, &events);
+        self.pr_observe(pane, &events);
         self.relaunch_when_idle(pane);
         self.brief_when_idle(pane);
         if queued != self.agent_mut(pane).map_or(0, |a| a.queue.len()) {
@@ -2483,6 +2484,7 @@ pub(super) mod tests {
                     }
                     Ok(ServerEvent::Output(pane, bytes)) => self.server.output(pane, bytes),
                     Ok(ServerEvent::Watcher(job)) => self.server.watcher_done(*job),
+                    Ok(ServerEvent::PrPoll(poll)) => self.server.pr_polled(*poll),
                     Ok(ServerEvent::ThreadTitle(pane, agent, title)) => {
                         self.server.thread_title_done(pane, &agent, title)
                     }

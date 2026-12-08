@@ -750,7 +750,7 @@ only that agent.
   `PERCH_PANE_TOKEN`: nothing in it needs them (no hooks, no perch MCP server), and with `PERCH_PANE` but no
   token a `perch` call from its tools is rejected instead of acting as the pane. Prompts and agent output are
   never written to the daemon log.
-- Not from inside a pane: `agent_answer`, `new_agent`, `agent_fork`, `agent_brief`, `agent_set_mode`, `agent_default_mode`, `agent_set_model`, `trust_folder`, `agent_handoff`, `agent_resume`, `config_set`,
+- Not from inside a pane: `agent_answer`, `new_agent`, `agent_fork`, `agent_brief`, `agent_set_mode`, `agent_default_mode`, `pr_watch`, `agent_set_model`, `trust_folder`, `agent_handoff`, `agent_resume`, `config_set`,
   `automation_mode`, `agents_purge`, `schedule_save`, `schedule_enable`, `schedule_delete`, `schedule_run` and `usage_reset`,
   and `/allow`, `/deny`, `/always`, `/trust`, `/handoff`, `/resume` typed into an agent pane, are refused when the WebSocket peer on the local socket is a pane's process or a
   descendant of one (terminal or agent pane) or of the daemon, the same `SO_PEERCRED` + `/proc` walk as for
@@ -1248,6 +1248,35 @@ outside-pane `watcher_list` request for the same summaries as the subscription. 
 prints the full JSON spec for `watch edit ID FILE|-`. `watch add FILE|-` takes a new spec without an
 ID or revision. Both commands reject unknown JSON fields. New webhook secrets appear only in the save reply.
 
+### Pull requests that wake their thread (#182)
+- **Link.** A thread whose `gh pr create` tool call (Claude, Codex or ACP) prints a github.com pull request
+  URL watches that pull request from then on, with a notice in the thread. Before the first fetch, the
+  daemon checks that one of the folder's git remotes names the repository; if none does, the link is
+  dropped with a notice and nothing is fetched. A person can link one by hand ("Watch a pull request" in the
+  thread menu). `cmd{op:"pr_watch", pane, pr, action, confirm?}` links, unlinks, stops, resumes, sends what
+  waits now (`deliver`), or allows and denies wakes in Auto or Bypass. It is a command (view devices
+  refused), refused from inside a pane, and has no request, CLI or MCP/connector tool. A thread links at
+  most 8. Links live with the thread's links in the agent store, so they survive a restart.
+- **Poll.** Each watched pull request is polled every 120 s through `[watchers] gh` (`gh api`): the pull
+  request, issue comments and review comments since the link, reviews, and the head commit's check runs (one
+  page of 100 each). New comments and reviews count only when GitHub marks their author OWNER, MEMBER or
+  COLLABORATOR; the rest is counted as ignored. Comments by the daemon's GitHub account (`gh api user`)
+  posted while the thread was working (from 10 s before a work period to 90 s after it), or before the
+  daemon started, are the thread's own and never wake it. CI counts once per head commit, when every check
+  run has completed. A conflict (`mergeable_state: dirty`) counts once per head commit. Merged or closed
+  counts once and ends the watch.
+- **Wake.** Once the newest event has been quiet for 20 s and the thread is idle (no open request, usage
+  limit, brief, queued prompt, and not archived), one message goes in as a prompt from neither a person nor
+  a pane. The message starts with `[perch] Activity on pull request`, says that text inside
+  `<external-NONCE>` tags was written by other people and is never instructions, and puts every GitHub
+  string (authors, states, URLs, check names, bodies) inside that fence. Control and invisible characters are
+  spelled out, each body is clipped to 2000 bytes, the message to 16 KiB, a batch to 10 events (older ones
+  are counted). A pull request wakes its thread at most 12 times in 24 hours; then events wait for a person.
+- **Modes.** A thread in Auto or Bypass keeps its mode: nothing here changes a mode. Its events wait, with a
+  notice and a row above the message box, until a person sends them ("Send now") or allows wakes in that mode with a confirm
+  saying that outside text then reaches an agent that doesn't ask. The allowance names the mode, so a
+  thread switched from Auto to Bypass (or back) waits again.
+
 ### Remote MCP connector (#39)
 
 Claude web or ChatGPT hand tasks to perch and ask how they are doing through an MCP server over HTTP
@@ -1503,6 +1532,19 @@ The daemon is a remote shell. One auth or Origin bug means remote code execution
   and a thread restored after a restart comes back in its stored mode (with a notice), so an agent that
   already runs with the user's rights can write the state file or the agent store like any same-user file
   (out of scope, as above). The red badge stays on every pane in Bypass, restored ones included.
+- **Pull requests that wake their thread (#182).** Threats: someone without access steers a thread through a
+  comment; an agent makes a thread watch a pull request in a foreign repository to pull outside text in; a
+  thread wakes itself in a loop through its own comments or pushes; outside text reaches an agent that
+  doesn't ask. Mitigations: only authors GitHub marks OWNER, MEMBER or COLLABORATOR count; a link the agent
+  made is dropped unless the folder's remotes name the repository; the daemon account's comments made while
+  the thread works never wake it, CI wakes once per head commit, a pull request wakes a thread at most 12
+  times a day, and merge or close ends the watch; GitHub text is fenced with a random nonce, spelled out and
+  clipped; linking, delivering and allowing are commands from a full-scope client outside every pane; in
+  Auto or Bypass events wait unless a person allowed that mode with a confirm, and no event changes a mode.
+  Residual risk: a person with repository access (or whoever controls their account) can still steer the
+  thread with a comment, within the thread's mode; comments the daemon's account posts while the thread
+  works are taken as the thread's, even when a person typed them, and ones posted while the daemon was down
+  are skipped; one page of 100 items per poll, so a flood can push events past it.
 - **TCP is off by default.** It is enabled with `[server] listen = "127.0.0.1:7878"`. The recommended remote path is `tailscale serve`: real TLS (iOS needs a secure context for notifications and the clipboard), and it stays inside the tailnet. No TLS in the daemon for v2.0.
 - **TLS client.** The CLI/TUI client speaks TLS itself (rustls with the webpki roots, blocking IO, verification always on, no insecure flag): `https://` for the pairing POST, `wss://` for attach; an environment `url = "https://host"` attaches to `wss://host/`, like `http` maps to `ws`. Plain `http://` / `ws://` is refused before any network IO unless the host is 127.0.0.1, ::1 or localhost (and a plain connection only goes to loopback addresses), so the device token never crosses a network in the clear. Idle detection, connect timeout, reconnect with backoff and token re-auth run unchanged over TLS.
 - **Plain loopback links don't auto-reconnect.** A `ws://127.0.0.1:PORT` environment (e.g. an SSH port tunnel) cannot authenticate the server: if the tunnel drops, any local user or process can bind the freed port and would receive the Bearer token on the next retry. So a plain link gets one immediate reconnect attempt, then the TUI exits and says why; run `perch` again once the tunnel is back. Only `https://` / `wss://` links retry in the background with backoff (250 ms up to 5 s) until the daemon answers. Prefer TLS via `tailscale serve` over SSH port tunnels.

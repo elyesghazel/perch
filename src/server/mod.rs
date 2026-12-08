@@ -28,6 +28,7 @@ mod memory;
 mod mode_defaults;
 mod peer;
 mod ports;
+mod pr_wake;
 mod profiles;
 mod providers;
 mod push;
@@ -109,6 +110,8 @@ enum ServerEvent {
     Worktree(Box<worktree::Job>),
     /// A worker thread finished a watcher step (#30).
     Watcher(Box<watchers::Job>),
+    /// A worker thread polled a watched pull request (#182).
+    PrPoll(Box<pr_wake::Poll>),
     /// `POST /hook/<id>` from the TCP listener.
     Webhook(watchers::Hook, Sender<u16>, watchers::HookPermit),
     /// A tool call of a remote MCP client (#39).
@@ -628,6 +631,7 @@ fn run(
             }
             Ok(ServerEvent::Worktree(job)) => server.worktree_done(*job),
             Ok(ServerEvent::Watcher(job)) => server.watcher_done(*job),
+            Ok(ServerEvent::PrPoll(poll)) => server.pr_polled(*poll),
             Ok(ServerEvent::Webhook(hook, reply, _permit)) => {
                 let _ = reply.send(server.webhook(hook));
             }

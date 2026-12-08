@@ -34,8 +34,8 @@ use super::{ClientId, ServerEvent, agent, automation_mode, worktree};
 
 mod mcp;
 mod prompt;
-mod publish;
-mod source;
+pub(super) mod publish;
+pub(super) mod source;
 #[cfg(test)]
 mod tests;
 
