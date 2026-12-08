@@ -131,6 +131,11 @@ const DAEMON_COMM: &std::ffi::CStr = c"perch:daemon";
 
 /// `local` is the auto-started daemon, which never opens TCP.
 pub fn serve(env: String, local: bool, keep: bool) -> Result<()> {
+    // Read once and then taken out of the environment, so no pane or other
+    // process the daemon starts inherits the opt-in (#59).
+    let allow_non_loopback = remote::non_loopback_opt_in();
+    // SAFETY: nothing has started a thread yet: `main` calls `serve` directly.
+    unsafe { std::env::remove_var(remote::ALLOW_NON_LOOPBACK_ENV) };
     #[cfg(target_os = "linux")]
     {
         // SAFETY: DAEMON_COMM points to a static NUL-terminated thread name.
@@ -146,7 +151,7 @@ pub fn serve(env: String, local: bool, keep: bool) -> Result<()> {
     if keep {
         cfg.server.exit_when_empty = false;
     }
-    cfg.server.allow_non_loopback_listen = remote::non_loopback_opt_in();
+    cfg.server.allow_non_loopback_listen = allow_non_loopback;
     let socket = ipc::socket_path(&env);
     // `perch serve` keeps paired devices even without a listener, so remote
     // access can be turned on at runtime (#64).

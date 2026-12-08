@@ -3049,6 +3049,7 @@ with open(sys.argv[2], "w") as out:
             assert_eq!(reply["ok"], true, "{reply}");
             assert_eq!(reply["url"], public);
             assert_eq!(reply["local_browser"], false, "{reply}");
+            assert_eq!(reply["loopback_listen"], false, "{reply}");
             assert!(reply["pair_url"].as_str().unwrap().starts_with(&public));
             reply["code"].as_str().unwrap().to_owned()
         };

@@ -37,7 +37,7 @@ with `perch -L work`.
 
 The first run of the web client or desktop app asks how other devices reach the daemon (later in Settings, Remote access). To set it up by hand:
 
-The daemon only listens on loopback (the one exception is the container image, which sets `PERCH_ALLOW_NON_LOOPBACK_LISTEN=1`, see the README) and never speaks TLS itself. `tailscale serve`
+The daemon only listens on loopback (the one exception is the container image, whose entrypoint sets `PERCH_ALLOW_NON_LOOPBACK_LISTEN=1`, see the README) and never speaks TLS itself. `tailscale serve`
 terminates TLS with a valid certificate for `https://<machine>.<tailnet>.ts.net`
 and forwards to it. On the server, in `~/.config/perch/config.toml`:
 

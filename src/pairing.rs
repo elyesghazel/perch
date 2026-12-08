@@ -123,7 +123,7 @@ pub fn pair(args: &[String]) -> Result<()> {
     let scope = reply["scope"].as_str().unwrap_or("full");
     // A phone cannot open this machine's loopback: no QR for it (#101).
     if loopback_url(pair_url) {
-        println!("remote access is off: the link only opens on this machine (perch remote on)");
+        println!("{}", loopback_note(&reply));
     } else {
         let qr = QrCode::new(pair_url.as_bytes())?
             .render::<Dense1x2>()
@@ -145,6 +145,18 @@ pub fn pair(args: &[String]) -> Result<()> {
     }
     println!("  or run: perch pair --redeem {code} --url {url}");
     Ok(())
+}
+
+/// Why a loopback pairing link gets no QR. A daemon on a non-loopback listener
+/// (the container image, #59) is already reachable where its port is
+/// published, so `perch remote on` is not the way there.
+fn loopback_note(reply: &Value) -> &'static str {
+    if reply["loopback_listen"] == false {
+        "the link only opens on the host that publishes the port; for other devices, put a TLS \
+         proxy or Tailscale in front and set [server] public_url to its address"
+    } else {
+        "remote access is off: the link only opens on this machine (perch remote on)"
+    }
 }
 
 /// Internal desktop protocol. The credential goes only to the parent's pipe.
@@ -621,6 +633,17 @@ mod tests {
             "http://[fd7a:115c::1]:7878",
         ] {
             assert!(!loopback_url(url), "{url}");
+        }
+    }
+
+    #[test]
+    fn a_published_listener_is_not_told_to_turn_remote_access_on() {
+        let note = loopback_note(&json!({"loopback_listen": false}));
+        assert!(note.contains("publishes the port"), "{note}");
+        assert!(!note.contains("perch remote on"), "{note}");
+        // A loopback listener, or a daemon that does not say, keeps the hint.
+        for reply in [json!({"loopback_listen": true}), json!({})] {
+            assert!(loopback_note(&reply).contains("perch remote on"), "{reply}");
         }
     }
 

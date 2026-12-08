@@ -175,3 +175,43 @@ fn pairing_prints_the_public_link_and_the_actual_local_listener() {
     assert!(local.starts_with("127.0.0.1:"));
     TcpStream::connect(local).unwrap();
 }
+
+#[test]
+fn panes_do_not_inherit_the_non_loopback_opt_in() {
+    let mut setup = Fixture::new();
+    setup.write_config("127.0.0.1:0", "");
+    setup.foreground = Some(
+        setup
+            .command()
+            .args(["-L", ENV, "serve"])
+            .env("PERCH_ALLOW_NON_LOOPBACK_LISTEN", "1")
+            .env("PERCH_TEST_INHERITED", "yes")
+            .stdout(Stdio::null())
+            .stderr(Stdio::null())
+            .spawn()
+            .unwrap(),
+    );
+    let deadline = Instant::now() + Duration::from_secs(5);
+    while !setup.socket_ready() {
+        assert!(Instant::now() < deadline, "daemon failed to start");
+        std::thread::sleep(Duration::from_millis(10));
+    }
+    // Written under another name first, so the file is whole when it appears.
+    let dump = setup.root.path().join("pane-env");
+    let command = format!("env > '{0}.part' && mv '{0}.part' '{0}'", dump.display());
+    let spawned = setup
+        .command()
+        .args(["-L", ENV, "spawn", "-c", &command])
+        .output()
+        .unwrap();
+    assert!(spawned.status.success(), "{spawned:?}");
+    let deadline = Instant::now() + Duration::from_secs(10);
+    while !dump.exists() {
+        assert!(Instant::now() < deadline, "the pane wrote no environment");
+        std::thread::sleep(Duration::from_millis(10));
+    }
+    let env = std::fs::read_to_string(&dump).unwrap();
+    // The pane does get the daemon's environment, without the opt-in.
+    assert!(env.contains("PERCH_TEST_INHERITED=yes"), "{env}");
+    assert!(!env.contains("PERCH_ALLOW_NON_LOOPBACK_LISTEN"), "{env}");
+}
