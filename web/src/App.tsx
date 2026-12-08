@@ -12,6 +12,7 @@ import { type AgentHost, AgentLogs, PermissionAnswer, QuestionAnswer, visible } 
 import { Connection, type Status } from "./connection";
 import { type ContinueDraft, continueDraft } from "./continuation";
 import { Inbox, type InboxActions } from "./inbox";
+import { type OpenRequest, openMessage, openPlace, takeOpenLink } from "./notify-open";
 import { WatcherApproval, type WatcherCreate, Watchers, waitingWatcherItems } from "./watchers";
 import { Usage, resetTime, useNow } from "./usage-view";
 import { usageRows } from "./usage";
@@ -337,6 +338,8 @@ function Session({ name, openHome, systemLight, onRetry, onPaired }: SessionProp
   const ctrlRef = useRef(false);
   ctrlRef.current = ctrl;
   const [status, setStatus] = useState<Status>({ kind: "connecting" });
+  // The daemon's first state arrived on this connection.
+  const [stateIn, setStateIn] = useState(false);
   const [env, setEnv] = useState("");
   const [usage, setUsage] = useState<ProviderUsage[]>([]);
   const [usageOpen, setUsageOpen] = useState<boolean | { confirm: string }>(false);
@@ -549,6 +552,7 @@ function Session({ name, openHome, systemLight, onRetry, onPaired }: SessionProp
             setWatchers(message.watchers);
             break;
           case "state":
+            setStateIn(true);
             setWorkspaces(message.workspaces);
             setPanes(panesWithHelperUsage(message.panes));
             setUsage(message.usage ?? []);
@@ -768,6 +772,54 @@ function Session({ name, openHome, systemLight, onRetry, onPaired }: SessionProp
   const projects = useMemo(() => buildTree(workspaces, panes, chatsDir), [workspaces, panes, chatsDir]);
   const titleOf = useTitleOf(agentLogs, panes, presets);
   const items = useMemo(() => inboxItems(projects, dismissed), [projects, dismissed]);
+
+  // A tapped notification (#179): the link perch was started with, or a
+  // message from the service worker to this window. Handled once the
+  // daemon's state is in, so the pane can be found.
+  const [toOpen, setToOpen] = useState<OpenRequest | null>(takeOpenLink);
+  useEffect(() => {
+    if (status.kind !== "live") setStateIn(false);
+  }, [status.kind]);
+  useEffect(() => {
+    const worker = typeof navigator === "undefined" ? undefined : navigator.serviceWorker;
+    if (!worker) return;
+    const onMessage = (event: MessageEvent) => {
+      const request = openMessage(event.data);
+      if (request) setToOpen(request);
+    };
+    worker.addEventListener("message", onMessage);
+    // addEventListener alone may leave the worker's messages queued.
+    worker.startMessages?.();
+    return () => worker.removeEventListener("message", onMessage);
+  }, []);
+  useEffect(() => {
+    const onHash = () => {
+      const request = takeOpenLink();
+      if (request) setToOpen(request);
+    };
+    window.addEventListener("hashchange", onHash);
+    return () => window.removeEventListener("hashchange", onHash);
+  }, []);
+  useEffect(() => {
+    if (!toOpen || status.kind !== "live" || !stateIn) return;
+    setToOpen(null);
+    const place = openPlace(toOpen, {
+      env,
+      open: (pane) => workspaceOf(workspaces, pane) !== undefined,
+      waiting: (pane) => items.some((item) => item.pane.id === pane),
+    });
+    if (place.to === "thread") {
+      openPane(place.pane);
+      return;
+    }
+    show("inbox");
+    if (place.to === "inbox") {
+      const pane = place.pane;
+      requestAnimationFrame(() =>
+        document.querySelector(`.inbox [data-pane="${pane}"]`)?.scrollIntoView({ block: "center" }),
+      );
+    } else setNotice(place.note);
+  }, [toOpen, status.kind, stateIn, env, workspaces, items, openPane]);
 
   const panesRef = useRef(panes);
   panesRef.current = panes;
