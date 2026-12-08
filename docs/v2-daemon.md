@@ -1276,12 +1276,21 @@ are skipped while the attention ring stays visible.
 
 `fire()` sends every ring, next to `notify.command`, to each Web Push subscription and to an
 optional ntfy topic. Web Push follows RFC 8030/8291/8292: one aes128gcm record (ECDH P-256, HKDF-SHA256,
-AES-128-GCM) carrying `{title, body, pane, kind, silent}`, and a 12-hour ES256 VAPID token. The VAPID key
+AES-128-GCM) carrying `{title, body, pane, env, kind, silent}`, and a 12-hour ES256 VAPID token. The VAPID key
 (`push-<env>.key`) and up to 20 subscriptions (`push-<env>.json`, oldest dropped, a 404/410 reply drops
 one) live in the state directory as 0600 files. ntfy gets a plain POST with `Title` and `Tags`
 to `[notify] ntfy_url`, with `ntfy_token` as bearer. The token is never sent to clients, and
 `config.toml` goes 0600 once one is set. Each send runs on its own thread (10 s timeouts, at most
 64 in flight), over rustls with the webpki roots.
+
+Tapping a notification (#179): the service worker passes the payload's `pane` and `env` on and
+nothing else. With no perch window it opens `/#open=<pane>&env=<env>`; the app takes the hash out of
+the address bar at once. With a window open, in front or in the background, it posts
+`{t: "perch-open", pane, env}` to that window and focuses it (if focus is refused, it opens the link
+instead). The app acts once the daemon's state is in: the inbox card if the thread waits for an
+answer, else the thread, else the inbox with a note that the thread is gone. A notification from
+another environment than the one the window shows gets a note and opens nothing. The pane number and
+environment name are not secrets: the page still needs its paired connection to show anything.
 
 The daemon posts only where nobody but the user chose. A subscription endpoint must be https on port
 443 without user info at one of the browsers' push services: `fcm.googleapis.com`,

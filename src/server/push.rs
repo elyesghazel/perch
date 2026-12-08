@@ -94,11 +94,15 @@ pub struct Push {
     subs: Arc<Mutex<Vec<Subscription>>>,
     post: Poster,
     in_flight: Arc<AtomicUsize>,
+    /// The environment's name, so a tapped notification opens the thread in
+    /// the right one (#179).
+    env: String,
 }
 
 impl Default for Push {
     fn default() -> Self {
         Self {
+            env: String::new(),
             files: None,
             key: Mutex::new(None),
             subs: Default::default(),
@@ -133,6 +137,7 @@ impl Push {
         Self {
             files: Some((key, subs)),
             subs: Arc::new(Mutex::new(list)),
+            env: env.to_owned(),
             ..Self::default()
         }
     }
@@ -295,7 +300,7 @@ impl Push {
                 return 0;
             }
         };
-        let payload = push_payload(title, body, pane, kind, silent);
+        let payload = push_payload(title, body, pane, &self.env, kind, silent);
         let mut sent = 0;
         for sub in subs {
             let key = Arc::clone(&key);
@@ -364,13 +369,22 @@ fn now() -> u64 {
 const MAX_PAYLOAD: usize = 3000;
 
 /// The push JSON, with the body cut (on a char boundary) until it fits:
-/// emoji and escaped control characters take more bytes than chars.
-fn push_payload(title: &str, body: &str, pane: Option<PaneId>, kind: &str, silent: bool) -> String {
+/// emoji and escaped control characters take more bytes than chars. `pane`
+/// and `env` say which thread a tap opens (#179).
+fn push_payload(
+    title: &str,
+    body: &str,
+    pane: Option<PaneId>,
+    env: &str,
+    kind: &str,
+    silent: bool,
+) -> String {
     let mut body = body.to_owned();
     loop {
-        let payload =
-            json!({"title": title, "body": body, "pane": pane, "kind": kind, "silent": silent})
-                .to_string();
+        let payload = json!({
+            "title": title, "body": body, "pane": pane, "env": env, "kind": kind, "silent": silent
+        })
+        .to_string();
         if payload.len() <= MAX_PAYLOAD || body.is_empty() {
             return payload;
         }
@@ -1212,7 +1226,7 @@ mod tests {
         assert_eq!(sent.len(), 2, "the failed ring was sent");
         let priority = sent[1].headers.iter().find(|(k, _)| k == "Priority");
         assert_eq!(priority.map(|(_, v)| v.as_str()), Some("2"));
-        let payload = push_payload("t", "b", None, "done", true);
+        let payload = push_payload("t", "b", None, "home", "done", true);
         assert!(payload.contains("\"silent\":true"), "{payload}");
     }
 
@@ -1351,10 +1365,12 @@ mod tests {
             "\u{1}".repeat(1000),
             "x".repeat(1000),
         ] {
-            let payload = push_payload(&"t".repeat(120), &body, Some(7), "done", false);
+            let env = "e".repeat(64);
+            let payload = push_payload(&"t".repeat(120), &body, Some(7), &env, "done", false);
             assert!(payload.len() <= MAX_PAYLOAD, "{}", payload.len());
             let value: Value = serde_json::from_str(&payload).unwrap();
             assert_eq!(value["pane"], 7);
+            assert_eq!(value["env"], env);
         }
     }
 }
