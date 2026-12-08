@@ -512,6 +512,9 @@ pub struct AgentPane {
     /// Claude reported a usage limit during the turn: `(reason, resets_at)`,
     /// turned into a `limit` event when the turn's result arrives.
     limit_hit: Option<(String, Option<u64>)>,
+    /// Claude: the running turn was asked to stop, so an aborted result is no
+    /// failure.
+    stop_asked: bool,
     /// The provider's newest word on its plan (#65), taken by the server.
     pub usage_report: Option<usage::UsageReport>,
     /// Codex's answer to spending a limit reset: its outcome, or why there
@@ -607,6 +610,7 @@ impl AgentPane {
             limit: None,
             auto_resumed: None,
             limit_hit: None,
+            stop_asked: false,
             usage_report: None,
             reset_answer: None,
             usage_asked: None,
@@ -1205,7 +1209,9 @@ impl AgentPane {
             "type": "control_request",
             "request_id": id,
             "request": {"subtype": "interrupt"},
-        }))
+        }))?;
+        self.stop_asked = self.busy;
+        Ok(())
     }
 
     /// Claude: switch the running session's permission mode
@@ -1454,14 +1460,28 @@ impl AgentPane {
                 self.claude_result(&message);
                 // A finished Claude turn cannot still be waiting for an answer.
                 self.cancel_questions(|_| true, &mut out);
-                out.push(json!({
+                // An interrupted turn comes back as `error_during_execution`
+                // with `terminal_reason: aborted_*` (older CLIs leave that
+                // out). Only a stop asked for here, and only that ending: an
+                // error that raced the stop stays one.
+                let aborted = match str_at(&message, "terminal_reason") {
+                    Some(reason) => reason.starts_with("aborted_"),
+                    None => str_at(&message, "subtype") == Some("error_during_execution"),
+                };
+                let stopped = std::mem::take(&mut self.stop_asked) && aborted;
+                let mut end = json!({
                     "kind": "turn_end",
                     "subtype": str_at(&message, "subtype").map(|s| clip(s, 100)),
-                    "is_error": message.get("is_error").and_then(Value::as_bool).unwrap_or(false),
+                    "is_error": !stopped
+                        && message.get("is_error").and_then(Value::as_bool).unwrap_or(false),
                     "text": str_at(&message, "result").map(|s| clip(s, MAX_TEXT)),
                     "duration_ms": message.get("duration_ms").and_then(Value::as_u64),
                     "cost_usd": message.get("total_cost_usd").and_then(Value::as_f64),
-                }));
+                });
+                if stopped {
+                    end["stopped"] = true.into();
+                }
+                out.push(end);
                 let limited = self.limit_hit.take();
                 let hit = limited.is_some();
                 if let Some((reason, resets)) = limited {
@@ -1657,6 +1677,7 @@ impl AgentPane {
             }
         });
         self.busy = false;
+        self.stop_asked = false;
         let tail = self.stderr.lock().unwrap();
         let text = String::from_utf8_lossy(&tail.iter().copied().collect::<Vec<u8>>()).into_owned();
         (code, clip(text.trim(), STDERR_TAIL))
@@ -1684,6 +1705,7 @@ impl AgentPane {
             });
         }
         self.busy = false;
+        self.stop_asked = false;
         self.subagents.clear();
         self.background_tasks = 0;
     }
@@ -2189,6 +2211,8 @@ pub fn render(event: &Value) -> String {
         "turn_end" => {
             let mut parts = vec![if event["is_error"] == true {
                 "turn failed".to_string()
+            } else if event["stopped"] == true {
+                "stopped".to_string()
             } else {
                 "done".to_string()
             }];

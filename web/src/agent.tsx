@@ -1625,10 +1625,11 @@ function ChatItem({
     case "turn": {
       const e = item.event;
       const failed = e.is_error === true;
+      const stopped = e.stopped === true;
       const time = typeof e.duration_ms === "number" ? took(e.duration_ms) : null;
       // Cost and the session id sit in the pane header, not in the chat.
-      if (failed || item.files === 0) {
-        const parts = [failed ? "turn failed" : "done", ...(time ? [time] : [])];
+      if (failed || stopped || item.files === 0) {
+        const parts = [failed ? "turn failed" : stopped ? "stopped" : "done", ...(time ? [time] : [])];
         return <div className={`turn${failed ? " failed" : ""}`} data-event={item.id}>
           {parts.join(" · ")}
           {forkControls && <div className="fork-actions">{forkControls}</div>}

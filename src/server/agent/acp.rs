@@ -782,14 +782,19 @@ impl AgentPane {
                             .min(meters::MAX_TOKENS),
                     );
                 }
-                out.push(json!({
+                let stopped = error.is_none() && stop == "cancelled";
+                let mut end = json!({
                     "kind": "turn_end",
                     "subtype": if error.is_some() { "failed".to_string() } else { clip(stop, 100) },
                     "is_error": failed,
                     "text": error,
                     "duration_ms": null,
                     "cost_usd": null,
-                }));
+                });
+                if stopped {
+                    end["stopped"] = true.into();
+                }
+                out.push(end);
                 self.acp_next_prompt(&mut out);
             }
             (Call::SetMode, None) => {}

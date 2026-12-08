@@ -864,6 +864,10 @@ impl Server {
             if end["is_error"] == true {
                 run.reason = Some(agent::clip(end["text"].as_str().unwrap_or("").trim(), 300));
                 RunStatus::Failed
+            } else if end["stopped"] == true {
+                // It did not do its job, so it is no `Done` run.
+                run.reason = Some(STOPPED_REASON.into());
+                RunStatus::Failed
             } else {
                 RunStatus::Done
             }
@@ -926,12 +930,14 @@ impl Server {
 
 /// Reasons perch itself gives a run that had an agent; any other reason on
 /// such a run is the agent's own text (a failed turn's message).
-const PERCH_REASONS: [&str; 4] = [
+const PERCH_REASONS: [&str; 5] = [
+    STOPPED_REASON,
     "the pane was closed",
     "the agent stopped",
     "perch restarted during the run",
     PURGED_REASON,
 ];
+pub(super) const STOPPED_REASON: &str = "stopped before it finished";
 const PURGED_REASON: &str = "the turn failed (details purged with the history)";
 
 fn agent_reason(run: &RunMeta) -> bool {

@@ -587,6 +587,16 @@ impl Session {
         self.idle_armed = false;
     }
 
+    /// The user stopped the turn: it is over and asks for nobody, so no ring
+    /// and no notification.
+    pub fn set_stopped(&mut self) {
+        self.last_message = Some("stopped".into());
+        self.state = AgentState::Done;
+        self.ring = None;
+        self.working = false;
+        self.idle_armed = false;
+    }
+
     /// An attention ring because something failed (#85).
     pub fn set_failed(&mut self, message: String) {
         self.set_ring(RingKind::Attention, message);

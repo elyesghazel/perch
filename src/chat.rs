@@ -213,6 +213,8 @@ pub enum Item<'a> {
     },
     Turn {
         error: bool,
+        /// The user stopped it.
+        stopped: bool,
         duration_ms: Option<u64>,
     },
     Notice {
@@ -357,6 +359,7 @@ pub fn items(events: &[Value]) -> Vec<Item<'_>> {
             }
             "turn_end" => out.push(Item::Turn {
                 error: e["is_error"] == true,
+                stopped: e["stopped"] == true,
                 duration_ms: e["duration_ms"].as_u64(),
             }),
             "notice" => out.push(Item::Notice {
@@ -927,9 +930,15 @@ pub fn render(
                     ]));
                 }
             }
-            Item::Turn { error, duration_ms } => {
+            Item::Turn {
+                error,
+                stopped,
+                duration_ms,
+            } => {
                 let mut t = if *error {
                     "turn failed".to_string()
+                } else if *stopped {
+                    "stopped".into()
                 } else {
                     "done".into()
                 };
