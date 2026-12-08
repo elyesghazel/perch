@@ -10,6 +10,7 @@ import { shortTime } from "./model";
 import { parseTime, TIME_ERROR } from "./time";
 import { TimeField } from "./time-field";
 import type { PaneId, RunMeta, RunStatus, ScheduleMeta, ScheduleSpec } from "./protocol";
+import { AutomationBadge, AutomationMode } from "./modes";
 import { Button, Pressable, Select } from "./ui";
 
 export interface ScheduleActions {
@@ -22,6 +23,8 @@ export interface ScheduleActions {
   enable(id: number, enabled: boolean, rev: number): Promise<string | null>;
   /** The schedule with its whole prompt, or an error message. */
   load(id: number): Promise<ScheduleSpec | string>;
+  /** Auto, Bypass or Ask (null) for one schedule (#183). */
+  setMode(id: number, rev: number, mode: string | null, confirm: boolean): Promise<string | null>;
   open(pane: PaneId): void;
 }
 
@@ -31,6 +34,8 @@ interface Props {
   presets: string[];
   /** Each preset's permission mode (null: the default). */
   modes: Record<string, string | null>;
+  /** Each agent preset's provider. */
+  providers: Record<string, string>;
   live: boolean;
   actions: ScheduleActions;
   /** Set to open an empty form (palette "New schedule"). */
@@ -105,7 +110,7 @@ function dateTime(ms: number): string {
   return new Date(ms).toLocaleString([], { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit" });
 }
 
-export function Schedules({ schedules, presets, modes, live, actions, create, onCreated, only, children, editId, onEditDone, context }: Props) {
+export function Schedules({ schedules, presets, modes, providers, live, actions, create, onCreated, only, children, editId, onEditDone, context }: Props) {
   const [editing, setEditing] = useState<ScheduleSpec | null>(null);
   const blank = (): ScheduleSpec => ({
     name: "",
@@ -169,7 +174,7 @@ export function Schedules({ schedules, presets, modes, live, actions, create, on
       </div>
       <ul className="sched-list">
         {shown.map((s) => (
-          <ScheduleCard key={s.id} schedule={s} live={live} actions={actions} onEdit={setEditing} detail={only === s.id} editRequested={editId === s.id} onEditDone={onEditDone} context={context} />
+          <ScheduleCard key={s.id} schedule={s} provider={providers[s.preset]} live={live} actions={actions} onEdit={setEditing} detail={only === s.id} editRequested={editId === s.id} onEditDone={onEditDone} context={context} />
         ))}
       </ul>
     </div>
@@ -178,6 +183,7 @@ export function Schedules({ schedules, presets, modes, live, actions, create, on
 
 function ScheduleCard({
   schedule: s,
+  provider,
   live,
   actions,
   onEdit,
@@ -191,6 +197,7 @@ function ScheduleCard({
   onEditDone(): void;
   context: Props["context"];
   schedule: ScheduleMeta;
+  provider: string | undefined;
   live: boolean;
   actions: ScheduleActions;
   onEdit(spec: ScheduleSpec): void;
@@ -223,6 +230,7 @@ function ScheduleCard({
       <div className="sched-head">
         <Icon name="clock" />
         <span className="title">{visible(s.name)}</span>
+        <AutomationBadge mode={s.permission_mode} />
         <label className="switch">
           <input
             type="checkbox"
@@ -247,6 +255,15 @@ function ScheduleCard({
         {visible(s.prompt)}
         {s.prompt_clipped ? "…" : ""}
       </p>
+      <AutomationMode
+        kind="schedule"
+        provider={provider}
+        mode={s.permission_mode}
+        dropped={s.mode_dropped}
+        outside={false}
+        disabled={!live}
+        onSet={(mode, confirm) => actions.setMode(s.id, s.rev ?? 0, mode, confirm)}
+      />
       <div className="actions">
         <Button variant="quiet" disabled={!live} onClick={() => void act(actions.runNow(s.id, s.rev))}>
           Run now
@@ -429,6 +446,8 @@ function ScheduleForm({
       </label>
       <p className="faint">
         Local time of the machine perch runs on. Approvals still wait in the inbox; a run never approves by itself.
+        Auto or Bypass is picked on the schedule's card; changing the prompt, time, preset or folder puts it back to
+        Ask.
       </p>
       {error && <p className="error">{error}</p>}
       <div className="actions">

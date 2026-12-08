@@ -4796,6 +4796,21 @@ button.search-hit:hover {
   font-weight: 500;
   white-space: nowrap;
 }
+.auto-mode {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem;
+}
+.auto-mode-pick {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.375rem;
+}
+.auto-mode-note {
+  flex-basis: 100%;
+  margin: 0;
+}
 .mode-badge .icon {
   width: 0.625rem;
   height: 0.625rem;

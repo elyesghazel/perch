@@ -395,6 +395,8 @@ export type Command =
   | { op: "agent_default_mode"; provider: string; mode: string | null; confirm_bypass?: boolean }
   /** Switch model and effort from the next turn on (#77); null: the default. */
   | { op: "agent_set_model"; pane: PaneId; model: string | null; effort: string | null }
+  /** Let a schedule or watcher run in Auto or Bypass (#183); null: Ask. */
+  | { op: "automation_mode"; kind: "schedule" | "watcher"; automation: number; rev: number; mode: string | null; confirm?: boolean }
   | { op: "agent_prompt"; pane: PaneId; text: string }
   | { op: "agent_interrupt"; pane: PaneId }
   | { op: "agent_question_answer"; pane: PaneId; agent: string; request_id: string; event: number; selections: number[][] | null; other?: (string | null)[] }
@@ -551,6 +553,10 @@ export interface WatcherMeta extends WatcherSpec {
   error?: string;
   ignored: number;
   last_ignored?: string;
+  /** `auto` or `bypassPermissions` when a person picked it (#183). */
+  permission_mode?: string;
+  /** An edit put the mode back to Ask. */
+  mode_dropped?: boolean;
   items: WatcherItem[];
 }
 
@@ -593,6 +599,10 @@ export interface ScheduleMeta extends ScheduleSpec {
   next_run?: number;
   /** `prompt` is cut short; `schedule_get` has the whole one. */
   prompt_clipped?: boolean;
+  /** `auto` or `bypassPermissions` when a person picked it (#183). */
+  permission_mode?: string;
+  /** An edit put the mode back to Ask. */
+  mode_dropped?: boolean;
   /** Newest first. */
   runs: RunMeta[];
 }
