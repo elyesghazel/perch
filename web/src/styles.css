@@ -4718,8 +4718,10 @@ button.search-hit:hover {
 
 /* Settings as a page in the shell (06, #162): the sections take the
    sidebar's place under the top bar, the section reads as one column of
-   cards. A press on the top bar leaves it like Esc does. */
+   cards. The top bar stays live above it: a press there leaves settings
+   and does what it pressed. */
 .backdrop:has(> .app-settings) {
+  top: var(--h-bar);
   padding: 0;
   background: transparent;
   animation: none;
@@ -4804,6 +4806,9 @@ button.search-hit:hover {
   line-height: 1.5;
 }
 @media (max-width: 720px), (pointer: coarse) and (max-height: 500px) {
+  .backdrop:has(> .app-settings) {
+    top: 0;
+  }
   .dialog.app-settings {
     inset: 0;
   }

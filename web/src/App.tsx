@@ -2467,7 +2467,17 @@ function Session({ name, openHome, systemLight, onRetry, onPaired }: SessionProp
     <DictationEnv.Provider value={env}>
       <DictationOffer.Provider value={openDictation}>
       <div className="app">
-        <header className="topbar">
+        <header
+          className="topbar"
+          onClickCapture={() => {
+            // Settings is a page under the bar: a press up here leaves it
+            // and still does what it pressed (a tab switches in one step).
+            if (dialog === "settings") {
+              setSettingsAt(null);
+              setDialog(null);
+            }
+          }}
+        >
           <div className="top-left">
             <IconButton
               aria-label={side.hidden ? "Show sidebar" : "Hide sidebar"}
@@ -2484,7 +2494,7 @@ function Session({ name, openHome, systemLight, onRetry, onPaired }: SessionProp
           </div>
           <NavTabs
             label="Views"
-            value={deskTab(deskView)}
+            value={dialog === "settings" ? null : deskTab(deskView)}
             onChange={(tab) => {
               if (tab === "memory") return openMemory();
               setDeskView(tab === "automations" ? "watchers" : tab);
