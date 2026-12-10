@@ -299,6 +299,14 @@ impl Server {
         (scratch, self.cfg.scratch.max_mb.saturating_mul(MIB))
     }
 
+    /// A thread's scratch folder as it really is, from its id alone: a thread
+    /// restored after a restart has not been started (armed) yet, but its
+    /// files are on disk and list, download and delete all the same.
+    pub(super) fn scratch_real_dir(&self, agent: &str) -> Option<PathBuf> {
+        let dir = thread_dir(&self.scratch_root, agent)?;
+        real_dir(&self.scratch_root, &dir).ok()
+    }
+
     pub(super) fn arm_scratch(&self, agent: &mut super::agent::AgentPane) {
         (agent.scratch, agent.scratch_max) = self.scratch_for(&agent.id);
     }
@@ -396,11 +404,7 @@ impl Server {
         };
         let max = self.cfg.scratch.max_mb.saturating_mul(MIB);
         let used = used_bytes(&self.scratch_root);
-        let (files, more) = match agent
-            .scratch
-            .as_ref()
-            .and_then(|s| real_dir(&s.root, &s.dir).ok())
-        {
+        let (files, more) = match self.scratch_real_dir(&agent.id) {
             Some(dir) => list(&dir),
             None => (Vec::new(), false),
         };
@@ -415,6 +419,23 @@ impl Server {
             "full": used >= max,
             "keep_days": self.cfg.scratch.keep_days,
         })
+    }
+
+    /// `scratch_delete`: remove one plain file from a thread's scratch
+    /// folder. Confined like a download: the pane must be an agent pane with
+    /// its own folder, the path stays below that folder, and links, folders
+    /// and protected files are refused.
+    pub(super) fn scratch_delete(&self, pane: PaneId, path: &str) -> Value {
+        let Some(agent) = self.panes.get(&pane).and_then(|p| p.agent.as_deref()) else {
+            return json!({"ok": false, "error": format!("pane {pane} is not an agent pane")});
+        };
+        let Some(dir) = self.scratch_real_dir(&agent.id) else {
+            return json!({"ok": false, "error": "this thread has no scratch folder"});
+        };
+        match super::files::Guard::for_scratch().delete_file(&dir, path) {
+            Ok(()) => json!({"ok": true, "used_bytes": used_bytes(&self.scratch_root)}),
+            Err(refusal) => json!({"ok": false, "error": refusal.message}),
+        }
     }
 }
 

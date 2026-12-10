@@ -1,20 +1,23 @@
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
-import { baseName, download, fetchPreview, inFolder, previewFormat, previewTag, type PreviewFormat } from "./files";
+import { baseName, download, type FileArea, fetchPreview, inFolder, previewFormat, previewText, previewTag, type PreviewFormat } from "./files";
 import { Icon } from "./icons";
 import type { PaneId } from "./protocol";
 import { visible } from "./visible";
 import { Button, IconButton } from "./ui";
 
-const titles = { html: "Static HTML", pdf: "PDF", image: "Image", video: "Video" };
+const titles = { html: "Static HTML", pdf: "PDF", image: "Image", video: "Video", text: "Text" };
 
 type PreviewContent =
   | { kind: "html"; markup: DocumentFragment }
   | { kind: "pdf"; file: Blob; View: typeof import("./pdf-preview").default }
-  | { kind: "image" | "video"; src: string };
+  | { kind: "image" | "video"; src: string }
+  | { kind: "text"; text: string; truncated: boolean };
 
 export interface PreviewSelection {
   path: string;
   format: PreviewFormat;
+  /** The thread's scratch folder instead of its project folder (#113). */
+  area?: FileArea;
 }
 
 function dataUrl(file: Blob): Promise<string> {
@@ -88,7 +91,7 @@ export function FilePreview({
 
   useEffect(() => {
     if (!file) return;
-    const { path, format } = file;
+    const { path, format, area } = file;
     const request = new AbortController();
     let url: string | undefined;
     let shown = false;
@@ -96,7 +99,7 @@ export function FilePreview({
     async function open() {
       loading.current = true;
       try {
-        const { blob: file, tag } = await fetchPreview(pane, path, format, request.signal);
+        const { blob: file, tag, truncated } = await fetchPreview(pane, path, format, request.signal, area);
         if (request.signal.aborted) return;
         const show = (next: PreviewContent) => {
           shown = true;
@@ -105,7 +108,10 @@ export function FilePreview({
           setStale(null);
           if (reload) setRefreshed(Date.now());
         };
-        if (format.kind === "html") {
+        if (format.kind === "text") {
+          const text = previewText(new Uint8Array(await file.arrayBuffer()));
+          if (!request.signal.aborted) show({ kind: "text", text, truncated: truncated === true });
+        } else if (format.kind === "html") {
           const { staticHtml } = await import("./html-preview");
           const text = await file.text();
           const markup = await staticHtml(text, request.signal);
@@ -158,7 +164,7 @@ export function FilePreview({
       if (checking || loading.current || document.hidden || shownTag.current === undefined) return;
       checking = true;
       try {
-        const tag = await previewTag(pane, file!.path, request.signal);
+        const tag = await previewTag(pane, file!.path, request.signal, file!.area);
         if (request.signal.aborted || !tag || tag === shownTag.current) {
           candidate = null;
         } else if (tag !== candidate) {
@@ -188,7 +194,7 @@ export function FilePreview({
   }, [pane, file, step, busy]);
 
   async function save() {
-    if (file) setDownloadError(await download(pane, file.path));
+    if (file) setDownloadError(await download(pane, file.path, file.area));
   }
 
   return (
@@ -240,7 +246,7 @@ export function FilePreview({
             const path = inFolder(input, folder);
             const format = path && previewFormat(path);
             if (path && format) onSelect({ path, format });
-            else setError("Enter the path to an HTML, PDF, image or video file in the agent's folder.");
+            else setError("Enter the path to a text, HTML, PDF, image or video file in the agent's folder.");
           }}>
             <label className="dlg-l">
               File path in the agent's folder
@@ -255,6 +261,13 @@ export function FilePreview({
           <p className="preview-status error" role="status">{visible(error)}</p>
         ) : !content ? (
           <p className="preview-status muted" role="status">Opening preview…</p>
+        ) : content.kind === "text" ? (
+          <>
+            {content.truncated && (
+              <p className="preview-status muted" role="status">Showing the first 256 KB. Download the file to read all of it.</p>
+            )}
+            <pre className="preview-text">{content.text}</pre>
+          </>
         ) : content.kind === "html" ? (
           <HtmlPreview markup={content.markup} />
         ) : content.kind === "pdf" ? (

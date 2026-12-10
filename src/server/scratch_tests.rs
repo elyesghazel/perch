@@ -427,3 +427,141 @@ fn scratch_list_names_the_files_of_one_thread() {
     assert_eq!(listed["keep_days"], 30);
     assert_eq!(h.server.scratch_list(9999)["ok"], false);
 }
+
+fn deleted(h: &Harness, pane: PaneId, path: &str) -> Value {
+    h.server.scratch_delete(pane, path)
+}
+
+#[test]
+fn scratch_delete_removes_one_plain_file_of_its_own_thread() {
+    let mut h = Harness::new("scratch-delete");
+    let (a, b) = (h.new_agent(), h.new_agent());
+    let (own, other) = (folder(&h, a), folder(&h, b));
+    std::fs::create_dir(own.join("sub")).unwrap();
+    std::fs::write(own.join("sub/x.png"), "12345").unwrap();
+    std::fs::write(own.join("keep.txt"), "k").unwrap();
+    std::fs::write(other.join("theirs.txt"), "t").unwrap();
+
+    let reply = deleted(&h, a, "sub/x.png");
+    assert_eq!(reply["ok"], true, "{reply}");
+    assert_eq!(reply["used_bytes"], 2, "{reply}");
+    assert!(!own.join("sub/x.png").exists());
+    assert!(own.join("keep.txt").exists() && other.join("theirs.txt").exists());
+    // Gone is gone.
+    assert_eq!(deleted(&h, a, "sub/x.png")["ok"], false);
+    // Not an agent pane, or a pane nobody has.
+    assert_eq!(deleted(&h, 9999, "keep.txt")["ok"], false);
+    assert!(own.join("keep.txt").exists());
+}
+
+#[test]
+fn scratch_delete_refuses_everything_outside_the_folder_and_what_is_not_a_file() {
+    let mut h = Harness::new("scratch-delete-escape");
+    let (a, b) = (h.new_agent(), h.new_agent());
+    let (own, other) = (folder(&h, a), folder(&h, b));
+    let outside = scratch("scratch-delete-outside");
+    std::fs::write(outside.join("precious"), "p").unwrap();
+    std::fs::write(other.join("theirs.txt"), "t").unwrap();
+    std::fs::create_dir(own.join("dir")).unwrap();
+    std::fs::write(own.join("dir/inner"), "i").unwrap();
+    std::fs::write(own.join("real.txt"), "r").unwrap();
+    // Links to a file and a folder elsewhere, to a sibling thread, and to a
+    // file of its own (a link is never deleted or followed).
+    symlink(outside.join("precious"), own.join("to-file")).unwrap();
+    symlink(&outside, own.join("to-dir")).unwrap();
+    symlink(&other, own.join("to-sibling")).unwrap();
+    symlink(own.join("real.txt"), own.join("to-own")).unwrap();
+
+    let precious = outside.join("precious");
+    let theirs = other.join("theirs.txt");
+    for path in [
+        "../precious",
+        &format!(
+            "../{}/theirs.txt",
+            other.file_name().unwrap().to_string_lossy()
+        ),
+        "/etc/hostname",
+        precious.to_str().unwrap(),
+        "",
+        ".",
+        "..",
+        "dir/../real.txt",
+        "a//b",
+        "nul\0byte",
+        "to-file",
+        "to-dir/precious",
+        "to-sibling/theirs.txt",
+        "to-own",
+        "dir",
+        "to-dir",
+        "missing",
+    ] {
+        let reply = deleted(&h, a, path);
+        assert_eq!(reply["ok"], false, "{path:?}: {reply}");
+    }
+    assert!(precious.exists() && theirs.exists());
+    assert!(own.join("dir/inner").exists() && own.join("real.txt").exists());
+    assert!(std::fs::symlink_metadata(own.join("to-own")).is_ok());
+    assert!(std::fs::symlink_metadata(own.join("to-file")).is_ok());
+}
+
+#[test]
+fn scratch_delete_needs_a_full_device() {
+    use crate::auth::Scope;
+    use crate::proto::{ClientMsg, Request};
+    let message = ClientMsg::Request {
+        id: 1,
+        req: Request::ScratchDelete {
+            pane: 1,
+            path: "a.txt".into(),
+        },
+    };
+    assert!(
+        Scope::View
+            .check(crate::server::remote::access(&message))
+            .is_err()
+    );
+    assert!(
+        Scope::Full
+            .check(crate::server::remote::access(&message))
+            .is_ok()
+    );
+    assert!(
+        Request::ScratchDelete {
+            pane: 1,
+            path: "a".into()
+        }
+        .refused_in_pane(),
+        "a process in a pane may not delete scratch files"
+    );
+}
+
+#[test]
+fn a_thread_that_was_never_armed_still_lists_and_deletes_its_files() {
+    let mut h = Harness::new("scratch-unarmed");
+    let (a, b) = (h.new_agent(), h.new_agent());
+    let (own, other) = (folder(&h, a), folder(&h, b));
+    std::fs::write(own.join("x.txt"), "12345").unwrap();
+    std::fs::write(other.join("theirs.txt"), "t").unwrap();
+    // As after a restart: the pane is restored but nothing started it again.
+    for pane in [a, b] {
+        h.server.agent_mut(pane).unwrap().scratch = None;
+    }
+    let listed = h.server.scratch_list(a);
+    let files: Vec<_> = listed["files"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|f| f["path"].as_str().unwrap())
+        .collect();
+    assert_eq!(files, ["x.txt"], "{listed}");
+    assert_eq!(
+        h.server.agent_folder(a).unwrap().scratch,
+        Some(own.canonicalize().unwrap())
+    );
+    // Delete stays confined to its own folder.
+    assert_eq!(deleted(&h, a, "../theirs.txt")["ok"], false);
+    assert!(other.join("theirs.txt").exists());
+    assert_eq!(deleted(&h, a, "x.txt")["ok"], true);
+    assert!(!own.join("x.txt").exists());
+}

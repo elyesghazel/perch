@@ -183,6 +183,7 @@ fn features() -> Vec<String> {
         "auto_model",
         "move_pane",
         "appearance",
+        "scratch",
     ]
     .map(String::from)
     .into();

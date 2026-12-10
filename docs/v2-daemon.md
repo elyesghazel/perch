@@ -1004,7 +1004,13 @@ max_mb` (default 1024) caps all of them together (ACP writes are refused with a 
 get a notice; Claude and Codex write with their own tools, so perch can only warn). `{"op":"scratch_list",
 "pane":N}` lists the files (`path`, `bytes`, `modified_ms`, plus `used_bytes`, `max_bytes`, `full`,
 `keep_days`); `GET /files/<pane>?area=scratch&path=<relative>` downloads one, under the same device
-scope, pane check, limits and download headers as the project folder. Claude Code keeps its own
+scope, pane check, limits and download headers as the project folder. `{"op":"scratch_delete","pane":N,
+"path":"<relative>"}` deletes one plain file (a full device only, refused inside a pane): every folder on
+the way and the file are opened without following links, so a link, a folder, a path with `..` or one
+that leaves the thread's folder, and a protected file are refused; it answers `ok` and `used_bytes`.
+The feature `scratch` in the welcome message tells a client both ops exist; the web app shows a
+"Scratch" tab beside the diff for agent threads (list, preview, download, delete, the usage bar and the
+full notice) and lists the scratch folders of the thread's delegates (#112) under it. Claude Code keeps its own
 scratchpad: no documented flag or variable points it elsewhere, so it is left alone.
 
 **Clients.** The web composer attaches files by button (on a phone: photo library, camera or files), drag

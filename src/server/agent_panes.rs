@@ -601,10 +601,7 @@ impl Server {
         Some(AgentFolder {
             dir: agent.spec.workdir(),
             agent: agent.id.clone(),
-            scratch: agent
-                .scratch
-                .as_ref()
-                .and_then(|s| super::scratch::real_dir(&s.root, &s.dir).ok()),
+            scratch: self.scratch_real_dir(&agent.id),
         })
     }
 

@@ -297,16 +297,18 @@ export function TabMark({ meta, accounts }: { meta: PaneMeta; accounts?: Account
 
 /** The "..." menu of an agent thread: settle, archive, pin, and a split
  * where more than one pane shows. Nothing for a terminal. */
-export function PaneThreadMenu({ meta, host, onSplit, preview }: {
+export function PaneThreadMenu({ meta, host, onSplit, preview, scratch }: {
   meta: PaneMeta;
   host: PaneHost;
   onSplit?: (split: Split) => void;
   preview?: { label: string; open: boolean; onToggle(): void };
+  /** The Scratch tab entry on a phone (#113). */
+  scratch?: { open: boolean; onToggle(): void };
 }) {
   const agents = host.agents;
   if (!meta.agent || !agents.thread) return null;
   return (
-    <ThreadMenu meta={meta} live={agents.live} onAction={agents.thread} onSplit={onSplit} preview={preview}
+    <ThreadMenu meta={meta} live={agents.live} onAction={agents.thread} onSplit={onSplit} preview={preview} scratch={scratch}
       onChatMove={agents.chatMove && isChatFolder(meta.cwd, agents.chatsDir) ? agents.chatMove : undefined} />
   );
 }

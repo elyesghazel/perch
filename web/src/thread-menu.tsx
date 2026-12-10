@@ -16,6 +16,7 @@ export function ThreadMenu({
   onChatMove,
   onSplit,
   preview,
+  scratch,
 }: {
   meta: PaneMeta;
   live: boolean;
@@ -26,6 +27,8 @@ export function ThreadMenu({
   onSplit?: (split: Split) => void;
   /** A port the thread listens on, to preview or stop previewing (phone, #243). */
   preview?: { label: string; open: boolean; onToggle(): void };
+  /** Opens or closes the Scratch tab where there is no button for it (#113). */
+  scratch?: { open: boolean; onToggle(): void };
 }) {
   const [open, setOpen] = useState(false);
   const box = useRef<HTMLSpanElement>(null);
@@ -80,6 +83,22 @@ export function ThreadMenu({
               </span>
             </Pressable>
           ))}
+          {scratch && (
+            <Pressable
+              role="menuitem"
+              className="pop-o tall"
+              onClick={() => {
+                setOpen(false);
+                scratch.onToggle();
+              }}
+            >
+              <Icon name="folder" />
+              <span className="pop-t">
+                <span>{scratch.open ? "Close scratch" : "Scratch"}</span>
+                <span className="faint">temporary files of this thread</span>
+              </span>
+            </Pressable>
+          )}
           {preview && (
             <Pressable
               role="menuitem"

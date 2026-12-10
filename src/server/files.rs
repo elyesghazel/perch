@@ -316,6 +316,46 @@ impl Guard {
         Ok((at, meta.len()))
     }
 
+    /// Delete one plain file below `dir` (a scratch folder, #113). Every
+    /// folder on the way is opened without following links and so is the
+    /// file, so a link anywhere in `relative` is refused, never followed out
+    /// of the folder. Folders, links and protected files stay.
+    pub fn delete_file(&self, dir: &Path, relative: &str) -> Checked<()> {
+        check_relative(relative)?;
+        let root = self.root(dir)?;
+        let mut parts: Vec<&OsStr> = Path::new(relative).iter().collect();
+        let last = parts.pop().ok_or_else(|| Refusal::new(400, "bad path"))?;
+        let moved = |error: io::Error| match error.kind() {
+            io::ErrorKind::NotFound => Refusal::new(404, "no such file"),
+            _ => Refusal::new(403, "that path can't be followed"),
+        };
+        let mut at = self.open_root(&root)?;
+        for part in parts {
+            let flags = libc::O_RDONLY | libc::O_NONBLOCK | libc::O_DIRECTORY;
+            at = open_at(Some(&at), &c_name(part)?, flags, 0).map_err(moved)?;
+            if self.is_protected(&at) {
+                return Err(Refusal::new(403, "that file is protected"));
+            }
+        }
+        let name = c_name(last)?;
+        let file =
+            open_at(Some(&at), &name, libc::O_RDONLY | libc::O_NONBLOCK, 0).map_err(moved)?;
+        if self.is_protected(&file) || self.blocks(&root.join(relative)) {
+            return Err(Refusal::new(403, "that file is protected"));
+        }
+        let meta = file
+            .metadata()
+            .map_err(|error| Refusal::io("look at the file", &error))?;
+        if !meta.is_file() {
+            return Err(Refusal::new(403, "only plain files can be deleted"));
+        }
+        // SAFETY: `at` is an open folder, `name` is NUL-terminated.
+        if unsafe { libc::unlinkat(at.as_raw_fd(), name.as_ptr(), 0) } != 0 {
+            return Err(Refusal::io("delete the file", &io::Error::last_os_error()));
+        }
+        Ok(())
+    }
+
     /// A temporary file in the destination folder, to be renamed to `name`
     /// once the whole body arrived.
     pub fn upload(

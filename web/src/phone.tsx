@@ -48,6 +48,8 @@ interface PhoneProps {
   search: ReactNode;
   /** The open diff panel (#41), shown over the terminal. */
   diff?: ReactNode;
+  /** The Scratch tab entry in the thread menu (#113); absent without it. */
+  scratch?: { open: boolean; onToggle(): void };
   onPalette(): void;
   onSettings(): void;
   banners: ReactNode;
@@ -143,7 +145,7 @@ export function Phone(props: PhoneProps) {
           </div>
           <span className={`pill ${state}`}>{activityLabel[state]}</span>
           {menu}
-          <PaneThreadMenu meta={current} host={props.host} preview={!linked ? port : undefined} />
+          <PaneThreadMenu meta={current} host={props.host} preview={!linked ? port : undefined} scratch={props.scratch} />
         </header>
       ) : (
         <header className="ph-head">
