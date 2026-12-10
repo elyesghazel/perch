@@ -484,6 +484,29 @@ fn codex_lists_its_visible_models() {
 }
 
 #[test]
+fn codex_models_arrive_before_any_codex_agent_has_run() {
+    let mut h = Harness::new("model-probe-codex");
+    h.attach(8);
+    assert_eq!(
+        catalog(&mut h, "fake-codex")["catalog"]["source"],
+        "fallback"
+    );
+    // Asking for the presets starts the read; no agent pane is involved.
+    h.server.request(crate::proto::Request::Presets);
+    h.pump("codex models", |s| {
+        s.model_reports.contains_key("fake-codex")
+    });
+    assert!(h.server.panes.values().all(|p| p.agent.is_none()));
+    let entry = catalog(&mut h, "fake-codex");
+    assert_eq!(entry["catalog"]["source"], "reported");
+    assert_eq!(entry["catalog"]["models"][0]["name"], "GPT-6.2-Sol");
+    assert_eq!(
+        entry["catalog"]["models"][0]["efforts"],
+        serde_json::json!(["low", "high"])
+    );
+}
+
+#[test]
 fn a_provider_colour_is_checked_and_reaches_the_picker() {
     let mut h = Harness::new("model-colour");
     let set = |h: &mut Harness, color: &str| {
