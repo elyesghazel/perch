@@ -1,7 +1,6 @@
 // Settings, Providers (#76): every agent preset is one provider account.
 // Each card says whether its CLI is installed and signed in, with the next
-// step, and edits the preset in the daemon's config.toml. Environment values
-// are write-only: the daemon only ever sends their names back.
+// step, and edits the preset in the daemon's config.toml.
 
 import { type CSSProperties, useCallback, useEffect, useState } from "react";
 
@@ -135,8 +134,8 @@ function status(card: ProviderCard): {
   if (!card.enabled) return { text: "Off", next: null, tone: "off" };
   if (card.installed === false)
     return {
-      text: "Not installed",
-      next: `Install ${name} on this machine, or set the path to its CLI below.`,
+      text: "CLI unavailable",
+      next: card.error ?? `Install ${name} on this machine, or set the path to its CLI below.`,
       tone: "need",
     };
   if (card.signed_in === false)
@@ -230,7 +229,7 @@ function Card({
         </label>
       </div>
       <div className="prov-body">
-      {s.next && <p className="muted small">{s.next}</p>}
+      {s.next && <p className="muted small prov-help">{s.next}</p>}
       <div className="prov-colors" role="group" aria-label={`Colour of ${card.preset} in the model picker`}>
         <span className="prov-label">Colour</span>
         <Pressable

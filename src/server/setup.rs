@@ -18,6 +18,7 @@ use serde_json::{Value, json};
 use crate::config::{Config, Preset};
 use crate::proto::ServerMsg;
 
+use super::agent_cli;
 use super::state::{IN_PANE, Server};
 use super::tailscale::{self, Tailscale, run_bounded};
 use super::{ClientId, ServerEvent};
@@ -153,10 +154,7 @@ pub(super) fn check(provider: &Provider, preset: Option<Preset>) -> Value {
         return found;
     };
     let Some(bin) = program(&preset) else {
-        found["error"] = json!(format!(
-            "{} not found: install it on this machine",
-            tailscale::clean(&preset.command[0])
-        ));
+        found["error"] = json!(agent_cli::missing_preset(&preset));
         return found;
     };
     found["installed"] = json!(true);
@@ -350,8 +348,7 @@ impl Server {
                     (provider, preset)
                 }
             };
-            let bin = program(preset)
-                .ok_or_else(|| format!("{target} is not installed on this machine"))?;
+            let bin = program(preset).ok_or_else(|| agent_cli::missing_preset(preset))?;
             let mut command = vec![bin.display().to_string()];
             command.extend_from_slice(&preset.command[1..]);
             command.extend(provider.sign_in.iter().map(|a| a.to_string()));
@@ -483,7 +480,8 @@ esac"#,
         let tailscale = h.server.sign_in_preset("tailscale").unwrap();
         assert_eq!(tailscale.command[1..], ["login"]);
         let missing = h.server.sign_in_preset("codex").unwrap_err();
-        assert!(missing.contains("not installed"), "{missing}");
+        assert!(missing.contains("not found"), "{missing}");
+        assert!(missing.contains("perch runs as"), "{missing}");
         assert!(h.server.sign_in_preset("sh -c x").is_err());
     }
 

@@ -1,7 +1,7 @@
 //! The Providers tab (#76): every agent preset is one provider account. Its
 //! card shows whether the CLI is installed and signed in, and edits the
-//! preset in config.toml. Environment values are write-only: only their
-//! names ever go back to a client.
+//! preset in config.toml. Environment values are write-only, except for
+//! CLI lookup locations shown in missing-command diagnostics.
 
 use std::fs::DirBuilder;
 use std::os::unix::fs::DirBuilderExt;
@@ -17,6 +17,7 @@ use crate::config::Preset;
 use crate::proto::{PaneToken, ProviderChange, ServerMsg};
 
 use super::agent::forbidden_arg;
+use super::agent_cli;
 use super::setup::{PROVIDERS, check, model_token, program};
 use super::state::{IN_PANE, Server};
 use super::tailscale::clean;
@@ -142,6 +143,13 @@ fn report(presets: Vec<Preset>, default: String) -> Value {
                         .find(|p| Some(p.id) == preset.agent.as_deref());
                     let probe = match provider {
                         Some(provider) => check(provider, Some(preset)),
+                        None if preset.agent.as_deref() == Some("acp") => {
+                            if program(&preset).is_some() {
+                                json!({"installed": true})
+                            } else {
+                                json!({"installed": false, "error": agent_cli::missing_preset(&preset)})
+                            }
+                        }
                         None => json!({"installed": null, "error": "no probe for this provider"}),
                     };
                     for key in ["name", "installed", "version", "signed_in", "plan", "error"] {
@@ -512,23 +520,36 @@ mod tests {
     }
 
     #[test]
-    fn a_missing_cli_reads_not_installed() {
-        let mut h = Harness::new("providers-missing");
-        let missing = h.dir.join("no-such-cli").display().to_string();
-        assert_eq!(
-            set(&mut h, "fake-codex", json!({"program": missing})),
-            json!({"ok": true})
-        );
-        let cards = report(
-            vec![h.server.cfg.preset("fake-codex").unwrap().clone()],
-            String::new(),
-        );
-        let codex = &cards["providers"][0];
-        assert_eq!(codex["installed"], false, "{cards}");
-        assert!(
-            codex["error"].as_str().unwrap().contains("not found"),
-            "{cards}"
-        );
+    fn missing_provider_commands_include_the_account_and_lookup_path() {
+        let home = tempfile::tempdir().unwrap();
+        let path = home.path().to_str().unwrap();
+        let presets = ["codex", "acp"].map(|provider| Preset {
+            name: format!("missing-{provider}"),
+            command: vec!["no-such-cli".into()],
+            agent: Some(provider.into()),
+            env: [
+                ("HOME".into(), path.into()),
+                ("PATH".into(), path.into()),
+                (
+                    "CODEX_HOME".into(),
+                    home.path().join(".codex").display().to_string(),
+                ),
+            ]
+            .into(),
+            ..Preset::default()
+        });
+        let cards = report(presets.into(), String::new());
+        for card in cards["providers"].as_array().unwrap() {
+            assert_eq!(card["installed"], false, "{card}");
+            let error = card["error"].as_str().unwrap();
+            assert!(error.contains("not found"), "{error}");
+            assert!(error.contains("perch runs as"), "{error}");
+            assert!(error.contains(&format!("PATH={path:?}")), "{error}");
+            assert_eq!(
+                error.contains("config directory"),
+                card["provider"] == "codex"
+            );
+        }
     }
 
     #[test]

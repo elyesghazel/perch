@@ -144,7 +144,7 @@ function Accounts({
           <div key={p.id} className="wzd-row">
             <span>
               <b>{p.name}</b>
-              <span className="faint">
+              <span className={p.installed ? "faint" : "faint wzd-cli-help"}>
                 {!p.installed
                   ? (p.error ?? "not installed")
                   : [p.version, p.signed_in ? (p.plan ?? "signed in") : p.signed_in === false ? "not signed in" : p.error]

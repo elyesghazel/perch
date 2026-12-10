@@ -8,6 +8,10 @@
 # there's no build for this machine. The desktop app also gets a launcher entry
 # and icons in ~/.local/share. Run it again to update.
 #
+# Run this as your own user, the same account that installs and signs in
+# to your agent CLIs. The daemon runs as that user, including when started
+# by the systemd user service. Docker has its own user and CLI sign-ins.
+#
 #   … | sh -s -- --uninstall      remove perch (your config stays)
 #   … | sh -s -- --source         build from source instead of downloading
 #   … | sh -s -- --no-desktop     only the perch command (a server)

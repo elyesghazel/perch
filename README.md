@@ -69,6 +69,11 @@ perch                         # start the daemon and attach in this terminal
 
 `get.sh` puts a static `perch` into `~/.local/bin` (x86_64 and aarch64 Linux), or builds it with cargo on anything else. Run it again to update; `… | sh -s -- --uninstall` removes it. With cargo: `cargo install --git https://github.com/elyesghazel/perch`.
 
+Install and run perch as your own user, using the systemd user service for a
+background daemon. Install and sign in to your agent CLIs under that same
+account. A separate system user has its own home directory and may have a
+different PATH. Docker uses a dedicated account inside the container.
+
 For the browser, phone and desktop app, give the daemon a listen address in `~/.config/perch/config.toml`, run it, and pair a device:
 
 ```toml
@@ -123,7 +128,7 @@ volumes:
 
 - Pairing stays on and nothing in the image turns it off. The port speaks plain HTTP, so keep `127.0.0.1:` in front of the port mapping and reach the daemon from other devices through a reverse proxy or Tailscale: see [docs/server.md](docs/server.md).
 - Other containers on the same Docker network can reach the port, so pairing is what protects it. The daemon only listens on `0.0.0.0` because the image's entrypoint starts it with `PERCH_ALLOW_NON_LOOPBACK_LISTEN=1`. Panes and derived images do not inherit it, so an image or `command:` that runs `perch serve` itself has to set it. Without it that listen address is still refused, and the opt-in never applies to the connector listener.
-- The image has a shell, git and a pty, but no agent CLIs. Install `claude` or `codex` in an image of your own (`FROM ghcr.io/elyesghazel/perch:edge`) or mount them, and sign in inside the container. Never put credentials into an image.
+- Install and sign in to the agent CLIs **inside the container** as its `perch` user. The base image includes a shell, git and a pty. See [adding agent CLIs to the container](docs/server.md#adding-agent-clis-to-the-container) for a derived image and sign-in commands.
 - Sign-ins (`claude`, `codex`) live in `/home/perch`: keep the `perch-home` volume, or every upgrade loses them. The volume is filled from the image only when it is new, so in your own image install the CLIs outside `/home/perch` (for example in `/usr/local`), or an upgrade keeps the old ones.
 - Agents run as the container user and can reach every mounted folder.
 - A bind-mounted folder keeps its owner from the host. Give each one to uid 1000 (`chown -R 1000:1000`), whether it is for `/config`, `/state`, `/home/perch` or `/workspace`; the container stops with a message when it cannot use `/config` or `/state`. Named volumes need nothing.
