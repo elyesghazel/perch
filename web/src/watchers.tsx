@@ -8,7 +8,10 @@ import type { PaneId, ReplyResult, Request, WatcherItem, WatcherMeta, WatcherSou
 import { outsideSource, whoStarts } from "./automation-mode";
 import { AutomationMode } from "./modes";
 import { AutomationRow, folderName, nearTime, type Outcome, OutcomeTag } from "./automation-row";
-import { Button, Pressable, Select } from "./ui";
+import {
+  Button, Disclosure, Field, FieldRow, FormDialog, FormSection, Input, NumberInput, Pressable, RowStatus, Segmented, Select, Textarea,
+  ToggleField,
+} from "./ui";
 
 const sources = {
   github_issues: "GitHub issues",
@@ -259,26 +262,29 @@ export function useWatchers({ watchers, presets, providers, colors, setMode, liv
   const panel = (drafting || editing || error || hook) && (
     <div className="watchers" ref={form} aria-label="New or edited watcher" onInput={() => { typed.current = true; }}>
       {drafting && (
-        <form className="sched-form" onSubmit={(event) => void draft(event)}>
-          <span className="view-title">Describe a watcher</span>
-          <label>What should trigger an agent?
-            <textarea required rows={3} maxLength={8192} value={description}
+        <FormDialog
+          label="Describe a watcher"
+          title="Describe a watcher"
+          description="Say in a sentence what should start an agent; perch drafts the watcher for you to check."
+          submit="Create draft"
+          onSubmit={(event) => void draft(event)}
+          onCancel={() => { setDrafting(false); setError(""); }}
+          disabled={!live || busy || !description.trim()}
+          error={error && visible(error)}
+        >
+          <Field label="What should trigger an agent?">
+            <Textarea required rows={3} maxLength={8192} value={description} autoFocus
+              placeholder="e.g. When an issue on owner/repo gets the bug label, try a fix and open a PR."
               onChange={(event) => setDescription(event.target.value)} />
-          </label>
-          <div className="actions">
-            <Button type="submit" variant="primary" disabled={!live || busy || !description.trim()}>
-              Create draft
-            </Button>
-            <Button variant="quiet" disabled={busy} onClick={() => setDrafting(false)}>Cancel</Button>
-          </div>
-        </form>
+          </Field>
+        </FormDialog>
       )}
       {editing && (
-        <WatcherForm initial={editing} presets={presets} missing={missing} disabled={!live || busy}
+        <WatcherForm initial={editing} presets={presets} missing={missing} disabled={!live || busy} error={error}
           save={(watcher, new_secret) => void act({ op: "watcher_save", watcher, new_secret })}
           cancel={() => { setEditing(null); setError(""); }} />
       )}
-      {error && <p className="error" role="alert">{visible(error)}</p>}
+      {error && !editing && !drafting && <p className="error" role="alert">{visible(error)}</p>}
       {hook && (
         <div className="sched-card">
           <p>Copy this webhook secret now. It appears only once.</p>
@@ -461,11 +467,24 @@ function RecentItem({ item, open }: { item: WatcherItem; open(pane: PaneId): voi
   );
 }
 
-function WatcherForm({ initial, presets, missing, disabled, save, cancel }: {
+/** The trigger picker's choices; GitHub's three sources share one. */
+type Trigger = "github" | "mail" | "files" | "webhook" | "schedule" | "mcp";
+const triggers: readonly { value: Trigger; label: string }[] = [
+  { value: "github", label: "GitHub" },
+  { value: "mail", label: "Mail" },
+  { value: "files", label: "Files" },
+  { value: "webhook", label: "Webhook" },
+  { value: "schedule", label: "Schedule" },
+  { value: "mcp", label: "Remote task" },
+];
+const triggerOf = (type: WatcherSource["type"]): Trigger => (type.startsWith("github_") ? "github" : type as Trigger);
+
+function WatcherForm({ initial, presets, missing, disabled, error, save, cancel }: {
   initial: WatcherSpec;
   presets: string[];
   missing: string[];
   disabled: boolean;
+  error: string;
   save(spec: WatcherSpec, newSecret: boolean): void;
   cancel(): void;
 }) {
@@ -483,6 +502,10 @@ function WatcherForm({ initial, presets, missing, disabled, save, cancel }: {
     type === "mail" || type === "github_issues" || type === "github_review_comments" || type === "mcp";
   const update = (patch: Partial<WatcherSpec>) => setSpec((current) => ({ ...current, ...patch }));
   const tokens = (text: string) => text.split(",").map((part) => part.trim()).filter(Boolean);
+  function setSource(type: WatcherSource["type"]) {
+    setNewSecret(false);
+    update({ source: newSource(type), gate: asksFirst(type) ? "ask" : spec.gate, result: { kind: "none", review: true } });
+  }
 
   function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -494,139 +517,189 @@ function WatcherForm({ initial, presets, missing, disabled, save, cancel }: {
     }, newSecret);
   }
 
+  const limitLine = [
+    `${limits.max_concurrent || "?"} at a time`,
+    `${limits.max_minutes || "?"} min per run`,
+    `${Number.isFinite(limits.max_subagents) ? limits.max_subagents : "?"} sub-agents`,
+    limits.max_cost_cents ? `${limits.max_cost_cents}¢ cost limit` : "no cost limit",
+  ].join(" · ");
+
   return (
-    <form className="sched-form" onSubmit={submit}>
-      {missing.length > 0 && <p className="muted">{visible(missing.join(" · "))}</p>}
-      <div className="sched-row">
-        <label className="grow">Name
-          <input required maxLength={80} value={spec.name} onChange={(event) => update({ name: event.target.value })} />
-        </label>
-        <label>Source
-          <Select value={source.type} onChange={(event) => {
-            const type = event.target.value as WatcherSource["type"];
-            setNewSecret(false);
-            update({ source: newSource(type), gate: asksFirst(type) ? "ask" : spec.gate,
-              result: { kind: "none", review: true } });
-          }}>
-            {Object.entries(sources).map(([value, name]) => <option key={value} value={value}>{name}</option>)}
-          </Select>
-        </label>
-      </div>
-      {github && <label>Repository
-        <input required placeholder="owner/repo" value={source.repo}
-          onChange={(event) => update({ source: { ...source, repo: event.target.value } })} />
-      </label>}
-      {"dir" in source && <label>{source.type === "mail" ? "Maildir path" : "Folder to watch"}
-        <input required value={source.dir} placeholder="/srv/project"
-          onChange={(event) => update({ source: { ...source, dir: event.target.value } })} />
-      </label>}
-      {source.type === "files" && <label>File pattern
-        <input value={source.pattern ?? ""} placeholder="*.md"
-          onChange={(event) => update({ source: { ...source, pattern: event.target.value || undefined } })} />
-      </label>}
-      {source.type === "schedule" && <label>Cron expression
-        <input required value={source.cron} onChange={(event) => update({ source: { ...source, cron: event.target.value } })} />
-      </label>}
-      {source.type === "mcp" && <p className="muted">
-        Tasks from Claude web or ChatGPT signed in with <code>perch connector link</code>. The task text goes
-        where the prompt has {"{{body}}"}; every task waits for your approval.
-      </p>}
-      {source.type === "webhook" && initial.source.type === "webhook" && initial.id !== undefined && (
-        <label className="check"><input type="checkbox" checked={newSecret} onChange={(event) => setNewSecret(event.target.checked)} />
-          Rotate webhook secret
-        </label>
-      )}
-      {(github || source.type === "mail") && <label>Allowed {github ? "GitHub logins" : "mail addresses"} (comma-separated)
-        <input required value={authors} onChange={(event) => setAuthors(event.target.value)} />
-      </label>}
-      <div className="sched-row">
-        {source.type === "github_issues" && <label>Required labels (comma-separated)
-          <input value={labels} onChange={(event) => setLabels(event.target.value)} />
-        </label>}
-        <label>Text filter
-          <input value={spec.filter.contains ?? ""} onChange={(event) =>
-            update({ filter: { ...spec.filter, contains: event.target.value || undefined } })} />
-        </label>
-        {canPoll && <label>Poll interval (seconds)
-          <input type="number" min={1} max={86400} value={spec.interval_secs ?? ""} placeholder="Source default"
-            onChange={(event) => update({ interval_secs: event.target.valueAsNumber || undefined })} />
-        </label>}
-      </div>
-      <div className="sched-row">
-        <label>Agent preset
-          <Select required value={action.preset} onChange={(event) => update({ action: { ...action, preset: event.target.value } })}>
-            <option value="">Choose a preset</option>
-            {Array.from(new Set([...presets, action.preset])).filter(Boolean).map((preset) =>
-              <option key={preset}>{preset}</option>)}
-          </Select>
-        </label>
-        <label className="grow">Working folder
-          <input required value={action.cwd} placeholder="/srv/project"
-            onChange={(event) => update({ action: { ...action, cwd: event.target.value } })} />
-        </label>
-      </div>
-      <label>Prompt template
-        <textarea required rows={4} value={action.prompt}
-          onChange={(event) => update({ action: { ...action, prompt: event.target.value } })} />
-      </label>
-      <p className="muted">Fields <code>{"{{title}}, {{body}}, {{author}}, {{url}}, {{number}}"}</code></p>
-      <label className="check"><input type="checkbox" checked={action.worktree}
-        disabled={output.kind === "pr"} onChange={(event) => update({ action: { ...action, worktree: event.target.checked } })} />
-        New worktree for each item
-      </label>
-      <div className="sched-row">
-        <label>Start
-          <Select value={spec.gate} onChange={(event) => update({ gate: event.target.value as WatcherSpec["gate"] })}>
-            <option value="ask">Ask in inbox</option>
-            <option value="auto" disabled={asksFirst(source.type)}>Start automatically</option>
-          </Select>
-        </label>
-        <label>Result
-          <Select value={output.kind} onChange={(event) => {
-            const kind = event.target.value as WatcherSpec["result"]["kind"];
-            update({ result: { ...output, kind }, action: { ...action, worktree: kind === "pr" || action.worktree } });
-          }}>
-            <option value="none">Keep in perch</option>
-            <option value="notify">Notify</option>
-            {(source.type === "github_issues" || source.type === "github_review_comments") && (
-              <option value="comment">Post GitHub comment</option>
+    <FormDialog
+      label={initial.id === undefined ? "New watcher" : "Edit watcher"}
+      title={initial.id === undefined ? "New watcher" : "Edit watcher"}
+      description="Start an agent when something happens: an issue, a mail, a new file, a webhook or a remote task."
+      submit={initial.id === undefined ? "Create watcher" : "Save watcher"}
+      onSubmit={submit}
+      onCancel={cancel}
+      disabled={disabled}
+      error={error && visible(error)}
+    >
+      {missing.length > 0 && <RowStatus>{visible(missing.join(" · "))}</RowStatus>}
+      <Field label="Name">
+        <Input required maxLength={80} value={spec.name} placeholder="e.g. Triage new issues"
+          onChange={(event) => update({ name: event.target.value })} />
+      </Field>
+
+      <FormSection title="Where it runs">
+        <FieldRow>
+          <Field label="Agent preset">
+            <Select required value={action.preset} onChange={(event) => update({ action: { ...action, preset: event.target.value } })}>
+              <option value="">Choose a preset</option>
+              {Array.from(new Set([...presets, action.preset])).filter(Boolean).map((preset) =>
+                <option key={preset}>{preset}</option>)}
+            </Select>
+          </Field>
+          <Field label="Working folder">
+            <Input required className="mono" value={action.cwd} placeholder="/srv/project"
+              onChange={(event) => update({ action: { ...action, cwd: event.target.value } })} />
+          </Field>
+        </FieldRow>
+        <ToggleField label="New worktree for each item"
+          hint={output.kind === "pr" ? "A pull request always gets its own worktree." : "Each item works on its own branch."}
+          checked={action.worktree} disabled={output.kind === "pr"}
+          onChange={(worktree) => update({ action: { ...action, worktree } })} />
+      </FormSection>
+
+      <FormSection title="What it does">
+        <Field label="Prompt template" hint={<>Fields <code>{"{{title}}, {{body}}, {{author}}, {{url}}, {{number}}"}</code></>}>
+          <Textarea required rows={4} value={action.prompt} placeholder="What should the agent do with each item?"
+            onChange={(event) => update({ action: { ...action, prompt: event.target.value } })} />
+        </Field>
+        <FieldRow>
+          <Field label="Start">
+            <Select value={spec.gate} onChange={(event) => update({ gate: event.target.value as WatcherSpec["gate"] })}>
+              <option value="ask">Ask in inbox</option>
+              <option value="auto" disabled={asksFirst(source.type)}>Start automatically</option>
+            </Select>
+          </Field>
+          <Field label="Result">
+            <Select value={output.kind} onChange={(event) => {
+              const kind = event.target.value as WatcherSpec["result"]["kind"];
+              update({ result: { ...output, kind }, action: { ...action, worktree: kind === "pr" || action.worktree } });
+            }}>
+              <option value="none">Keep in perch</option>
+              <option value="notify">Notify</option>
+              {(source.type === "github_issues" || source.type === "github_review_comments") && (
+                <option value="comment">Post GitHub comment</option>
+              )}
+              {github && <option value="pr">Open pull request</option>}
+            </Select>
+          </Field>
+        </FieldRow>
+        {(output.kind === "comment" || output.kind === "pr") && (
+          <ToggleField label="Ask before publishing" hint="The result waits in the inbox until you publish it."
+            checked={output.review} onChange={(review) => update({ result: { ...output, review } })} />
+        )}
+      </FormSection>
+
+      <FormSection title="When it runs">
+        <Field group label="Trigger">
+          <Segmented label="Trigger" value={triggerOf(source.type)} options={triggers}
+            onChange={(trigger) => {
+              if (trigger !== triggerOf(source.type)) setSource(trigger === "github" ? "github_issues" : trigger);
+            }} />
+        </Field>
+        {github && (
+          <FieldRow>
+            <Field label="Event">
+              <Select value={source.type} onChange={(event) => setSource(event.target.value as WatcherSource["type"])}>
+                <option value="github_issues">{sources.github_issues}</option>
+                <option value="github_review_comments">{sources.github_review_comments}</option>
+                <option value="github_ci">{sources.github_ci}</option>
+              </Select>
+            </Field>
+            <Field label="Repository">
+              <Input required placeholder="owner/repo" value={source.repo}
+                onChange={(event) => update({ source: { ...source, repo: event.target.value } })} />
+            </Field>
+          </FieldRow>
+        )}
+        {"dir" in source && (
+          <FieldRow>
+            <Field label={source.type === "mail" ? "Maildir path" : "Folder to watch"}>
+              <Input required className="mono" value={source.dir} placeholder="/srv/project"
+                onChange={(event) => update({ source: { ...source, dir: event.target.value } })} />
+            </Field>
+            {source.type === "files" && (
+              <Field label="File pattern">
+                <Input className="mono" value={source.pattern ?? ""} placeholder="*.md"
+                  onChange={(event) => update({ source: { ...source, pattern: event.target.value || undefined } })} />
+              </Field>
             )}
-            {github && <option value="pr">Open pull request</option>}
-          </Select>
-        </label>
-      </div>
-      {(output.kind === "comment" || output.kind === "pr") && <label className="check">
-        <input type="checkbox" checked={output.review} onChange={(event) => update({ result: { ...output, review: event.target.checked } })} />
-        Ask before publishing
-      </label>}
-      <div className="sched-row">
-        <label>Concurrent runs
-          <input required type="number" min={1} max={5} value={limits.max_concurrent || ""}
-            onChange={(event) => update({ limits: { ...limits, max_concurrent: event.target.valueAsNumber || 0 } })} />
-        </label>
-        <label>Minutes per run
-          <input required type="number" min={1} max={1440} value={limits.max_minutes || ""}
-            onChange={(event) => update({ limits: { ...limits, max_minutes: event.target.valueAsNumber || 0 } })} />
-        </label>
-        <label>Sub-agents per run
-          <input required type="number" min={0} max={50} value={limits.max_subagents}
-            onChange={(event) => update({ limits: { ...limits, max_subagents: event.target.valueAsNumber } })} />
-        </label>
-        <label>Cost limit (US cents, Claude)
-          <input type="number" min={1} value={limits.max_cost_cents ?? ""} placeholder="No limit"
-            onChange={(event) => update({ limits: { ...limits, max_cost_cents: event.target.valueAsNumber || undefined } })} />
-        </label>
-      </div>
-      <p className="muted">
-        Claude gets the cost limit and a limit of 0 sub-agents at launch. Its cost is an estimate that a
-        running turn can overshoot. A higher sub-agent limit stops the run once it is passed.
-      </p>
-      <label className="check"><input type="checkbox" checked={spec.enabled}
-        onChange={(event) => update({ enabled: event.target.checked })} /> Enabled</label>
-      <div className="actions">
-        <Button type="submit" variant="primary" disabled={disabled}>Save watcher</Button>
-        <Button variant="quiet" disabled={disabled} onClick={cancel}>Cancel</Button>
-      </div>
-    </form>
+          </FieldRow>
+        )}
+        {source.type === "schedule" && (
+          <Field label="Cron expression" hint="Minute hour day month weekday">
+            <Input required className="mono" value={source.cron}
+              onChange={(event) => update({ source: { ...source, cron: event.target.value } })} />
+          </Field>
+        )}
+        {source.type === "mcp" && (
+          <p className="k-field-hint">
+            Tasks from Claude web or ChatGPT signed in with <code>perch connector link</code>. The task text goes
+            where the prompt has {"{{body}}"}; every task waits for your approval.
+          </p>
+        )}
+        {source.type === "webhook" && initial.source.type === "webhook" && initial.id !== undefined && (
+          <ToggleField label="Rotate webhook secret" hint="The new secret is shown once after saving."
+            checked={newSecret} onChange={setNewSecret} />
+        )}
+        {(github || source.type === "mail") && (
+          <FieldRow>
+            <Field label={github ? "Allowed GitHub logins" : "Allowed mail addresses"} hint="Comma-separated">
+              <Input required value={authors} onChange={(event) => setAuthors(event.target.value)} />
+            </Field>
+            {source.type === "github_issues" && (
+              <Field label="Required labels" hint="Comma-separated">
+                <Input value={labels} onChange={(event) => setLabels(event.target.value)} />
+              </Field>
+            )}
+          </FieldRow>
+        )}
+        <FieldRow>
+          <Field label="Text filter">
+            <Input value={spec.filter.contains ?? ""} placeholder="Any text"
+              onChange={(event) => update({ filter: { ...spec.filter, contains: event.target.value || undefined } })} />
+          </Field>
+          {canPoll && (
+            <Field label="Poll interval">
+              <NumberInput min={1} max={86400} unit="s" value={spec.interval_secs} placeholder="Source default"
+                onValue={(interval_secs) => update({ interval_secs: interval_secs || undefined })} />
+            </Field>
+          )}
+        </FieldRow>
+      </FormSection>
+
+      <Disclosure title="Limits" summary={limitLine}>
+        <FieldRow>
+          <Field label="Concurrent runs">
+            <NumberInput required min={1} max={5} value={limits.max_concurrent || undefined}
+              onValue={(n) => update({ limits: { ...limits, max_concurrent: n || 0 } })} />
+          </Field>
+          <Field label="Minutes per run">
+            <NumberInput required min={1} max={1440} unit="min" value={limits.max_minutes || undefined}
+              onValue={(n) => update({ limits: { ...limits, max_minutes: n || 0 } })} />
+          </Field>
+        </FieldRow>
+        <FieldRow>
+          <Field label="Sub-agents per run">
+            <NumberInput required min={0} max={50} value={limits.max_subagents}
+              onValue={(n) => update({ limits: { ...limits, max_subagents: n ?? Number.NaN } })} />
+          </Field>
+          <Field label="Cost limit (Claude)">
+            <NumberInput min={1} unit="¢" value={limits.max_cost_cents} placeholder="No limit"
+              onValue={(n) => update({ limits: { ...limits, max_cost_cents: n || undefined } })} />
+          </Field>
+        </FieldRow>
+        <p className="k-field-hint">
+          Claude gets the cost limit (in US cents) and a limit of 0 sub-agents at launch. Its cost is an estimate that a
+          running turn can overshoot. A higher sub-agent limit stops the run once it is passed.
+        </p>
+      </Disclosure>
+
+      <ToggleField label="Enabled" hint="Disabled watchers stay saved but do not run."
+        checked={spec.enabled} onChange={(enabled) => update({ enabled })} />
+    </FormDialog>
   );
 }
