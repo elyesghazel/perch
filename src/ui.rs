@@ -14,6 +14,7 @@ use crate::keys::describe;
 use crate::proto::RingKind;
 use crate::settings;
 use crate::view::PaneView;
+use unicode_width::UnicodeWidthStr;
 
 mod help;
 mod palette;
@@ -58,22 +59,29 @@ fn ring_color(app: &App) -> Color {
     lerp(app.pal.attention, app.pal.border, t * 0.75)
 }
 
+/// `s` cut to `w` columns with an ellipsis. It cuts between whole grapheme
+/// clusters (an emoji with its modifiers, a letter with its accents), never
+/// inside one, and a wide character that does not fit leaves its column to
+/// the ellipsis.
 pub fn trunc(s: &str, w: usize) -> String {
-    use unicode_width::UnicodeWidthChar;
+    use unicode_segmentation::UnicodeSegmentation;
+    if s.width() <= w {
+        return s.to_string();
+    }
+    if w == 0 {
+        return String::new();
+    }
     let mut out = String::new();
     let mut used = 0;
-    for c in s.chars() {
-        let cw = c.width().unwrap_or(0);
-        if used + cw > w {
-            if w > 0 {
-                out.pop();
-                out.push('…');
-            }
-            return out;
+    for g in s.graphemes(true) {
+        let gw = g.width();
+        if used + gw > w - 1 {
+            break;
         }
-        used += cw;
-        out.push(c);
+        used += gw;
+        out.push_str(g);
     }
+    out.push('…');
     out
 }
 
@@ -134,7 +142,6 @@ fn chat_clean(s: &str) -> String {
 
 /// The show_keys caption: the keys just pressed as keycaps and what they did, like a subtitle.
 fn draw_caption(f: &mut Frame, app: &App) {
-    use unicode_width::UnicodeWidthStr;
     let Some((chords, label, _)) = &app.caption else {
         return;
     };
@@ -1533,6 +1540,36 @@ mod tests {
                     .collect()
             })
             .collect()
+    }
+
+    #[test]
+    fn trunc_cuts_whole_graphemes_and_fills_the_width() {
+        use unicode_width::UnicodeWidthStr;
+        assert_eq!(trunc("hello", 5), "hello");
+        assert_eq!(trunc("hello world", 5), "hell…");
+        assert_eq!(trunc("hello", 0), "");
+        // A wide character that does not fit leaves room for the ellipsis
+        // only, and one that fits is kept.
+        assert_eq!(trunc("a中文字", 4), "a中…");
+        assert_eq!(trunc("ab中文", 4), "ab…");
+        assert_eq!(trunc("中", 1), "…");
+        // A letter with a combining accent is one cell, never split.
+        assert_eq!(trunc("e\u{301}e\u{301}e\u{301}", 2), "e\u{301}…");
+        for s in [
+            "Käse über 🧀 alles",
+            "日本語のテキスト",
+            "a\u{301}b\u{302}c",
+            "🇨🇭🇫🇷🇩🇪",
+        ] {
+            for w in 0..12 {
+                let t = trunc(s, w);
+                assert!(t.width() <= w, "{s:?} at {w}: {t:?}");
+                assert!(
+                    s.starts_with(t.trim_end_matches('…')),
+                    "{s:?} at {w}: {t:?}"
+                );
+            }
+        }
     }
 
     #[test]

@@ -1051,6 +1051,7 @@ dependencies = [
  "toml",
  "toml_edit",
  "tungstenite",
+ "unicode-segmentation",
  "unicode-width",
  "vt100",
  "webpki-roots",
