@@ -3,7 +3,7 @@
 use std::path::PathBuf;
 
 use super::*;
-use crate::server::agent_panes::tests::{fake_preset, scratch};
+use crate::server::agent_panes::tests::fake_preset;
 use crate::server::listen::PRE_AUTH_DEADLINE;
 
 struct Setup {
@@ -17,12 +17,10 @@ struct Setup {
 /// A daemon with the TCP listener, a fake agent pane in a fresh folder and a
 /// paired full-scope device.
 fn setup() -> Setup {
-    let dir = std::fs::canonicalize(scratch("files")).unwrap();
-    let work = dir.join("work");
-    std::fs::create_dir(&work).unwrap();
-    let preset = fake_preset(&dir.join("fake.log"));
     let daemon = TestDaemon::start_inner(
-        |_| {
+        |dir| {
+            std::fs::create_dir(dir.join("work")).unwrap();
+            let preset = fake_preset(&dir.join("fake.log"));
             let mut cfg = Config::default();
             cfg.server.exit_when_empty = false;
             cfg.server.listen = Some("127.0.0.1:0".into());
@@ -33,6 +31,7 @@ fn setup() -> Setup {
         },
         true,
     );
+    let work = std::fs::canonicalize(daemon.dir.path().join("work")).unwrap();
     let reply =
         daemon.legacy(&json!({"op": "spawn", "preset": "fake-agent", "cwd": work}).to_string());
     let pane = reply["pane"]["id"].as_u64().expect("an agent pane");
@@ -105,8 +104,7 @@ impl Setup {
 
     /// Send a head and part of the body; the connection stays open.
     fn begin(&self, name: &str, length: usize, part: &str) -> TcpStream {
-        let mut stream = TcpStream::connect(&self.authority).unwrap();
-        stream.set_read_timeout(Some(TIMEOUT)).unwrap();
+        let mut stream = connect_tcp(&self.authority);
         let head = self.put_head(&format!("name={name}"), &bearer(&self.token), length);
         stream.write_all((head + part).as_bytes()).unwrap();
         stream
@@ -125,7 +123,13 @@ fn parsed((status, response): (u16, String)) -> (u16, Value, String) {
 fn answer(stream: &mut TcpStream) -> String {
     let mut response = Vec::new();
     // A reset after the answer still leaves what was read.
-    let _ = stream.read_to_end(&mut response);
+    if let Err(error) = stream.read_to_end(&mut response) {
+        assert_eq!(
+            error.kind(),
+            std::io::ErrorKind::ConnectionReset,
+            "reading file transfer reply: {error}"
+        );
+    }
     String::from_utf8_lossy(&response).into_owned()
 }
 
@@ -356,8 +360,7 @@ fn only_authenticated_transfers_outlive_the_pre_auth_deadline() {
     let s = setup();
     // No token: refused at once, and not kept open however long the body is.
     let started = Instant::now();
-    let mut stranger = TcpStream::connect(&s.authority).unwrap();
-    stranger.set_read_timeout(Some(TIMEOUT)).unwrap();
+    let mut stranger = connect_tcp(&s.authority);
     stranger
         .write_all(s.put_head("name=a", "", 1 << 30).as_bytes())
         .unwrap();
@@ -367,6 +370,7 @@ fn only_authenticated_transfers_outlive_the_pre_auth_deadline() {
     // A slow upload with a token takes longer than a stranger may stay.
     let parts = 12;
     let mut slow = s.begin("slow", parts, "");
+    s.wait_uploaded(1);
     for _ in 0..parts {
         thread::sleep(PRE_AUTH_DEADLINE / 10);
         slow.write_all(b"x").unwrap();
