@@ -1,4 +1,5 @@
-import { contextTarget, copyContextText, type ContextAction } from "./context-menu";
+import { contextTarget, type ContextAction } from "./context-menu";
+import { messageMenu } from "./context-menus";
 // Structured agent panes: the agent's events as a chat with tool-call cards.
 // Everything an agent sends is untrusted. It is only ever rendered as React
 // text (never as HTML), and JSON inputs are shown with JSON.stringify.
@@ -660,28 +661,20 @@ export function ChatView({
   function messageActions(item: Item): ((anchor: HTMLElement) => ContextAction[]) | undefined {
     if (!("text" in item)) return undefined;
     const content = visible(item.text);
-    return (anchor) => {
-      const actions: ContextAction[] = [
-        { label: "Copy", icon: "copy", run: () => copyContextText(anchor.innerText) },
-        { label: "Copy as markdown", icon: "copy", run: () => copyContextText(content) },
-        { label: "Quote in reply", icon: "chat", disabled: !host.live, run: () => {
-          const quote = content.split("\n").map((line) => `> ${line}`).join("\n");
-          setText((draft) => draft ? `${draft}\n\n${quote}\n\n` : `${quote}\n\n`);
-          box.current?.focus();
-        } },
-      ];
-      if (canFork && item.type === "user" && item.editable) {
-        actions.push({ label: "Rewind to here", icon: "back", disabled: forking, run: () => {
-          setForkError(null);
-          setEditing({ event: item.id, text: item.text });
-        } });
-      }
-      const turn = completedReplies.get(item.id);
-      if (canFork && turn !== undefined) {
-        actions.push({ label: "Rewind to here", icon: "back", disabled: forking, run: () => fork(turn) });
-      }
-      return actions;
-    };
+    return (anchor) => messageMenu({
+      shown: anchor.innerText, markdown: content, live: host.live, forking,
+      rewindEdit: !!(canFork && item.type === "user" && item.editable),
+      rewindTurn: !!(canFork && completedReplies.get(item.id) !== undefined),
+      quote: (quote) => {
+        setText((draft) => draft ? `${draft}\n\n${quote}\n\n` : `${quote}\n\n`);
+        box.current?.focus();
+      },
+      rewind: () => {
+        setForkError(null);
+        setEditing({ event: item.id, text: "text" in item ? item.text : "" });
+      },
+      fork: () => fork(completedReplies.get(item.id)!),
+    });
   }
 
   const attached = useAttachments(pane);

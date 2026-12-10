@@ -18,6 +18,7 @@ export const MENU_KEYS: Readonly<Record<string, string>> = {
   "Pin thread": "p",
   "Unpin thread": "p",
   "Change mode": "m",
+  "Watch a pull request": "w",
   "Copy reply": "c",
   "Fork": "f",
   "Download": "d",
@@ -38,6 +39,7 @@ export const MENU_KEYS: Readonly<Record<string, string>> = {
   "Cut": "x",
   "Paste": "v",
   "Select all": "a",
+  "Clear selection": "l",
   // watchers and schedules
   "Run now": "r",
   "Pause": "p",

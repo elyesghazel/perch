@@ -1,7 +1,7 @@
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { Icon, type IconName } from "./icons";
-import { safeHref } from "./markdown";
+import { copyContextText, fieldActions, linkActions, routeContextMenu, selectionMenu } from "./context-menus";
 import { menuKeyAction, menuKeyAria, menuKeyLabel, menuKeys } from "./menu-keys";
 import { Menu, MenuItem } from "./ui";
 import { visible } from "./visible";
@@ -34,6 +34,8 @@ export function openContextMenu(from: HTMLElement) {
   from.dispatchEvent(new MouseEvent("contextmenu", { bubbles: true, cancelable: true, clientX: rect.left, clientY: rect.bottom + 4 }));
 }
 
+export { copyContextText };
+
 const NATIVE_MENU = "perch.development.native-context-menu";
 
 export function nativeContextMenu(): boolean {
@@ -49,85 +51,12 @@ export function setNativeContextMenu(enabled: boolean) {
   if (import.meta.env.DEV) sessionStorage.setItem(NATIVE_MENU, String(enabled));
 }
 
-export async function copyContextText(text: string | Promise<string>) {
-  if (!navigator.clipboard) {
-    if (typeof text !== "string") void text.catch(() => undefined);
-    throw new Error("Clipboard is unavailable in this window.");
-  }
-  if (typeof text === "string") {
-    await navigator.clipboard.writeText(text);
-  } else if (typeof ClipboardItem !== "undefined" && navigator.clipboard.write) {
-    // Start the clipboard operation in the click, even if the data is still loading.
-    await navigator.clipboard.write([new ClipboardItem({
-      "text/plain": text.then((value) => new Blob([value], { type: "text/plain" })),
-    })]);
-  } else {
-    await navigator.clipboard.writeText(await text);
-  }
-}
-
-function fieldActions(field: HTMLInputElement | HTMLTextAreaElement): ContextAction[] {
-  // Passwords and non-text controls keep keyboard editing. Never read or copy a password here.
-  if (field.selectionStart === null || field.type === "password" || field.disabled) return [];
-  const selected = () => field.value.slice(field.selectionStart!, field.selectionEnd!);
-  const items: ContextAction[] = [
-    { label: "Copy", icon: "copy", disabled: !selected(), run: () => copyContextText(selected()) },
-    { label: "Select all", icon: "listCheck", disabled: !field.value, run: () => { field.focus(); field.select(); } },
-  ];
-  if (!field.readOnly) {
-    items.splice(0, 0, {
-      label: "Cut", icon: "x", disabled: !selected(),
-      run: async () => {
-        const start = field.selectionStart;
-        const end = field.selectionEnd;
-        const value = field.value;
-        const active = document.activeElement;
-        await copyContextText(selected());
-        if (!field.isConnected || field.disabled || field.readOnly || field.value !== value ||
-            field.selectionStart !== start || field.selectionEnd !== end || document.activeElement !== active) return;
-        field.focus();
-        document.execCommand("delete");
-      },
-    });
-    items.splice(2, 0, {
-      label: "Paste", icon: "clipboard",
-      run: async () => {
-        const value = field.value;
-        const start = field.selectionStart;
-        const end = field.selectionEnd;
-        const active = document.activeElement;
-        if (!navigator.clipboard) throw new Error("Clipboard is unavailable in this window.");
-        const text = await navigator.clipboard.readText();
-        if (!field.isConnected || field.disabled || field.readOnly || field.value !== value ||
-            field.selectionStart !== start || field.selectionEnd !== end ||
-            document.activeElement !== active) return;
-        field.focus();
-        document.execCommand("insertText", false, text);
-      },
-    });
-  }
-  return items;
-}
-
-function linkActions(anchor: HTMLAnchorElement): ContextAction[] {
-  const href = safeHref(anchor.href);
-  if (!href) return [];
-  return [
-    { label: anchor.hasAttribute("download") ? "Download" : "Open", icon: "file",
-      run: () => { if (safeHref(anchor.href) === href) anchor.click(); } },
-    ...(!anchor.hasAttribute("download") ? [
-      { label: "Open in browser", icon: "external", run: () => { window.open(href, "_blank", "noopener,noreferrer"); } },
-    ] as ContextAction[] : []),
-    { label: "Copy link", icon: "copy", run: () => copyContextText(href) },
-  ];
-}
-
 function hit(target: Element): { anchor: HTMLElement; actions: ContextAction[] } | null {
   const selection = document.getSelection();
   if (selection && !selection.isCollapsed && selection.containsNode(target, true)) {
     const text = selection.toString();
     if (text.trim() && target instanceof HTMLElement) {
-      return { anchor: target, actions: [{ label: "Copy selection", icon: "copy", run: () => copyContextText(text) }] };
+      return { anchor: target, actions: selectionMenu(text) };
     }
   }
   for (let element: Element | null = target; element; element = element.parentElement) {
@@ -207,14 +136,19 @@ export function ContextMenus() {
       return true;
     }
     function context(event: MouseEvent) {
-      if (nativeContextMenu()) return;
-      event.preventDefault();
-      if (!(event.target instanceof Element) || surface.current?.contains(event.target)) return;
-      cancelPress();
-      if (swallowed?.target === event.target && performance.now() < swallowed.until) return;
-      const rect = event.target.getBoundingClientRect();
-      open(event.target, event.detail === 0 && !event.clientX && !event.clientY ? rect.left : event.clientX,
-        event.detail === 0 && !event.clientX && !event.clientY ? rect.bottom : event.clientY);
+      routeContextMenu(event, {
+        native: nativeContextMenu(),
+        isElement: (target) => target instanceof Element,
+        inMenu: (target) => !!surface.current?.contains(target as Element),
+        open() {
+          const target = event.target as Element;
+          cancelPress();
+          if (swallowed?.target === target && performance.now() < swallowed.until) return;
+          const rect = target.getBoundingClientRect();
+          const keyboard = event.detail === 0 && !event.clientX && !event.clientY;
+          open(target, keyboard ? rect.left : event.clientX, keyboard ? rect.bottom : event.clientY);
+        },
+      });
     }
     function key(event: KeyboardEvent) {
       const typed = shown.current ? menuKeyAction(event, shown.current.actions) : null;
