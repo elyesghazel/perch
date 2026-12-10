@@ -651,6 +651,7 @@ impl Server {
                 .map(|title| agent::clip(title, 120)),
             read_only: false,
             permission,
+            max: Some(permission),
         };
         let acp_mode = policy.constrain(&mut spec, Some(preset))?;
         let mode_note = if requested.is_some_and(|level| level > parent_level) {

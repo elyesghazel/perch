@@ -52,8 +52,16 @@ pub struct Delegation {
     pub title: Option<String>,
     // Retain the read-only ceiling of helpers stored before permission inheritance.
     pub read_only: bool,
+    /// The level the helper is meant to run at, never above its ceiling. A
+    /// provider that cannot express it runs lower, and the level stays here so
+    /// a handoff back, or a restart, comes back to it.
     #[serde(default)]
     pub(super) permission: PermissionLevel,
+    /// The level the helper started with, set once. It is the ceiling for
+    /// every later change and never rises. Helpers stored before this field
+    /// use `permission`.
+    #[serde(default)]
+    pub(super) max: Option<PermissionLevel>,
 }
 
 pub(super) struct Prepared {
@@ -64,13 +72,45 @@ pub(super) struct Prepared {
     pub mode_note: Option<String>,
 }
 
+/// The highest mode `provider` offers at or below `level`: Auto falls back to
+/// Accept edits and then Ask where a provider has no Auto, never upward.
+fn express(provider: &str, level: PermissionLevel) -> &'static str {
+    use PermissionLevel::*;
+    let ladder: &[&str] = match level {
+        ReadOnly if provider == "codex" => &["read-only"],
+        Untrusted if provider == "codex" => &["untrusted"],
+        ReadOnly | Untrusted => &["plan"],
+        Ask => &["default"],
+        AcceptEdits => &["acceptEdits", "default"],
+        Auto => &["auto", "acceptEdits", "default"],
+        Bypass => &["bypassPermissions", "auto", "acceptEdits", "default"],
+    };
+    let offered = agent::provider_modes(provider);
+    ladder
+        .iter()
+        .find(|mode| offered.contains(mode))
+        .copied()
+        .unwrap_or("default")
+}
+
 impl Delegation {
     pub(super) fn ceiling(&self) -> PermissionLevel {
         if self.read_only {
             PermissionLevel::ReadOnly
         } else {
-            self.permission
+            self.max.unwrap_or(self.permission)
         }
+    }
+
+    /// Record a level a person picked by hand. A level above the ceiling
+    /// raises it (explicit consent); the ceiling never lowers.
+    pub(super) fn choose(&mut self, level: PermissionLevel) {
+        let ceiling = self.ceiling();
+        if level > ceiling {
+            self.read_only = false;
+        }
+        self.max = Some(level.max(ceiling));
+        self.permission = level;
     }
 
     /// Apply the helper's ceiling, preserving any restrictions from its preset.
@@ -85,39 +125,30 @@ impl Delegation {
         let preset_level = preset
             .and_then(|preset| preset.permission_mode.as_deref())
             .and_then(PermissionLevel::parse);
-        self.permission = self.ceiling();
+        // The ceiling is fixed the first time and only ever lowers the level.
+        let ceiling = self.ceiling();
+        self.max = Some(ceiling);
+        self.permission = self.permission.min(ceiling);
+        let mut level = self.permission;
         if matches!(preset_level, Some(ReadOnly | Untrusted)) {
-            self.permission = ReadOnly;
+            level = ReadOnly;
         }
-        let (mode, acp) = match (spec.provider.as_str(), self.permission) {
-            ("claude", ReadOnly | Untrusted) => ("plan", None),
-            ("claude", Ask) => ("default", None),
-            ("claude", AcceptEdits) => ("acceptEdits", None),
-            ("claude", Auto) => ("auto", None),
-            ("claude", Bypass) => ("bypassPermissions", None),
-            ("codex", ReadOnly) => ("read-only", None),
-            ("codex", Untrusted) => ("untrusted", None),
-            ("codex", _) => ("default", None),
-            ("acp", ReadOnly | Untrusted) => {
-                return Err("this adapter has no verified read-only mode for delegation".into());
-            }
-            ("acp", level) => {
+        let (mode, acp) = match spec.provider.as_str() {
+            "claude" | "codex" => (express(&spec.provider, level), None),
+            "acp" => {
+                if level <= Untrusted {
+                    return Err("this adapter has no verified read-only mode for delegation".into());
+                }
                 let mode = preset
                     .and_then(|preset| preset.acp_delegate_mode.as_ref())
                     .filter(|mode| agent::valid_session_id(mode))
                     .ok_or(
                         "this ACP preset needs a verified acp_delegate_mode to receive delegates",
                     )?;
-                let permission = if level >= AcceptEdits {
-                    "acceptEdits"
-                } else {
-                    "default"
-                };
-                (permission, Some(mode.clone()))
+                (express("acp", level), Some(mode.clone()))
             }
             _ => return Err("unknown delegate provider".into()),
         };
-        self.permission = PermissionLevel::parse(mode).unwrap();
         spec.permission_mode = mode.into();
         spec.chosen_mode = agent::ELEVATED_MODES.contains(&mode);
         spec.validate()?;
@@ -215,6 +246,7 @@ impl Server {
 
 #[cfg(test)]
 mod tests {
+    use super::PermissionLevel;
     use serde_json::json;
 
     use crate::layout::PaneId;
@@ -461,6 +493,160 @@ mod tests {
             h.server.agent_mut(helper).unwrap().spec.permission_mode,
             "plan"
         );
+    }
+
+    fn mode_of(h: &mut Harness, pane: PaneId) -> String {
+        h.server
+            .agent_mut(pane)
+            .unwrap()
+            .spec
+            .permission_mode
+            .clone()
+    }
+
+    #[test]
+    fn a_provider_without_auto_gets_the_highest_mode_within_the_ceiling() {
+        use super::{PermissionLevel as L, express};
+        assert_eq!(express("claude", L::Auto), "auto");
+        assert_eq!(express("codex", L::Auto), "default");
+        assert_eq!(express("codex", L::Bypass), "default");
+        assert_eq!(express("acp", L::Auto), "acceptEdits");
+        assert_eq!(express("acp", L::Bypass), "acceptEdits");
+        assert_eq!(express("acp", L::Ask), "default");
+        for provider in ["claude", "codex", "acp"] {
+            for level in [L::Ask, L::AcceptEdits, L::Auto, L::Bypass] {
+                let mode = express(provider, level);
+                assert!(
+                    L::parse(mode).unwrap() <= level,
+                    "{provider} {level:?} -> {mode}"
+                );
+            }
+        }
+
+        let mut h = Harness::new("delegate-no-auto");
+        let parent = h.new_agent();
+        set_mode(&mut h, parent, "auto");
+        let req = request(&h, parent, "fake-codex", None);
+        let (helper, reply) = spawn(&mut h, req);
+        assert_eq!(mode_of(&mut h, helper), "default");
+        assert!(reply["mode_note"].as_str().unwrap().contains("default"));
+        h.pump("codex helper finished", |s| {
+            s.panes[&helper].reply.is_some()
+        });
+    }
+
+    #[test]
+    fn a_hand_picked_helper_mode_is_stored_clamped_and_survives_restart() {
+        let mut h = Harness::with_store("delegate-pick");
+        let parent = h.new_agent();
+        set_mode(&mut h, parent, "auto");
+        let req = request(&h, parent, "fake-agent", None);
+        let (helper, _) = spawn(&mut h, req);
+        h.pump("helper finished", |s| s.panes[&helper].reply.is_some());
+        set_mode(&mut h, helper, "acceptEdits");
+        let policy = |h: &mut Harness, pane| {
+            h.server
+                .agent_mut(pane)
+                .unwrap()
+                .links
+                .delegation
+                .clone()
+                .unwrap()
+        };
+        assert_eq!(
+            policy(&mut h, helper).permission,
+            PermissionLevel::AcceptEdits
+        );
+        assert_eq!(policy(&mut h, helper).ceiling(), PermissionLevel::Auto);
+        // A person may raise it: stored, and the ceiling follows.
+        set_mode(&mut h, helper, "bypassPermissions");
+        assert_eq!(policy(&mut h, helper).ceiling(), PermissionLevel::Bypass);
+        set_mode(&mut h, helper, "acceptEdits");
+        assert_eq!(policy(&mut h, helper).ceiling(), PermissionLevel::Bypass);
+        let keeper = h.server.agent_mut(helper).unwrap().id.clone();
+        let mut h = h.restart();
+        let helper = h.server.pane_of(&keeper).unwrap();
+        assert_eq!(mode_of(&mut h, helper), "acceptEdits");
+        h.server.agent_handoff(helper, "codex", false).unwrap();
+        h.server.agent_handoff(helper, "claude", false).unwrap();
+        assert_eq!(mode_of(&mut h, helper), "acceptEdits");
+    }
+
+    #[test]
+    fn the_original_ceiling_survives_a_handoff_that_cannot_express_it() {
+        let mut h = Harness::with_store("delegate-handoff-ceiling");
+        let parent = h.new_agent();
+        set_mode(&mut h, parent, "auto");
+        let req = request(&h, parent, "fake-agent", None);
+        let (helper, _) = spawn(&mut h, req);
+        h.pump("helper finished", |s| s.panes[&helper].reply.is_some());
+        assert_eq!(mode_of(&mut h, helper), "auto");
+        h.server.agent_handoff(helper, "codex", false).unwrap();
+        assert_eq!(mode_of(&mut h, helper), "default");
+        h.server.agent_handoff(helper, "claude", false).unwrap();
+        assert_eq!(mode_of(&mut h, helper), "auto");
+        // A restart on the lower leg keeps it too, and never rises above it.
+        h.server.agent_handoff(helper, "codex", false).unwrap();
+        let keeper = h.server.agent_mut(helper).unwrap().id.clone();
+        let mut h = h.restart();
+        let helper = h.server.pane_of(&keeper).unwrap();
+        assert_eq!(mode_of(&mut h, helper), "default");
+        h.server.agent_handoff(helper, "claude", false).unwrap();
+        assert_eq!(mode_of(&mut h, helper), "auto");
+        let policy = h
+            .server
+            .agent_mut(helper)
+            .unwrap()
+            .links
+            .delegation
+            .clone()
+            .unwrap();
+        assert_eq!(policy.ceiling(), PermissionLevel::Auto);
+    }
+
+    #[test]
+    fn constraining_never_raises_the_level_above_the_ceiling() {
+        use super::{Delegation, PermissionLevel as L};
+        let h = Harness::new("delegate-constrain");
+        let preset = h.server.cfg.preset("fake-agent").unwrap().clone();
+        for ceiling in [L::ReadOnly, L::Ask, L::AcceptEdits, L::Auto, L::Bypass] {
+            let mut policy = Delegation {
+                parent: None,
+                title: None,
+                read_only: false,
+                permission: L::Bypass,
+                max: Some(ceiling),
+            };
+            let mut spec = h
+                .server
+                .agent_spec(&preset, "claude".into(), Some(h.dir.clone()), None);
+            let _ = policy.constrain(&mut spec, None);
+            assert!(policy.permission <= ceiling);
+            assert_eq!(policy.ceiling(), ceiling);
+        }
+    }
+
+    #[test]
+    fn an_acp_helper_under_an_elevated_ceiling_still_asks_for_tool_actions() {
+        for parent_mode in ["acceptEdits", "auto", "bypassPermissions"] {
+            let mut h = Harness::new(&format!("delegate-acp-asks-{parent_mode}"));
+            let parent = h.new_agent();
+            set_mode(&mut h, parent, parent_mode);
+            h.server
+                .cfg
+                .presets
+                .push(fake_acp_preset(&h.dir.join("fake.log")));
+            let mut req = request(&h, parent, "fake-acp", None);
+            req.task = Some("hang".into());
+            let (helper, _) = spawn(&mut h, req);
+            assert_eq!(mode_of(&mut h, helper), "acceptEdits");
+            // Only edits inside the folder run unasked; a command waits for
+            // an answer however high the ceiling is.
+            h.pump("the command asks", |s| {
+                !s.panes[&helper].agent.as_ref().unwrap().pending.is_empty()
+            });
+            assert!(h.server.panes[&helper].reply.is_none());
+        }
     }
 
     #[test]

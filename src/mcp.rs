@@ -50,7 +50,7 @@ fn tools() -> Value {
     json!([
         {
             "name": "spawn_agent",
-            "description": "Start a sub-agent (default: Claude Code) in a new visible perch pane with a task. Returns its pane id right away; the agent works in parallel. Structured helpers inherit their parent's permission mode where supported. Requests for higher permissions are clamped to the parent's mode. Structured parents receive updates in their thread. To wait for results, call wait_for_agents with background: true and end your turn; perch wakes you when the helpers settle.",
+            "description": "Start a sub-agent (default: Claude Code) in a new visible perch pane with a task. Returns its pane id right away; the agent works in parallel. Structured helpers inherit their parent's permission mode, or take one of the modes accepted by mode (ask, default, plan, read-only, untrusted, acceptEdits, auto, bypassPermissions); a requested mode above the parent's is clamped to the parent's, and a provider that cannot run a mode runs the highest one it supports at or below it. Structured parents receive updates in their thread. To wait for results, call wait_for_agents with background: true and end your turn; perch wakes you when the helpers settle.",
             "inputSchema": {
                 "type": "object",
                 "properties": {
@@ -395,6 +395,20 @@ pub fn serve(args: &[String]) -> Result<()> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn spawn_agent_lists_its_modes_and_says_they_are_clamped() {
+        let list = handle(&json!({"jsonrpc": "2.0", "id": 2, "method": "tools/list"})).unwrap();
+        let spawn = &list["result"]["tools"][0];
+        let text = spawn["description"].as_str().unwrap();
+        for mode in spawn["inputSchema"]["properties"]["mode"]["enum"]
+            .as_array()
+            .unwrap()
+        {
+            assert!(text.contains(mode.as_str().unwrap()), "{mode} in {text}");
+        }
+        assert!(text.contains("clamped to the parent's"), "{text}");
+    }
 
     #[test]
     fn initialize_and_list_tools() {
