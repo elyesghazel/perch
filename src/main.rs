@@ -197,9 +197,69 @@ fn main() {
 
 #[cfg(unix)]
 fn main() {
+    // A reader that closes the pipe early (`perch ls | head`) ends the
+    // command quietly, like other tools (#284). The daemon keeps its own
+    // handling of closed streams.
+    if !std::env::args().skip(1).any(|arg| arg == "serve") {
+        let default = std::panic::take_hook();
+        std::panic::set_hook(Box::new(move |info| {
+            let text = info
+                .payload()
+                .downcast_ref::<String>()
+                .map(String::as_str)
+                .or_else(|| info.payload().downcast_ref::<&str>().copied())
+                .unwrap_or_default();
+            if is_stdout_pipe_panic(text) {
+                std::process::exit(0);
+            }
+            default(info);
+        }));
+    }
     if let Err(e) = real_main() {
+        if is_broken_pipe(&e) {
+            return;
+        }
         eprintln!("perch: {e:#}");
         std::process::exit(1);
+    }
+}
+
+/// The panic `println!` raises when stdout's reader is gone.
+#[cfg(unix)]
+fn is_stdout_pipe_panic(message: &str) -> bool {
+    message.starts_with("failed printing to stdout") && message.contains("Broken pipe")
+}
+
+#[cfg(unix)]
+fn is_broken_pipe(error: &anyhow::Error) -> bool {
+    error.chain().any(|cause| {
+        cause
+            .downcast_ref::<std::io::Error>()
+            .is_some_and(|io| io.kind() == std::io::ErrorKind::BrokenPipe)
+    })
+}
+
+#[cfg(all(unix, test))]
+mod pipe_tests {
+    use super::*;
+
+    #[test]
+    fn a_closed_stdout_pipe_is_recognised() {
+        assert!(is_stdout_pipe_panic(
+            "failed printing to stdout: Broken pipe (os error 32)"
+        ));
+        assert!(!is_stdout_pipe_panic("index out of bounds"));
+        assert!(!is_stdout_pipe_panic(
+            "failed printing to stderr: Broken pipe (os error 32)"
+        ));
+    }
+
+    #[test]
+    fn a_broken_pipe_error_is_found_in_the_chain() {
+        let io = std::io::Error::from(std::io::ErrorKind::BrokenPipe);
+        let error = anyhow::Error::new(io).context("writing the list");
+        assert!(is_broken_pipe(&error));
+        assert!(!is_broken_pipe(&anyhow::anyhow!("other")));
     }
 }
 
