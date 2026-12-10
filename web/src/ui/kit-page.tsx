@@ -10,7 +10,7 @@ import {
   Badge, Button, ButtonLink, Card, Checkbox, Chip, Count, Dialog, EmptyState, Field, IconButton, Input, Kbd, ListRow, Menu,
   MenuItem, MenuSeparator, Popover, Pressable, RadioCard, RingAvatar, RowStatus, Segmented, Select, SettingRow,
   SettingsGroup, Skeleton, SwitchRow, Tabs, Tag, Textarea, Toast, Toggle, Tooltip, MenuButton, MenuCheck, MenuLabel, PaneStrip,
-  Disclosure, FieldRow, FormDialog, FormSection, NumberInput, ToggleField,
+  Disclosure, FieldRow, FormDialog, FormSection, NumberInput, ToggleField, ImageThumbnail, WorkedRow,
 } from "./index.ts";
 import tokens from "./tokens.css?raw";
 
@@ -197,6 +197,14 @@ function Components({ id }: { id: string }) {
         </div>
       </Section>
       <Section title="Activity rows">
+        <WorkedRow title="Worked for 58s">
+          <ActivityRow icon={<Icon name="term" />} title="Ran 2 commands" detail="npm test">
+            <ActivityRow icon={<Icon name="term" />} title="Ran" detail="npm run build" />
+            <ActivityRow icon={<Icon name="term" />} title="Ran" detail="npm test" />
+          </ActivityRow>
+        </WorkedRow>
+        <ImageThumbnail name="screenshot.png" small
+          fallback={<span className="image-thumb-fallback"><Icon name="file" />screenshot.png</span>} onClick={noop} />
         <ActivityRow quiet icon={<Icon name="brain" />} title="I need to check the page, so I'll send the web-fetch agent to look at it. The repo is new.">
           <div className="act-prose">The full thought opens here.</div>
         </ActivityRow>

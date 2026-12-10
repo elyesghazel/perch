@@ -1149,6 +1149,7 @@ function Session({ name, openHome, systemLight, onRetry, onPaired }: SessionProp
       drafts: composerDrafts,
       live,
       files,
+      toolSteps: prefs.toolSteps,
       subscribe: (id) =>
         conn.current?.send({ t: "agent_subscribe", panes: [{ id, ...agentLogs.cursor(id) }] }),
       unsubscribe: (id) => conn.current?.send({ t: "agent_unsubscribe", panes: [id] }),
@@ -1232,7 +1233,7 @@ function Session({ name, openHome, systemLight, onRetry, onPaired }: SessionProp
         : undefined,
       machine,
     }),
-    [agentLogs, composerDrafts, live, files, command, request, continueIn, openPane, threads, restore, features, machine, accounts, refreshModels],
+    [agentLogs, composerDrafts, live, files, prefs.toolSteps, command, request, continueIn, openPane, threads, restore, features, machine, accounts, refreshModels],
   );
 
   const host: PaneHost = useMemo(

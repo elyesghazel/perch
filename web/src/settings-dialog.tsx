@@ -239,6 +239,7 @@ export function Settings({
       setDensity: then(prefs.setDensity),
       setSmartCtrlC: then(prefs.setSmartCtrlC),
       setCopyOnSelect: then(prefs.setCopyOnSelect),
+      setToolSteps: then(prefs.setToolSteps),
       zoomBy: then(prefs.zoomBy),
       zoomReset: then(prefs.zoomReset),
       setShortcuts: then(prefs.setShortcuts),
@@ -345,6 +346,17 @@ export function Settings({
                         { value: "compact", label: "Compact" },
                       ]}
                       onChange={local.setDensity}
+                    />
+                  </SettingRow>
+                  <SettingRow label="Show tool steps" help="default for finished turns">
+                    <Segmented
+                      label="Show tool steps"
+                      value={local.toolSteps}
+                      options={[
+                        { value: "folded", label: "Folded" },
+                        { value: "expanded", label: "Expanded" },
+                      ]}
+                      onChange={local.setToolSteps}
                     />
                   </SettingRow>
                   <SettingRow label="Zoom" help="scales the whole app">

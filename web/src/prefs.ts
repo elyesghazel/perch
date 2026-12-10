@@ -7,15 +7,17 @@ import { type KeyOverrides, readOverrides } from "./keymap";
 import type { TerminalClipboardPrefs } from "./terminal-clipboard";
 
 export type Density = "comfortable" | "compact";
+export type ToolSteps = "folded" | "expanded";
 
 export interface Prefs extends TerminalClipboardPrefs {
   zoom: number;
   density: Density;
+  toolSteps: ToolSteps;
 }
 
 const KEY = "perch.prefs";
 const SHORTCUTS_KEY = "perch.shortcuts";
-const defaults: Prefs = { zoom: 1, density: "comfortable", smartCtrlC: true, copyOnSelect: false };
+const defaults: Prefs = { zoom: 1, density: "comfortable", smartCtrlC: true, copyOnSelect: false, toolSteps: "folded" };
 
 export const ZOOM_MIN = 0.7;
 export const ZOOM_MAX = 1.6;
@@ -34,6 +36,7 @@ function load(): Prefs {
       density: raw?.density === "compact" ? "compact" : "comfortable",
       smartCtrlC: raw?.smartCtrlC !== false,
       copyOnSelect: raw?.copyOnSelect === true,
+      toolSteps: raw?.toolSteps === "expanded" ? "expanded" : "folded",
     };
   } catch {
     return defaults;
@@ -64,6 +67,7 @@ export interface PrefsApi extends Prefs {
   setDensity(density: Density): void;
   setSmartCtrlC(smartCtrlC: boolean): void;
   setCopyOnSelect(copyOnSelect: boolean): void;
+  setToolSteps(toolSteps: ToolSteps): void;
 }
 
 /** The app scales itself (rem sizes and the terminal font), so the browser's
@@ -102,7 +106,8 @@ export function usePrefs(): PrefsApi {
   );
   const zoomReset = useCallback(() => setPrefs((p) => ({ ...p, zoom: 1 })), []);
   const setDensity = useCallback((density: Density) => setPrefs((p) => ({ ...p, density })), []);
+  const setToolSteps = useCallback((toolSteps: ToolSteps) => setPrefs((p) => ({ ...p, toolSteps })), []);
   const setSmartCtrlC = useCallback((smartCtrlC: boolean) => setPrefs((p) => ({ ...p, smartCtrlC })), []);
   const setCopyOnSelect = useCallback((copyOnSelect: boolean) => setPrefs((p) => ({ ...p, copyOnSelect })), []);
-  return { ...prefs, zoomBy, zoomReset, setDensity, setSmartCtrlC, setCopyOnSelect, shortcuts, setShortcuts };
+  return { ...prefs, zoomBy, zoomReset, setDensity, setToolSteps, setSmartCtrlC, setCopyOnSelect, shortcuts, setShortcuts };
 }

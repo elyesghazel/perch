@@ -1,13 +1,14 @@
 // One line of what an agent did: a thought, a tool call, a helper it started.
 // Collapsed it is a single quiet row; with children it opens to show them.
 import type { ReactNode } from "react";
+import { Pressable, type PressProps } from "./button.tsx";
 import { cx } from "./cx.ts";
 
 export type ActivityState = "running" | "done" | "failed";
 
 export interface ActivityRowProps {
   /** A 16px icon, or an avatar for a helper agent. */
-  icon: ReactNode;
+  icon?: ReactNode;
   /** What happened: "Read", "Searched the web", a helper's title. */
   title: ReactNode;
   /** What it happened to, in one line: a path, a query, a command. */
@@ -23,6 +24,9 @@ export interface ActivityRowProps {
   quiet?: boolean;
   /** What opens under the row; without it the row does not open. */
   children?: ReactNode;
+  /** A disclosure whose state lives in its caller. */
+  expanded?: boolean;
+  onExpandedChange?(open: boolean): void;
   className?: string;
   "data-event"?: number;
   "data-result"?: number;
@@ -36,11 +40,11 @@ function Chevron() {
   );
 }
 
-export function ActivityRow({ icon, title, detail, sub, badge, meta, state = "done", quiet, children, className, ...data }: ActivityRowProps) {
+export function ActivityRow({ icon, title, detail, sub, badge, meta, state = "done", quiet, children, expanded, onExpandedChange, className, ...data }: ActivityRowProps) {
   const opens = children !== undefined && children !== null && children !== false;
   const head = (
     <>
-      <span className="act-icon">{icon}</span>
+      {icon && <span className="act-icon">{icon}</span>}
       <span className="act-text">
         <span className="act-line">
           <span className="act-title">{title}</span>
@@ -63,9 +67,30 @@ export function ActivityRow({ icon, title, detail, sub, badge, meta, state = "do
     );
   }
   return (
-    <details className={classes} {...data}>
+    <details className={classes} {...data} open={expanded} onToggle={(event) => {
+      if (event.currentTarget.open !== expanded) onExpandedChange?.(event.currentTarget.open);
+    }}>
       <summary className="act-head">{head}</summary>
       <div className="act-body">{children}</div>
     </details>
+  );
+}
+
+/** A turn's activity, with an always visible disclosure chevron. */
+export function WorkedRow(props: Omit<ActivityRowProps, "quiet" | "icon" | "className">) {
+  return <ActivityRow {...props} className="act-worked" quiet />;
+}
+
+/** A file image that opens in the full-size preview. */
+export function ImageThumbnail({ name, src, fallback, small, ...button }: Pick<PressProps, "ref" | "onClick"> & {
+  name: string;
+  src?: string;
+  fallback?: ReactNode;
+  small?: boolean;
+}) {
+  return (
+    <Pressable {...button} className={cx("image-thumb", small && "small")} aria-label={`Open ${name} full size`}>
+      {src ? <img src={src} alt="" /> : fallback ?? <span className="image-thumb-wait" aria-label="Loading image" />}
+    </Pressable>
   );
 }

@@ -19,6 +19,14 @@ const field = (input: unknown, ...keys: string[]): string => {
   return "";
 };
 
+/** File paths provided by a read tool (including structured agent locations). */
+export function readPaths(name: string, input: unknown): string[] {
+  if (!["read", "read_file", "view", "view_image"].includes(name.toLowerCase())) return [];
+  const path = field(input, "file_path", "path");
+  const locations = (input as { locations?: unknown } | null)?.locations;
+  return [...(path ? [path] : []), ...(Array.isArray(locations) ? locations.filter((p): p is string => typeof p === "string" && p !== "") : [])];
+}
+
 /** The last few parts of a path, so the file name always shows. */
 export function shortPath(path: string, parts = 3): string {
   const bits = path.split("/").filter(Boolean);
@@ -46,11 +54,13 @@ export function toolView(name: string, input: unknown, summary: string): ToolVie
     case "shell":
     case "exec_command":
     case "local_shell":
+    case "execute":
       return { icon: "term", label: "Ran", what: summary };
     case "read":
     case "read_file":
-    case "view": {
-      const path = field(input, "file_path", "path");
+    case "view":
+    case "view_image": {
+      const [path] = readPaths(name, input);
       return { icon: "file", label: "Read", what: path ? shortPath(path) : summary };
     }
     case "write":

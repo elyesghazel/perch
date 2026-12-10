@@ -2034,27 +2034,6 @@ code {
   margin: 0;
   font-size: var(--t-xs);
 }
-.sent-thumb {
-  display: block;
-  padding: 0;
-  border: 0;
-  border-radius: var(--r);
-  overflow: hidden;
-  background: var(--raised-2);
-  cursor: zoom-in;
-}
-.sent-thumb img {
-  display: block;
-  max-width: min(14rem, 60vw);
-  max-height: 10rem;
-  object-fit: contain;
-}
-.sent-thumb-wait {
-  display: block;
-  width: 6rem;
-  height: 4.5rem;
-}
-.sent-thumb-missing,
 .sent-file {
   display: inline-flex;
   align-items: center;
@@ -4179,6 +4158,15 @@ button.search-hit:hover {
   margin-top: -0.375rem;
 }
 
+.step-note {
+  color: var(--text-2);
+}
+.step-images {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--s-1);
+  margin: var(--s-1) var(--s-2);
+}
 /* Live working state (06): turning ring, tool, elapsed time, Esc. */
 .working-row {
   display: flex;

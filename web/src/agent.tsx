@@ -21,9 +21,9 @@ import {
   useState,
   useSyncExternalStore,
 } from "react";
-import { AttachmentList, FileLinks, SentFiles, splitAttached, useAttachments, withAttachments } from "./attachments";
+import { AttachmentList, FileLinks, FileThumbnail, SentFiles, splitAttached, useAttachments, withAttachments } from "./attachments";
 import { FilePreview, type PreviewSelection } from "./file-preview";
-import { carriesFiles, inFolder } from "./files";
+import { carriesFiles, inFolder, previewFormat } from "./files";
 import { Icon, ProviderMark } from "./icons";
 import { providerName } from "./provider-hint";
 import { Markdown } from "./md";
@@ -31,7 +31,7 @@ import { type WidgetAnswer, WidgetContext } from "./widget-view";
 import { MemoryCard } from "./memory";
 import { mentionAsks, takeMention, withMention } from "./mention-ask";
 import { Dismiss } from "./dismiss";
-import { mentionedHandles, type Profile, profileOf } from "./mentions";
+import { mentionedHandles, profileOf } from "./mentions";
 import type { ComposerDrafts } from "./composer-drafts";
 import { ComposerMenu, useComposerMenu } from "./composer-menu";
 import type { SlashCommand } from "./completions";
@@ -51,8 +51,9 @@ import type { PanePorts } from "./ports";
 import { visible } from "./visible";
 import { changedPaths, codexChanges, inputSummary, mainKey, mainText, quickAllow, showsAllInput } from "./request-view";
 import { elapsed, waitingLabel, workingSince } from "./working";
-import { ActivityRow, Badge, Button, Checkbox, IconButton, Pressable, RadioCard, Select, StatusTag } from "./ui";
-import { type Approval, PLAN_TOOL, decisionBadge, foldApprovals, otherFields, planOutcome, planParts } from "./approvals";
+import { ActivityRow, WorkedRow, Badge, Button, Checkbox, IconButton, Pressable, RadioCard, Select, StatusTag } from "./ui";
+import { type Item, type ToolItem, type StepRow, readImages, requestOf, transcriptRows } from "./turn-fold";
+import { PLAN_TOOL, decisionBadge, foldApprovals, otherFields, planOutcome, planParts } from "./approvals";
 import { runTitle, thoughtLine, toolLabel, toolView } from "./tool-view";
 
 const KEEP_EVENTS = 2000;
@@ -215,6 +216,8 @@ export interface AgentHost {
   live: boolean;
   /** The daemon takes uploads and serves downloads (`/files/<pane>`). */
   files: boolean;
+  /** Whether finished turns open their tool steps by default. */
+  toolSteps?: "folded" | "expanded";
   subscribe(pane: PaneId): void;
   unsubscribe(pane: PaneId): void;
   prompt(pane: PaneId, text: string): Promise<ReplyResult>;
@@ -326,40 +329,6 @@ export function prettyJson(value: unknown): string {
   }
 }
 
-type Item =
-  | {
-      type: "user";
-      id: number;
-      text: string;
-      editable?: boolean;
-      replies?: number;
-      /** Images that went as images; `inline` false: only by path (#181). */
-      images?: { path: string; inline?: boolean }[];
-      imageNote?: string;
-    }
-  | { type: "text"; id: number; text: string; inherited: boolean }
-  | { type: "reasoning"; id: number; text: string }
-  | {
-      type: "tool"; id: number; ts: number; name: string; input: unknown; useId: string | null;
-      result?: { id?: number; ts: number; text: string; error: boolean };
-      /** The request it waited on, folded onto its row (#148). */
-      approval?: Approval<AgentEvent>;
-    }
-  | { type: "permission"; id: number; event: AgentEvent; decision?: string }
-  | { type: "turn"; id: number; event: AgentEvent; files: number }
-  | { type: "notice"; id: number; text: string; level: string }
-  | { type: "session"; id: number; session: string; model: string }
-  | { type: "limit"; id: number; event: AgentEvent }
-  | { type: "handoff"; id: number; event: AgentEvent }
-  | { type: "mode"; id: number; event: AgentEvent }
-  | { type: "model"; id: number; event: AgentEvent }
-  | { type: "compaction"; id: number; event: AgentEvent }
-  | { type: "brief"; id: number; event: AgentEvent }
-  | { type: "link"; id: number; event: AgentEvent }
-  | { type: "ask"; id: number; text: string; to: Profile[] }
-  | { type: "delegate"; id: number; agent: string; title: string; provider: string; status: string; text: string }
-  | { type: "reply"; id: number; from: Profile; agent: string; text: string; failed: boolean };
-
 /** How many files the edit tools changed since the previous turn ended. */
 function editedFiles(items: Item[]): number {
   const paths = new Set<string>();
@@ -405,18 +374,18 @@ function toItems(events: AgentEvent[]): Item[] {
             })
           : undefined;
         const imageNote = typeof e.image_note === "string" ? e.image_note : undefined;
-        const user = { type: "user" as const, id: e.id, text: str(e.text), replies, images, imageNote };
+        const user = { type: "user" as const, id: e.id, ts: e.ts, steer: e.steer === true, text: str(e.text), replies, images, imageNote };
         if (e.steer !== true) userTurn = user;
         items.push(user);
         break;
       }
       case "text":
-        items.push({ type: "text", id: e.id, text: str(e.text), inherited: e.fork_history === true });
+        items.push({ type: "text", id: e.id, ts: e.ts, text: str(e.text), inherited: e.fork_history === true });
         break;
       case "room_user": {
         if (e.steer !== true) userTurn = undefined;
         const to = Array.isArray(e.to) ? e.to.flatMap((p) => profileOf(p) ?? []) : [];
-        items.push({ type: "ask", id: e.id, text: str(e.text), to });
+        items.push({ type: "ask", id: e.id, ts: e.ts, steer: e.steer === true, text: str(e.text), to });
         break;
       }
       case "delegate_update":
@@ -431,7 +400,7 @@ function toItems(events: AgentEvent[]): Item[] {
         break;
       }
       case "reasoning":
-        items.push({ type: "reasoning", id: e.id, text: str(e.text) });
+        items.push({ type: "reasoning", id: e.id, ts: e.ts, text: str(e.text) });
         break;
       case "tool_use": {
         const item = { type: "tool" as const, id: e.id, ts: e.ts, name: str(e.name), input: e.input, useId: str(e.tool_use_id) || null };
@@ -505,11 +474,6 @@ function toItems(events: AgentEvent[]): Item[] {
 /** The `permission` event whose input a request item's card draws. */
 function shownEvent(item: Item): AgentEvent | undefined {
   return item.type === "permission" ? item.event : item.type === "tool" ? item.approval?.event : undefined;
-}
-
-/** The id of the request an item shows: its own, or its tool's. */
-function requestOf(item: Item): number | undefined {
-  return item.type === "permission" ? item.id : item.type === "tool" ? item.approval?.id : undefined;
 }
 
 /** When the running turn started, re-rendering every second while it works. */
@@ -891,6 +855,7 @@ export function ChatView({
     return request !== undefined && open.has(request);
   };
   const planBefore = items.find(isOpen)?.id;
+  const [openTurns, setOpenTurns] = useState<Record<number, boolean>>({});
   const [answered, setAnswered] = useState<number | null>(null);
   const answering = useRef<number | null>(null);
   const widgetAnswer = useMemo<WidgetAnswer | null>(() => (
@@ -959,6 +924,9 @@ export function ChatView({
       <ChatItem
         item={item}
         parked={item.type === "limit" && agent.limit?.event === item.id ? agent.limit : undefined}
+        images={host.files && item.type === "tool" ? readImages(item, meta.cwd ?? null) : undefined}
+        imagePane={pane}
+        onPreview={showPreview}
         files={
           host.files && item.type === "tool" && item.result && !item.result.error
             ? { pane, paths: touchedFiles(item.name, item.input, meta.cwd), onPreview: showPreview }
@@ -992,10 +960,36 @@ export function ChatView({
     </Fragment>
   );
 
-  const rows = foldRuns(items, planBefore);
+  const defaultOpen = host.toolSteps === "expanded";
+  const renderStep = (row: StepRow): React.ReactNode =>
+    row.type === "group" ? (
+      <Fragment key={`g${row.id}`}>
+        <ToolRun tools={row.tools}>{row.tools.map((tool) => renderItem(tool))}</ToolRun>
+      </Fragment>
+    ) : row.type === "note" ? (
+      <div key={row.id} className="step-note">{renderItem({ ...row, type: "text" })}</div>
+    ) : (
+      renderItem(row)
+    );
+  const renderRow = (row: ReturnType<typeof transcriptRows>[number]): React.ReactNode =>
+    row.type === "worked" ? (
+      <WorkedRow
+        key={`w${row.id}`}
+        title={row.label}
+        expanded={openTurns[row.id] ?? defaultOpen}
+        onExpandedChange={(next) => setOpenTurns((now) => ({ ...now, [row.id]: next }))}
+      >
+        {row.rows.map(renderStep)}
+      </WorkedRow>
+    ) : row.type === "completion" ? (
+      renderItem(row.item)
+    ) : (
+      renderStep(row)
+    );
+  const rows = transcriptRows(items, open, agent.busy);
   // The running tool shows in its own row; the working row names it only
-  // when that row is folded away under a run.
-  const runningFolded = !!runningTool && rows.some((row) => Array.isArray(row) && row.includes(runningTool));
+  // when that row is folded away under a finished turn's fold.
+  const runningFolded = !!runningTool && rows.some((row) => row.type === "worked" && containsTool(row.rows, runningTool));
   const runningView = runningFolded ? toolView(runningTool.name, runningTool.input, inputSummary(runningTool.input, runningTool.name)) : null;
   const chat = (
     <div
@@ -1049,15 +1043,7 @@ export function ChatView({
         }}
       >
         {items.length === 0 && <p className="empty muted">Ask {agent.provider} something.</p>}
-        {rows.map((row) => (
-          <Fragment key={Array.isArray(row) ? `g${row[0]!.id}` : row.id}>
-            {Array.isArray(row) ? (
-              <ToolRun tools={row}>{row.map((item) => renderItem(item))}</ToolRun>
-            ) : (
-              renderItem(row)
-            )}
-          </Fragment>
-        ))}
+        {rows.map((row) => renderRow(row))}
         {planBefore === undefined && planCard}
         {agent.memory_notice && !log?.anchor && (
           <MemoryCard key={agent.memory_notice.id} notice={agent.memory_notice} pane={pane} live={host.live} send={host.memory} />
@@ -1367,40 +1353,14 @@ function ContinueBar({ meta, host }: { meta: PaneMeta; host: AgentHost }) {
   );
 }
 
-/** Three or more finished tool calls in a row fold into one row (#141). */
-const FOLD_AT = 3;
-
-type Row = Item | Extract<Item, { type: "tool" }>[];
-
-function foldable(item: Item): item is Extract<Item, { type: "tool" }> {
-  return item.type === "tool" && item.result !== undefined && item.name !== PLAN_TOOL
-    && toolView(item.name, item.input, "").helper === undefined;
+function containsTool(rows: StepRow[], tool: ToolItem): boolean {
+  return rows.some((row) => row === tool || (row.type === "group" && row.tools.includes(tool)));
 }
 
-/** The log's rows: runs of finished tool calls grouped, everything else as is.
- * A run never swallows the item the plan card sits before. */
-function foldRuns(items: Item[], planBefore: number | undefined): Row[] {
-  const rows: Row[] = [];
-  let run: Extract<Item, { type: "tool" }>[] = [];
-  const flush = () => {
-    if (run.length >= FOLD_AT) rows.push(run);
-    else rows.push(...run);
-    run = [];
-  };
-  for (const item of items) {
-    if (foldable(item) && item.id !== planBefore) run.push(item);
-    else {
-      flush();
-      rows.push(item);
-    }
-  }
-  flush();
-  return rows;
-}
-
-function ToolRun({ tools, children }: { tools: Extract<Item, { type: "tool" }>[]; children: React.ReactNode }) {
+function ToolRun({ tools, children }: { tools: ToolItem[]; children: React.ReactNode }) {
   const views = tools.map((t) => toolView(t.name, t.input, inputSummary(t.input, t.name)));
   const failed = tools.filter((t) => t.result?.error).length;
+  const running = tools.some((t) => !t.result);
   const ms = tools.reduce((sum, t) => sum + Math.max(0, (t.result?.ts ?? t.ts) - t.ts), 0);
   const last = views.at(-1)!;
   return (
@@ -1409,8 +1369,8 @@ function ToolRun({ tools, children }: { tools: Extract<Item, { type: "tool" }>[]
       icon={<Icon name={views.every((v) => v.icon === views[0]!.icon) ? views[0]!.icon : "bolt"} />}
       title={runTitle(views.map((v) => v.label))}
       detail={failed ? `${failed} failed` : visible(last.what)}
-      meta={took(ms)}
-      state={failed ? "failed" : "done"}
+      meta={running ? undefined : took(ms)}
+      state={failed ? "failed" : running ? "running" : "done"}
     >
       {children}
     </ActivityRow>
@@ -1424,6 +1384,9 @@ function ChatItem({
   answer,
   parked,
   files,
+  images,
+  imagePane,
+  onPreview,
   settle,
   forkControls,
   menu,
@@ -1440,6 +1403,10 @@ function ChatItem({
   /** The pane's current parking, shown under its own `limit` event. */
   parked?: AgentLimit;
   files?: { pane: PaneId; paths: string[]; onPreview(file: PreviewSelection, trigger: HTMLButtonElement): void };
+  /** Images a read step looked at, as thumbnails on its row. */
+  images?: string[];
+  imagePane?: PaneId;
+  onPreview?(file: PreviewSelection, trigger: HTMLButtonElement): void;
   /** Settle the thread (#32), offered on the done card that ends it. */
   settle?: () => void;
   forkControls?: React.ReactNode;
@@ -1575,11 +1542,20 @@ function ChatItem({
           {body}
         </ActivityRow>
       );
-      if (!files?.paths.length) return card;
+      const thumbs = images?.length && imagePane !== undefined && onPreview ? (
+        <div className="step-images">
+          {images.flatMap((path) => {
+            const format = previewFormat(path);
+            return format ? [<FileThumbnail key={path} small pane={imagePane} path={path} format={format} onPreview={onPreview} />] : [];
+          })}
+        </div>
+      ) : null;
+      if (!files?.paths.length && !thumbs) return card;
       return (
         <div className="tool-with-files">
           {card}
-          <FileLinks {...files} cards={createsFiles(item.name, item.input)} />
+          {thumbs}
+          {files?.paths.length ? <FileLinks {...files} cards={createsFiles(item.name, item.input)} /> : null}
         </div>
       );
     }
