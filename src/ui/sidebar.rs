@@ -17,18 +17,22 @@ pub(super) fn draw_sidebar(f: &mut Frame, app: &App, area: Rect) {
     let bg = Style::default().bg(pal.sidebar_bg);
     f.render_widget(Clear, area);
     f.render_widget(Block::default().style(bg), area);
-    // One hairline towards the panes, which also reads without surface colour.
+    // The column is told from the panes by its tone, like the web's. Where
+    // the terminal has no surface colours, or the theme gives the column the
+    // canvas colour, one hairline does it instead.
     let left = app.cfg.sidebar.position != "right";
-    let sep_x = if left {
-        area.right().saturating_sub(1)
-    } else {
-        area.x
-    };
-    let buf = f.buffer_mut();
-    for y in area.y..area.bottom() {
-        if let Some(c) = buf.cell_mut((sep_x, y)) {
-            c.set_symbol("│")
-                .set_style(Style::default().fg(pal.border).bg(pal.sidebar_bg));
+    if !pal.tones() || pal.sidebar_bg == pal.canvas {
+        let sep_x = if left {
+            area.right().saturating_sub(1)
+        } else {
+            area.x
+        };
+        let buf = f.buffer_mut();
+        for y in area.y..area.bottom() {
+            if let Some(c) = buf.cell_mut((sep_x, y)) {
+                c.set_symbol("│")
+                    .set_style(Style::default().fg(pal.border).bg(pal.sidebar_bg));
+            }
         }
     }
     let content = Rect {
@@ -67,9 +71,14 @@ pub(super) fn draw_sidebar(f: &mut Frame, app: &App, area: Rect) {
         bg,
     );
     let layout = app.side_layout(area);
+    // The open workspace sits on a selected row, as the open thread does on
+    // the web. While the keys walk the column only their row is lit.
+    let active = (!app.home_open() && app.side_sel.is_none()).then_some(SideRow::Ws(app.active));
     for (y, row, selected) in &layout.rows {
         let line = row_line(app, row, w);
-        if *selected {
+        if !*selected && pal.tones() && active.as_ref() == Some(row) {
+            put(f, *y, line, Style::default().bg(pal.highlight));
+        } else if *selected {
             // The selection paints the whole row, over the state colours'
             // own backgrounds too.
             put(f, *y, line, bg);

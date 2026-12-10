@@ -295,6 +295,9 @@ fn draw_head(f: &mut Frame, app: &App, p: &PaneView, rect: Rect) {
             chat_clean(&r.message),
         )
     });
+    // In a split each head is a strip a tone above the canvas, the focused
+    // one a step brighter; without surface colours a rule fills the middle.
+    let toned = split && pal.tones();
     let title_style = match &ring {
         Some((c, _)) => Style::default().fg(*c).add_modifier(Modifier::BOLD),
         None if focused => Style::default().fg(pal.text).add_modifier(Modifier::BOLD),
@@ -374,7 +377,7 @@ fn draw_head(f: &mut Frame, app: &App, p: &PaneView, rect: Rect) {
     let right_w = unicode_width::UnicodeWidthStr::width(right.as_str());
     let tail = if right.is_empty() { 0 } else { right_w + 2 };
     let fill = w.saturating_sub(used + tail);
-    if split {
+    if split && !toned {
         if fill > 1 {
             left.push(Span::styled(
                 format!(" {}", "─".repeat(fill - 1)),
@@ -387,7 +390,14 @@ fn draw_head(f: &mut Frame, app: &App, p: &PaneView, rect: Rect) {
     if !right.is_empty() {
         left.push(Span::styled(format!(" {right} "), right_style));
     }
-    f.render_widget(Paragraph::new(Line::from(left)), area);
+    let strip = if !toned {
+        Style::default()
+    } else if focused {
+        Style::default().bg(pal.highlight)
+    } else {
+        Style::default().bg(pal.raised)
+    };
+    f.render_widget(Paragraph::new(Line::from(left)).style(strip), area);
 }
 
 /// The hairline between a pane and its right neighbour.
