@@ -880,7 +880,27 @@ fn draw_home(f: &mut Frame, app: &App, area: Rect) {
         y + menu_h,
     );
     y += menu_h;
+    // The fields under the prompt are chips: raised, the focused one a step
+    // brighter; without surface colours a marker shows the focus.
     let chip = |n: usize, label: Span<'static>| -> Vec<Span<'static>> {
+        if pal.tones() {
+            let bg = if h.field == n {
+                pal.highlight
+            } else {
+                pal.raised
+            };
+            let mut label = label;
+            label.style = label.style.bg(bg);
+            if h.field == n {
+                label.style = label.style.add_modifier(Modifier::BOLD);
+            }
+            return vec![
+                Span::styled(" ", Style::default().bg(bg)),
+                label,
+                Span::styled(" ", Style::default().bg(bg)),
+                Span::raw(" "),
+            ];
+        }
         let mark = if h.field == n { "▸" } else { " " };
         vec![
             Span::styled(mark, Style::default().fg(pal.accent)),
@@ -919,34 +939,26 @@ fn draw_home(f: &mut Frame, app: &App, area: Rect) {
     chips.extend(chip(3, chat::mode_chip(&h.provider, &h.mode, pal)));
     put(f, y, 1, Paragraph::new(Line::from(chips)));
     y += 2;
-    let k = |s: &str| Span::styled(s.to_string(), Style::default().fg(pal.accent));
-    let mut hint = if menu_h > 0 {
-        vec![
-            k("↑↓"),
-            Span::styled(" choose  ", muted),
-            k("tab"),
-            Span::styled(" complete  ", muted),
-            k("esc"),
-            Span::styled(" dismiss", muted),
-        ]
+    let mut keys: Vec<(&str, &str)> = if menu_h > 0 {
+        vec![("↑↓", "choose"), ("tab", "complete"), ("esc", "dismiss")]
     } else {
         vec![
-            k(if h.continue_from.is_some() {
-                "ctrl+s"
-            } else {
-                "enter"
-            }),
-            Span::styled(" start  ", muted),
-            k("tab"),
-            Span::styled(" next field  ", muted),
-            k("shift+tab"),
-            Span::styled(" mode  ", muted),
+            (
+                if h.continue_from.is_some() {
+                    "ctrl+s"
+                } else {
+                    "enter"
+                },
+                "start",
+            ),
+            ("tab", "next field"),
+            ("shift+tab", "mode"),
         ]
     };
     if menu_h == 0 && !app.workspaces.is_empty() {
-        hint.extend([k("esc"), Span::styled(" close", muted)]);
+        keys.push(("esc", "close"));
     }
-    put(f, y, 1, Paragraph::new(Line::from(hint)));
+    put(f, y, 1, Paragraph::new(Line::from(key_spans(pal, &keys))));
 }
 
 fn conv(c: vt100::Color) -> Color {
