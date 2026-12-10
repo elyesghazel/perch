@@ -652,6 +652,54 @@ struct FileRow<'a> {
     done: i64,
     state: Option<String>,
     pass: i64,
+    /// The session the file belongs to (see `session_of`).
+    session: Option<[u8; 8]>,
+}
+
+/// The session a log file belongs to, as 8 bytes of a hash that is the same
+/// in every environment holding that session's log (#226): sha256 over the
+/// provider and the session id, which the CLIs put in the file name. A Claude
+/// transcript is `<session>.jsonl`, and a subagent's is
+/// `<session>/subagents/<agent>.jsonl`. A Codex rollout is
+/// `rollout-<time>-<uuid>.jsonl`; the uuid is the session. A name that holds
+/// no session id leaves the file without one, and it then counts in its own
+/// environment only.
+pub(super) fn session_of(provider: Provider, path: &Path) -> Option<[u8; 8]> {
+    let stem = |p: &Path| p.file_stem()?.to_str().map(str::to_string);
+    let id = match provider {
+        Provider::Claude => {
+            let parent = path.parent()?;
+            match parent.file_name().and_then(|n| n.to_str()) {
+                Some("subagents") => parent.parent()?.file_name()?.to_str()?.to_string(),
+                _ => stem(path)?,
+            }
+        }
+        Provider::Codex => {
+            let stem = stem(path)?;
+            match stem.len().checked_sub(36).and_then(|at| stem.get(at..)) {
+                Some(tail) if is_uuid(tail) => tail.to_string(),
+                _ => stem,
+            }
+        }
+    };
+    if id.is_empty() || id.len() > 128 {
+        return None;
+    }
+    let mut hash = Sha256::new();
+    hash.update(provider.name().as_bytes());
+    hash.update([0]);
+    hash.update(id.as_bytes());
+    let mut out = [0; 8];
+    out.copy_from_slice(&hash.finalize()[..8]);
+    Some(out)
+}
+
+fn is_uuid(text: &str) -> bool {
+    text.len() == 36
+        && text.bytes().enumerate().all(|(i, b)| match i {
+            8 | 13 | 18 | 23 => b == b'-',
+            _ => b.is_ascii_hexdigit(),
+        })
 }
 
 /// Count `entries` once each and record how far the file was read, in one
@@ -664,11 +712,27 @@ fn flush(
 ) -> rusqlite::Result<()> {
     let tx = db.transaction()?;
     {
-        let mut get =
-            tx.prepare_cached("SELECT counts FROM usage_seen WHERE account = ?1 AND key = ?2")?;
+        let mut get = tx.prepare_cached(
+            "SELECT counts, sess FROM usage_seen WHERE account = ?1 AND key = ?2",
+        )?;
         let mut put = tx.prepare_cached(
-            "INSERT INTO usage_seen (account, key, counts) VALUES (?1, ?2, ?3)
-             ON CONFLICT (account, key) DO UPDATE SET counts = excluded.counts",
+            "INSERT INTO usage_seen (account, key, counts, sess) VALUES (?1, ?2, ?3, ?4)
+             ON CONFLICT (account, key) DO UPDATE SET counts = excluded.counts,
+                 sess = excluded.sess",
+        )?;
+        // The same counts again, split by the session they came from.
+        let mut by_session = tx.prepare_cached(
+            "INSERT INTO usage_sessions (session, bucket, account, model, tier, input, output,
+                 write_5m, write_1h, write_other, cache_read, web_searches)
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12)
+             ON CONFLICT (session, bucket, account, model, tier) DO UPDATE SET
+                 input = input + excluded.input,
+                 output = output + excluded.output,
+                 write_5m = write_5m + excluded.write_5m,
+                 write_1h = write_1h + excluded.write_1h,
+                 write_other = write_other + excluded.write_other,
+                 cache_read = cache_read + excluded.cache_read,
+                 web_searches = web_searches + excluded.web_searches",
         )?;
         let mut add = tx.prepare_cached(
             "INSERT INTO usage_ledger (bucket, account, model, tier, input, output, write_5m,
@@ -686,19 +750,54 @@ fn flush(
         for e in entries.drain(..) {
             stats.requests += 1;
             let key = hash16(e.key.as_bytes());
-            let old = get
-                .query_row(params![row.account, &key[..]], |r| r.get::<_, Vec<u8>>(0))
+            let (old, had_session) = get
+                .query_row(params![row.account, &key[..]], |r| {
+                    Ok((r.get::<_, Vec<u8>>(0)?, r.get::<_, i64>(1)? != 0))
+                })
                 .optional()?
-                .and_then(|blob| Counts::from_blob(&blob))
+                .map(|(blob, sess)| (Counts::from_blob(&blob).unwrap_or_default(), sess))
                 .unwrap_or_default();
             let (merged, delta) = Counts::merge(&old, &e.counts);
+            let bucket = (e.at_s as i64).saturating_mul(1000) / BUCKET_MS;
+            let n = |v: u64| v.min(i64::MAX as u64) as i64;
+            // What goes to the session's rows: the new tokens, or, for a
+            // request counted before sessions were kept, everything it has.
+            let attributed = match (row.session, had_session) {
+                (Some(_), true) => delta,
+                (Some(_), false) => merged,
+                (None, _) => Counts::default(),
+            };
+            if let Some(session) = row.session
+                && !attributed.is_zero()
+            {
+                by_session.execute(params![
+                    &session[..],
+                    bucket,
+                    row.account,
+                    e.model,
+                    e.tier.name(),
+                    n(attributed.input),
+                    n(attributed.output),
+                    n(attributed.write_5m),
+                    n(attributed.write_1h),
+                    n(attributed.write_other),
+                    n(attributed.read),
+                    n(attributed.web_searches),
+                ])?;
+                put.execute(params![row.account, &key[..], merged.to_blob(), 1])?;
+            }
             if delta.is_zero() {
                 continue;
             }
             stats.added += 1;
-            put.execute(params![row.account, &key[..], merged.to_blob()])?;
-            let bucket = (e.at_s as i64).saturating_mul(1000) / BUCKET_MS;
-            let n = |v: u64| v.min(i64::MAX as u64) as i64;
+            if row.session.is_none() {
+                put.execute(params![
+                    row.account,
+                    &key[..],
+                    merged.to_blob(),
+                    i64::from(had_session)
+                ])?;
+            }
             add.execute(params![
                 bucket,
                 row.account,
@@ -814,6 +913,7 @@ fn scan_file(
             done: start,
             state: None,
             pass,
+            session: session_of(account.provider, path),
         },
         size,
         stats,

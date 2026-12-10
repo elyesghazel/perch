@@ -1890,6 +1890,11 @@ pub enum Request {
         /// Leave out days before this time (ms since the epoch).
         #[serde(default, skip_serializing_if = "Option::is_none")]
         since: Option<i64>,
+        /// Also give the same counts split by session (#226), for a client
+        /// that adds up several environments and counts a session in two of
+        /// them once.
+        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+        sessions: bool,
     },
     /// Read new lines of the session logs now (#220). Refused inside a pane.
     UsageScan,
