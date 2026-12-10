@@ -1,6 +1,6 @@
 // One line of what an agent did: a thought, a tool call, a helper it started.
 // Collapsed it is a single quiet row; with children it opens to show them.
-import type { ReactNode } from "react";
+import { type ReactNode, useRef } from "react";
 import { Pressable, type PressProps } from "./button.tsx";
 import { cx } from "./cx.ts";
 
@@ -13,6 +13,8 @@ export interface ActivityRowProps {
   title: ReactNode;
   /** What it happened to, in one line: a path, a query, a command. */
   detail?: ReactNode;
+  /** The detail in full, as a tooltip, when the row shows it cut short. */
+  detailTitle?: string;
   /** A second line under the title, used by helper agents for their status. */
   sub?: ReactNode;
   /** A short status before the meta, like how a request was answered. */
@@ -40,7 +42,16 @@ function Chevron() {
   );
 }
 
-export function ActivityRow({ icon, title, detail, sub, badge, meta, state = "done", quiet, children, expanded, onExpandedChange, className, ...data }: ActivityRowProps) {
+function scrollParent(el: HTMLElement): HTMLElement | null {
+  for (let p = el.parentElement; p; p = p.parentElement) {
+    const overflow = getComputedStyle(p).overflowY;
+    if ((overflow === "auto" || overflow === "scroll") && p.scrollHeight > p.clientHeight) return p;
+  }
+  return null;
+}
+
+export function ActivityRow({ icon, title, detail, detailTitle, sub, badge, meta, state = "done", quiet, children, expanded, onExpandedChange, className, ...data }: ActivityRowProps) {
+  const pressed = useRef<number | null>(null);
   const opens = children !== undefined && children !== null && children !== false;
   const head = (
     <>
@@ -48,7 +59,7 @@ export function ActivityRow({ icon, title, detail, sub, badge, meta, state = "do
       <span className="act-text">
         <span className="act-line">
           <span className="act-title">{title}</span>
-          {detail !== undefined && detail !== "" && <span className="act-detail">{detail}</span>}
+          {detail !== undefined && detail !== "" && <span className="act-detail" title={detailTitle}>{detail}</span>}
         </span>
         {sub !== undefined && <span className="act-sub">{sub}</span>}
       </span>
@@ -68,9 +79,19 @@ export function ActivityRow({ icon, title, detail, sub, badge, meta, state = "do
   }
   return (
     <details className={classes} {...data} open={expanded} onToggle={(event) => {
-      if (event.currentTarget.open !== expanded) onExpandedChange?.(event.currentTarget.open);
+      const details = event.currentTarget;
+      if (details.open !== expanded) onExpandedChange?.(details.open);
+      // Keep the row where the reader pressed it: what opens or closes
+      // grows or shrinks below it, not under the reader's eyes.
+      const before = pressed.current;
+      pressed.current = null;
+      const summary = details.firstElementChild;
+      const scroller = scrollParent(details);
+      if (before !== null && summary && scroller) scroller.scrollTop += summary.getBoundingClientRect().top - before;
     }}>
-      <summary className="act-head">{head}</summary>
+      <summary className="act-head" onClick={(event) => {
+        pressed.current = event.currentTarget.getBoundingClientRect().top;
+      }}>{head}</summary>
       <div className="act-body">{children}</div>
     </details>
   );
