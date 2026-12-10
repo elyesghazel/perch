@@ -382,14 +382,6 @@ impl Server {
         if from == mode {
             return Ok(());
         }
-        // A helper never runs above the ceiling it was given.
-        if let (Some(policy), Some(level)) = (
-            agent.links.delegation.as_ref(),
-            super::delegation::PermissionLevel::parse(mode),
-        ) && level > policy.ceiling()
-        {
-            return Err("a helper cannot run above its parent's permission mode".into());
-        }
         let mut spec = agent.spec.clone();
         spec.choose_mode(mode, confirm_bypass)?;
         // Bypass is a launch flag both ways: entering it starts a process
@@ -415,7 +407,9 @@ impl Server {
             agent.set_permission_mode(mode)?;
         }
         agent.spec = spec;
-        // A helper keeps the level picked by hand, within its ceiling.
+        // A helper keeps the level a person picked by hand. Only a full-scope
+        // client outside every pane reaches this, so it also raises the
+        // helper's ceiling: explicit consent. Agent paths stay clamped.
         if let (Some(policy), Some(level)) = (
             agent.links.delegation.as_mut(),
             super::delegation::PermissionLevel::parse(mode),

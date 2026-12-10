@@ -102,10 +102,15 @@ impl Delegation {
         }
     }
 
-    /// Record a level picked by hand, clamped to the ceiling.
+    /// Record a level a person picked by hand. A level above the ceiling
+    /// raises it (explicit consent); the ceiling never lowers.
     pub(super) fn choose(&mut self, level: PermissionLevel) {
-        self.max = Some(self.ceiling());
-        self.permission = level.min(self.ceiling());
+        let ceiling = self.ceiling();
+        if level > ceiling {
+            self.read_only = false;
+        }
+        self.max = Some(level.max(ceiling));
+        self.permission = level;
     }
 
     /// Apply the helper's ceiling, preserving any restrictions from its preset.
@@ -553,13 +558,11 @@ mod tests {
             PermissionLevel::AcceptEdits
         );
         assert_eq!(policy(&mut h, helper).ceiling(), PermissionLevel::Auto);
-        // Never above the ceiling, live or stored.
-        let err = h
-            .server
-            .agent_set_mode(helper, "bypassPermissions", true)
-            .unwrap_err();
-        assert!(err.contains("cannot run above"), "{err}");
-        assert_eq!(mode_of(&mut h, helper), "acceptEdits");
+        // A person may raise it: stored, and the ceiling follows.
+        set_mode(&mut h, helper, "bypassPermissions");
+        assert_eq!(policy(&mut h, helper).ceiling(), PermissionLevel::Bypass);
+        set_mode(&mut h, helper, "acceptEdits");
+        assert_eq!(policy(&mut h, helper).ceiling(), PermissionLevel::Bypass);
         let keeper = h.server.agent_mut(helper).unwrap().id.clone();
         let mut h = h.restart();
         let helper = h.server.pane_of(&keeper).unwrap();
@@ -604,19 +607,22 @@ mod tests {
     #[test]
     fn constraining_never_raises_the_level_above_the_ceiling() {
         use super::{Delegation, PermissionLevel as L};
+        let h = Harness::new("delegate-constrain");
+        let preset = h.server.cfg.preset("fake-agent").unwrap().clone();
         for ceiling in [L::ReadOnly, L::Ask, L::AcceptEdits, L::Auto, L::Bypass] {
             let mut policy = Delegation {
                 parent: None,
                 title: None,
                 read_only: false,
-                permission: ceiling,
+                permission: L::Bypass,
                 max: Some(ceiling),
             };
-            for pick in [L::ReadOnly, L::Ask, L::AcceptEdits, L::Auto, L::Bypass] {
-                policy.choose(pick);
-                assert!(policy.permission <= ceiling);
-                assert_eq!(policy.ceiling(), ceiling);
-            }
+            let mut spec = h
+                .server
+                .agent_spec(&preset, "claude".into(), Some(h.dir.clone()), None);
+            let _ = policy.constrain(&mut spec, None);
+            assert!(policy.permission <= ceiling);
+            assert_eq!(policy.ceiling(), ceiling);
         }
     }
 
