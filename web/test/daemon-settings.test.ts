@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { parsed, readSettings, shown, textChange } from "../src/daemon-settings.ts";
+import { RESTART_KEYS, parsed, readSettings, shown, textChange } from "../src/daemon-settings.ts";
 
 test("a settings reply is read, a refusal says why", () => {
   const ok = readSettings({
@@ -46,4 +46,11 @@ test("agent presets are read when the daemon sends them", () => {
   const got = readSettings({ Ok: { ok: true, values: {}, presets: ["shell", "a"], agent_presets: ["a"] } });
   assert.ok(!("error" in got));
   assert.deepEqual(got.agentPresets, ["a"]);
+});
+
+test("keys the daemon reads once at start are flagged in the rows", () => {
+  for (const key of ["agents.enabled", "server.max_upload_mb", "dictation.enabled", "dictation.max_seconds"]) {
+    assert.ok(RESTART_KEYS.includes(key), key);
+  }
+  for (const key of ["agents.max_agents", "scrollback", "small_model.model"]) assert.ok(!RESTART_KEYS.includes(key), key);
 });
