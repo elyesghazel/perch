@@ -1369,6 +1369,7 @@ function ToolRun({ tools, children }: { tools: ToolItem[]; children: React.React
       icon={<Icon name={views.every((v) => v.icon === views[0]!.icon) ? views[0]!.icon : "bolt"} />}
       title={runTitle(views.map((v) => v.label))}
       detail={failed ? `${failed} failed` : visible(last.what)}
+      detailTitle={failed ? undefined : last.full}
       meta={running ? undefined : took(ms)}
       state={failed ? "failed" : running ? "running" : "done"}
     >
@@ -1533,6 +1534,7 @@ function ChatItem({
           icon={<Icon name={view.icon} />}
           title={visible(toolLabel(view.label, unrun ? "unrun" : item.result ? "done" : "running"))}
           detail={visible(view.what)}
+          detailTitle={view.full}
           badge={badge}
           meta={meta}
           state={state}

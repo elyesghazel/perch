@@ -8,6 +8,8 @@ export interface ToolView {
   label: string;
   /** What it acted on, in one line. */
   what: string;
+  /** The full path or paths behind `what`, for a tooltip. */
+  full?: string;
   /** A helper agent the call started (Claude's Task/Agent tool). */
   helper?: { title: string; kind: string };
 }
@@ -31,6 +33,16 @@ export function readPaths(name: string, input: unknown): string[] {
 export function shortPath(path: string, parts = 3): string {
   const bits = path.split("/").filter(Boolean);
   return bits.length > parts ? `…/${bits.slice(-parts).join("/")}` : path;
+}
+
+/** The file name of a path: the part that must stay readable when a row is cut short. */
+export function baseName(path: string): string {
+  return path.split("/").filter(Boolean).at(-1) ?? path;
+}
+
+/** Every path as file names, the whole paths kept for a tooltip. */
+function files(paths: string[]): Pick<ToolView, "what" | "full"> {
+  return { what: paths.map(baseName).join(", "), full: paths.join("\n") };
 }
 
 /** A URL without its scheme and a trailing slash. */
@@ -60,13 +72,13 @@ export function toolView(name: string, input: unknown, summary: string): ToolVie
     case "read_file":
     case "view":
     case "view_image": {
-      const [path] = readPaths(name, input);
-      return { icon: "file", label: "Read", what: path ? shortPath(path) : summary };
+      const paths = readPaths(name, input);
+      return { icon: "file", label: "Read", ...(paths.length ? files(paths) : { what: summary }) };
     }
     case "write":
     case "create_file": {
       const path = field(input, "file_path", "path");
-      return { icon: "pencil", label: "Wrote", what: path ? shortPath(path) : summary };
+      return { icon: "pencil", label: "Wrote", ...(path ? files([path]) : { what: summary }) };
     }
     case "edit":
     case "multiedit":
@@ -75,7 +87,7 @@ export function toolView(name: string, input: unknown, summary: string): ToolVie
     case "str_replace":
     case "file_change": {
       const path = field(input, "file_path", "notebook_path", "path");
-      return { icon: "pencil", label: "Edited", what: path ? shortPath(path) : summary.replace(/^edit /, "") };
+      return { icon: "pencil", label: "Edited", ...(path ? files([path]) : { what: summary.replace(/^edit /, "") }) };
     }
     case "grep":
     case "glob":
