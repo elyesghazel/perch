@@ -1886,6 +1886,12 @@ pub enum Request {
     ScratchList {
         pane: PaneId,
     },
+    /// Delete one file from agent pane `pane`'s scratch folder (#113): a path
+    /// relative to it, as `scratch_list` names it. Plain files only.
+    ScratchDelete {
+        pane: PaneId,
+        path: String,
+    },
     /// The slash commands a new agent of `provider` in `cwd` (none: a No
     /// folder chat) would offer, for the start screen (#122). Attached
     /// clients only; refused inside a pane.
@@ -2077,6 +2083,7 @@ impl Request {
                 | Request::PanePorts { .. }
                 | Request::AgentCommands { .. }
                 | Request::ScratchList { .. }
+                | Request::ScratchDelete { .. }
                 | Request::AgentFiles { .. }
                 | Request::FolderCommands { .. }
                 | Request::BrowseFolders { .. }

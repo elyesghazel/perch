@@ -591,3 +591,42 @@ fn scratch_files_download_under_the_same_rules_as_the_folder() {
     // Uploads have no area.
     assert_eq!(s.put("name=a&area=scratch", &auth, "x").0, 400);
 }
+
+/// `scratch_delete` over the daemon's own protocol removes a file the
+/// download could fetch, and nothing the download refuses either.
+#[test]
+fn scratch_delete_removes_a_listed_file_and_nothing_else() {
+    let s = setup();
+    let listed = s
+        .daemon
+        .legacy(&format!(r#"{{"op":"scratch_list","pane":{}}}"#, s.pane));
+    assert_eq!(listed["ok"], true, "{listed}");
+    let root = s.daemon.dir.path().join("scratch/test");
+    let own = std::fs::canonicalize(
+        std::fs::read_dir(&root)
+            .unwrap()
+            .next()
+            .unwrap()
+            .unwrap()
+            .path(),
+    )
+    .unwrap();
+    std::fs::write(own.join("a.txt"), "scratch text").unwrap();
+    std::fs::write(s.dir.join("a.txt"), "project text").unwrap();
+    let delete = |path: &str| {
+        s.daemon.legacy(&format!(
+            r#"{{"op":"scratch_delete","pane":{},"path":"{path}"}}"#,
+            s.pane
+        ))
+    };
+    assert_eq!(delete("../../../etc/hostname")["ok"], false);
+    assert_eq!(delete("%2e%2e")["ok"], false);
+    assert!(own.join("a.txt").exists() && s.dir.join("a.txt").exists());
+    let reply = delete("a.txt");
+    assert_eq!(reply["ok"], true, "{reply}");
+    assert!(!own.join("a.txt").exists());
+    assert!(
+        s.dir.join("a.txt").exists(),
+        "the project folder is untouched"
+    );
+}

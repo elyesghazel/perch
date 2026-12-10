@@ -416,6 +416,27 @@ impl Server {
             "keep_days": self.cfg.scratch.keep_days,
         })
     }
+
+    /// `scratch_delete`: remove one plain file from a thread's scratch
+    /// folder. Confined like a download: the pane must be an agent pane with
+    /// its own folder, the path stays below that folder, and links, folders
+    /// and protected files are refused.
+    pub(super) fn scratch_delete(&self, pane: PaneId, path: &str) -> Value {
+        let Some(agent) = self.panes.get(&pane).and_then(|p| p.agent.as_deref()) else {
+            return json!({"ok": false, "error": format!("pane {pane} is not an agent pane")});
+        };
+        let Some(dir) = agent
+            .scratch
+            .as_ref()
+            .and_then(|s| real_dir(&s.root, &s.dir).ok())
+        else {
+            return json!({"ok": false, "error": "this thread has no scratch folder"});
+        };
+        match super::files::Guard::for_scratch().delete_file(&dir, path) {
+            Ok(()) => json!({"ok": true, "used_bytes": used_bytes(&self.scratch_root)}),
+            Err(refusal) => json!({"ok": false, "error": refusal.message}),
+        }
+    }
 }
 
 #[cfg(test)]
