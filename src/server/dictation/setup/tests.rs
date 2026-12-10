@@ -158,6 +158,7 @@ fn the_plan_is_shown_first_and_installs_engine_and_model() {
     install(&mut h, "tiny").unwrap();
     let status = finished(&h);
     assert_eq!(status["job"]["state"], "done", "{status}");
+    assert_eq!(status["changes"], 1);
     assert_eq!(status["job"]["received"], status["job"]["total"]);
     assert_eq!(status["engine"]["source"], "perch");
     assert_eq!(status["engine"]["version"], ENGINE_VERSION);

@@ -350,6 +350,27 @@ impl Setup {
     }
 
     fn status(&self) -> Value {
+        // The installer publishes completion after writing the engine, model and
+        // ownership marker. Sample the job before looking at any of those files.
+        let (job, changes) = {
+            let job = self.shared.job();
+            let status = job.as_ref().map(|job| {
+                let part = job
+                    .part
+                    .as_ref()
+                    .and_then(|part| fs::metadata(part).ok())
+                    .map_or(0, |meta| meta.len());
+                json!({
+                    "model": job.model,
+                    "what": job.what,
+                    "state": job.state,
+                    "received": (job.before + part).min(job.total),
+                    "total": job.total,
+                    "error": job.error,
+                })
+            });
+            (status, self.shared.changes.load(Ordering::SeqCst))
+        };
         let engine = self.engine();
         let (source, program) = self.source(&engine);
         let dir = engine.models_dir();
@@ -367,21 +388,6 @@ impl Setup {
                 })
             })
             .collect();
-        let job = self.shared.job().as_ref().map(|job| {
-            let part = job
-                .part
-                .as_ref()
-                .and_then(|part| fs::metadata(part).ok())
-                .map_or(0, |meta| meta.len());
-            json!({
-                "model": job.model,
-                "what": job.what,
-                "state": job.state,
-                "received": (job.before + part).min(job.total),
-                "total": job.total,
-                "error": job.error,
-            })
-        });
         json!({
             "ok": true,
             "enabled": self.cfg.enabled,
@@ -395,7 +401,7 @@ impl Setup {
             "models_dir": dir,
             "models": models,
             "job": job,
-            "changes": self.shared.changes.load(Ordering::SeqCst),
+            "changes": changes,
         })
     }
 
@@ -490,8 +496,8 @@ impl Setup {
             .name("dictation-install".into())
             .spawn(move || {
                 let result = run(&shared, &plan, protocols);
-                shared.changes.fetch_add(1, Ordering::SeqCst);
                 shared.update(|job| {
+                    shared.changes.fetch_add(1, Ordering::SeqCst);
                     job.part = None;
                     match result {
                         Ok(()) => {
