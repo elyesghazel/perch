@@ -436,6 +436,7 @@ mod tests {
                 title: Some("Helper".into()),
                 read_only: false,
                 permission: Default::default(),
+                max: None,
             });
             h.server.user_agent_prompt(pane, "explain traefik").unwrap();
             assert!(!h.server.panes[&pane].agent.as_ref().unwrap().pending_title);

@@ -382,6 +382,14 @@ impl Server {
         if from == mode {
             return Ok(());
         }
+        // A helper never runs above the ceiling it was given.
+        if let (Some(policy), Some(level)) = (
+            agent.links.delegation.as_ref(),
+            super::delegation::PermissionLevel::parse(mode),
+        ) && level > policy.ceiling()
+        {
+            return Err("a helper cannot run above its parent's permission mode".into());
+        }
         let mut spec = agent.spec.clone();
         spec.choose_mode(mode, confirm_bypass)?;
         // Bypass is a launch flag both ways: entering it starts a process
@@ -407,6 +415,13 @@ impl Server {
             agent.set_permission_mode(mode)?;
         }
         agent.spec = spec;
+        // A helper keeps the level picked by hand, within its ceiling.
+        if let (Some(policy), Some(level)) = (
+            agent.links.delegation.as_mut(),
+            super::delegation::PermissionLevel::parse(mode),
+        ) {
+            policy.choose(level);
+        }
         agent.memory.drop_candidate();
         let id = agent.id.clone();
         let watcher_managed = agent.links.watcher_managed;
@@ -417,6 +432,7 @@ impl Server {
         if let Some(store) = self.store.as_mut() {
             store.set_mode(&id, mode, picked);
         }
+        self.save_links(pane);
         self.agent_emit(
             pane,
             vec![json!({"kind": "mode", "from": from, "to": mode})],
@@ -934,13 +950,14 @@ impl Server {
                 .cfg
                 .preset(&preset_name)
                 .filter(|preset| preset.agent.as_deref() == Some(spec.provider.as_str()));
-            let mode = if preset.is_some() {
-                &stored_mode
-            } else {
-                &spec.permission_mode
-            };
-            let restored = PermissionLevel::parse(mode).unwrap_or(PermissionLevel::ReadOnly);
-            policy.permission = policy.ceiling().min(restored);
+            // The stored level is what the helper is meant to run at, even
+            // where its provider runs lower. Without the preset, the
+            // stricter mode it falls back to wins.
+            if preset.is_none() {
+                let restored = PermissionLevel::parse(&spec.permission_mode)
+                    .unwrap_or(PermissionLevel::ReadOnly);
+                policy.permission = policy.permission.min(restored);
+            }
             spec.model = model;
             acp_mode = policy.constrain(&mut spec, preset)?;
         }
