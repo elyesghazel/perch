@@ -32,6 +32,21 @@ export function keyboardUp(vv: ViewportLike, tallest: number): boolean {
   return tallest > 0 && height < tallest * 0.8;
 }
 
+/** How far the on-screen keyboard reaches up over the app, in CSS pixels,
+ * while a chat's composer has it (#259). The app then keeps its full height
+ * (the visible height plus this) instead of shrinking above the keyboard,
+ * and only the composer rises by this much, so the transcript runs on under
+ * the composer and the keyboard. The tallest height seen is the page height
+ * the keyboard covers; 0 without a keyboard or under a pinch zoom. */
+export function keyboardInset(vv: ViewportLike, tallest: number): number {
+  if (vv.scale > 1.01 || !keyboardUp(vv, tallest)) return 0;
+  return Math.max(0, Math.round(tallest - vv.height));
+}
+
+/** A thread's composer in the phone layout: the field whose keyboard lifts
+ * the composer over the transcript instead of shrinking the app (#259). */
+export const CHAT_FIELD_SELECTOR = '.phone .chat textarea[data-k="composer"]';
+
 /** The fields iOS zooms in on below 16px. */
 export const FIELD_SELECTOR = 'input, textarea, select, [contenteditable]:not([contenteditable="false"])';
 

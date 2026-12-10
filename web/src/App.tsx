@@ -90,7 +90,7 @@ import { DiffPanel } from "./diff";
 import type { PrInfo } from "./ship";
 import { safeUrl } from "./ship-parse";
 import { statusCounters } from "./status-counts";
-import { FIELD_SELECTOR, keyboardUp, PHONE_QUERY, viewportVars } from "./viewport";
+import { CHAT_FIELD_SELECTOR, FIELD_SELECTOR, keyboardInset, keyboardUp, PHONE_QUERY, viewportVars } from "./viewport";
 import { Button, Chip, Dialog, Field, IconButton, Input, Kbd, NavTabs, Pressable, RadioCard, StatusTag } from "./ui";
 
 export function App() {
@@ -152,7 +152,11 @@ const phoneQuery = window.matchMedia(PHONE_QUERY);
 /** iOS keeps the layout viewport when the keyboard opens: pin the app to
  * the visual viewport so the composer and key bar sit right above the
  * keyboard (viewport.ts, 102). Runs for the whole app, the pairing form
- * included, so the values never go stale. */
+ * included, so the values never go stale. A thread's composer is the
+ * exception (#259): while it has the keyboard, `data-kb-chat` keeps the app
+ * at full height and `--kb` lifts only the composer, so the transcript stays
+ * readable under it. That holds until the keyboard is down, so closing it
+ * moves the composer once instead of reflowing the app twice. */
 function useVisualViewport() {
   useEffect(() => {
     const vv = window.visualViewport;
@@ -161,6 +165,8 @@ function useVisualViewport() {
     let last = "";
     let width = 0;
     let tallest = 0;
+    // The last field to take focus was a thread's composer.
+    let chat = false;
     const update = () => {
       if (window.innerWidth !== width) {
         // Turned the phone: a new reference height.
@@ -170,11 +176,21 @@ function useVisualViewport() {
       tallest = Math.max(tallest, window.innerHeight, vv.scale > 1.01 ? 0 : vv.height);
       const vars = viewportVars(vv);
       const kb = keyboardUp(vv, tallest);
-      const next = `${vars["--vvh"]} ${vars["--vvt"]} ${kb}`;
+      const lifted = kb && chat;
+      const inset = lifted ? keyboardInset(vv, tallest) : 0;
+      const next = `${vars["--vvh"]} ${vars["--vvt"]} ${kb} ${lifted} ${inset}`;
       if (next === last) return; // scroll fires every frame while panning
       last = next;
       for (const [key, value] of Object.entries(vars)) html.style.setProperty(key, value);
+      html.style.setProperty("--kb", `${inset}px`);
       html.toggleAttribute("data-kb", kb);
+      html.toggleAttribute("data-kb-chat", lifted);
+    };
+    const focus = (event: FocusEvent) => {
+      const target = event.target;
+      if (!(target instanceof Element) || !target.matches(FIELD_SELECTOR)) return;
+      chat = target.matches(CHAT_FIELD_SELECTOR);
+      update();
     };
     update();
     vv.addEventListener("resize", update);
@@ -189,14 +205,18 @@ function useVisualViewport() {
         update();
       });
     document.addEventListener("focusout", blur);
+    document.addEventListener("focusin", focus);
     return () => {
       vv.removeEventListener("resize", update);
       vv.removeEventListener("scroll", update);
       window.removeEventListener("orientationchange", update);
       document.removeEventListener("focusout", blur);
+      document.removeEventListener("focusin", focus);
       html.style.removeProperty("--vvh");
       html.style.removeProperty("--vvt");
+      html.style.removeProperty("--kb");
       html.removeAttribute("data-kb");
+      html.removeAttribute("data-kb-chat");
     };
   }, []);
 }
