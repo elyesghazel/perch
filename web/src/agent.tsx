@@ -40,20 +40,21 @@ import { RoomAsk, type RoomHost, RoomReply, RoomStatus } from "./rooms";
 import { BYPASS, ModePicker, modeLabel, modeNote, nextSafeMode } from "./modes";
 import { ModelPicker } from "./model-picker";
 import { PrBar } from "./pr-bar";
-import { type Account, type ModelChoice, choiceLabel, rememberChoice } from "./model-choice";
+import { type Account, type ModelChoice, accountName, brandName, choiceLabel, rememberChoice } from "./model-choice";
 import type { AgentDecision, AgentEvent, AgentLimit, MemoryAction, PaneId, PaneMeta, PendingPermission, PrAction, QueueAction, ReplyResult, ThreadAction } from "./protocol";
 import { QueueCards } from "./queue-cards";
 import { composerQueues } from "./queue";
 import { PlanCard } from "./plan-card";
 import { Meters, MetersToggle, compactedHow, compactionSizes, contextPercent, useNow } from "./meters";
 import { offersContinue, pastContinueAt } from "./continuation";
+import { canSwitchProvider, changesVendor, switchTargets } from "./switch-provider";
 import { draftWithAnswer, parseSide, withSideCommand } from "./side";
 import { canPutAside } from "./threads";
 import type { PanePorts } from "./ports";
 import { visible } from "./visible";
 import { changedPaths, codexChanges, inputSummary, mainKey, mainText, quickAllow, showsAllInput } from "./request-view";
 import { elapsed, waitingLabel, workingSince } from "./working";
-import { ActivityRow, WorkedRow, Badge, Button, Checkbox, IconButton, MenuButton, MenuItem, MenuLabel, MenuSeparator, Pressable, RadioCard, Select, StatusTag } from "./ui";
+import { ActivityRow, WorkedRow, Badge, Button, Dialog, Checkbox, IconButton, MenuButton, MenuItem, MenuLabel, MenuSeparator, Pressable, RadioCard, Select, StatusTag } from "./ui";
 import { type Item, type ToolItem, type StepRow, readImages, requestOf, transcriptRows } from "./turn-fold";
 import { PLAN_TOOL, decisionBadge, foldApprovals, otherFields, planOutcome, planParts } from "./approvals";
 import { runTitle, thoughtLine, toolLabel, toolView } from "./tool-view";
@@ -230,7 +231,7 @@ export interface AgentHost {
   /** Trust the folder the agent runs in, so its project settings load. */
   trust(pane: PaneId): Promise<ReplyResult>;
   /** Continue the thread on another provider, or switch back to one it ran on. */
-  handoff(pane: PaneId, provider: string): Promise<ReplyResult>;
+  handoff(pane: PaneId, provider: string, preset?: string): Promise<ReplyResult>;
   /** Resume a session parked at a usage limit now. */
   resume(pane: PaneId): Promise<ReplyResult>;
   /** Switch the permission mode (#62); resolves to an error to show, or null. */
@@ -994,6 +995,20 @@ export function ChatView({
     </Button>
   );
   const back = (agent.parked ?? []).filter((p) => p !== agent.provider);
+  // An idle thread can move to another provider from the model picker (#185).
+  const [moveTo, setMoveTo] = useState<{ account: Account; choice: ModelChoice } | null>(null);
+  const canMove = canSwitchProvider(agent, host.live) && !switching;
+  async function moveTo_(account: Account, choice: ModelChoice) {
+    setError(null);
+    setSwitching(true);
+    let failed = failure(await host.handoff(pane, account.provider, account.preset || undefined));
+    if (!failed && (choice.model !== null || choice.effort !== null)) {
+      failed = await host.setModel(pane, choice);
+      if (!failed) rememberChoice(account.provider, choice);
+    }
+    setSwitching(false);
+    if (failed) setError(failed);
+  }
   async function resume() {
     setError(null);
     setSwitching(true);
@@ -1224,7 +1239,10 @@ export function ChatView({
         )}
         <div className="composer-bar">
         <ModelPicker
-          accounts={threadAccounts(host.accounts ?? [], agent.provider, agent.preset)}
+          accounts={[
+            ...threadAccounts(host.accounts ?? [], agent.provider, agent.preset),
+            ...(canMove ? switchTargets(host.accounts ?? [], agent.provider) : []),
+          ]}
           preset={agent.preset ?? null}
           provider={agent.provider}
           choice={{ model: agent.picked_model ?? null, effort: agent.effort ?? null }}
@@ -1232,7 +1250,13 @@ export function ChatView({
           running={agent.model ?? null}
           onOpen={host.refreshModels}
           disabled={!host.live}
-          onPick={async (choice) => {
+          onPick={async (choice, account) => {
+            if (account && account.provider !== agent.provider) {
+              if (!canMove) return "Wait until the agent is idle to switch provider";
+              if (changesVendor(agent.provider, account.provider)) setMoveTo({ account, choice });
+              else void moveTo_(account, choice);
+              return null;
+            }
             const error = await host.setModel(pane, choice);
             if (!error) rememberChoice(agent.provider, choice);
             return error;
@@ -1331,6 +1355,32 @@ export function ChatView({
         <div className="drop-hint" aria-hidden="true">
           Drop to attach
         </div>
+      )}
+      {moveTo && (
+        <Dialog label="Switch provider" title={`Switch to ${accountName(moveTo.account)}?`} size="small" onClose={() => setMoveTo(null)}>
+          <div className="dialog-stack">
+            <p className="muted">
+              The conversation so far, including tool output, is sent to {brandName(moveTo.account.provider)}. Switching back
+              resumes this thread's earlier {providerName(agent.provider)} session.
+            </p>
+            <div className="dialog-actions">
+              <Button variant="quiet" onClick={() => setMoveTo(null)}>
+                Cancel
+              </Button>
+              <Button
+                variant="primary"
+                disabled={!canMove}
+                onClick={() => {
+                  const next = moveTo;
+                  setMoveTo(null);
+                  void moveTo_(next.account, next.choice);
+                }}
+              >
+                Switch
+              </Button>
+            </div>
+          </div>
+        </Dialog>
       )}
     </div>
   );

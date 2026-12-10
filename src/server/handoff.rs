@@ -376,6 +376,18 @@ impl Server {
         provider: &str,
         auto: bool,
     ) -> Result<(), String> {
+        self.agent_handoff_on(pane, provider, None, auto)
+    }
+
+    /// `agent_handoff` onto a named preset of `provider` (#185), for a thread
+    /// that has no parked session there; a parked one resumes as it was.
+    pub fn agent_handoff_on(
+        &mut self,
+        pane: PaneId,
+        provider: &str,
+        preset: Option<String>,
+        auto: bool,
+    ) -> Result<(), String> {
         if !PROVIDERS.contains(&provider) {
             return Err(format!(
                 "agent provider '{provider}' is not supported (only {})",
@@ -412,7 +424,7 @@ impl Server {
                 (p.preset, spec, session, p.left_at, left_mode)
             }
             None => {
-                let (name, spec) = self.resolve_agent(Some(provider.into()), None, None, None)?;
+                let (name, spec) = self.resolve_agent(Some(provider.into()), preset, None, None)?;
                 (name, spec, None, 0, None)
             }
         };
@@ -905,6 +917,7 @@ mod tests {
             Command::AgentHandoff {
                 pane,
                 provider: provider.into(),
+                preset: None,
             },
         )
     }
@@ -1082,6 +1095,7 @@ mod tests {
                 Command::AgentHandoff {
                     pane,
                     provider: "codex".into(),
+                    preset: None,
                 },
             )
             .unwrap_err();
@@ -1417,5 +1431,17 @@ mod tests {
         assert_eq!(parse_legs(&bad).1[0].session_id, None);
         let unknown = json.replace("\"claude\"", "\"other\"");
         assert!(parse_legs(&unknown).1.is_empty());
+    }
+
+    #[test]
+    fn a_handoff_names_the_preset_to_start_on() {
+        let mut h = harness("handoff-preset", false);
+        let pane = h.new_agent();
+        // A preset that does not exist, or that is the wrong provider's.
+        let missing = h
+            .server
+            .agent_handoff_on(pane, "codex", Some("nope".into()), false);
+        assert!(missing.unwrap_err().contains("no preset named"));
+        assert_eq!(agent(&h, pane).spec.provider, "claude");
     }
 }

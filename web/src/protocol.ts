@@ -456,7 +456,7 @@ export type Command =
   | { op: "agent_question_answer"; pane: PaneId; agent: string; request_id: string; event: number; selections: number[][] | null; other?: (string | null)[] }
   | ({ op: "agent_queue"; pane: PaneId } & QueueAction)
   | { op: "trust_folder"; pane: PaneId }
-  | { op: "agent_handoff"; pane: PaneId; provider: string }
+  | { op: "agent_handoff"; pane: PaneId; provider: string; preset?: string }
   | { op: "agent_resume"; pane: PaneId }
   /** A pull request that wakes the thread in `pane` (#182). */
   | { op: "pr_watch"; pane: PaneId; pr: string; action: PrAction; confirm?: boolean; mode?: string; events?: string[] }

@@ -399,6 +399,7 @@ impl App {
                 self.agent_cmd(Command::AgentHandoff {
                     pane,
                     provider: other.into(),
+                    preset: None,
                 });
             }
             _ => {
