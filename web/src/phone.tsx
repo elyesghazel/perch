@@ -6,7 +6,7 @@ import { Icon, type IconName } from "./icons";
 import { activity, activityLabel } from "./model";
 import { PaneBox, type PaneHost, PaneThreadMenu } from "./panes";
 import type { PaneId, PaneMeta } from "./protocol";
-import { BypassBadge } from "./modes";
+import { ThreadModeBadge } from "./modes";
 import { useThreadTitle } from "./thread-titles";
 import { Button, IconButton, Pressable } from "./ui";
 
@@ -104,7 +104,7 @@ export function Phone(props: PhoneProps) {
           </IconButton>
           <div className="ph-title-s">
             <b>
-              {title} <BypassBadge mode={current.agent?.permission_mode} />
+              {title} <ThreadModeBadge agent={current.agent} />
             </b>
             {where && <span>{where}</span>}
           </div>

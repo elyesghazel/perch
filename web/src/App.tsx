@@ -4,7 +4,7 @@ import { Dismiss } from "./dismiss";
 import { plainText } from "./markdown";
 import { watcherMenu, scheduleMenu } from "./watch-menu";
 import { type ContextAction, copyContextText } from "./context-menu";
-import { safeModes } from "./modes";
+import { DefaultModes, safeModes } from "./modes";
 import { DictationEnv, DictationOffer, DictationShown } from "./dictate";
 import { DictationInstall } from "./dictate-install";
 import { archivedThreads, splitSettled, threadChoices, workspaceThreads } from "./threads";
@@ -2480,6 +2480,7 @@ function Session({ name, openHome, systemLight, onRetry, onPaired }: SessionProp
   if (phone) {
     return (
       <ThreadTitles.Provider value={titleOf}>
+      <DefaultModes.Provider value={defaultModes}>
       <DictationEnv.Provider value={env}>
         <DictationOffer.Provider value={openDictation}>
         <Phone
@@ -2537,6 +2538,7 @@ function Session({ name, openHome, systemLight, onRetry, onPaired }: SessionProp
         />
         </DictationOffer.Provider>
       </DictationEnv.Provider>
+      </DefaultModes.Provider>
       </ThreadTitles.Provider>
     );
   }
@@ -2557,6 +2559,7 @@ function Session({ name, openHome, systemLight, onRetry, onPaired }: SessionProp
 
   return (
     <ThreadTitles.Provider value={titleOf}>
+    <DefaultModes.Provider value={defaultModes}>
     <DictationEnv.Provider value={env}>
       <DictationOffer.Provider value={openDictation}>
       <div className="app">
@@ -2749,6 +2752,7 @@ function Session({ name, openHome, systemLight, onRetry, onPaired }: SessionProp
       </div>
       </DictationOffer.Provider>
     </DictationEnv.Provider>
+    </DefaultModes.Provider>
     </ThreadTitles.Provider>
   );
 }

@@ -10,7 +10,7 @@ import { Icon, type IconName, ProviderMark } from "./icons";
 import { ContextHint } from "./meters";
 import { type Activity, type ProjectView, type WorkspaceView, activity, activityLabel, shortTime } from "./model";
 import type { Account } from "./model-choice";
-import { BypassBadge } from "./modes";
+import { ThreadModeBadge } from "./modes";
 import type { PaneId, PaneMeta, SubAgent, WorkspaceMeta } from "./protocol";
 import { panePreview } from "./preview";
 import { PrBadge, type PrInfo } from "./ship";
@@ -361,14 +361,14 @@ function ThreadList(props: SidebarProps) {
           end={
             look ? (
               <>
-                <BypassBadge mode={pane.agent?.permission_mode} />
+                <ThreadModeBadge agent={pane.agent} />
                 <ContextHint meters={pane.agent?.meters} continueAt={pane.agent?.continue_at} />
                 <AccountDot color={color} />
                 {mark(pane)}
               </>
             ) : (
               <>
-                <BypassBadge mode={pane.agent?.permission_mode} />
+                <ThreadModeBadge agent={pane.agent} />
                 {state === "parked" ? (
                   <StatusTag tone="pause" icon={<Icon name="pauseCircle" />} title={parkedHint(pane)}>
                     {pane.agent?.limit?.resume_at ? clock(pane.agent.limit.resume_at) : "Paused"}

@@ -14,7 +14,7 @@ import {
 } from "react";
 import { type AgentHost, ChatView, type PermissionActions, visible } from "./agent";
 import { type Activity, activity, activityLabel } from "./model";
-import { BYPASS, ModePicker } from "./modes";
+import { ModePicker, useShowsBypass } from "./modes";
 import { ThreadMenu } from "./thread-menu";
 import { canPutAside, closeChoices, nextTab, workspaceThreads } from "./threads";
 import { Button, IconButton, Pressable, ProviderAvatar } from "./ui";
@@ -255,6 +255,7 @@ export function PaneThreadMenu({ meta, host, onSplit }: { meta: PaneMeta; host: 
 
 export function PaneBox({ pane, meta, focused, host, onFocus, bare, threads }: PaneBoxProps) {
   const state: Activity = meta ? activity(meta) : "idle";
+  const showsBypass = useShowsBypass(meta?.agent);
   const box = useRef<HTMLDivElement>(null);
   // Ports the pane's processes listen on, offered as a preview tab (#47).
   const ports = usePanePorts(pane, host.agents.ports, host.agents.live, box);
@@ -340,7 +341,7 @@ export function PaneBox({ pane, meta, focused, host, onFocus, bare, threads }: P
           <span className="spacer" />
           {/* An agent's mode is on its composer (04); a terminal says its state. */}
           {agent ? (
-            agent.permission_mode === BYPASS && (
+            showsBypass && (
               <ModePicker
                 provider={agent.provider}
                 mode={agent.permission_mode}
