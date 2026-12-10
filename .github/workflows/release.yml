@@ -1,5 +1,5 @@
 # Push a tag like v0.2.0: builds static perch binaries (musl) for x86_64 and
-# aarch64, with the web client embedded, and the Linux desktop app for both, and
+# aarch64, with the web client embedded, and the Linux desktop app for both, plus a Windows MSI, and
 # attaches them to a release, which get.sh downloads.
 name: release
 on:
@@ -80,8 +80,39 @@ jobs:
         with:
           name: perch-desktop-${{ matrix.arch }}
           path: perch-desktop-${{ matrix.arch }}-linux.tar.gz*
+  desktop-windows:
+    runs-on: windows-latest
+    defaults:
+      run:
+        working-directory: desktop
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version: 22
+      # WiX wants a numeric version, so 0.3.0-rc.5 is packed as 0.3.0.5 (a
+      # release without a pre-release part gets 0.3.0.0). The MSI is a client:
+      # the daemon runs elsewhere.
+      - name: Build MSI
+        shell: bash
+        run: |
+          v=$(sed -n 's/^version = "\(.*\)"/\1/p' Cargo.toml | head -1)
+          core=${v%%-*}
+          pre=$(printf %s "${v#"$core"}" | grep -o '[0-9]*$' || true)
+          msi=$core.${pre:-0}
+          npx --yes @tauri-apps/cli@2.13.0 build --bundles msi --ci \
+            --config "{\"bundle\":{\"windows\":{\"wix\":{\"version\":\"$msi\"}}}}"
+          mkdir ../msi
+          cp target/release/bundle/msi/*.msi ../msi/perch-desktop-x86_64-windows.msi
+          cd ../msi && sha256sum perch-desktop-x86_64-windows.msi > perch-desktop-x86_64-windows.msi.sha256
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: perch-desktop-windows
+          path: msi/*
   release:
-    needs: [build, desktop]
+    needs: [build, desktop, desktop-windows]
     runs-on: ubuntu-24.04
     permissions:
       contents: write
@@ -97,4 +128,4 @@ jobs:
         run: |
           pre=
           case "$GITHUB_REF_NAME" in *-*) pre=--prerelease ;; esac
-          gh release create "$GITHUB_REF_NAME" perch-*.tar.gz* --repo "$GITHUB_REPOSITORY" --title "perch ${GITHUB_REF_NAME#v}" --generate-notes $pre
+          gh release create "$GITHUB_REF_NAME" perch-*.tar.gz* perch-*.msi* --repo "$GITHUB_REPOSITORY" --title "perch ${GITHUB_REF_NAME#v}" --generate-notes $pre

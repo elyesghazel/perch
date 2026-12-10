@@ -24,3 +24,34 @@ jobs:
       - run: cargo clippy --locked --all-targets -- -D warnings
       - run: cargo test --locked
       - run: cargo build --locked --release
+  windows:
+    runs-on: windows-latest
+    defaults:
+      run:
+        working-directory: desktop
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version: 22
+      # WiX wants a numeric version, so 0.3.0-rc.5 is packed as 0.3.0.5 (a
+      # release without a pre-release part gets 0.3.0.0). The MSI is a client:
+      # the daemon runs elsewhere.
+      - name: Build MSI
+        shell: bash
+        run: |
+          v=$(sed -n 's/^version = "\(.*\)"/\1/p' Cargo.toml | head -1)
+          core=${v%%-*}
+          pre=$(printf %s "${v#"$core"}" | grep -o '[0-9]*$' || true)
+          msi=$core.${pre:-0}
+          npx --yes @tauri-apps/cli@2.13.0 build --bundles msi --ci \
+            --config "{\"bundle\":{\"windows\":{\"wix\":{\"version\":\"$msi\"}}}}"
+          mkdir ../msi
+          cp target/release/bundle/msi/*.msi ../msi/perch-desktop-x86_64-windows.msi
+          cd ../msi && sha256sum perch-desktop-x86_64-windows.msi > perch-desktop-x86_64-windows.msi.sha256
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: perch-desktop-windows-msi
+          path: msi/*
