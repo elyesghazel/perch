@@ -110,6 +110,8 @@ impl Server {
             | Request::AgentFiles { .. }
             | Request::FolderCommands { .. }
             | Request::BrowseFolders { .. }
+            | Request::RepoSuggest { .. }
+            | Request::RepoCheck { .. }
             | Request::ChatToWorkspace { .. }
             | Request::UsageHistory { .. }
             | Request::UsageScan => (None, None),
@@ -196,7 +198,9 @@ impl Server {
             | Request::WorkspacePrCreate { .. }
             | Request::AgentFiles { .. }
             | Request::FolderCommands { .. }
-            | Request::BrowseFolders { .. } => err("worktree requests go through Server::answer"),
+            | Request::BrowseFolders { .. }
+            | Request::RepoSuggest { .. }
+            | Request::RepoCheck { .. } => err("worktree requests go through Server::answer"),
             Request::AgentCommands { pane } => self.agent_commands(pane),
             Request::DiffComment {
                 ws,

@@ -1560,6 +1560,18 @@ pub enum Request {
         #[serde(default, skip_serializing_if = "Option::is_none")]
         cwd: Option<PathBuf>,
     },
+    /// GitHub repositories matching `query` (part of `owner/name`) for the
+    /// watcher form (#74): the open folders' remotes and, when `gh` is signed
+    /// in on the server, the account's. Names only. Full scope like creating
+    /// a watcher; refused inside a pane.
+    RepoSuggest {
+        query: String,
+    },
+    /// Whether `gh` on the server can read `repo` (`owner/name`), before a
+    /// watcher is saved (#74). Same gate as `repo_suggest`.
+    RepoCheck {
+        repo: String,
+    },
     /// A new workspace in a new git worktree and branch of the repository at
     /// `cwd` (`perch new --worktree`). Refused from inside a pane.
     NewWorktree {
@@ -2070,6 +2082,8 @@ impl Request {
                 | Request::WatcherDelete { .. }
                 | Request::WatcherPoll { .. }
                 | Request::WatcherDecide { .. }
+                | Request::RepoSuggest { .. }
+                | Request::RepoCheck { .. }
                 | Request::NewWorktree { .. }
                 | Request::WorktreeConflicts
                 | Request::WorkspaceDiff { .. }

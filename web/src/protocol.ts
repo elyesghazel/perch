@@ -506,6 +506,9 @@ export type Request =
   | { op: "watcher_poll"; id: number; rev?: number }
   | { op: "watcher_decide"; item: number; status: "pending" | "review"; approve: boolean }
   | { op: "watcher_draft"; text: string; cwd?: string }
+  /** GitHub repositories for the watcher form (#74): names only. */
+  | { op: "repo_suggest"; query: string }
+  | { op: "repo_check"; repo: string }
   | { op: "worktree_info"; pane: PaneId }
   | { op: "workspace_diff"; ws: number }
   | { op: "diff_hunk"; ws: number; path: string; action: "stage" | "unstage" | "revert" | "stage_file"; hunk: string }

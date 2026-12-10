@@ -107,6 +107,8 @@ pub(super) struct Server {
     pub(super) schedules: super::schedules::Schedules,
     /// Watchers and their items (#30).
     pub(super) watchers: super::watchers::Watchers,
+    /// Repository lookups per client (#74).
+    pub(super) repo_limiter: super::repo_lookup::Limiter,
     /// Pull requests that wake their thread (#182).
     pub(super) pr: super::pr_wake::PrWake,
     /// A fixed wall clock in ms (tests); None reads the system clock.
@@ -169,6 +171,7 @@ fn features() -> Vec<String> {
         "composer",
         "folder_commands",
         "browse_folders",
+        "repo_lookup",
         "chats",
         "new_task_files",
         "auto_model",
@@ -235,6 +238,7 @@ impl Server {
             trust: Default::default(),
             schedules: Default::default(),
             watchers: Default::default(),
+            repo_limiter: Default::default(),
             pr: Default::default(),
             clock: None,
             zone: super::cron::local,
@@ -1330,6 +1334,18 @@ impl Server {
         focused
             .and_then(|p| self.panes.get(&p))
             .and_then(|p| p.cwd.clone())
+    }
+
+    /// The folders the panes run in, each once.
+    pub fn pane_folders(&self) -> Vec<PathBuf> {
+        let mut folders: Vec<PathBuf> = Vec::new();
+        for cwd in self.panes.values().filter_map(|p| p.cwd.clone()) {
+            if !folders.contains(&cwd) {
+                folders.push(cwd);
+            }
+        }
+        folders.sort();
+        folders
     }
 
     /// Whether preset `name` starts an agent pane.
