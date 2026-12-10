@@ -5,7 +5,7 @@
 use serde_json::{Value, json};
 
 use super::agent;
-use super::delegation::{Delegation, Prepared};
+use super::delegation::{Delegation, PermissionLevel, Prepared};
 use super::state::Server;
 use crate::layout::{PaneId, Split, inner};
 use crate::proto::{AgentState, DelegateOptions, PaneToken, Request, SpawnReq};
@@ -355,9 +355,9 @@ impl Server {
             Request::Spawn(s) => {
                 let focus = s.focus;
                 match self.spawn_agent(s, self.active_workspace()) {
-                    Ok((id, workspace)) => {
+                    Ok((id, workspace, mode_note)) => {
                         self.spawned(id, workspace, focus, true);
-                        json!({ "ok": true, "pane": self.pane_json(id) })
+                        self.spawn_reply(id, mode_note)
                     }
                     Err(e) => err(e),
                 }
@@ -627,27 +627,20 @@ impl Server {
 
         let mut spec = self.agent_spec(preset, provider.into(), cwd, options.model.clone());
         spec.effort = options.effort.clone();
-        let restricted = agent_parent.is_some_and(|parent| {
-            matches!(
-                parent.spec.permission_mode.as_str(),
-                "plan" | "read-only" | "untrusted"
-            ) || agent::codex_forces_read_only(&parent.spec)
-                || parent
-                    .links
-                    .delegation
-                    .as_ref()
-                    .is_some_and(|policy| policy.read_only)
+        let parent_level = agent_parent.map_or(PermissionLevel::Ask, |parent| {
+            let level = PermissionLevel::of(&parent.spec);
+            parent
+                .links
+                .delegation
+                .as_ref()
+                .map_or(level, |policy| level.min(policy.ceiling()))
         });
-        let read_only = match options.mode.as_deref() {
-            None => restricted,
-            Some("plan" | "read-only") => true,
-            Some("ask" | "default") if !restricted => false,
-            _ => {
-                return Err(format!(
-                    "{provider} cannot delegate with the requested permission mode"
-                ));
-            }
-        };
+        let requested = options
+            .mode
+            .as_deref()
+            .map(|mode| PermissionLevel::parse(mode).ok_or("unknown delegate permission mode"))
+            .transpose()?;
+        let permission = requested.map_or(parent_level, |level| level.min(parent_level));
         let mut policy = Delegation {
             parent: agent_parent.map(|parent| parent.id.clone()),
             title: req
@@ -656,9 +649,23 @@ impl Server {
                 .map(str::trim)
                 .filter(|title| !title.is_empty())
                 .map(|title| agent::clip(title, 120)),
-            read_only,
+            read_only: false,
+            permission,
         };
         let acp_mode = policy.constrain(&mut spec, Some(preset))?;
+        let mode_note = if requested.is_some_and(|level| level > parent_level) {
+            Some(format!(
+                "Requested permission mode exceeds the parent's permission mode. The helper starts in {}.",
+                spec.permission_mode,
+            ))
+        } else {
+            (PermissionLevel::parse(&spec.permission_mode) != Some(permission)).then(|| {
+                format!(
+                    "The helper starts in {} with the selected provider and preset.",
+                    spec.permission_mode
+                )
+            })
+        };
         spec.start_dir()?;
         if super::setup::program(preset).is_none() {
             return Err(format!("the CLI for '{}' is unavailable", preset.name));
@@ -672,7 +679,8 @@ impl Server {
                 .filter_map(|candidate| {
                     let provider = candidate.agent.as_ref()?;
                     if provider == "acp"
-                        && (policy.read_only || candidate.acp_delegate_mode.is_none())
+                        && (policy.ceiling() <= PermissionLevel::Untrusted
+                            || candidate.acp_delegate_mode.is_none())
                     {
                         return None;
                     }
@@ -697,6 +705,7 @@ impl Server {
             spec,
             policy,
             acp_mode,
+            mode_note,
         })
     }
 
@@ -747,7 +756,19 @@ impl Server {
         Ok(())
     }
 
-    fn spawn_agent(&mut self, req: SpawnReq, active: usize) -> Result<(PaneId, usize), String> {
+    pub(super) fn spawn_reply(&self, id: PaneId, mode_note: Option<String>) -> Value {
+        let mut reply = json!({ "ok": true, "pane": self.pane_json(id) });
+        if let Some(note) = mode_note {
+            reply["mode_note"] = note.into();
+        }
+        reply
+    }
+
+    fn spawn_agent(
+        &mut self,
+        req: SpawnReq,
+        active: usize,
+    ) -> Result<(PaneId, usize, Option<String>), String> {
         self.check_spawn_request(&req)?;
         if req
             .delegate
@@ -798,20 +819,23 @@ impl Server {
         let r = inner(nominal);
         let rows = r.height.max(10);
         let cols = r.width.max(20);
-        let id = match delegation {
+        let (id, mode_note) = match delegation {
             Some(options) => {
                 let ready = self.delegate_spec(&req, &options, cwd)?;
                 self.spawn_prepared_delegate(ready, (rows, cols), from, req.task.as_deref())?
             }
-            None => self.spawn_with(
-                &preset,
-                cwd,
-                rows,
-                cols,
-                req.task.as_deref(),
-                req.command.as_deref(),
-                from,
-            )?,
+            None => (
+                self.spawn_with(
+                    &preset,
+                    cwd,
+                    rows,
+                    cols,
+                    req.task.as_deref(),
+                    req.command.as_deref(),
+                    from,
+                )?,
+                None,
+            ),
         };
         if let Some(p) = self.panes.get_mut(&id)
             && p.agent
@@ -835,7 +859,7 @@ impl Server {
                 self.add_workspace(id, name, nominal)
             }
         };
-        Ok((id, workspace))
+        Ok((id, workspace, mode_note))
     }
 
     fn overflow_name(&self, base_ws: usize) -> String {

@@ -1195,25 +1195,22 @@ impl Server {
             let parent = req.from.unwrap();
             let area = self.nominal(self.ws_of(parent).unwrap_or(self.active_workspace()));
             let r = inner(area);
-            let id = self.spawn_prepared_delegate(
+            let (id, mode_note) = self.spawn_prepared_delegate(
                 ready,
                 (r.height.max(10), r.width.max(20)),
                 Some(parent),
                 req.task.as_deref(),
             )?;
-            Ok::<_, String>((id, area))
+            Ok::<_, String>((id, area, mode_note))
         })();
         match started {
-            Ok((pane, area)) => {
+            Ok((pane, area, mode_note)) => {
                 let wi = self.add_workspace(pane, req.name, area);
                 self.workspaces[wi].worktree = Some(meta.clone());
                 self.spawned(pane, wi, false, true);
-                self.deliver(
-                    reply,
-                    Ok(json!({
-                        "ok": true, "pane": self.pane_json(pane), "worktree": meta
-                    })),
-                );
+                let mut result = self.spawn_reply(pane, mode_note);
+                result["worktree"] = json!(meta);
+                self.deliver(reply, Ok(result));
             }
             Err(error) => self.worktree_job(reply, move || {
                 let error = match remove(&meta, false, false) {

@@ -50,7 +50,7 @@ fn tools() -> Value {
     json!([
         {
             "name": "spawn_agent",
-            "description": "Start a sub-agent (default: Claude Code) in a new visible perch pane with a task. Returns its pane id right away; the agent works in parallel. Structured parents receive updates in their thread. To wait for results, call wait_for_agents with background: true and end your turn; perch wakes you when the helpers settle.",
+            "description": "Start a sub-agent (default: Claude Code) in a new visible perch pane with a task. Returns its pane id right away; the agent works in parallel. Structured helpers inherit their parent's permission mode where supported. Requests for higher permissions are clamped to the parent's mode. Structured parents receive updates in their thread. To wait for results, call wait_for_agents with background: true and end your turn; perch wakes you when the helpers settle.",
             "inputSchema": {
                 "type": "object",
                 "properties": {
@@ -60,7 +60,7 @@ fn tools() -> Value {
                     "provider": { "type": "string", "enum": ["claude", "codex", "acp"], "description": "Provider to use. Use preset to pick a specific account." },
                     "model": { "type": "string", "description": "Provider model override." },
                     "effort": { "type": "string", "description": "Provider reasoning effort." },
-                    "mode": { "type": "string", "enum": ["ask", "plan", "read-only"], "description": "Permission mode where supported." },
+                    "mode": { "type": "string", "enum": ["ask", "default", "plan", "read-only", "untrusted", "acceptEdits", "auto", "bypassPermissions"], "description": "Optional permission mode. Defaults to the parent thread's mode, with a stricter fallback when the selected provider cannot run it." },
                     "worktree": { "type": "boolean", "description": "Start from your current repository HEAD in a new branch and worktree." },
                     "preset": { "type": "string", "description": "perch preset to run (default from config, usually 'claude'). Other presets e.g. 'codex' if configured." },
                     "command": { "type": "string", "description": "Instead of an agent: a shell command to run in the pane (dev server, test watcher). Leave task empty then." },
@@ -199,6 +199,9 @@ fn call(name: &str, a: &Value) -> Result<Value> {
             });
             if let Some(worktree) = v.get("worktree") {
                 answer["worktree"] = worktree.clone();
+            }
+            if let Some(note) = v.get("mode_note") {
+                answer["mode_note"] = note.clone();
             }
             answer
         }

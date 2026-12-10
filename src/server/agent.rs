@@ -95,13 +95,13 @@ const INIT_REQUEST: &str = "perch-init";
 const STDIN_QUEUE: usize = 64;
 const STDERR_TAIL: usize = 2048;
 
-/// Claude permission modes a preset (and so a schedule, or an agent a pane
-/// spawns) may use. `auto` and `bypassPermissions` are never among them.
+/// Claude permission modes a preset or schedule may set. A delegate can
+/// inherit `auto` or `bypassPermissions` from its parent thread.
 pub const PERMISSION_MODES: &[&str] = &["default", "acceptEdits", "plan"];
 
 /// Every Claude permission mode an agent pane may run in. `auto` and
-/// `bypassPermissions` only when a full-scope client outside every pane
-/// chose them (`AgentSpec::chosen_mode`), Bypass after an explicit confirm.
+/// `bypassPermissions` require a mode chosen by a full-scope client outside
+/// every pane, directly or through a parent thread. Bypass needs confirmation.
 pub const CLAUDE_MODES: &[&str] = &[
     "default",
     "acceptEdits",
@@ -220,10 +220,9 @@ pub struct AgentSpec {
     /// default. Never stored: a restored agent starts at its default.
     pub effort: Option<String>,
     pub permission_mode: String,
-    /// The mode was chosen in a client (full scope, outside every pane) or is
-    /// the saved default such a client set (#137), not taken from a preset:
-    /// only then may it be `auto` or `bypassPermissions`. Stored, so a
-    /// restored agent keeps it (#137); a handed-off one takes its preset's.
+    /// The mode comes from a full-scope client outside every pane, a saved
+    /// default such a client set, or a parent thread authorized to use it.
+    /// Only then may it be `auto` or `bypassPermissions`. Stored for restart.
     pub chosen_mode: bool,
     /// Load the project's own settings (`.claude/settings*.json`, `.mcp.json`):
     /// only in a folder trusted in perch. Decided before each start, never stored.
