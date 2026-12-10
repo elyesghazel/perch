@@ -6,7 +6,7 @@ import type { ReactNode } from "react";
 import { Icon, ProviderMark } from "../icons.tsx";
 import {
   AccountDot, ActivityRow, CardHead, FeedRow, GroupRow, ListCard, ListHead, MeterGroup, MeterRow, NavTabs, ProgressBar, ProviderAvatar,
-  MachinePill, SectionLabel, SideAction, StatusTag, TaskRow, ThreadRow,
+  MachinePill, ProviderCard, CopyField, SectionLabel, SideAction, StatusTag, TaskRow, ThreadRow,
   Badge, Button, ButtonLink, Card, Checkbox, Chip, Count, Dialog, EmptyState, Field, IconButton, Input, Kbd, ListRow, Menu,
   MenuItem, MenuSeparator, Popover, Pressable, RadioCard, RingAvatar, RowStatus, Segmented, Select, SettingRow,
   SettingsGroup, Skeleton, SwitchRow, Tabs, Tag, Textarea, Toast, Toggle, Tooltip, MenuButton, MenuCheck, MenuLabel, PaneStrip,
@@ -334,6 +334,15 @@ function Components({ id }: { id: string }) {
         <Card>A card groups what belongs together.</Card>
         <EmptyState title="Nothing here yet" action={<Button>New task</Button>}>Say what would fill it.</EmptyState>
         <Skeleton />
+      </Section>
+      <Section title="Provider cards and copy fields (#248)">
+        <ProviderCard mark={<ProviderMark provider="claude" />} name="Claude" status={<StatusTag tone="done" icon={<Icon name="doneCircle" />}>Signed in</StatusTag>}
+          detail="Version 2.1.4 · max plan" action={<Button>Manage</Button>} />
+        <ProviderCard mark={<ProviderMark provider="codex" />} name="Codex" status={<StatusTag tone="need" icon={<Icon name="needCircle" />}>Not installed</StatusTag>}
+          action={<Button variant="primary">Install</Button>}>
+          <CopyField label="install command" value="npm install -g @openai/codex" />
+        </ProviderCard>
+        <CopyField label="device code" value="ABCD-1234" large />
       </Section>
       <Section title="Shell: tabs, status words, avatars (#162)">
         <NavTabs label={`Views ${id}`} value="overview" onChange={noop} tabs={[

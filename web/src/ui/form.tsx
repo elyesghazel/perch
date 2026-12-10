@@ -220,3 +220,30 @@ export function ToggleField({ label, hint, checked, disabled, onChange }: {
     </label>
   );
 }
+
+/** A value to read out or copy: a command to run, a page to open, a code to
+ * type somewhere else. `large` sets it big, for a short code. */
+export function CopyField({ label, value, large }: { label: string; value: string; large?: boolean }) {
+  const [copied, setCopied] = useState(false);
+  const timer = useRef<number | undefined>(undefined);
+  useEffect(() => () => window.clearTimeout(timer.current), []);
+  const copy = () => {
+    // Without clipboard access the value is still there to select.
+    void Promise.resolve()
+      .then(() => navigator.clipboard.writeText(value))
+      .then(() => {
+        setCopied(true);
+        window.clearTimeout(timer.current);
+        timer.current = window.setTimeout(() => setCopied(false), 1500);
+      })
+      .catch(() => {});
+  };
+  return (
+    <div className={cx("k-copy", large && "is-large")} role="group" aria-label={label}>
+      <code className="k-copy-v" tabIndex={0}>{value}</code>
+      <Pressable className="button" aria-label={`Copy ${label}`} onClick={copy}>
+        {copied ? "Copied" : "Copy"}
+      </Pressable>
+    </div>
+  );
+}

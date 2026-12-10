@@ -32,7 +32,7 @@ const TIMEOUT: Duration = if cfg!(test) {
 pub(super) struct Provider {
     pub id: &'static str,
     name: &'static str,
-    sign_in: &'static [&'static str],
+    pub sign_in: &'static [&'static str],
     status: &'static [&'static str],
 }
 
@@ -88,7 +88,7 @@ pub(super) fn program(preset: &Preset) -> Option<PathBuf> {
 /// like, #76), so a probe's printed output can't carry their values back.
 const PROBE_ENV: &[&str] = &["PATH", "HOME", "CLAUDE_CONFIG_DIR", "CODEX_HOME"];
 
-fn command(preset: &Preset, program: &Path, args: &[&str]) -> Command {
+pub(super) fn command(preset: &Preset, program: &Path, args: &[&str]) -> Command {
     let mut command = Command::new(program);
     command.args(&preset.command[1..]).args(args);
     command.envs(

@@ -838,6 +838,21 @@ function Session({ name, openHome, systemLight, onRetry, onPaired }: SessionProp
     };
   }, [live, request, presetsRev]);
 
+  // Codex's models come from a read the daemon starts when the presets are
+  // asked for (#248): ask again a few times while an installed Codex has none.
+  const waitingModels = !!presets?.presets.some(
+    (p) => p.agent === "codex" && p.installed !== false && p.catalog?.source !== "reported",
+  );
+  const modelTries = useRef(0);
+  useEffect(() => {
+    if (!live || !waitingModels || modelTries.current >= 4) return;
+    const timer = window.setTimeout(() => {
+      modelTries.current += 1;
+      setPresetsRev((n) => n + 1);
+    }, 3000);
+    return () => window.clearTimeout(timer);
+  }, [live, waitingModels, presets]);
+
   // First run (#35): open the setup wizard once per environment (#227),
   // only on a client that may change remote access, i.e. on this machine.
   useEffect(() => {

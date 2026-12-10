@@ -1678,6 +1678,15 @@ pub enum Request {
         #[serde(flatten)]
         change: ProviderChange,
     },
+    /// Sign in to a provider account from the app (#248): `action` is
+    /// `start`, `poll`, `input` (a pasted `code`) or `cancel`. The CLI's own
+    /// sign-in runs on the daemon; its page and code come back. Refused in a pane.
+    ProviderLogin {
+        preset: String,
+        action: String,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        code: Option<String>,
+    },
     /// Another account of `from`'s provider (#76): a copy of the preset with
     /// its own config folder, so it signs in separately.
     ProviderAccountAdd {
@@ -1981,6 +1990,7 @@ impl Request {
                 | Request::Providers
                 | Request::ProviderSet { .. }
                 | Request::ProviderAccountAdd { .. }
+                | Request::ProviderLogin { .. }
                 | Request::Mcp
                 | Request::McpSet { .. }
                 | Request::McpRemove { .. }

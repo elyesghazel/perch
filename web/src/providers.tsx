@@ -6,6 +6,7 @@ import { type CSSProperties, useCallback, useEffect, useState } from "react";
 
 import { Icon, ProviderMark } from "./icons";
 import { COLOR } from "./model-choice";
+import { ProviderOverview } from "./provider-overview";
 import { SuggestedProviders } from "./provider-install";
 import type {
   ProviderCard,
@@ -13,7 +14,7 @@ import type {
   ReplyResult,
   Request,
 } from "./protocol";
-import { Button, IconButton, Input, Pressable, ProviderAvatar, RowStatus, Skeleton, Toggle } from "./ui";
+import { Button, Disclosure, IconButton, Input, Pressable, ProviderAvatar, RowStatus, Skeleton, Toggle } from "./ui";
 
 /** Colours an account can take in the model picker (#174): distinct from
  * each other in light and dark, none of them a provider's own. */
@@ -30,7 +31,7 @@ const COLORS: { color: string; name: string }[] = [
 
 type Ask = (req: Request) => Promise<ReplyResult>;
 
-const NAMES: Record<string, string> = { claude: "Claude Code", codex: "Codex" };
+const NAMES: Record<string, string> = { claude: "Claude", codex: "Codex" };
 
 function unwrap<T>(result: ReplyResult): { value: T } | { error: string } {
   if ("Err" in result) return { error: result.Err };
@@ -57,6 +58,7 @@ export function ProvidersSettings({
   const [cards, setCards] = useState<ProviderCard[] | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [checking, setChecking] = useState(false);
+  const [more, setMore] = useState(false);
   const check = useCallback(async () => {
     setChecking(true);
     const reply = unwrap<{ providers: ProviderCard[] }>(
@@ -95,32 +97,28 @@ export function ProvidersSettings({
 
   return (
     <div className="prov">
-      <h4 className="k-group-t">Accounts</h4>
+      <h4 className="k-group-t">Agents</h4>
       {!cards && (error ? <RowStatus tone="bad">{error}</RowStatus> : <Skeleton label="Checking this machine" />)}
-      {cards?.map((card) => (
-        <Card key={card.preset} card={card} onSave={save} onSignIn={onSignIn} />
-      ))}
-      {[...firsts].map(([provider, preset]) => (
-        <AddAccount
-          key={provider}
-          provider={provider}
-          from={preset}
-          onAdd={addAccount}
-        />
-      ))}
-      {cards && error && (
-        <RowStatus tone="bad">{error}</RowStatus>
+      {cards && <ProviderOverview cards={cards} request={request} onChanged={() => void check()} onManage={() => setMore(true)} />}
+      {cards && (
+        <Disclosure title="Accounts and advanced" defaultOpen={more} key={String(more)}>
+          <div className="prov">
+            {cards.map((card) => (
+              <Card key={card.preset} card={card} onSave={save} onSignIn={onSignIn} />
+            ))}
+            {[...firsts].map(([provider, preset]) => (
+              <AddAccount key={provider} provider={provider} from={preset} onAdd={addAccount} />
+            ))}
+            {error && <RowStatus tone="bad">{error}</RowStatus>}
+            <SuggestedProviders request={request} live={live} onInstalled={() => void check()} />
+          </div>
+        </Disclosure>
       )}
       <div>
-        <Button
-          variant="quiet"
-          disabled={checking || !live}
-          onClick={() => void check()}
-        >
+        <Button variant="quiet" disabled={checking || !live} onClick={() => void check()}>
           {checking ? "Checking..." : "Check again"}
         </Button>
       </div>
-      <SuggestedProviders request={request} live={live} onInstalled={() => void check()} />
     </div>
   );
 }

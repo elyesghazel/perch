@@ -97,6 +97,17 @@ pub(super) fn help<'a>(provider: &str, override_env: impl Fn(&str) -> Option<&'a
     message(&account(), home, path, missing_dir.as_deref())
 }
 
+/// The documented way to install a provider's CLI, for a card to show with a
+/// copy button. perch does not run it: installers differ by platform and
+/// touch the user's shell setup. None for a provider without one.
+pub(super) fn install_command(provider: &str) -> Option<&'static str> {
+    match provider {
+        "claude" => Some("curl -fsSL https://claude.ai/install.sh | bash"),
+        "codex" => Some("npm install -g @openai/codex"),
+        _ => None,
+    }
+}
+
 pub(super) fn missing_preset(preset: &Preset) -> String {
     let Some(program) = preset.command.first() else {
         return "Set an absolute CLI path in this preset's command.".into();
@@ -109,6 +120,17 @@ pub(super) fn missing_preset(preset: &Preset) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn only_claude_and_codex_have_an_install_command() {
+        assert!(
+            install_command("claude")
+                .unwrap()
+                .contains("claude.ai/install")
+        );
+        assert!(install_command("codex").unwrap().contains("@openai/codex"));
+        assert_eq!(install_command("acp"), None);
+    }
 
     #[test]
     fn explains_the_account_lookup_and_remedies() {

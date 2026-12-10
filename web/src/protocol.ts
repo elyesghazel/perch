@@ -523,6 +523,8 @@ export type Request =
   | { op: "providers" }
   | ({ op: "provider_set"; preset: string } & ProviderChange)
   | { op: "provider_account_add"; from: string; name: string }
+  /** Sign in from the app (#248): the CLI's page and code come back. */
+  | { op: "provider_login"; preset: string; action: "start" | "poll" | "input" | "cancel"; code?: string }
   | { op: "dictation_setup" }
   | { op: "dictation_install"; model: string; confirm?: string }
   | { op: "dictation_cancel" }
@@ -1005,6 +1007,8 @@ export interface ProviderCard {
   /** `#rrggbb` in the model picker (#174). */
   color?: string | null;
   own_account: boolean;
+  /** The documented install command (#248); perch shows it, never runs it. */
+  install_command?: string | null;
   installed: boolean | null;
   version: string | null;
   signed_in: boolean | null;

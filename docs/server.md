@@ -104,6 +104,17 @@ The client verifies the certificate against the webpki roots; there is no
 insecure flag. Plain `http://` / `ws://` URLs are accepted for 127.0.0.1, ::1
 and localhost only, so a device token never crosses the network unencrypted.
 
+## Providers tab
+
+Settings, Providers shows Claude and Codex as cards: installed, signed in,
+version and one main action. Sign in runs the CLI's own sign-in on the daemon
+(`codex login --device-auth`, `claude auth login`) and shows its page and code
+in a dialog, so no terminal is needed; the token stays with the CLI. perch does
+not run installers: Install shows the documented command with a copy button.
+The default agent for new tasks is `default_preset` in config.toml. Codex's
+models are read from `codex app-server` (`model/list`) when the web client asks
+for the presets, so they are in the model picker before any Codex agent runs.
+
 ## Web client
 
 With `[server] listen` set, the daemon also serves a browser client at `/`.
