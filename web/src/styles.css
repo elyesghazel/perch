@@ -3921,16 +3921,13 @@ button.search-hit:hover {
   height: 2.125rem;
   padding-left: 0.5rem;
 }
-/* The title first, then the newest reply in what room is left (#227). */
+/* Only the title, the folder at the end (#227). */
 .home-rec .home-t {
-  flex: 0 1 auto;
-  min-width: 0;
-  max-width: 60%;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-.home-rec .ag-msg {
   flex: 1 1 0;
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
 }
 .home-w {
   margin-left: auto;

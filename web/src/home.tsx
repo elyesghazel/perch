@@ -32,7 +32,6 @@ import type { ContinueDraft } from "./continuation";
 import type { PaneId } from "./protocol";
 import { Avatar, shortPath } from "./sidebar";
 import { providerName, visible } from "./agent";
-import { previewText } from "./preview";
 import { recentThreads } from "./home-recent";
 import { useThreadTitle } from "./thread-titles";
 import { Button, Chip, IconButton, Pressable } from "./ui";
@@ -687,7 +686,6 @@ export function Home({ projects, env, onStart, onOpen, draft, onDiscard, pickFol
               <span className="faint">Ctrl K to search all</span>
             </div>
             {recent.slice(0, 6).map(({ pane, ws, where }) => {
-              const message = previewText(pane, pane.last_message ?? "");
               return (
                 <Pressable
                   key={pane.id}
@@ -696,7 +694,6 @@ export function Home({ projects, env, onStart, onOpen, draft, onDiscard, pickFol
                 >
                   <Avatar pane={pane} label={providerName(pane.agent!.provider)} />
                   <span className="home-t">{titleOf(pane)}</span>
-                  {message && <span className="ag-msg">{message}</span>}
                   {where && <span className="home-w mono">{where}</span>}
                 </Pressable>
               );

@@ -1,5 +1,5 @@
-// The Recent list on New task (#227): each thread by its title and newest
-// reply, with the folder it runs in when that says something.
+// The Recent list on New task (#227): each thread by its title, with the
+// folder it runs in when that says something.
 
 import type { ProjectView } from "./model.ts";
 import { CHATS_KEY } from "./chats.ts";
