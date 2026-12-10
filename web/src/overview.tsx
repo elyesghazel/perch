@@ -5,7 +5,7 @@
 // Plan progress shows only when the agent keeps a plan; otherwise the row
 // says how long the current turn runs.
 
-import { type ReactNode, useEffect, useState } from "react";
+import { type ReactNode, useContext, useEffect, useState } from "react";
 import { type FeedEvent, type FeedKind, feedLabel } from "./activity-feed";
 import { inputSummary, providerName, quickAllow, visible } from "./agent";
 import { terminalApproves } from "./approve";
@@ -16,7 +16,8 @@ import { plainText } from "./markdown";
 import { duration } from "./meters";
 import { activity } from "./model";
 import { type Account, brandName, defaultName, presetLabel } from "./model-choice";
-import { BYPASS, BypassBadge } from "./modes";
+import { DefaultModes, ThreadModeBadge } from "./modes";
+import { threadModeBadge } from "./mode-badge";
 import {
   type AutomationLine,
   type OverviewItem,
@@ -193,6 +194,7 @@ const TOOL_VERB: Record<string, string> = { Bash: "Run", exec_command: "Run", sh
 function Row({ item, now, live, actions, context, accounts }: OverviewProps & { item: OverviewItem; now: number }) {
   const { pane } = item;
   const titleOf = useThreadTitle();
+  const defaults = useContext(DefaultModes);
   const account = accountOf(accounts, pane);
   const first = pane.agent?.pending[0];
   const question = first?.questions?.[0];
@@ -279,7 +281,8 @@ function Row({ item, now, live, actions, context, accounts }: OverviewProps & { 
   }
 
   const where = item.parent ? `in ${titleOf(item.parent)}` : item.where;
-  const bypass = <BypassBadge mode={pane.agent?.permission_mode} />;
+  const marked = threadModeBadge(pane.agent?.provider, pane.agent?.permission_mode, defaults) !== null;
+  const bypass = <ThreadModeBadge agent={pane.agent} />;
   return (
     <TaskRow
       data-pane={pane.id}
@@ -298,7 +301,7 @@ function Row({ item, now, live, actions, context, accounts }: OverviewProps & { 
       where={where}
       preview={preview}
       aside={
-        plan || pane.agent?.permission_mode === BYPASS ? (
+        plan || marked ? (
           <>
             {bypass}
             {plan && (

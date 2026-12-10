@@ -1,10 +1,11 @@
 // Permission modes (#62, screens 21-23): the picker behind the mode chip in
 // the pane header and the composer, the Bypass confirm, and the red badge an
 // agent in Bypass carries everywhere it appears.
-import { useEffect, useRef, useState } from "react";
+import { createContext, useContext, useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { automationNeedsConfirm } from "./automation-mode";
 import { Icon, type IconName } from "./icons";
+import { threadModeBadge } from "./mode-badge";
 import { Button, Chip, Dialog, Pressable, RowStatus, Segmented, Select, SettingRow, SettingsGroup, Tag, useSaved } from "./ui";
 
 export const BYPASS = "bypassPermissions";
@@ -82,6 +83,26 @@ export function BypassBadge({ mode }: { mode: string | null | undefined }) {
       Bypass
     </span>
   );
+}
+
+/** The saved default mode per provider (#137), for the thread badges. */
+export const DefaultModes = createContext<Record<string, string | null> | undefined>(undefined);
+
+/** A thread's mode badge (#232): none when it runs in the saved default; the
+ * red Bypass badge when it is in Bypass and the default isn't; a quiet tag
+ * naming its mode when it left a Bypass default. */
+export function ThreadModeBadge({ agent }: { agent: { provider: string; permission_mode: string } | null | undefined }) {
+  const defaults = useContext(DefaultModes);
+  const kind = threadModeBadge(agent?.provider, agent?.permission_mode, defaults);
+  if (!agent || !kind) return null;
+  if (kind === "bypass") return <BypassBadge mode={agent.permission_mode} />;
+  const label = modeLabel(agent.provider, agent.permission_mode);
+  return <Tag title={`${label}: this thread is not in the Bypass default`}>{label}</Tag>;
+}
+
+/** Whether a thread's pane header shows its Bypass chip (#232). */
+export function useShowsBypass(agent: { provider: string; permission_mode: string } | null | undefined): boolean {
+  return threadModeBadge(agent?.provider, agent?.permission_mode, useContext(DefaultModes)) === "bypass";
 }
 
 export interface ModePickerProps {
@@ -258,8 +279,8 @@ export function BypassConfirm({
           <ul>
             <li>Threads you start on this environment, in any folder, and they keep it after a restart</li>
             <li>Never schedules, watchers, continued threads or agents an agent starts</li>
-            <li>A red bypass badge stays on each such pane and in the sidebar</li>
-            <li>Change it back here any time, or per thread from the badge</li>
+            <li>The mode chip in each thread&apos;s composer says Bypass; the sidebar marks only threads that differ</li>
+            <li>Change it back here any time, or per thread from the mode chip</li>
           </ul>
           <div className="dialog-actions">
             <Button autoFocus onClick={onCancel}>
