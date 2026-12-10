@@ -370,3 +370,30 @@ export function FeedRow({ icon, title, time, detail, onClick, hint }: {
     </Pressable>
   );
 }
+
+/** A provider on its own card (#248): mark, plain name, one state word, a
+ * line of detail and the one main action at the end. `children` are the
+ * card's own rows (a default choice, an install command). */
+export function ProviderCard({ mark, name, status, detail, action, children }: {
+  mark: ReactNode;
+  name: string;
+  status: ReactNode;
+  detail?: string;
+  action?: ReactNode;
+  children?: ReactNode;
+}) {
+  return (
+    <section className="k-provcard" aria-label={name}>
+      <div className="k-provcard-h">
+        <ProviderAvatar mark={mark} size="large" />
+        <span className="k-provcard-t">
+          <b>{name}</b>
+          <span className="k-provcard-s">{status}</span>
+          {detail && <span className="k-provcard-d">{detail}</span>}
+        </span>
+        {action}
+      </div>
+      {children && <div className="k-provcard-b">{children}</div>}
+    </section>
+  );
+}

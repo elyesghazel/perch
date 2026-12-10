@@ -2455,3 +2455,69 @@ button.k-machine:not(.is-on):hover:enabled {
   border-left: 1.5px solid currentColor;
   transform: rotate(-45deg);
 }
+
+/* A provider card (#248): mark, name and state on one line with the main
+   action; its own rows under it, set apart by tone. */
+.k-provcard {
+  display: grid;
+  gap: var(--s-3);
+  padding: var(--s-3) var(--s-4);
+  border-radius: var(--r-lg);
+  background: var(--card);
+  box-shadow: var(--card-shadow);
+  --field: var(--field-on-card);
+}
+.k-provcard-h {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--s-3);
+  flex-wrap: wrap;
+}
+.k-provcard-t {
+  display: grid;
+  flex: 1;
+  min-width: 8rem;
+  gap: 0.125rem;
+}
+.k-provcard-t > b {
+  font-weight: var(--w-h);
+}
+.k-provcard-s {
+  display: flex;
+  font-size: var(--fs-s);
+}
+.k-provcard-d {
+  color: var(--text-3);
+  font-size: var(--fs-s);
+  overflow-wrap: anywhere;
+}
+.k-provcard-b {
+  display: grid;
+  gap: var(--s-2);
+}
+
+/* A value to read or copy, with its button. */
+.k-copy {
+  display: flex;
+  align-items: center;
+  gap: var(--s-2);
+  min-width: 0;
+}
+.k-copy-v {
+  flex: 1;
+  min-width: 0;
+  padding: var(--s-2) var(--s-3);
+  border-radius: var(--r-sm);
+  background: var(--field);
+  color: var(--text);
+  font-family: var(--f-mono);
+  font-size: var(--fs-s);
+  overflow-wrap: anywhere;
+  user-select: all;
+}
+.k-copy.is-large .k-copy-v {
+  padding: var(--s-3) var(--s-4);
+  font-size: var(--fs-read);
+  letter-spacing: 0.12em;
+  text-align: center;
+}

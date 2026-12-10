@@ -29,6 +29,7 @@ mod listen;
 mod mcp_servers;
 mod memory;
 mod mode_defaults;
+mod model_probe;
 mod peer;
 mod ports;
 mod pr_wake;
@@ -40,6 +41,7 @@ mod reaper;
 mod remote;
 mod remote_access;
 pub(crate) use remote_access::AUTO_STARTED;
+mod provider_login;
 mod resume;
 mod rooms;
 mod route_model;
@@ -114,6 +116,8 @@ enum ServerEvent {
     /// A read of which sign-in an account uses finished (#135): the
     /// account's id and the hash, if any.
     UsageIdentity(String, u64, Result<Option<String>, String>),
+    /// A read of Codex's model list finished (#248): the preset and the list.
+    ModelsProbe(String, Result<Vec<crate::models::ModelInfo>, String>),
     /// A worker thread finished a git worktree step (#40).
     Worktree(Box<worktree::Job>),
     /// A worker thread finished a watcher step (#30).
@@ -651,6 +655,7 @@ fn run(
                 server.thread_title_done(pane, &agent, title)
             }
             Ok(ServerEvent::UsageProbe(account, result)) => server.usage_probed(&account, result),
+            Ok(ServerEvent::ModelsProbe(preset, result)) => server.models_probed(&preset, result),
             Ok(ServerEvent::UsageIdentity(account, read, result)) => {
                 server.usage_identified(&account, read, result)
             }

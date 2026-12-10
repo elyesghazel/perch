@@ -2617,6 +2617,9 @@ pub(super) mod tests {
                     Ok(ServerEvent::UsageProbe(account, result)) => {
                         self.server.usage_probed(&account, result)
                     }
+                    Ok(ServerEvent::ModelsProbe(preset, result)) => {
+                        self.server.models_probed(&preset, result)
+                    }
                     Ok(ServerEvent::UsageIdentity(account, read, result)) => {
                         self.server.usage_identified(&account, read, result)
                     }

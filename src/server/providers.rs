@@ -126,6 +126,7 @@ fn card(preset: &Preset, default: &str) -> Value {
         "permission_mode": preset.permission_mode,
         "color": preset.color.as_deref().filter(|c| crate::config::color_ok(c)),
         "own_account": account,
+        "install_command": super::agent_cli::install_command(&provider),
     })
 }
 

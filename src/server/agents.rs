@@ -76,6 +76,7 @@ impl Server {
             | Request::Providers
             | Request::ProviderSet { .. }
             | Request::ProviderAccountAdd { .. }
+            | Request::ProviderLogin { .. }
             | Request::Mcp
             | Request::McpSet { .. }
             | Request::McpRemove { .. }
@@ -333,6 +334,11 @@ impl Server {
                 Ok(()) => json!({ "ok": true }),
                 Err(e) => err(format!("{e:#}")),
             },
+            Request::ProviderLogin {
+                preset,
+                action,
+                code,
+            } => self.provider_login(&preset, &action, code.as_deref()),
             Request::ProviderAccountAdd { from, name } => {
                 match self.provider_account_add(&from, &name) {
                     Ok(preset) => json!({ "ok": true, "preset": preset }),
@@ -345,7 +351,10 @@ impl Server {
             | Request::NtfySet { .. }
             | Request::NotifyTest
             | Request::NotifyKinds { .. }) => self.notify_request(req, None),
-            Request::Presets => self.presets_reply(),
+            Request::Presets => {
+                self.models_probe();
+                self.presets_reply()
+            }
             Request::ChatToWorkspace { path, dest, check } => {
                 match self.chat_to_workspace(&path, &dest, check) {
                     Ok(path) => json!({ "ok": true, "path": path }),

@@ -85,6 +85,54 @@ pub(super) fn read(
     }
 }
 
+/// The models Codex offers (`model/list`), read without a thread or a
+/// prompt, so the picker can list them before any Codex agent has run (#248).
+pub(super) fn codex_models(
+    program: &str,
+    env: &[(String, String)],
+    timeout: Duration,
+) -> Result<Vec<crate::models::ModelInfo>, String> {
+    run(
+        program,
+        &["app-server"],
+        env,
+        &codex_models_requests(),
+        codex_models_answer,
+        timeout,
+    )
+}
+
+/// The id of Codex's `model/list`.
+const CODEX_MODELS_ID: u64 = 4;
+
+fn codex_models_requests() -> String {
+    [
+        json!({"id": 1, "method": "initialize", "params": {
+            "clientInfo": {"name": "perch", "title": "perch", "version": env!("CARGO_PKG_VERSION")},
+            "capabilities": {"experimentalApi": false, "requestAttestation": false},
+        }}),
+        json!({"method": "initialized"}),
+        json!({"id": CODEX_MODELS_ID, "method": "model/list", "params": {}}),
+    ]
+    .iter()
+    .map(|line| format!("{line}\n"))
+    .collect()
+}
+
+/// The answer to `model/list`, from one line of its output.
+fn codex_models_answer(line: &str) -> Option<Result<Vec<crate::models::ModelInfo>, String>> {
+    let message: Value = serde_json::from_str(line).ok()?;
+    if message["id"] != CODEX_MODELS_ID {
+        return None;
+    }
+    Some(match message.get("result") {
+        Some(result) => crate::models::from_codex(result, super::agent::CODEX_EFFORTS)
+            .filter(|models| !models.is_empty())
+            .ok_or_else(|| "it listed no models".into()),
+        None => Err("this Codex version doesn't list models".into()),
+    })
+}
+
 /// A hash naming the sign-in `program` uses under `env`, or None when it has
 /// none perch can tell apart: signed out, an API key, a CLI without the
 /// fields. The hash covers the provider, the organisation or workspace and
@@ -425,6 +473,32 @@ mod tests {
             methods,
             ["initialize", "initialized", "account/rateLimits/read"]
         );
+    }
+
+    #[test]
+    fn the_codex_model_read_opens_no_thread_and_matches_its_id() {
+        let methods: Vec<String> = codex_models_requests()
+            .lines()
+            .map(|l| {
+                let l: Value = serde_json::from_str(l).unwrap();
+                l["method"].as_str().unwrap().to_owned()
+            })
+            .collect();
+        assert_eq!(methods, ["initialize", "initialized", "model/list"]);
+        let list = json!({"id": CODEX_MODELS_ID, "result": {"data": [
+            {"model": "gpt-x", "displayName": "GPT X", "isDefault": true,
+             "supportedReasoningEfforts": [{"reasoningEffort": "low"}, {"reasoningEffort": "high"}]},
+            {"model": "hidden-one", "hidden": true}]}});
+        assert!(codex_models_answer(r#"{"id":1,"result":{}}"#).is_none());
+        let models = codex_models_answer(&list.to_string()).unwrap().unwrap();
+        assert_eq!(models.len(), 1);
+        assert_eq!(models[0].efforts, ["low", "high"]);
+        let empty = json!({"id": CODEX_MODELS_ID, "result": {"data": []}});
+        assert!(codex_models_answer(&empty.to_string()).unwrap().is_err());
+        let error = codex_models_answer(r#"{"id":4,"error":{"message":"secret"}}"#)
+            .unwrap()
+            .unwrap_err();
+        assert!(!error.contains("secret"));
     }
 
     #[test]

@@ -8251,3 +8251,22 @@ input[type="radio"] {
   gap: var(--s-2);
   margin-top: var(--s-2);
 }
+
+/* The in-app sign-in dialog (#248). */
+.prov-head-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--s-2);
+}
+.prov-head-row > .k-group-t {
+  margin: 0;
+}
+.prov > .prov-head-row {
+  margin-bottom: calc(-1 * var(--s-2));
+}
+.prov-login-end {
+  display: flex;
+  justify-content: flex-end;
+  gap: var(--s-2);
+}
