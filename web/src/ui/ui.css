@@ -1486,11 +1486,6 @@ summary.act-head:focus-visible > .act-chev,
     transform: rotate(360deg);
   }
 }
-@media (prefers-reduced-motion: reduce) {
-  .k-spin {
-    animation: none;
-  }
-}
 
 /* The top bar's views: one segmented control. */
 .k-navtabs {
