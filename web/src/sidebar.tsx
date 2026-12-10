@@ -7,6 +7,7 @@ import { type DragEvent, type ReactNode, useEffect, useRef, useState } from "rea
 import { visible } from "./agent";
 import { type ContextAction, contextTarget } from "./context-menu";
 import { Icon, type IconName, ProviderMark } from "./icons";
+import { providerHint } from "./provider-hint";
 import { ContextHint } from "./meters";
 import { type Activity, type ProjectView, type WorkspaceView, activity, activityLabel, shortTime } from "./model";
 import type { Account } from "./model-choice";
@@ -308,11 +309,16 @@ function ThreadList(props: SidebarProps) {
                     sub
                     style={pad}
                     title={titleOf(h.pane)}
-                    hint={panePreview(h.pane) || activityLabel[state]}
+                    hint={[providerHint(h.pane.agent), panePreview(h.pane) || activityLabel[state]].filter(Boolean).join("\n")}
                     selected={current(h.pane)}
                     ref={contextTarget(() => props.threadContext(h.pane))}
                     onClick={() => onPane(h.ws.ws.id, h.pane.id)}
-                    end={look ? <Tag look={look} word={false} /> : <span className="k-thread-time">{ago(lastActive(h.pane), now)}</span>}
+                    end={
+                      <>
+                        {h.pane.agent && <span className="side-sub-mark" role="img" aria-label={providerHint(h.pane.agent)}><ProviderMark provider={h.pane.agent.provider} /></span>}
+                        {look ? <Tag look={look} word={false} /> : <span className="k-thread-time">{ago(lastActive(h.pane), now)}</span>}
+                      </>
+                    }
                     {...(props.dragThreads ? dragRow(h.pane.id) : undefined)}
                   />
                   {subs(h, depth + 1)}

@@ -1,7 +1,8 @@
 // Folding helper panes (#238): the strip a folded helper shows, the collapse
 // button in a helper's header and the Helpers chip in its parent's header.
 
-import { Icon, type IconName } from "./icons";
+import { Icon, type IconName, ProviderMark } from "./icons";
+import { providerHint } from "./provider-hint";
 import { type Activity, activity } from "./model";
 import { panePreview } from "./preview";
 import type { PaneMeta } from "./protocol";
@@ -84,9 +85,10 @@ export function HelpersChip({ helpers, fold }: { helpers: PaneMeta[]; fold: Help
             const look = helperLook(h);
             const folded = fold.folded.has(h.id);
             return (
-              <MenuItem key={h.id} title={`${titleOf(h)}: ${look.word}. ${folded ? "Expand" : "Collapse"}`}
+              <MenuItem key={h.id} title={[providerHint(h.agent), `${titleOf(h)}: ${look.word}. ${folded ? "Expand" : "Collapse"}`].filter(Boolean).join("\n")}
                 onClick={() => fold.fold([h], !folded)}>
                 <StatusTag tone={look.tone ?? "pause"} icon={lookIcon(look)} />
+                {h.agent && <span className="side-sub-mark" role="img" aria-label={providerHint(h.agent)}><ProviderMark provider={h.agent.provider} /></span>}
                 <span className="pane-helper-name">{titleOf(h)}</span>
                 <span className={look.tone === "need" ? "r pane-helper-need" : "r faint"}>{folded ? "collapsed" : "open"}</span>
               </MenuItem>

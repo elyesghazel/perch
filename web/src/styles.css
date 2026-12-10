@@ -8236,3 +8236,13 @@ input[type="radio"] {
 .phone .uh-head h1 {
   display: none;
 }
+.side-sub-mark {
+  display: inline-flex;
+  align-items: center;
+  flex: none;
+  color: var(--text-3);
+}
+.side-sub-mark .pmark {
+  width: 0.75rem;
+  height: 0.75rem;
+}

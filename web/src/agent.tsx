@@ -25,6 +25,7 @@ import { AttachmentList, FileLinks, SentFiles, splitAttached, useAttachments, wi
 import { FilePreview, type PreviewSelection } from "./file-preview";
 import { carriesFiles, inFolder } from "./files";
 import { Icon, ProviderMark } from "./icons";
+import { providerName } from "./provider-hint";
 import { Markdown } from "./md";
 import { type WidgetAnswer, WidgetContext } from "./widget-view";
 import { MemoryCard } from "./memory";
@@ -276,10 +277,7 @@ function threadAccounts(accounts: Account[], provider: string, preset: string | 
   return own ? [own] : [];
 }
 
-/** A provider's name for people. */
-export function providerName(provider: string): string {
-  return provider === "claude" ? "Claude" : provider === "codex" ? "Codex" : provider === "acp" ? "ACP" : provider;
-}
+export { providerName };
 
 /** When a usage limit resets, as local time. */
 export function resetsAt(seconds: unknown): string {
