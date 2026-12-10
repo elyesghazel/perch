@@ -113,3 +113,22 @@ test("overview cards and inbox rows name the thread, and the mark names the prov
     }
   }
 });
+
+test("an image with a local target is an image node, a remote one never is", () => {
+  assert.deepEqual(inline("![chart](out/chart.png)"), [{ t: "image", src: "out/chart.png", alt: "chart" }]);
+  assert.deepEqual(inline("see ![a](x.png) now"), [
+    { t: "text", v: "see " },
+    { t: "image", src: "x.png", alt: "a" },
+    { t: "text", v: " now" },
+  ]);
+  // Remote and scheme targets are never images: a plain link, or text.
+  assert.deepEqual(inline("![pic](https://example.com/a.png)"), [
+    { t: "link", href: "https://example.com/a.png", c: [{ t: "text", v: "pic" }] },
+  ]);
+  for (const bad of ["http://e.example/a.png", "data:image/png;base64,AAAA", "javascript:alert(1)", "//e.example/a.png", "file:///etc/passwd", "ftp://e.example/a.png"]) {
+    const nodes = inline(`![x](${bad})`);
+    assert.ok(nodes.every((n) => n.t !== "image"), bad);
+  }
+  assert.ok(inline("![x](data:image/png;base64,AAAA)").every((n) => n.t === "text"));
+  assert.equal(plainText("![chart](a.png) done"), "chart done");
+});

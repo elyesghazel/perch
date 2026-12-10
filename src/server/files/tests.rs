@@ -149,6 +149,24 @@ fn downloads_stay_inside_the_folder() {
     assert_eq!(status(tree.download("loop")), 403);
 }
 
+/// #181: an image an agent shows inline is fetched through the same download
+/// check, so a picture outside its folder, or behind a planted link, is refused.
+#[test]
+fn inline_images_follow_the_download_rules() {
+    let tree = Tree::new();
+    fs::write(tree.at("agent/chart.png"), "png").unwrap();
+    fs::write(tree.at("agent/figure.svg"), "<svg/>").unwrap();
+    fs::write(tree.at("outside/leak.png"), "png").unwrap();
+    assert_eq!(tree.download("chart.png").unwrap(), "png");
+    assert_eq!(tree.download("figure.svg").unwrap(), "<svg/>");
+    let absolute = tree.at("outside/leak.png").display().to_string();
+    for path in ["../outside/leak.png", absolute.as_str()] {
+        assert_eq!(status(tree.download(path)), 400, "{path}");
+    }
+    symlink(tree.at("outside/leak.png"), tree.at("agent/shot.png")).unwrap();
+    assert_eq!(status(tree.download("shot.png")), 403);
+}
+
 #[test]
 fn downloads_are_plain_unprotected_files_within_the_limit() {
     let tree = Tree::new();

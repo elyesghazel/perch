@@ -26,7 +26,7 @@ import { FilePreview, type PreviewSelection } from "./file-preview";
 import { carriesFiles, inFolder, previewFormat } from "./files";
 import { Icon, ProviderMark } from "./icons";
 import { providerName } from "./provider-hint";
-import { Markdown } from "./md";
+import { ImageContext, Markdown } from "./md";
 import { type WidgetAnswer, WidgetContext } from "./widget-view";
 import { MemoryCard } from "./memory";
 import { mentionAsks, takeMention, withMention } from "./mention-ask";
@@ -1602,7 +1602,9 @@ function ChatItem({
       return (
         <div className="msg assistant md" data-event={item.id} ref={menuRef} tabIndex={0}>
           <WidgetContext.Provider value={reply ?? null}>
-            <Markdown text={visible(item.text)} />
+            <ImageContext.Provider value={sent ?? null}>
+              <Markdown text={visible(item.text)} />
+            </ImageContext.Provider>
           </WidgetContext.Provider>
         </div>
       );
