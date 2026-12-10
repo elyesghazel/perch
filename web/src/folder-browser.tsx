@@ -2,7 +2,7 @@
 // daemon runs on, one folder at a time, and the listing hook the folder
 // field's autocomplete shares.
 
-import { useEffect, useRef, useState } from "react";
+import { type RefObject, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { Icon } from "./icons";
 import { basename } from "./model";
 import { type Asked, type BrowseFn, type Listing, covers } from "./folder-browse";
@@ -65,6 +65,46 @@ export function useListing(browse: BrowseFn | undefined, want: Asked | null) {
   return { have, error, loading };
 }
 
+/** Fit a popover under its anchor to the room really there: capped to the
+ * space below (above the phone tab bar and the on-screen keyboard), or opened
+ * upward when there is more room above. Sets `data-up` and `max-height` on
+ * the element itself, after every render and on resize. */
+export function useFit(ref: RefObject<HTMLElement | null>) {
+  useLayoutEffect(() => {
+    const el = ref.current;
+    if (!el) return;
+    const fit = () => {
+      const anchor = el.offsetParent?.getBoundingClientRect();
+      if (!anchor) return;
+      const rem = parseFloat(getComputedStyle(document.documentElement).fontSize) || 16;
+      const gap = 0.25 * rem;
+      const edge = 0.5 * rem;
+      el.style.maxHeight = "";
+      delete el.dataset.up;
+      const natural = el.offsetHeight;
+      const vv = window.visualViewport;
+      let bottom = vv ? vv.offsetTop + vv.height : window.innerHeight;
+      const tabs = document.querySelector(".ph-tabs")?.getBoundingClientRect();
+      if (tabs && tabs.height > 0) bottom = Math.min(bottom, tabs.top);
+      const below = bottom - (anchor.bottom - gap) - edge;
+      const above = anchor.top - gap - edge;
+      if (natural > below && above > below) {
+        el.dataset.up = "";
+        el.style.maxHeight = `${Math.max(above, 0)}px`;
+      } else {
+        el.style.maxHeight = `${Math.max(below, 0)}px`;
+      }
+    };
+    fit();
+    window.addEventListener("resize", fit);
+    window.visualViewport?.addEventListener("resize", fit);
+    return () => {
+      window.removeEventListener("resize", fit);
+      window.visualViewport?.removeEventListener("resize", fit);
+    };
+  });
+}
+
 /** Walk the server's folders: tap one to go in, Up to go out, then use the
  * one shown. Starts in `start`, else the home folder. */
 export function FolderBrowser({ browse, env, start, onUse, onBack }: {
@@ -87,8 +127,10 @@ export function FolderBrowser({ browse, env, start, onUse, onBack }: {
   }, [error, dir, failedStart, have]);
   const listing = have && have.asked.hidden === hidden ? have.listing : null;
   const here = listing?.path ?? null;
+  const root = useRef<HTMLDivElement>(null);
+  useFit(root);
   return (
-    <div className="pop home-pop" role="group" aria-label={`Browse folders on ${env}`}>
+    <div ref={root} className="pop home-pop fb" role="group" aria-label={`Browse folders on ${env}`}>
       <div className="pop-in">
         <IconButton label="Back to the folder list" size="small" onClick={onBack}>
           <Icon name="chevLeft" />
@@ -104,20 +146,22 @@ export function FolderBrowser({ browse, env, start, onUse, onBack }: {
           <span className="r mono faint">{shortPath(listing.parent)}</span>
         </Pressable>
       )}
-      {listing?.dirs.map((d) => (
-        <Pressable key={d.name} className="pop-o" onClick={() => setDir(`${here === "/" ? "" : here}/${d.name}`)}>
-          <Icon name="folder" />
-          {d.name}
-          <Icon name="chevRight" className="r" />
-        </Pressable>
-      ))}
-      {listing && listing.dirs.length === 0 && <p className="pop-f faint">No folders in here.</p>}
-      {listing?.truncated && <p className="pop-f faint">Only the first folders are listed. Type the path to reach the rest.</p>}
-      {error && (
-        <p className="pop-f home-err" role="status">
-          {error}
-        </p>
-      )}
+      <div className="fb-list">
+        {listing?.dirs.map((d) => (
+          <Pressable key={d.name} className="pop-o" onClick={() => setDir(`${here === "/" ? "" : here}/${d.name}`)}>
+            <Icon name="folder" />
+            {d.name}
+            <Icon name="chevRight" className="r" />
+          </Pressable>
+        ))}
+        {listing && listing.dirs.length === 0 && <p className="pop-f faint">No folders in here.</p>}
+        {listing?.truncated && <p className="pop-f faint">Only the first folders are listed. Type the path to reach the rest.</p>}
+        {error && (
+          <p className="pop-f home-err" role="status">
+            {error}
+          </p>
+        )}
+      </div>
       <label className="pop-o">
         <Checkbox checked={hidden} onChange={(e) => setHidden(e.target.checked)} />
         Show hidden folders

@@ -36,7 +36,7 @@ import { recentThreads } from "./home-recent";
 import { useThreadTitle } from "./thread-titles";
 import { Button, Chip, IconButton, Pressable } from "./ui";
 import { type BrowseFn, listedDirs, wanted } from "./folder-browse";
-import { FolderBrowser, useListing } from "./folder-browser";
+import { FolderBrowser, useFit, useListing } from "./folder-browser";
 
 type HomeProvider = "claude" | "codex" | "acp";
 
@@ -207,6 +207,8 @@ export function Home({ projects, env, onStart, onOpen, draft, onDiscard, pickFol
   // Bypass was picked before a folder: the folder list says why it opened.
   const [bypassWaits, setBypassWaits] = useState(false);
   const box = useRef<HTMLTextAreaElement>(null);
+  const folderPop = useRef<HTMLDivElement>(null);
+  useFit(folderPop);
   const [caret, setCaret] = useState(0);
   // `/` lists the commands of the picked provider and folder (#122).
   const slash = useComposerMenu(
@@ -555,7 +557,7 @@ export function Home({ projects, env, onStart, onOpen, draft, onDiscard, pickFol
         </div>
       )}
       {open === "folder" && (
-        <div className="pop home-pop" role="listbox" aria-label="Folders">
+        <div ref={folderPop} className="pop home-pop" role="listbox" aria-label="Folders">
           {bypassWaits && (
             <p className="pop-f faint" role="status">
               Bypass holds for one folder: pick it here, then choose Bypass again.

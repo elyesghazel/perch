@@ -2819,6 +2819,7 @@ function Session({ name, openHome, systemLight, onRetry, onPaired }: SessionProp
                 onPickDone={() => setHomeKey(null)}
                 noFolder={features.includes("chats")}
                 commands={homeCommands}
+                browse={browseFolders}
               routeModel={routeModel}
                 defaultModes={defaultModes}
                 accounts={accounts}
