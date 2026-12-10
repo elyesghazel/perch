@@ -36,12 +36,13 @@ import {
   Button,
   GroupRow,
   IconButton,
-  Kbd,
+  MachinePill,
   Menu,
   MenuItem,
   MenuSeparator,
   Pressable,
   SectionLabel,
+  SideAction,
   StatusTag,
   type StatusTone,
   ThreadRow,
@@ -120,29 +121,24 @@ export function Sidebar(props: SidebarProps) {
     <aside className="sidebar">
       {props.machines ?? (
         <div className="mx" aria-label="Machine">
-          <span className="mx-m is-on" title={props.live ? `Attached to ${props.env}` : `${props.env}: not connected`}>
-            <span className={`sd ${props.live ? "done" : "needs"}`} />
-            <b>{props.env}</b>
-          </span>
+          <MachinePill
+            current
+            dot={<span className={`sd ${props.live ? "done" : "needs"}`} />}
+            name={props.env}
+            title={props.live ? `Attached to ${props.env}` : `${props.env}: not connected`}
+          />
         </div>
       )}
-      <Button
-        variant="primary"
-        size="large"
-        className="side-new"
+      <SideAction
+        strong
+        icon={<Icon name="plus" />}
+        label="New task"
+        keys={props.keys?.newTask}
         data-view="home"
-        aria-current={view === "home" ? "page" : undefined}
+        current={view === "home"}
         onClick={props.onNewTask}
-      >
-        <Icon name="plus" />
-        New task
-        {props.keys?.newTask && <Kbd>{props.keys.newTask}</Kbd>}
-      </Button>
-      <Pressable className="side-search" onClick={props.onSearch}>
-        <Icon name="search" />
-        <span>Search</span>
-        {props.keys?.search && <Kbd>{props.keys.search}</Kbd>}
-      </Pressable>
+      />
+      <SideAction icon={<Icon name="search" />} label="Search" keys={props.keys?.search} onClick={props.onSearch} />
       <div className="side-scroll">
         <ThreadList {...props} />
         {props.rooms && (

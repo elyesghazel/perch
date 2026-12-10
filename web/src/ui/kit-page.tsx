@@ -6,7 +6,7 @@ import type { ReactNode } from "react";
 import { Icon, ProviderMark } from "../icons.tsx";
 import {
   AccountDot, ActivityRow, CardHead, FeedRow, GroupRow, ListCard, ListHead, MeterGroup, MeterRow, NavTabs, ProgressBar, ProviderAvatar,
-  SectionLabel, StatusTag, TaskRow, ThreadRow,
+  MachinePill, SectionLabel, SideAction, StatusTag, TaskRow, ThreadRow,
   Badge, Button, ButtonLink, Card, Checkbox, Chip, Count, Dialog, EmptyState, Field, IconButton, Input, Kbd, ListRow, Menu,
   MenuItem, MenuSeparator, Popover, Pressable, RadioCard, RingAvatar, RowStatus, Segmented, Select, SettingRow,
   SettingsGroup, Skeleton, SwitchRow, Tabs, Tag, Textarea, Toast, Toggle, Tooltip, MenuButton,
@@ -277,6 +277,14 @@ function Components({ id }: { id: string }) {
       </Section>
       <Section title="Shell: sidebar rows (variant C)">
         <div style={{ background: "var(--chrome)", padding: "var(--s-2)", borderRadius: "var(--r-lg)" }}>
+          <Line label="Machine pills">
+            <MachinePill current dot={<span className="sd done" />} name="vps" />
+            <MachinePill dot={<span className="sd idle" />} name="laptop" note="idle" onClick={noop} />
+            <MachinePill off disabled dot={<span className="sd idle" />} name="pc" onClick={noop} />
+          </Line>
+          <SideAction strong icon={<Icon name="plus" />} label="New task" keys="Alt N" onClick={noop} />
+          <SideAction icon={<Icon name="search" />} label="Search" keys="Ctrl K" onClick={noop} />
+          <SideAction strong current icon={<Icon name="plus" />} label="New task (open)" keys="Alt N" onClick={noop} />
           <SectionLabel actions={<IconButton label="Group and sort" size="small"><Icon name="filter" /></IconButton>}>Threads</SectionLabel>
           <GroupRow icon={<Icon name="folder" />} label="harbor" count={3} open onClick={noop} />
           <ThreadRow title="Add rate limiting to the upload endpoint" onClick={noop}

@@ -6,6 +6,7 @@
 import type { ComponentPropsWithRef, CSSProperties, ReactNode } from "react";
 import { type PressProps, Pressable } from "./button.tsx";
 import { cx } from "./cx.ts";
+import { Kbd } from "./display.tsx";
 
 /** A provider's mark on a soft tile; `color` is the account's own colour
  * (Settings > Providers), drawn as a dot at the corner. */
@@ -87,6 +88,54 @@ export function NavTabs<T extends string>({ label, value, tabs, onChange }: {
         </Pressable>
       ))}
     </nav>
+  );
+}
+
+/** A one-line action heading the sidebar (New task, Search): a ghost row as
+ * tall as a thread row, its shortcut faint until hovered or focused.
+ * `strong` is the main one; `current` marks the view it opens as on. */
+export function SideAction({ icon, label, keys, strong, current, className, ...rest }: Omit<PressProps, "children"> & {
+  icon: ReactNode;
+  label: ReactNode;
+  keys?: string;
+  strong?: boolean;
+  current?: boolean;
+}) {
+  return (
+    <Pressable
+      {...rest}
+      className={cx("k-sact", strong && "is-strong", className)}
+      aria-current={current ? "page" : undefined}
+    >
+      {icon}
+      <span className="k-sact-l">{label}</span>
+      {keys && <Kbd>{keys}</Kbd>}
+    </Pressable>
+  );
+}
+
+/** A machine as a small pill: its state dot, name and a note. Pressable when
+ * it can be switched to, a plain label when it is the only one. */
+export function MachinePill({ dot, name, note, current, off, className, onClick, title, ...rest }: Omit<PressProps, "children"> & {
+  dot: ReactNode;
+  name: ReactNode;
+  note?: ReactNode;
+  current?: boolean;
+  off?: boolean;
+}) {
+  const cls = cx("k-machine", current && "is-on", off && "is-off", className);
+  const inner = (
+    <>
+      {dot}
+      <b>{name}</b>
+      {note ? <span className="k-machine-note">{note}</span> : null}
+    </>
+  );
+  if (!onClick) return <span className={cls} title={title}>{inner}</span>;
+  return (
+    <Pressable {...rest} title={title} className={cls} aria-current={current ? "true" : undefined} onClick={onClick}>
+      {inner}
+    </Pressable>
   );
 }
 
