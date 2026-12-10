@@ -22,11 +22,19 @@ function browserStore(): Store | null {
 class TextList {
   private items: string[] | null = null;
 
+  private readonly key: string;
+  private readonly limit: number;
+  private readonly store: Store | null;
+
   constructor(
-    private readonly key: string,
-    private readonly limit: number,
-    private readonly store: Store | null = browserStore(),
-  ) {}
+    key: string,
+    limit: number,
+    store?: Store | null,
+  ) {
+    this.key = key;
+    this.limit = limit;
+    this.store = store === undefined ? browserStore() : store;
+  }
 
   list(): readonly string[] {
     if (this.items) return this.items;
