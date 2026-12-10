@@ -208,7 +208,7 @@ function SignInDialog({ summary, request, onClose }: { summary: Summary; request
   };
   return (
     <Dialog label={`Sign in to ${summary.name}`} title={`Sign in to ${providerName(summary.provider)}`} size="small" onClose={close}>
-      <div className="prov-login">
+      <>
         {done && <RowStatus tone="ok">Signed in.</RowStatus>}
         {!done && view?.url && (
           <>
@@ -260,7 +260,7 @@ function SignInDialog({ summary, request, onClose }: { summary: Summary; request
             {done ? "Done" : "Cancel"}
           </Button>
         </div>
-      </div>
+      </>
     </Dialog>
   );
 }
