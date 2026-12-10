@@ -2025,6 +2025,21 @@ button.k-machine:not(.is-on):hover:enabled {
   right: 0;
   z-index: var(--z-float);
   min-width: 13rem;
+  max-width: min(20rem, calc(100vw - 1rem));
+}
+/* A menu row's long text: one line, cut with an ellipsis. */
+.menu-text {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.k-menubtn-pop.is-above {
+  top: auto;
+  bottom: calc(100% + var(--s-1));
+  max-height: min(24rem, 60dvh);
+  overflow-y: auto;
 }
 .k-menubtn-pop.is-start {
   right: auto;

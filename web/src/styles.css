@@ -7622,6 +7622,11 @@ input[type="radio"] {
   width: 2rem;
   height: 2rem;
 }
+.composer-bar > .composer-more > button {
+  width: 2rem;
+  height: 2rem;
+  padding: 0;
+}
 /* Send is a rounded square, Stop a circle (04, 05). */
 .composer .send {
   flex: none;
@@ -7678,6 +7683,43 @@ input[type="radio"] {
   left: 0;
   width: auto;
   max-width: none;
+}
+/* On a narrow phone the row is tight (#285): the buttons give up width, the
+   permission mode never shrinks and the model's name keeps a readable
+   minimum, so the side buttons give way first. */
+@media (max-width: 400px) {
+  .phone .composer-bar > .icon-btn,
+  .phone .composer-bar > .mic,
+  .phone .composer .send,
+  .phone .composer-bar > .composer-more > button {
+    width: 2.25rem;
+    min-width: 2.25rem;
+    height: 2.25rem;
+  }
+  .phone .composer-bar > .composer-more {
+    flex: none;
+  }
+  .phone .composer-bar > .mode-pick {
+    flex-shrink: 0;
+  }
+  .phone .composer-bar > .mode-pick:has(.model-chip-name) {
+    flex-shrink: 1;
+    min-width: 4.5rem;
+  }
+  .phone .composer-bar > .spacer {
+    flex: 0 0 0;
+    min-width: 0;
+  }
+}
+@media (max-width: 360px) {
+  .phone .composer-bar > .icon-btn,
+  .phone .composer-bar > .mic,
+  .phone .composer .send,
+  .phone .composer-bar > .composer-more > button {
+    width: 1.75rem;
+    min-width: 1.75rem;
+    height: 2rem;
+  }
 }
 
 /* The composer and the cards over it. In the column everywhere, except on a
