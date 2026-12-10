@@ -2,6 +2,7 @@ import { deviceLabel } from "./device-label";
 import { cleanCode, CODE_LENGTH } from "./pair-code";
 import { Logo } from "./icons";
 import { type FormEvent, Fragment, type ReactNode, useEffect, useRef, useState } from "react";
+import { Machines, useEnvironments } from "./env-view";
 import { Pressable } from "./ui";
 
 /** The one-time code from a `perch pair` QR link (`/#pair=CODE`). It is taken
@@ -51,6 +52,20 @@ function CodeBoxes({ value, onChange }: { value: string; onChange(next: string):
   );
 }
 
+/** In the desktop app, the other environments: a way back from one this app
+ * isn't paired with or can't reach (#227). Nothing in a browser. */
+function Elsewhere() {
+  const envs = useEnvironments();
+  const others = envs.list.filter((env) => !env.current);
+  if (!others.length) return null;
+  return (
+    <section className="card-envs" aria-label="Other environments">
+      <p className="faint">Or go back to</p>
+      <Machines envs={{ ...envs, list: others }} live={false} />
+    </section>
+  );
+}
+
 function Shell({ children }: { children: ReactNode }) {
   return (
     <main className="card">
@@ -60,6 +75,7 @@ function Shell({ children }: { children: ReactNode }) {
         <span className="faint">{location.host}</span>
       </p>
       {children}
+      <Elsewhere />
     </main>
   );
 }

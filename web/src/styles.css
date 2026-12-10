@@ -338,7 +338,7 @@ code {
   height: 2.25rem;
   font-size: var(--t-input); /* no iOS zoom on focus */
 }
-.card button {
+.card form button {
   height: 2.25rem;
   margin-top: 0.5rem;
   padding: 0 1rem;
@@ -348,11 +348,15 @@ code {
   font-weight: 500;
   transition: opacity 140ms var(--ease);
 }
-.card button:hover {
+.card form button:hover {
   opacity: 0.88;
 }
-.card button:disabled {
+.card form button:disabled {
   opacity: 0.5;
+}
+/* The desktop app's way back to another environment (#227). */
+.card-envs {
+  margin-top: 1.5rem;
 }
 .card .card-brand {
   display: flex;
