@@ -32,8 +32,10 @@
   --field-on-card-hover: var(--field-hover);
   --inset-on-card: #0b0b0c; /* terminal and code inside a card */
   --text: #ededed;
-  --text-2: #b0b0b5;
-  --text-3: #8c8c93;
+  /* Secondary and faint text, bright enough for WCAG AA (4.5:1) on every
+     surface above, hover and selection included (#247). */
+  --text-2: #c4c4c9;
+  --text-3: #9d9da4;
   --focus: rgba(255, 255, 255, 0.55);
   --btn: #ededed; /* primary: off-white, not coloured */
   --btn-ink: #111112;
@@ -85,14 +87,24 @@
   /* UI zoom and density (settings); 1 and comfortable by default. */
   --zoom: 1;
   --row: 1.75rem;
-  --fs: 0.8125rem;
-  --fs-s: 0.75rem;
-  --chat-font-size: var(--fs);
+  --fs: 0.8125rem; /* controls and rows */
+  --fs-s: 0.75rem; /* meta: never below 12px (#247) */
+  --fs-read: 0.875rem; /* reading text: chat messages, thread titles */
+  --chat-font-size: var(--fs-read);
   /* Body text: a touch tighter than the font's default. Headings are one
      weight step up and tighter again. */
   --track: -0.003em;
   --track-h: -0.014em;
+  /* Weights (#247). Light text on a dark ground reads thinner than the same
+     weight dark on light, so the body is a half step up there; the UI fonts
+     are variable, so 450 is a real weight. Medium is for row titles, labels
+     and buttons, --w-h for headings. */
+  --w-body: 450;
+  --w-m: 500;
   --w-h: 600;
+  /* Grayscale smoothing (macOS only) thins strokes: kept for light on dark,
+     where the default smoothing blooms, dropped on light. */
+  --smooth: antialiased;
   --pad: 0.75rem;
   --gap: 0.5rem;
   --av: 1.125rem;
@@ -107,7 +119,8 @@
 :root[data-density="compact"] {
   --row: 1.5rem;
   --fs: 0.75rem;
-  --fs-s: 0.6875rem;
+  --fs-s: 0.75rem;
+  --fs-read: 0.8125rem;
   --pad: 0.5rem;
   --av: 1rem;
   --card-min: 14rem;
@@ -132,7 +145,7 @@
   --inset-on-card: #ffffff;
   --text: #171717;
   --text-2: #525252;
-  --text-3: #6b6b70;
+  --text-3: #5e5e63;
   --focus: rgba(0, 0, 0, 0.5);
   --btn: #171717;
   --btn-ink: #ffffff;
@@ -165,10 +178,16 @@
   --chart-claude-2: #9a3f22;
   --chart-codex-1: #2a7fd9;
   --chart-other: #8a8a90;
+  --w-body: 400;
+  --smooth: auto;
   color-scheme: light;
 }
 
 :root[data-theme="high_contrast"] {
+  /* High contrast keeps the plain body weight and grayscale smoothing in
+     both schemes; its greys are its own. */
+  --w-body: 400;
+  --smooth: antialiased;
   --text: #ffffff;
   --text-2: #dadada;
   --text-3: #bcbcbc;
@@ -280,10 +299,12 @@
   :root {
     --fs: 0.9375rem;
     --fs-s: 0.8125rem;
+    --fs-read: 0.9375rem;
   }
   :root[data-density="compact"] {
     --fs: 0.875rem;
     --fs-s: 0.75rem;
+    --fs-read: 0.875rem;
   }
 }
 
@@ -292,8 +313,8 @@
    phone  (max-width: 720px), (pointer: coarse) and (max-height: 500px)
    narrow (max-width: 40rem) */
 :root {
-  --t-2xs: 0.625rem; /* step numbers, tiny badges */
-  --t-xs: 0.6875rem;
+  --t-2xs: 0.625rem; /* single glyphs only: keycaps, step numbers, a diff letter */
+  --t-xs: 0.75rem; /* meta: 12px, the floor for text (#247) */
   --t-s: 0.75rem;
   --t-m: 0.8125rem;
   --t-l: 0.9375rem;

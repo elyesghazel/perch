@@ -59,6 +59,16 @@ function Tokens() {
           ))}
         </div>
       </Section>
+      <Section title="Text">
+        <div className="kit-type">
+          <p className="kit-t-h">Heading - --w-h, --t-h</p>
+          <p className="kit-t-read">Reading text, chat and thread titles - --w-body, --fs-read</p>
+          <p className="kit-t-row">Row title, label, button - --w-m, --fs-read</p>
+          <p>Body and controls - --w-body, --fs</p>
+          <p className="kit-t-meta">Secondary meta - --text-2, --fs-s</p>
+          <p className="kit-t-meta faint">Faint meta, the 12px floor - --text-3, --fs-s</p>
+        </div>
+      </Section>
       <Section title="Type, spacing, radii, shadows, motion, layers">
         <div className="kit-grid wide">
           {all.filter(([, v]) => !isColour(v)).map(([name, value]) => (
@@ -432,6 +442,13 @@ body { margin: 0; }
 .kit-swatch { display: flex; align-items: center; gap: var(--s-2); font-size: var(--t-xs); min-width: 0; }
 .kit-swatch i { flex: none; width: 1.5rem; height: 1.5rem; border-radius: var(--r-sm); box-shadow: inset 0 0 0 1px var(--line-2); }
 .kit-token { display: grid; font-size: var(--t-xs); min-width: 0; overflow-wrap: anywhere; }
+.kit-type { display: grid; gap: var(--s-1); }
+.kit-type p { margin: 0; }
+.kit-t-h { font-size: var(--t-h); font-weight: var(--w-h); letter-spacing: var(--track-h); }
+.kit-t-read { font-size: var(--fs-read); }
+.kit-t-row { font-size: var(--fs-read); font-weight: var(--w-m); }
+.kit-t-meta { font-size: var(--fs-s); color: var(--text-2); }
+.kit-t-meta.faint { color: var(--text-3); }
 .kit-float { display: flex; flex-wrap: wrap; align-items: flex-start; gap: var(--s-4); }
 .kit-float > .pop { position: static; min-width: 12rem; animation: none; }
 .kit-stage { position: relative; height: 9rem; transform: translateZ(0); overflow: hidden; border-radius: var(--r-lg); }
