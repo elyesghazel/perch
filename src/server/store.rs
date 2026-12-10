@@ -102,7 +102,23 @@ CREATE TABLE IF NOT EXISTS usage_seen (
     account TEXT NOT NULL,
     key BLOB NOT NULL,
     counts BLOB NOT NULL,
+    sess INTEGER NOT NULL DEFAULT 0,
     PRIMARY KEY (account, key)
+) WITHOUT ROWID;
+CREATE TABLE IF NOT EXISTS usage_sessions (
+    session BLOB NOT NULL,
+    bucket INTEGER NOT NULL,
+    account TEXT NOT NULL,
+    model TEXT NOT NULL,
+    tier TEXT NOT NULL,
+    input INTEGER NOT NULL DEFAULT 0,
+    output INTEGER NOT NULL DEFAULT 0,
+    write_5m INTEGER NOT NULL DEFAULT 0,
+    write_1h INTEGER NOT NULL DEFAULT 0,
+    write_other INTEGER NOT NULL DEFAULT 0,
+    cache_read INTEGER NOT NULL DEFAULT 0,
+    web_searches INTEGER NOT NULL DEFAULT 0,
+    PRIMARY KEY (session, bucket, account, model, tier)
 ) WITHOUT ROWID;
 CREATE TABLE IF NOT EXISTS usage_files (
     account TEXT NOT NULL,
@@ -332,6 +348,19 @@ impl Store {
         if !has_queue {
             db.execute_batch("ALTER TABLE agents ADD COLUMN queue TEXT;")
                 .context("upgrading the agent store")?;
+        }
+        // The token history keeps its counts per session too (#226). Tokens
+        // counted before that have no session: the logs are read once more,
+        // and each request already counted is then attributed to its session.
+        let has_sess = db
+            .prepare("SELECT 1 FROM pragma_table_info('usage_seen') WHERE name = 'sess'")?
+            .exists([])?;
+        if !has_sess {
+            db.execute_batch(
+                "ALTER TABLE usage_seen ADD COLUMN sess INTEGER NOT NULL DEFAULT 0;
+                 DELETE FROM usage_files;",
+            )
+            .context("upgrading the usage history")?;
         }
         // Version 5 (#29): the search index, built from the events already
         // stored, in batches. The version is set once every event is in, so

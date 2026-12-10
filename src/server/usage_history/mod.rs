@@ -225,7 +225,11 @@ impl Server {
                     },
                 );
             }
-            Request::UsageHistory { offsets, since } => {
+            Request::UsageHistory {
+                offsets,
+                since,
+                sessions,
+            } => {
                 let Some(path) = self.store.as_ref().map(|s| s.path.clone()) else {
                     let result =
                         json!({"ok": false, "error": "the usage history needs the agent store"});
@@ -254,7 +258,8 @@ impl Server {
                     accounts(&self.cfg).into_iter().map(|a| a.id).collect();
                 let scan = self.usage_scan_state();
                 self.request_worker(Reply::Req(client, id), move || {
-                    let result = ledger::query(&path, &offsets, since, &configured, &scan);
+                    let result =
+                        ledger::query(&path, &offsets, since, sessions, &configured, &scan);
                     queries.fetch_sub(1, Ordering::SeqCst);
                     result
                 });

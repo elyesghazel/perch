@@ -71,6 +71,7 @@ pub(crate) fn query(
     path: &Path,
     offsets: &[UtcOffset],
     since: Option<i64>,
+    sessions: bool,
     configured: &[String],
     scan: &ScanState,
 ) -> Result<Value, String> {
@@ -82,7 +83,7 @@ pub(crate) fn query(
     let _ = db.busy_timeout(std::time::Duration::from_secs(5));
     let mut offsets: Vec<UtcOffset> = offsets.iter().take(MAX_OFFSETS).copied().collect();
     offsets.sort_by_key(|o| o.from_ms);
-    read(&db, &offsets, since, configured, scan)
+    read(&db, &offsets, since, sessions, configured, scan)
         .map_err(|e| format!("reading the usage history: {e}"))
 }
 
@@ -90,6 +91,7 @@ fn read(
     db: &Connection,
     offsets: &[UtcOffset],
     since: Option<i64>,
+    sessions: bool,
     configured: &[String],
     scan: &ScanState,
 ) -> rusqlite::Result<Value> {
@@ -155,28 +157,33 @@ fn read(
                 .add(&counts);
         }
     }
-    let rows: Vec<Value> = days
-        .into_iter()
-        .map(|((day, account, model, tier), c)| {
-            let cost = providers
-                .get(&account)
-                .and_then(|p| prices::cost(*p, &model, Tier::parse(&tier), &c));
-            json!({
-                "day": day,
-                "account": account,
-                "model": model,
-                "tier": tier,
-                "input": c.input,
-                "output": c.output,
-                "cache_write_5m": c.write_5m,
-                "cache_write_1h": c.write_1h,
-                "cache_write_other": c.write_other,
-                "cache_read": c.read,
-                "web_searches": c.web_searches,
-                "cost_usd": cost,
-            })
+    let row = |day: &str, account: &str, model: &str, tier: &str, c: &Counts| {
+        let cost = providers
+            .get(account)
+            .and_then(|p| prices::cost(*p, model, Tier::parse(tier), c));
+        json!({
+            "day": day,
+            "account": account,
+            "model": model,
+            "tier": tier,
+            "input": c.input,
+            "output": c.output,
+            "cache_write_5m": c.write_5m,
+            "cache_write_1h": c.write_1h,
+            "cache_write_other": c.write_other,
+            "cache_read": c.read,
+            "web_searches": c.web_searches,
+            "cost_usd": cost,
         })
+    };
+    let rows: Vec<Value> = days
+        .iter()
+        .map(|((day, account, model, tier), c)| row(day, account, model, tier, c))
         .collect();
+    let by_session = match sessions {
+        true => session_rows(db, offsets, from_bucket, &row)?,
+        false => None,
+    };
     let since_ms = first_bucket.map(|b| b.saturating_mul(BUCKET_MS));
     let unpriced: Vec<&String> = models
         .iter()
@@ -206,5 +213,59 @@ fn read(
             "priced": prices::known(*p, m),
         })).collect::<Vec<_>>(),
         "unpriced_models": unpriced,
+        "sessions": by_session.clone().unwrap_or_default(),
+        "sessions_known": sessions && by_session.is_some(),
     }))
+}
+
+/// The most session rows a reply carries; more and the split is left out
+/// whole, since half of one would count the other half twice.
+const MAX_SESSION_ROWS: usize = 60_000;
+
+/// The ledger split by session (#226): the same counts as `usage_ledger`
+/// holds for the logs read since sessions were kept, summed per day of the
+/// viewer, each row with the hash of the session it came from. `None` when
+/// there are more than `MAX_SESSION_ROWS`.
+fn session_rows(
+    db: &Connection,
+    offsets: &[UtcOffset],
+    from_bucket: i64,
+    row: &dyn Fn(&str, &str, &str, &str, &Counts) -> Value,
+) -> rusqlite::Result<Option<Vec<Value>>> {
+    let mut stmt = db.prepare(
+        "SELECT session, bucket, account, model, tier, input, output, write_5m, write_1h,
+             write_other, cache_read, web_searches
+         FROM usage_sessions WHERE bucket >= ?1",
+    )?;
+    let mut rows = stmt.query(params![from_bucket])?;
+    let mut sums: BTreeMap<(Vec<u8>, String, String, String, String), Counts> = BTreeMap::new();
+    while let Some(r) = rows.next()? {
+        let n = |i: usize| -> rusqlite::Result<u64> { Ok(r.get::<_, i64>(i)?.max(0) as u64) };
+        let bucket: i64 = r.get(1)?;
+        let counts = Counts {
+            input: n(5)?,
+            output: n(6)?,
+            write_5m: n(7)?,
+            write_1h: n(8)?,
+            write_other: n(9)?,
+            read: n(10)?,
+            web_searches: n(11)?,
+        };
+        let day = local_day(offsets, bucket.saturating_mul(BUCKET_MS));
+        let key = (r.get(0)?, day, r.get(2)?, r.get(3)?, r.get(4)?);
+        if sums.len() >= MAX_SESSION_ROWS && !sums.contains_key(&key) {
+            return Ok(None);
+        }
+        sums.entry(key).or_default().add(&counts);
+    }
+    Ok(Some(
+        sums.into_iter()
+            .map(|((session, day, account, model, tier), c)| {
+                let mut v = row(&day, &account, &model, &tier, &c);
+                let hex: String = session.iter().map(|b| format!("{b:02x}")).collect();
+                v["session"] = json!(hex);
+                v
+            })
+            .collect(),
+    ))
 }

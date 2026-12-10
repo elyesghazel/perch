@@ -94,6 +94,15 @@ export function desktopUsage(): ((rows: ReportRow[]) => Promise<unknown>) | null
   return shell ? (rows) => shell.invoke("share_usage", { rows }) : null;
 }
 
+/** Hands the shell this environment's token history and answers with every
+ * environment's, added up too (#226); null in a browser. An older app has no
+ * such command and refuses it. */
+export function desktopUsageHistory(): ((report: unknown) => Promise<unknown>) | null {
+  if (typeof window === "undefined" || !window.__PERCH_DESKTOP__?.environments) return null;
+  const shell = window.__TAURI_INTERNALS__;
+  return shell ? (report) => shell.invoke("share_usage_history", { report }) : null;
+}
+
 /** The desktop app's environments, or null in a browser. */
 export function desktopEnvironments(): Environments | null {
   if (typeof window === "undefined" || !window.__PERCH_DESKTOP__?.environments) return null;

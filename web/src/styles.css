@@ -8081,6 +8081,17 @@ input[type="radio"] {
   gap: 2px;
   margin-left: auto;
 }
+.uh-envs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px;
+  margin: var(--s-1) 0 0;
+}
+.uh-envnote {
+  margin: var(--s-1) 0 0;
+  color: var(--text-3);
+  font-size: var(--t-s);
+}
 .uh-period {
   padding: var(--s-1) 7px;
   border-radius: var(--r-sm);

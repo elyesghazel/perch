@@ -456,6 +456,7 @@ fn days_are_the_viewers_days() {
             &path,
             offsets,
             since,
+            false,
             std::slice::from_ref(&account.id),
             &ScanState::default(),
         )
@@ -600,6 +601,7 @@ fn reading_is_for_every_client_and_scanning_for_full_scope_outside_panes() {
     let history = Request::UsageHistory {
         offsets: Vec::new(),
         since: None,
+        sessions: false,
     };
     let message = |req| ClientMsg::Request { id: 1, req };
     let read = crate::server::remote::access(&message(history.clone()));
@@ -614,7 +616,9 @@ fn reading_is_for_every_client_and_scanning_for_full_scope_outside_panes() {
         json!({"op": "usage_history", "offsets": [{"from_ms": 0, "minutes": 60}]}),
     )
     .unwrap();
-    assert!(matches!(parsed, Request::UsageHistory { offsets, since: None } if offsets.len() == 1));
+    assert!(
+        matches!(parsed, Request::UsageHistory { offsets, since: None, sessions: false } if offsets.len() == 1)
+    );
     let parsed: Request = serde_json::from_value(json!({"op": "usage_scan"})).unwrap();
     assert!(matches!(parsed, Request::UsageScan));
 }
@@ -634,6 +638,7 @@ fn a_process_in_a_pane_may_read_but_not_scan() {
         Request::UsageHistory {
             offsets: Vec::new(),
             since: None,
+            sessions: false,
         },
     );
     assert!(
@@ -718,7 +723,7 @@ fn real_logs() {
             c.input, c.output, c.write_5m, c.write_1h, c.write_other, c.read, c.web_searches
         );
     }
-    let reply = ledger::query(&path, &[], None, &[], &ScanState::default()).unwrap();
+    let reply = ledger::query(&path, &[], None, false, &[], &ScanState::default()).unwrap();
     let total: f64 = reply["rows"]
         .as_array()
         .unwrap()
@@ -737,4 +742,131 @@ fn real_logs() {
         reply["since"],
         reply["unpriced_models"]
     );
+}
+
+const SESSION: &str = "5b7e0c1e-3f1a-4d52-9a0e-2b6c1d7f8a90";
+
+/// One session's log as two environments hold it: the same file name.
+fn session_log(root: &Path, extra: bool) {
+    let mut lines = vec![claude(
+        "m1",
+        "r1",
+        AT,
+        "claude-opus-5-5",
+        usage(10, 5, 100, 0, 1000),
+    )];
+    if extra {
+        lines.push(claude(
+            "m2",
+            "r2",
+            AT,
+            "claude-opus-5-5",
+            usage(1, 1, 0, 0, 0),
+        ));
+    }
+    write(&root.join(format!("projects/p/{SESSION}.jsonl")), &lines);
+}
+
+fn session_reply(path: &Path, account: &Account) -> Value {
+    ledger::query(
+        path,
+        &[],
+        None,
+        true,
+        std::slice::from_ref(&account.id),
+        &ScanState::default(),
+    )
+    .unwrap()
+}
+
+#[test]
+fn a_session_has_the_same_id_in_every_environment() {
+    let (a, b) = (dir("sess-a"), dir("sess-b"));
+    let (ra, rb) = (a.0.join("claude"), b.0.join("elsewhere/.claude"));
+    session_log(&ra, false);
+    session_log(&rb, true);
+    let (pa, pb) = (store(&a.0), store(&b.0));
+    let (aa, ab) = (claude_account(&ra), claude_account(&rb));
+    run_scan(&pa, std::slice::from_ref(&aa)).unwrap();
+    run_scan(&pb, std::slice::from_ref(&ab)).unwrap();
+    let (ra, rb) = (session_reply(&pa, &aa), session_reply(&pb, &ab));
+    assert_eq!(ra["sessions_known"], true);
+    // Another folder and another account id, one session id.
+    assert_ne!(aa.id, ab.id);
+    assert_eq!(ra["sessions"][0]["session"], rb["sessions"][0]["session"]);
+    assert_eq!(ra["sessions"][0]["session"].as_str().unwrap().len(), 16);
+    // The session rows hold what the ledger rows hold.
+    assert_eq!(ra["sessions"][0]["input"], ra["rows"][0]["input"]);
+    assert_eq!(rb["sessions"][0]["input"], rb["rows"][0]["input"]);
+    assert_eq!(rb["sessions"][0]["input"], 11);
+    // Not asked for: no split.
+    let plain = ledger::query(&pa, &[], None, false, &[], &ScanState::default()).unwrap();
+    assert_eq!(plain["sessions"], json!([]));
+    assert_eq!(plain["sessions_known"], false);
+    // No path or file name is in the reply.
+    let text = ra.to_string();
+    assert!(
+        !text.contains(SESSION) && !text.contains("projects"),
+        "{text}"
+    );
+}
+
+#[test]
+fn session_ids_come_from_file_names_only() {
+    let id = |p: Provider, path: &str| scan::session_of(p, Path::new(path));
+    let claude = |path: &str| id(Provider::Claude, path);
+    assert_eq!(
+        claude(&format!("/r/projects/x/{SESSION}.jsonl")),
+        claude(&format!("/other/p/{SESSION}.jsonl"))
+    );
+    assert_eq!(
+        claude(&format!("/r/projects/x/{SESSION}/subagents/agent-1.jsonl")),
+        claude(&format!("/r/projects/x/{SESSION}.jsonl"))
+    );
+    assert_ne!(claude("/r/p/a.jsonl"), claude("/r/p/b.jsonl"));
+    let codex = |path: &str| id(Provider::Codex, path);
+    assert_eq!(
+        codex(&format!(
+            "/c/sessions/2026/12/01/rollout-2026-12-01T10-00-00-{SESSION}.jsonl"
+        )),
+        codex(&format!(
+            "/c/archived_sessions/rollout-2026-12-02T08-00-00-{SESSION}.jsonl"
+        )),
+    );
+    // The provider is part of the id.
+    assert_ne!(
+        claude(&format!("/r/p/{SESSION}.jsonl")),
+        codex(&format!("/c/rollout-x-{SESSION}.jsonl"))
+    );
+}
+
+#[test]
+fn tokens_counted_before_sessions_were_kept_are_attributed_by_a_second_read() {
+    let d = dir("sess-backfill");
+    let root = d.0.join("claude");
+    session_log(&root, true);
+    let path = store(&d.0);
+    let account = claude_account(&root);
+    run_scan(&path, std::slice::from_ref(&account)).unwrap();
+    let before = totals(&path);
+    // The store as an earlier perch left it: counted, with no session.
+    let db = Connection::open(&path).unwrap();
+    db.execute_batch("DROP TABLE usage_sessions; ALTER TABLE usage_seen DROP COLUMN sess;")
+        .unwrap();
+    drop(db);
+    Store::open(&path).unwrap();
+    let reply = session_reply(&path, &account);
+    assert_eq!(reply["sessions"], json!([]));
+    let stats = run_scan(&path, std::slice::from_ref(&account)).unwrap();
+    assert_eq!(stats.added, 0, "nothing is counted twice");
+    assert_eq!(totals(&path), before);
+    let reply = session_reply(&path, &account);
+    assert_eq!(reply["sessions"][0]["input"], 11);
+    // And a further read changes neither.
+    let db = Connection::open(&path).unwrap();
+    db.execute("DELETE FROM usage_files", []).unwrap();
+    drop(db);
+    run_scan(&path, std::slice::from_ref(&account)).unwrap();
+    assert_eq!(totals(&path), before);
+    assert_eq!(session_reply(&path, &account)["sessions"][0]["input"], 11);
 }
