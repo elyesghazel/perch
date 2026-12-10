@@ -1873,6 +1873,19 @@ pub enum Request {
         #[serde(default)]
         cwd: Option<PathBuf>,
     },
+    /// The sub-folders of `path` (none: the home folder) on the machine the
+    /// daemon runs on, for the start screen's folder browser (#75): folder
+    /// names only, at most 200, those starting with `prefix`, hidden ones
+    /// only with `hidden` (or a `.` prefix). Full scope like starting an
+    /// agent in the folder; refused inside a pane.
+    BrowseFolders {
+        #[serde(default)]
+        path: Option<PathBuf>,
+        #[serde(default)]
+        prefix: String,
+        #[serde(default)]
+        hidden: bool,
+    },
     /// Files and folders in agent pane `pane`'s folder that fit `query`
     /// (#82), for `@path` in the composer. Names only, never contents.
     AgentFiles {
@@ -2044,6 +2057,7 @@ impl Request {
                 | Request::AgentCommands { .. }
                 | Request::AgentFiles { .. }
                 | Request::FolderCommands { .. }
+                | Request::BrowseFolders { .. }
                 | Request::ScheduleSave { .. }
                 | Request::ScheduleDelete { .. }
                 | Request::ScheduleRun { .. }

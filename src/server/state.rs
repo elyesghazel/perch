@@ -168,6 +168,7 @@ fn features() -> Vec<String> {
         "context_commands",
         "composer",
         "folder_commands",
+        "browse_folders",
         "chats",
         "new_task_files",
         "auto_model",

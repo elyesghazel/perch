@@ -79,14 +79,18 @@ export function homeSendAction(
 export type FolderChoice =
   | { kind: "chat" }
   | { kind: "path"; path: string }
-  | { kind: "recent"; path: string; branch: string | null };
+  | { kind: "recent"; path: string; branch: string | null }
+  /** A folder the daemon listed for what is typed (#75). */
+  | { kind: "dir"; path: string; hidden: boolean };
 
 /** The folder list (#111): No folder first, then a typed full path, then the
- * recent folders that match what is typed. Enter picks the first. */
+ * recent folders that match what is typed, then the folders the daemon
+ * listed for it (#75). Enter picks the first. */
 export function folderChoices(
   recent: { path: string; branch: string | null }[],
   typed: string,
   noFolder = true,
+  listed: { path: string; hidden: boolean }[] = [],
 ): FolderChoice[] {
   const query = typed.trim().toLowerCase();
   const out: FolderChoice[] = [];
@@ -96,6 +100,13 @@ export function folderChoices(
   }
   for (const f of recent) {
     if (!query || f.path.toLowerCase().includes(query)) out.push({ kind: "recent", path: f.path, branch: f.branch });
+  }
+  const taken = new Set(out.flatMap((c) => (c.kind === "chat" ? [] : [c.path.toLowerCase()])));
+  for (const d of listed) {
+    // A folder already offered, or the one typed in full, is not offered twice.
+    if (taken.has(d.path.toLowerCase()) || d.path.toLowerCase() === query) continue;
+    taken.add(d.path.toLowerCase());
+    out.push({ kind: "dir", path: d.path, hidden: d.hidden });
   }
   return out;
 }

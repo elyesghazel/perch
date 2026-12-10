@@ -518,6 +518,8 @@ export type Request =
   | { op: "pane_ports"; pane: PaneId }
   | { op: "agent_commands"; pane: PaneId }
   | { op: "folder_commands"; provider: string; cwd: string | null }
+  /** The sub-folders of `path` (null: home) on the daemon's machine (#75). */
+  | { op: "browse_folders"; path: string | null; prefix?: string; hidden?: boolean }
   | { op: "agent_files"; pane: PaneId; query: string }
   | { op: "remote_status" }
   | { op: "remote_set"; enabled: boolean; method?: RemoteMethod; public_url?: string }

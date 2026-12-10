@@ -8326,3 +8326,7 @@ input[type="radio"] {
   justify-content: flex-end;
   gap: var(--s-2);
 }
+.home-pop {
+  max-height: min(28rem, calc(100 * var(--vh1) - var(--s-8)));
+  overflow-y: auto;
+}
