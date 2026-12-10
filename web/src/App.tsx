@@ -2500,6 +2500,7 @@ function Session({ name, openHome, systemLight, onRetry, onPaired }: SessionProp
           },
           live,
           request,
+          repoLookup: features.includes("repo_lookup"),
           open: inboxActions.open,
           only: detail ? (detail.kind === "watcher" ? detail.id : null) : undefined,
           create: newWatcher,

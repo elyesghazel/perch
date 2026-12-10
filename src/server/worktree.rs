@@ -802,6 +802,19 @@ enum Step {
     },
 }
 
+impl Reply {
+    /// Who the rate limit counts a request for: the client, or the control
+    /// socket (one more caller).
+    pub(super) fn client_key(&self) -> u64 {
+        match self {
+            Reply::Cmd(client, _) | Reply::Req(client, _) => *client,
+            Reply::Socket(_) => u64::MAX,
+            #[cfg(test)]
+            Reply::Test(_) => u64::MAX - 1,
+        }
+    }
+}
+
 /// Requests answered by a worker thread, through `Server::answer`.
 pub(super) fn is_async(req: &Request) -> bool {
     matches!(req, Request::Spawn(req) if req.delegate.as_ref().is_some_and(|d| d.worktree))
@@ -820,6 +833,8 @@ pub(super) fn is_async(req: &Request) -> bool {
                 | Request::AgentFiles { .. }
                 | Request::FolderCommands { .. }
                 | Request::BrowseFolders { .. }
+                | Request::RepoSuggest { .. }
+                | Request::RepoCheck { .. }
                 | Request::ListDelegateProviders { .. }
                 | Request::SmallModelGenerate { .. }
                 | Request::RouteModel { .. }
@@ -836,6 +851,8 @@ pub(super) fn in_pane_error(req: &Request) -> &'static str {
         Request::AgentFiles { .. }
         | Request::FolderCommands { .. }
         | Request::BrowseFolders { .. }
+        | Request::RepoSuggest { .. }
+        | Request::RepoCheck { .. }
         | Request::SmallModelGenerate { .. }
         | Request::RouteModel { .. } => IN_PANE,
         Request::WorkspaceGit { .. }
@@ -1033,6 +1050,10 @@ impl Server {
                 base,
                 draft,
             } => self.start_workspace_pr_create(ws, title, body, base, draft, reply),
+            // Repository lookups run `gh` and git: a worker, never the loop.
+            req @ (Request::RepoSuggest { .. } | Request::RepoCheck { .. }) => {
+                self.repo_lookup(req, reply)
+            }
             Request::SmallModelGenerate { task, text } => match super::small_model::Slot::take() {
                 Ok(slot) => {
                     let cfg = self.cfg.small_model.clone();

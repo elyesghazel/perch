@@ -7,6 +7,7 @@ import { visible } from "./agent";
 import type { PaneId, ReplyResult, Request, WatcherItem, WatcherMeta, WatcherSource, WatcherSpec } from "./protocol";
 import { outsideSource, whoStarts } from "./automation-mode";
 import { AutomationMode } from "./modes";
+import { RepoField } from "./repo-field";
 import { AutomationRow, folderName, nearTime, type Outcome, OutcomeTag } from "./automation-row";
 import {
   Button, Disclosure, Field, FieldRow, FormDialog, FormSection, Input, NumberInput, Pressable, RowStatus, Segmented, Select, Textarea,
@@ -158,11 +159,13 @@ export interface WatcherListProps {
   editId: number | null;
   onEditDone(): void;
   context(id: number, edit: () => void, disabled: boolean): ContextAction[];
+  /** The daemon suggests and checks repositories (#74). */
+  repoLookup?: boolean;
 }
 
 /** The watchers for the Automations page: the open form, draft, error or
  * new secret (`panel`), one row per watcher, and ways to start a new one. */
-export function useWatchers({ watchers, presets, providers, colors, setMode, live, request, open, only, create, onCreated, editId, onEditDone, context }: WatcherListProps) {
+export function useWatchers({ watchers, presets, repoLookup, providers, colors, setMode, live, request, open, only, create, onCreated, editId, onEditDone, context }: WatcherListProps) {
   const [editing, setEditing] = useState<WatcherSpec | null>(null);
   const [description, setDescription] = useState("");
   const [drafting, setDrafting] = useState(false);
@@ -281,6 +284,7 @@ export function useWatchers({ watchers, presets, providers, colors, setMode, liv
       )}
       {editing && (
         <WatcherForm initial={editing} presets={presets} missing={missing} disabled={!live || busy} error={error}
+          lookup={repoLookup && live ? request : undefined}
           save={(watcher, new_secret) => void act({ op: "watcher_save", watcher, new_secret })}
           cancel={() => { setEditing(null); setError(""); }} />
       )}
@@ -479,12 +483,14 @@ const triggers: readonly { value: Trigger; label: string }[] = [
 ];
 const triggerOf = (type: WatcherSource["type"]): Trigger => (type.startsWith("github_") ? "github" : type as Trigger);
 
-function WatcherForm({ initial, presets, missing, disabled, error, save, cancel }: {
+function WatcherForm({ initial, presets, missing, disabled, error, lookup, save, cancel }: {
   initial: WatcherSpec;
   presets: string[];
   missing: string[];
   disabled: boolean;
   error: string;
+  /** Asks the daemon for repository suggestions and checks; none where it cannot. */
+  lookup?: WatcherRequest;
   save(spec: WatcherSpec, newSecret: boolean): void;
   cancel(): void;
 }) {
@@ -609,10 +615,8 @@ function WatcherForm({ initial, presets, missing, disabled, error, save, cancel 
                 <option value="github_ci">{sources.github_ci}</option>
               </Select>
             </Field>
-            <Field label="Repository">
-              <Input required placeholder="owner/repo" value={source.repo}
-                onChange={(event) => update({ source: { ...source, repo: event.target.value } })} />
-            </Field>
+            <RepoField value={source.repo} request={lookup}
+              onChange={(repo) => update({ source: { ...source, repo } })} />
           </FieldRow>
         )}
         {"dir" in source && (

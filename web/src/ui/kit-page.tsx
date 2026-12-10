@@ -10,7 +10,7 @@ import {
   Badge, Button, ButtonLink, Card, Checkbox, Chip, Count, Dialog, EmptyState, Field, IconButton, Input, Kbd, ListRow, Menu,
   MenuItem, MenuSeparator, Popover, Pressable, Sheet, RadioCard, RingAvatar, RowStatus, Segmented, Select, SettingRow,
   SettingsGroup, Skeleton, SwitchRow, Tabs, Tag, Textarea, Toast, Toggle, Tooltip, MenuButton, MenuCheck, MenuLabel, PaneStrip,
-  Disclosure, FieldRow, FormDialog, FormSection, NumberInput, ToggleField, ImageThumbnail, WorkedRow,
+  Disclosure, FieldRow, FormDialog, FormSection, NumberInput, Suggestions, ToggleField, ImageThumbnail, WorkedRow,
 } from "./index.ts";
 import tokens from "./tokens.css?raw";
 
@@ -170,6 +170,14 @@ function Components({ id }: { id: string }) {
           <NumberInput aria-label="Out of range" min={1} max={5} value={9} onValue={noop} />
         </Line>
         <FormSection title="Form section" note="A note under the section's fields.">
+          <Field label="Repository" hint="Suggestions fill the field.">
+            <Input defaultValue="octo/" />
+            <Suggestions label="Suggested repositories">
+              <Chip size="small">octo/demo</Chip>
+              <Chip size="small">octo/notes</Chip>
+            </Suggestions>
+            <StatusTag tone="done" icon={<Icon name="check" />}>Found, readable</StatusTag>
+          </Field>
           <FieldRow>
             <Field label="Agent preset">
               <Select><option>claude</option></Select>

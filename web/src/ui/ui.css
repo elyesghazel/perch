@@ -465,6 +465,11 @@ kbd {
   font-size: var(--t-s);
   font-weight: var(--w-m);
 }
+.k-suggest {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--s-1);
+}
 .k-field-hint {
   color: var(--text-3);
   font-size: var(--t-xs);

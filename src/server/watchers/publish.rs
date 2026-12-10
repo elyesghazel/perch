@@ -21,6 +21,16 @@ const MAX_OUTPUT: u64 = 4 << 20;
 /// after the time limit. It never runs inside a repository, so no repository
 /// config applies to it.
 fn gh(program: &str, args: &[String], input: Option<&str>) -> Result<String, String> {
+    gh_within(program, args, input, GH_TIMEOUT)
+}
+
+/// `gh` with its own time limit.
+fn gh_within(
+    program: &str,
+    args: &[String],
+    input: Option<&str>,
+    limit: Duration,
+) -> Result<String, String> {
     let mut command = Command::new(program);
     for (key, _) in std::env::vars_os() {
         let key_text = key.to_string_lossy();
@@ -70,7 +80,7 @@ fn gh(program: &str, args: &[String], input: Option<&str>) -> Result<String, Str
         });
     }
     drop(tx);
-    let deadline = Instant::now() + GH_TIMEOUT;
+    let deadline = Instant::now() + limit;
     let mut out = [Vec::new(), Vec::new()];
     for _ in 0..2 {
         match rx.recv_timeout(deadline.saturating_duration_since(Instant::now())) {
@@ -121,6 +131,23 @@ pub fn gh_get(program: &str, path: &str, fields: &[String]) -> Result<Value, Str
         args.push(field.clone());
     }
     let out = gh(program, &args, None)?;
+    serde_json::from_str(&out).map_err(|e| format!("gh returned no JSON: {e}"))
+}
+
+/// `GET path` like `gh_get`, with a shorter time limit for lookups a person
+/// waits on.
+pub fn gh_get_within(
+    program: &str,
+    path: &str,
+    fields: &[String],
+    limit: Duration,
+) -> Result<Value, String> {
+    let mut args = strings(&["api", "--method", "GET", path, "--hostname", "github.com"]);
+    for field in fields {
+        args.push("-f".into());
+        args.push(field.clone());
+    }
+    let out = gh_within(program, &args, None, limit)?;
     serde_json::from_str(&out).map_err(|e| format!("gh returned no JSON: {e}"))
 }
 

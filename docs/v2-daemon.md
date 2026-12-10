@@ -1061,6 +1061,21 @@ exist) from at most 20,000 entries read. Hidden folders and the system folders a
 `hidden` is set; a `.` prefix asks for hidden ones. Errors (missing, not a folder, no permission) are
 replies, never panics. The listing runs on a worker with two slots and a two-second reply deadline.
 
+### Repository suggestions and checks (#74)
+
+`repo_suggest {query}` and `repo_check {repo}` (feature `repo_lookup`) back the watcher form's repository
+field. Who may ask is who may create a watcher: a full-scope client outside every pane. `repo_suggest`
+answers `{repos: [{repo, source, private}], gh}`: the GitHub remotes of the folders the panes run in
+(`source: "remote"`, read with git offline) and, when `gh` is signed in on the server, the account's
+repositories (`source: "github"`, kept for a minute; `gh` says `ok`, `signed_out`, `missing` or
+`unavailable`). `repo_check` answers `{repo, checked, found, readable, private?, reason?}`; `checked` is
+false when the server could not look, which is not a verdict on the name. `query` is part of a name
+(letters, digits and `- _ . /`, 100 bytes) and `repo` must be `owner/name` by the pattern a watcher
+needs, or the request is refused before anything runs. Nothing goes through a shell. A client may start
+30 lookups a minute, two run at once, `gh` and git have time limits and the whole lookup 12 seconds.
+Replies carry repository names and whether each is private, plus a fixed sentence for a failure: never a
+token, a remote's URL or `gh`'s own output.
+
 ### Port previews (#47)
 
 A development server a pane's processes listen on opens through the daemon as a Preview tab, at
