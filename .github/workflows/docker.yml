@@ -2,7 +2,9 @@
 # into it only build; `main` pushes ghcr.io/<repo>:edge and a v* tag pushes
 # vX.Y.Z, X.Y and latest, each only after the tests pass. Each architecture
 # builds on a native runner (a cargo release build under QEMU takes hours) and
-# the two images are joined into one manifest.
+# the two images are joined into one manifest. Every build attaches an SBOM and
+# max-mode provenance; the joined manifest is signed keyless with cosign
+# (GitHub OIDC), and only the merge job can request that token.
 name: docker
 on:
   push:
@@ -61,6 +63,9 @@ jobs:
           context: .
           platforms: ${{ matrix.platform }}
           labels: ${{ steps.meta.outputs.labels }}
+          # SBOM and SLSA provenance attestations travel with each image.
+          sbom: true
+          provenance: mode=max
           # Pull requests only build. Otherwise push by digest; the manifest
           # that gets the tags is made in the merge job.
           outputs: type=image,name=${{ env.IMAGE }},push-by-digest=true,name-canonical=true,push=${{ github.event_name != 'pull_request' }}
@@ -89,6 +94,7 @@ jobs:
     permissions:
       contents: read
       packages: write
+      id-token: write # cosign keyless signing; no other job gets this
     steps:
       - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
         with:
@@ -101,6 +107,7 @@ jobs:
           registry: ghcr.io
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
+      - uses: sigstore/cosign-installer@881c63bd87e38389154debd8331404ce7ca8a3ab # v4.1.4
       - id: meta
         uses: docker/metadata-action@dc802804100637a589fabce1cb79ff13a1411302 # v6.2.0
         with:
@@ -115,3 +122,15 @@ jobs:
           docker buildx imagetools create \
             $(jq -cr '.tags | map("-t " + .) | join(" ")' <<< "$DOCKER_METADATA_OUTPUT_JSON") \
             $(printf "$IMAGE@sha256:%s " *)
+      # Sign the digest of the joined manifest (not a tag, which can move).
+      # The signature is stored next to the image in GHCR under that digest.
+      - name: Sign the manifest
+        run: |
+          tag=$(jq -r '.tags[0]' <<< "$DOCKER_METADATA_OUTPUT_JSON")
+          digest=$(docker buildx imagetools inspect "$tag" --format '{{json .Manifest}}' | jq -r .digest)
+          echo "signing $IMAGE@$digest"
+          cosign sign --yes "$IMAGE@$digest"
+          cosign verify \
+            --certificate-oidc-issuer https://token.actions.githubusercontent.com \
+            --certificate-identity-regexp "^https://github.com/${GITHUB_REPOSITORY}/\.github/workflows/docker\.yml@refs/(heads/main|tags/v.*)$" \
+            "$IMAGE@$digest" > /dev/null
