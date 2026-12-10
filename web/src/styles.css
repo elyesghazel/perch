@@ -812,6 +812,51 @@ code {
 .split.dragging {
   user-select: none;
 }
+/* Folded helpers (#238): a folded side is a strip of its own size, the
+   other takes the rest. Strips side by side keep their width; across, they
+   share the room. A closed side (a settled thread) takes none. */
+.split-part.is-strip {
+  flex: none;
+}
+.split-part.is-shared {
+  flex: 1 1 0;
+}
+.split-part.is-gone {
+  display: none;
+}
+.split-h > .split-part.is-strip > .k-strip {
+  box-shadow: inset 1px 0 0 var(--line);
+}
+.split-v > .split-part.is-strip > .k-strip {
+  box-shadow: inset 0 1px 0 var(--line);
+}
+.split-part > .k-strip.is-need {
+  box-shadow: inset 2px 0 0 var(--need);
+}
+.split-h > .split-part.is-strip > .split {
+  flex: none;
+}
+.pane-head .pane-fold,
+.pane-head .pane-helpers {
+  flex: none;
+}
+.pane-helpers .k-st {
+  font-size: inherit;
+}
+/* A narrow header keeps the chip to its icon and numbers. */
+@container (max-width: 30rem) {
+  .pane-helpers-word {
+    display: none;
+  }
+}
+.pane-helper-name {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.pop-o .pane-helper-need {
+  color: var(--need);
+}
 
 .pane-box {
   flex: 1;

@@ -9,7 +9,7 @@ import {
   MachinePill, SectionLabel, SideAction, StatusTag, TaskRow, ThreadRow,
   Badge, Button, ButtonLink, Card, Checkbox, Chip, Count, Dialog, EmptyState, Field, IconButton, Input, Kbd, ListRow, Menu,
   MenuItem, MenuSeparator, Popover, Pressable, RadioCard, RingAvatar, RowStatus, Segmented, Select, SettingRow,
-  SettingsGroup, Skeleton, SwitchRow, Tabs, Tag, Textarea, Toast, Toggle, Tooltip, MenuButton,
+  SettingsGroup, Skeleton, SwitchRow, Tabs, Tag, Textarea, Toast, Toggle, Tooltip, MenuButton, MenuCheck, MenuLabel, PaneStrip,
   Disclosure, FieldRow, FormDialog, FormSection, NumberInput, ToggleField,
 } from "./index.ts";
 import tokens from "./tokens.css?raw";
@@ -210,15 +210,40 @@ function Components({ id }: { id: string }) {
             <div className="pop-h">Popover</div>
             <MenuItem loading>Loading</MenuItem>
           </Popover>
+          <Menu label="Helpers">
+            <MenuItem>Collapse all helpers</MenuItem>
+            <MenuSeparator />
+            <MenuLabel>Helpers</MenuLabel>
+            <MenuItem><StatusTag tone="need" icon={<Icon name="needCircle" />} />api-docs<span className="r">open</span></MenuItem>
+            <MenuSeparator />
+            <MenuCheck checked>Expand when it needs me</MenuCheck>
+            <MenuCheck checked={false}>Unchecked item</MenuCheck>
+          </Menu>
         </div>
         <Line label="menu button">
           <MenuButton label="New automation" variant="primary" content={<><Icon name="plus" />New automation</>}>
             {(close) => <MenuItem onClick={close}><Icon name="clock" />New schedule</MenuItem>}
           </MenuButton>
+          <MenuButton chip label="Helpers: 3, 1 needs you" content={<><Icon name="panelRight" /><b>Helpers 3</b><StatusTag tone="need">· 1 needs you</StatusTag></>}>
+            {(close) => <MenuItem onClick={close}>Collapse all helpers</MenuItem>}
+          </MenuButton>
         </Line>
         <Line label="tooltip (hover or focus)">
           <Tooltip text="Opens the palette"><Button>Hover me</Button></Tooltip>
         </Line>
+      </Section>
+      <Section title="Folded panes (#238)">
+        <div className="kit-strips">
+          <PaneStrip name="tests" state="Working" tone="work" icon={<Icon name="arc" className="k-spin" />} detail="cargo test usage" onExpand={noop} />
+          <PaneStrip name="api-docs" state="Needs you" tone="need" icon={<Icon name="needCircle" />} detail="Allow Edit docs/usage.md?" onExpand={noop} />
+          <PaneStrip name="chart-colours" state="Done" tone="done" icon={<Icon name="doneCircle" />} detail="All series pass 3:1 on both canvases." onExpand={noop} />
+          <PaneStrip name="lint" state="Failed" tone="bad" icon={<Icon name="failCircle" />} onExpand={noop} />
+        </div>
+        <div className="kit-strips is-flat">
+          <PaneStrip flat name="tests" state="Working" tone="work" icon={<Icon name="arc" className="k-spin" />} detail="cargo test usage" onExpand={noop} />
+          <PaneStrip flat name="api-docs" state="Needs you" tone="need" icon={<Icon name="needCircle" />} onExpand={noop} />
+          <PaneStrip flat name="chart-colours" state="Done" tone="done" icon={<Icon name="doneCircle" />} onExpand={noop} />
+        </div>
       </Section>
       <Section title="Dialog / sheet and toast">
         <div className="kit-stage">
@@ -456,4 +481,6 @@ body { margin: 0; }
 .kit-stage.is-form { height: 34rem; }
 .kit-stage .backdrop { position: absolute; padding-top: var(--s-6); }
 .kit-toasts { position: relative; height: 3rem; }
+.kit-strips { display: flex; gap: 1px; height: 13rem; border-radius: var(--r-lg); overflow: hidden; background: var(--canvas); }
+.kit-strips.is-flat { flex-direction: column; height: auto; }
 `;

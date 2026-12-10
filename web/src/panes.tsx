@@ -28,6 +28,9 @@ import { SplitButton } from "./split-button";
 import { TabClose } from "./tab-close";
 import { useThreadTitle } from "./thread-titles";
 import { PANE_DRAG, type Side, draggedPane, dragged, sideAt } from "./splits";
+import { everyLeaf, helpersOf, openWeights, ratioForShare, shownShare } from "./helper-panes";
+import { FoldButton, HelperStrip, HelpersChip } from "./helper-strip";
+import type { HelperFold } from "./use-helper-fold";
 import { PaneTerminal, type SizeInfo, type TermEvents, type Terminals } from "./terminal";
 
 export interface PaneHost {
@@ -45,7 +48,14 @@ export interface PaneHost {
   splitKeys?: string;
   /** Moves an open pane to one side of `target`; absent on older daemons. */
   move?: (pane: PaneId, target: PaneId, side: Side) => void;
+  /** Folds helper panes into strips (#238); absent on a phone. */
+  helpers?: HelperFold;
 }
+
+const NONE: ReadonlySet<PaneId> = new Set();
+
+/** How a folded pane lies: upright beside its neighbour, flat below it. */
+type Lie = "upright" | "flat";
 
 interface LayoutProps {
   node: Node;
@@ -55,12 +65,20 @@ interface LayoutProps {
   host: PaneHost;
   onFocus(pane: PaneId): void;
   onRatio(path: string, ratio: number): void;
+  /** Panes left out: settled threads not opened again in this window (#238). */
+  hidden?: ReadonlySet<PaneId>;
+  /** Inside a group of folded panes: each leaf is a strip lying this way. */
+  strip?: Lie;
+  /** The direction of the split the node sits in, for its collapse button. */
+  lie?: Lie;
 }
 
 export function Layout(props: LayoutProps) {
   const { node, path } = props;
   if ("Leaf" in node) {
     const meta = props.panes.get(node.Leaf);
+    const fold = props.host.helpers;
+    if (props.strip && meta && fold) return <HelperStrip meta={meta} flat={props.strip === "flat"} fold={fold} />;
     return (
       <PaneBox
         key={node.Leaf}
@@ -70,6 +88,8 @@ export function Layout(props: LayoutProps) {
         focused={props.focused === node.Leaf}
         host={props.host}
         onFocus={props.onFocus}
+        helpers={fold && meta?.agent ? helpersOf(node.Leaf, props.panes.values()) : undefined}
+        lie={props.lie}
       />
     );
   }
@@ -82,14 +102,36 @@ function SplitBox(props: LayoutProps & { node: Extract<Node, { Split: unknown }>
   const [drag, setDrag] = useState<number | null>(null);
   const shown = drag ?? ratio;
   const row = split === "Horizontal";
+  const lie: Lie = row ? "upright" : "flat";
 
   // The daemon's answer replaces the local ratio.
   useEffect(() => setDrag(null), [ratio]);
 
+  // A side whose panes are all closed gives its room to the other. The tree
+  // keeps its shape, so the other side's panes stay mounted and every split
+  // keeps its path for the ratios.
+  const hidden = props.hidden ?? NONE;
+  const folded = props.host.helpers?.folded ?? NONE;
+  const gone = (n: Node) => everyLeaf(n, (p) => hidden.has(p));
+  const strip = (n: Node) => props.host.helpers !== undefined && everyLeaf(n, (p) => hidden.has(p) || folded.has(p));
+  const [goneA, goneB] = [gone(a), gone(b)];
+  // Inside a folded group every side is a strip; otherwise a folded side is
+  // a strip of its own width and the other takes the rest.
+  const [foldA, foldB] = props.strip ? [true, true] : [strip(a), strip(b)];
+  const free = !goneA && !goneB && !foldA && !foldB;
+  const along = !props.strip || props.strip === lie;
+  const part = (isGone: boolean, isFold: boolean) =>
+    isGone ? "split-part is-gone" : free ? "split-part" : isFold && along ? "split-part is-strip" : "split-part is-shared";
+  const stripOf = (isFold: boolean) => props.strip ?? (isFold ? lie : undefined);
+  // With panes folded or closed on a side, the ratio is shared out by the
+  // panes still open; a drag maps back to the ratio the daemon keeps.
+  const weights = openWeights(a, b, hidden, folded);
+  const share = shownShare(shown, weights);
+
   function ratioAt(event: ReactPointerEvent) {
     const rect = box.current!.getBoundingClientRect();
     const at = row ? (event.clientX - rect.left) / rect.width : (event.clientY - rect.top) / rect.height;
-    return Math.min(0.9, Math.max(0.1, at));
+    return Math.min(0.9, Math.max(0.1, ratioForShare(at, weights)));
   }
 
   function down(event: ReactPointerEvent<HTMLDivElement>) {
@@ -125,27 +167,29 @@ function SplitBox(props: LayoutProps & { node: Extract<Node, { Split: unknown }>
   }
 
   return (
-    <div ref={box} className={`split ${row ? "split-h" : "split-v"}${drag !== null ? " dragging" : ""}`}>
-      <div className="split-part" style={{ flexGrow: shown }}>
-        <Layout {...props} node={a} path={props.path + "a"} />
+    <div ref={box} className={`split ${row ? "split-h" : "split-v"}${props.strip ? " split-folded" : ""}${drag !== null ? " dragging" : ""}`}>
+      <div className={part(goneA, foldA)} style={free ? { flexGrow: share } : undefined}>
+        {!goneA && <Layout {...props} node={a} path={props.path + "a"} strip={stripOf(foldA)} lie={lie} />}
       </div>
-      <div
-        className="divider"
-        role="separator"
-        aria-orientation={row ? "vertical" : "horizontal"}
-        aria-valuenow={Math.round(shown * 100)}
-        aria-valuemin={10}
-        aria-valuemax={90}
-        aria-label="Resize split"
-        tabIndex={0}
-        onPointerDown={down}
-        onPointerMove={move}
-        onPointerUp={up}
-        onPointerCancel={() => setDrag(null)}
-        onKeyDown={key}
-      />
-      <div className="split-part" style={{ flexGrow: 1 - shown }}>
-        <Layout {...props} node={b} path={props.path + "b"} />
+      {free && (
+        <div
+          className="divider"
+          role="separator"
+          aria-orientation={row ? "vertical" : "horizontal"}
+          aria-valuenow={Math.round(shown * 100)}
+          aria-valuemin={10}
+          aria-valuemax={90}
+          aria-label="Resize split"
+          tabIndex={0}
+          onPointerDown={down}
+          onPointerMove={move}
+          onPointerUp={up}
+          onPointerCancel={() => setDrag(null)}
+          onKeyDown={key}
+        />
+      )}
+      <div className={part(goneB, foldB)} style={free ? { flexGrow: 1 - share } : undefined}>
+        {!goneB && <Layout {...props} node={b} path={props.path + "b"} strip={stripOf(foldB)} lie={lie} />}
       </div>
     </div>
   );
@@ -162,6 +206,10 @@ interface PaneBoxProps {
   /** The agent threads in the pane's folder, itself included (`workspaceThreads`):
    * its head shows each as a tab. */
   threads?: PaneMeta[];
+  /** The helper panes this thread started: its head offers to fold them. */
+  helpers?: PaneMeta[];
+  /** The split it sits in, if any: a helper there can fold that way. */
+  lie?: Lie;
 }
 
 /** One tab per agent thread in the folder: the pane's own, then a press
@@ -253,7 +301,7 @@ export function PaneThreadMenu({ meta, host, onSplit }: { meta: PaneMeta; host: 
   );
 }
 
-export function PaneBox({ pane, meta, focused, host, onFocus, bare, threads }: PaneBoxProps) {
+export function PaneBox({ pane, meta, focused, host, onFocus, bare, threads, helpers, lie }: PaneBoxProps) {
   const state: Activity = meta ? activity(meta) : "idle";
   const showsBypass = useShowsBypass(meta?.agent);
   const box = useRef<HTMLDivElement>(null);
@@ -313,6 +361,9 @@ export function PaneBox({ pane, meta, focused, host, onFocus, bare, threads }: P
     </Button>
   );
   const menu = meta && <PaneThreadMenu meta={meta} host={host} onSplit={split || undefined} />;
+  const fold = host.helpers;
+  const helperChip = fold && helpers && helpers.length > 0 && <HelpersChip helpers={helpers} fold={fold} />;
+  const foldButton = fold && meta?.agent && meta.parent !== null && lie && <FoldButton meta={meta} flat={lie === "flat"} fold={fold} />;
   const others = bare && meta ? (threads ?? []).filter((t) => t.id !== pane) : [];
   return (
     <div
@@ -358,7 +409,9 @@ export function PaneBox({ pane, meta, focused, host, onFocus, bare, threads }: P
             </span>
           )}
           {settle}
+          {helperChip}
           {split && <SplitButton live={host.agents.live} keys={host.splitKeys} onSplit={split} />}
+          {foldButton}
           {menu}
         </div>
       )}
