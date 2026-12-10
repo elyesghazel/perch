@@ -3,6 +3,8 @@
 
 import { type KeyboardEvent, type PointerEvent, type RefObject, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { ProviderMark } from "./icons";
+import { desktopUsageHistory } from "./environments";
+import { type Choice, type Shared, choices, envNotes, sameChoice, sharedHistory, viewOf, withSlice } from "./usage-envs";
 import type { Request, ReplyResult, UsageHistory } from "./protocol";
 import {
   type Bar,
@@ -31,6 +33,8 @@ import { Pressable, cx } from "./ui";
 
 /** How often the page reads again while a scan runs. */
 const POLL_MS = 4000;
+/** How often the shell is handed the history again, to hear which environments answer. */
+const SHARE_EVERY_MS = 30_000;
 /** Offsets are sent from this far back: older records use the first one. */
 const OFFSET_YEARS = 6;
 const PLOT_H = 128;
@@ -46,7 +50,7 @@ interface Loaded {
 
 /** Read the history, ask once for a scan, and read again while one runs. A
  * view-only device is refused the scan and only reads. */
-function useHistory(request: Ask, live: boolean, supported: boolean): Loaded {
+function useHistory(request: Ask, live: boolean, supported: boolean, sessions: boolean): Loaded {
   const [loaded, setLoaded] = useState<Loaded>({ history: null, error: null, scanning: false });
   const asked = useRef(false);
   useEffect(() => {
@@ -56,7 +60,7 @@ function useHistory(request: Ask, live: boolean, supported: boolean): Loaded {
     const read = async () => {
       const now = Date.now();
       const from = now - OFFSET_YEARS * 365 * 86_400_000;
-      const reply = await request({ op: "usage_history", offsets: utcOffsets(from, now + 2 * 86_400_000) });
+      const reply = await request({ op: "usage_history", offsets: utcOffsets(from, now + 2 * 86_400_000), ...(sessions ? { sessions: true } : {}) });
       if (gone) return false;
       const value = "Err" in reply ? null : (reply.Ok as UsageHistory | { ok: false; error?: string });
       if (!value || !value.ok) {
@@ -89,7 +93,7 @@ function useHistory(request: Ask, live: boolean, supported: boolean): Loaded {
       gone = true;
       window.clearTimeout(timer);
     };
-  }, [request, live, supported]);
+  }, [request, live, supported, sessions]);
   return loaded;
 }
 
@@ -115,8 +119,62 @@ export interface UsagePageProps {
   supported: boolean;
 }
 
+/** In the desktop app: hands the shell this environment's history and keeps
+ * what it makes of every environment's (#226). Null in a browser, under an
+ * older app, and until the first answer. */
+function useSharedHistory(history: UsageHistory | null): Shared | null {
+  const share = useRef(desktopUsageHistory());
+  const [shared, setShared] = useState<Shared | null>(null);
+  // The history changes with every poll of a scan: it is handed over when its
+  // size or its scan changes, and every so often to hear who answers.
+  const key = history ? `${history.rows.length} ${history.sessions?.length ?? 0} ${history.since_ms} ${history.scan.finished_ms}` : "";
+  const latest = useRef(history);
+  latest.current = history;
+  useEffect(() => {
+    const send = share.current;
+    if (!send || !latest.current) return;
+    let stop = false;
+    let timer = 0;
+    const ask = async () => {
+      const h = latest.current;
+      if (!h) return;
+      let next: Shared | null = null;
+      try {
+        next = sharedHistory(
+          await send({ rows: h.rows, accounts: h.accounts, sessions: h.sessions ?? [], sessions_known: h.sessions_known === true, since: h.since }),
+        );
+      } catch {
+        // An older app, or this window is being replaced: asked again at the
+        // next change of the history.
+      }
+      if (stop) return;
+      setShared(next);
+      if (next) timer = window.setTimeout(() => void ask(), SHARE_EVERY_MS);
+    };
+    void ask();
+    return () => {
+      stop = true;
+      window.clearTimeout(timer);
+    };
+  }, [key]);
+  return shared;
+}
+
+const clock = (unixSeconds: number) =>
+  unixSeconds > 0 ? new Date(unixSeconds * 1000).toLocaleString([], { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" }) : "an unknown time";
+
 export function UsagePage({ request, live, supported }: UsagePageProps) {
-  const { history, error, scanning } = useHistory(request, live, supported);
+  const desktop = useRef(desktopUsageHistory() !== null);
+  const { history: own, error, scanning } = useHistory(request, live, supported, desktop.current);
+  const shared = useSharedHistory(own);
+  const [picked, setPicked] = useState<Choice | null>(null);
+  const options = choices(shared);
+  // Until another is picked, this environment alone, as without the app.
+  const here = shared?.envs.find((e) => e.here);
+  const choice: Choice | null = picked ?? (here ? { env: here.name } : null);
+  const ownOnly = !shared || options.length === 0 || (choice !== null && "env" in choice && choice.env === here?.name);
+  const history = own && shared && choice && !ownOnly ? withSlice(own, viewOf(shared, choice)) : own;
+  const notes = shared && choice && options.length > 0 ? envNotes(shared, choice, clock) : [];
   const [period, setPeriod] = useState<Period>("30d");
   const [chosen, setChosen] = useState<string | null>(null);
   const [hover, setHover] = useState<number | null>(null);
@@ -142,6 +200,30 @@ export function UsagePage({ request, live, supported }: UsagePageProps) {
       </nav>
     </header>
   );
+  const envs = options.length > 0 && choice && (
+    <>
+      <nav className="uh-envs" aria-label="Environment">
+        {options.map((o) => (
+          <Pressable
+            key={"all" in o ? "all:" : `env:${o.env}`}
+            className="uh-period"
+            aria-pressed={sameChoice(o, choice)}
+            onClick={() => {
+              setPicked(o);
+              setHover(null);
+            }}
+          >
+            {"all" in o ? "All environments" : o.env}
+          </Pressable>
+        ))}
+      </nav>
+      {notes.map((n) => (
+        <p key={n} className="uh-envnote" role="status">
+          {n}
+        </p>
+      ))}
+    </>
+  );
 
   let quiet: string | null = null;
   if (!supported) quiet = "This perch daemon keeps no usage history. Update it to see one.";
@@ -153,6 +235,7 @@ export function UsagePage({ request, live, supported }: UsagePageProps) {
     <div className="uh-page">
       <div className="uh">
         {head}
+        {envs}
         {quiet || !history ? (
           <p className="uh-quiet" role="status">
             {quiet}

@@ -9,6 +9,7 @@ fn main() {
             "environments",
             "switch_environment",
             "share_usage",
+            "share_usage_history",
         ]));
     tauri_build::try_build(attributes).expect("perch-desktop: build script");
 }

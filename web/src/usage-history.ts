@@ -124,11 +124,13 @@ export function accountViews(history: Pick<UsageHistory, "rows" | "accounts">): 
     const nth = seen.get(a.provider) ?? 0;
     seen.set(a.provider, nth + 1);
     const several = used.filter((b) => b.provider === a.provider).length > 1;
+    // Added up across environments, an account is told apart by where it is.
+    const where = a.env ?? "";
     return {
       id: a.id,
       provider: a.provider,
       name: BRAND[a.provider] ?? a.provider,
-      suffix: several ? suffixOf(a) : "",
+      suffix: several ? [where, suffixOf(a)].filter(Boolean).join(" ") : "",
       shade: SHADES[a.provider]?.[nth] ?? OTHER,
       lifetime: lifetime.get(a.id) ?? 0,
     };

@@ -102,7 +102,7 @@ pub struct Groups {
 }
 
 impl Groups {
-    fn of(&mut self, key: String) -> String {
+    pub fn of(&mut self, key: String) -> String {
         if self.ids.len() >= MAX_GROUPS && !self.ids.contains_key(&key) {
             self.ids.clear();
         }

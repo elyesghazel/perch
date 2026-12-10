@@ -27,7 +27,7 @@ use tauri::{AppHandle, Manager, Url, WebviewUrl, WebviewWindow, WebviewWindowBui
 
 use crate::protocol_version::PROTOCOL_VERSION;
 use crate::target::{self, BrowserLimit, Catalog, Target};
-use crate::{health, local, notify, setup, tray, update, usage};
+use crate::{health, local, notify, setup, tray, update, usage, usage_history};
 
 /// The scheme of the app's own pages.
 pub const SCHEME: &str = "perch-shell";
@@ -136,6 +136,10 @@ struct State {
     usage: BTreeMap<usize, Vec<usage::Row>>,
     /// The opaque numbers pages get for logins, this run only.
     groups: usage::Groups,
+    /// Each environment's token history and when it was reported (Unix
+    /// seconds), this run only (#226).
+    history: BTreeMap<usize, (usage_history::Report, u64)>,
+    history_groups: usage::Groups,
 }
 
 /// Who asked for a switch.
@@ -279,6 +283,38 @@ impl Shell {
             here: self.targets[at].name.clone(),
             others,
         }
+    }
+
+    /// Keep the token history the page of environment `at` reports at `wall`
+    /// and give it every environment's, named with whether it answers now.
+    fn swap_history(
+        &self,
+        at: usize,
+        report: usage_history::Report,
+        now: Instant,
+        wall: u64,
+    ) -> usage_history::Shared {
+        let view = self.view(now);
+        let mut guard = self.state();
+        let state = &mut *guard;
+        state.history.insert(at, (report, wall));
+        let envs: Vec<usage_history::Env> = view
+            .list
+            .iter()
+            .enumerate()
+            .filter(|(_, e)| e.state != "invalid")
+            .map(|(i, e)| usage_history::Env {
+                at: i,
+                name: &e.name,
+                state: match e.state {
+                    "online" | "offline" => e.state,
+                    _ => "unknown",
+                },
+                here: i == at,
+                report: state.history.get(&i),
+            })
+            .collect();
+        usage_history::share(&envs, &mut state.history_groups)
     }
 
     /// The names for the tray, and which one is shown.
@@ -1071,7 +1107,8 @@ pub fn grant(app: &AppHandle, targets: &[Target]) -> Result<()> {
         .window(format!("{WINDOW}*"))
         .permission("allow-environments")
         .permission("allow-switch-environment")
-        .permission("allow-share-usage");
+        .permission("allow-share-usage")
+        .permission("allow-share-usage-history");
     let mut any = false;
     for url in targets.iter().filter_map(|t| t.url.as_ref().ok()) {
         if let Some(pattern) = tray::origin_pattern(url) {
@@ -1127,6 +1164,20 @@ pub fn share_usage(
     Ok(app
         .state::<Shell>()
         .swap_usage(at, rows, Instant::now(), unix_now()))
+}
+
+/// The page's token history in, every environment's out (see `usage_history`).
+#[tauri::command]
+pub fn share_usage_history(
+    app: AppHandle,
+    window: tauri::Window,
+    report: usage_history::Report,
+) -> Result<usage_history::Shared, String> {
+    let at = shown_daemon(&app, window.label()).ok_or("not the window on screen")?;
+    let report = usage_history::checked(report)?;
+    Ok(app
+        .state::<Shell>()
+        .swap_history(at, report, Instant::now(), unix_now()))
 }
 
 fn page_may_switch(last: &mut Option<Instant>, now: Instant) -> bool {
@@ -1489,6 +1540,65 @@ mod tests {
                 .others
                 .iter()
                 .all(|o| o.name == "vps")
+        );
+    }
+
+    #[test]
+    fn an_offline_environment_is_named_in_the_token_history() {
+        let shell = Shell::new(
+            vec![
+                target("pc", "http://127.0.0.1:7001"),
+                target("vps", "https://vps.example.net"),
+                target("spare", "https://spare.example.net"),
+                target("broken", "not a url"),
+            ],
+            PathBuf::new(),
+        );
+        let report = |account: &str, input: u64| -> usage_history::Report {
+            serde_json::from_value(serde_json::json!({
+                "rows": [{"day": "2026-12-01", "account": account, "model": "m",
+                          "tier": "standard", "input": input}],
+                "accounts": [{"id": account, "provider": "claude", "label": "claude"}],
+                "sessions_known": true,
+            }))
+            .unwrap()
+        };
+        let (now, wall) = (Instant::now(), 1_900_000_000);
+        shell.swap_history(1, report("0000000000000bbb", 50), now, wall - 500);
+        shell.state().health.entry(1).or_default().online = Some(false);
+        let shared = shell.swap_history(0, report("0000000000000aaa", 100), now, wall);
+        let notes = serde_json::to_value(&shared.envs).unwrap();
+        let names: Vec<_> = notes
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|n| n["name"].as_str().unwrap())
+            .collect();
+        assert_eq!(
+            names,
+            ["pc", "vps", "spare"],
+            "an invalid entry can't be opened"
+        );
+        assert_eq!(notes[0]["here"], true);
+        assert_eq!(
+            (notes[1]["state"].as_str(), notes[1]["loaded"].as_bool()),
+            (Some("offline"), Some(true))
+        );
+        assert_eq!(notes[1]["reported_at"], wall - 500);
+        assert_eq!(notes[2]["loaded"], false);
+        let all = serde_json::to_value(&shared).unwrap();
+        let total: u64 = all["all"]["rows"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|r| r["input"].as_u64().unwrap())
+            .sum();
+        assert_eq!(total, 150, "the offline environment still counts");
+        // A page of one environment gets no other real account id.
+        let text = serde_json::to_string(&shared).unwrap();
+        assert!(
+            !text.contains("0000000000000aaa") && !text.contains("0000000000000bbb"),
+            "{text}"
         );
     }
 

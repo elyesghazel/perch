@@ -565,7 +565,7 @@ export type Request =
   | { op: "profile_delete"; handle: string; rev: string }
   | { op: "room_say"; thread: PaneId; handles: string[]; text: string }
   /** Token history (#220); any client may read it. */
-  | { op: "usage_history"; offsets?: UtcOffset[]; since?: number }
+  | { op: "usage_history"; offsets?: UtcOffset[]; since?: number; sessions?: boolean }
   /** Read new log lines now (#220); full scope, outside panes. */
   | { op: "usage_scan" };
 
@@ -601,6 +601,8 @@ export interface UsageHistoryAccount {
   label: string;
   /** Used by the current config; false for a folder no preset uses any more. */
   configured: boolean;
+  /** The environment it belongs to: only on accounts of several environments added up (#226). */
+  env?: string;
 }
 
 /** The reply to `usage_history`. */
@@ -622,6 +624,10 @@ export interface UsageHistory {
   prices: { checked: string; sources: string[] };
   models: { provider: "claude" | "codex"; model: string; priced: boolean }[];
   unpriced_models: string[];
+  /** The same counts split by session, when asked for with `sessions` (#226). */
+  sessions?: (UsageHistoryRow & { session: string })[];
+  /** The daemon sent `sessions`; false from an older one. */
+  sessions_known?: boolean;
 }
 
 /** The reply to `usage_scan`. */

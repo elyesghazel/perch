@@ -23,6 +23,7 @@ mod target;
 mod tray;
 mod update;
 mod usage;
+mod usage_history;
 
 fn main() {
     let args: Vec<String> = std::env::args().skip(1).collect();
@@ -63,7 +64,8 @@ fn main() {
             tray::tray_update,
             shell::environments,
             shell::switch_environment,
-            shell::share_usage
+            shell::share_usage,
+            shell::share_usage_history
         ])
         .setup(move |app| {
             let has_tray = tray::create(app.handle())
