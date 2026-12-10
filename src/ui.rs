@@ -1046,45 +1046,61 @@ fn draw_status(f: &mut Frame, app: &App, area: Rect) {
         ));
     }
     if app.prefix_armed {
-        left.push(Span::styled(
-            "   o agent · c new · | split · x close · m mode · i inbox · ? keys",
-            muted,
+        left.push(Span::raw("  "));
+        left.extend(key_spans(
+            pal,
+            &[
+                ("o", "agent"),
+                ("c", "new"),
+                ("|", "split"),
+                ("x", "close"),
+                ("m", "mode"),
+                ("i", "inbox"),
+                ("?", "keys"),
+            ],
         ));
     } else if let Some((msg, _, err)) = &app.flash {
         left.push(Span::styled(
-            format!("   {}", chat_clean(msg)),
+            format!("  {}", chat_clean(msg)),
             Style::default().fg(if *err { pal.error } else { pal.done }),
         ));
     }
+    // Only what is there: "1 needs you  2 running  3 done", like the web's
+    // status bar, and the clock.
     let (working, need, done) = app.tallies();
-    let mut right = vec![
-        Span::styled(
-            format!("{} ", if working > 0 { spinner(app) } else { "○" }),
-            Style::default().fg(pal.working),
-        ),
-        Span::styled(format!("{working}  "), Style::default().fg(pal.text2)),
-        Span::styled(
-            "● ",
-            Style::default().fg(if need > 0 { ring_color(app) } else { pal.muted }),
-        ),
-        Span::styled(
-            format!("{need} need you  "),
-            if need > 0 {
-                Style::default()
-                    .fg(pal.attention)
-                    .add_modifier(Modifier::BOLD)
-            } else {
-                Style::default().fg(pal.text2)
-            },
-        ),
-        Span::styled("✓ ", Style::default().fg(pal.done)),
-        Span::styled(format!("{done}  "), Style::default().fg(pal.text2)),
-    ];
+    let mut right = vec![];
     if need > 0 {
+        right.push(Span::styled("● ", Style::default().fg(ring_color(app))));
         right.push(Span::styled(
-            format!("{} u jump  ", describe(&app.cfg.prefix)),
+            format!("{need} need{} you", if need == 1 { "s" } else { "" }),
+            Style::default()
+                .fg(pal.attention)
+                .add_modifier(Modifier::BOLD),
+        ));
+        right.push(Span::styled(
+            format!("  {} u jump", describe(&app.cfg.prefix)),
             muted,
         ));
+        right.push(Span::raw("   "));
+    }
+    if working > 0 {
+        right.push(Span::styled(
+            format!("{} ", spinner(app)),
+            Style::default().fg(pal.working),
+        ));
+        right.push(Span::styled(
+            format!("{working} running"),
+            Style::default().fg(pal.text2),
+        ));
+        right.push(Span::raw("   "));
+    }
+    if done > 0 {
+        right.push(Span::styled("✓ ", Style::default().fg(pal.done)));
+        right.push(Span::styled(
+            format!("{done} done"),
+            Style::default().fg(pal.text2),
+        ));
+        right.push(Span::raw("   "));
     }
     right.push(Span::styled(
         format!("{} ", app.clock.clone().unwrap_or_else(clock)),
@@ -1100,10 +1116,13 @@ fn draw_status(f: &mut Frame, app: &App, area: Rect) {
         } else {
             "C-k".to_string()
         };
-        let hint = Span::styled(format!("   {palette} palette  {pre} ? keys"), muted);
+        let keys = format!("{pre} ?");
+        let mut hint = vec![Span::raw("  ")];
+        hint.extend(key_spans(pal, &[(&palette, "palette"), (&keys, "keys")]));
         let used: usize = left.iter().chain(&right).map(Span::width).sum();
-        if used + hint.width() + 2 <= area.width as usize {
-            left.push(hint);
+        let hint_w: usize = hint.iter().map(Span::width).sum();
+        if used + hint_w + 2 <= area.width as usize {
+            left.extend(hint);
         }
     }
     f.render_widget(Paragraph::new(Line::from(left)).style(bg), area);
