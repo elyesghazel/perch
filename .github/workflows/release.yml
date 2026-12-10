@@ -92,16 +92,14 @@ jobs:
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
         with:
           node-version: 22
-      # WiX wants a numeric version, so 0.3.0-rc.5 is packed as 0.3.0.5 (a
-      # release without a pre-release part gets 0.3.0.0). The MSI is a client:
-      # the daemon runs elsewhere.
+      # WiX wants a numeric 3-field version that grows with every release; the
+      # script maps 0.3.0-rc.5 to 0.3.5 and 0.3.0 to 0.3.99 (see its header).
       - name: Build MSI
         shell: bash
         run: |
+          bash ../.github/scripts/msi-version.sh --self-test
           v=$(sed -n 's/^version = "\(.*\)"/\1/p' Cargo.toml | head -1)
-          core=${v%%-*}
-          pre=$(printf %s "${v#"$core"}" | grep -o '[0-9]*$' || true)
-          msi=$core.${pre:-0}
+          msi=$(bash ../.github/scripts/msi-version.sh "$v")
           npx --yes @tauri-apps/cli@2.13.0 build --bundles msi --ci \
             --config "{\"bundle\":{\"windows\":{\"wix\":{\"version\":\"$msi\"}}}}"
           mkdir ../msi
