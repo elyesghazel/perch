@@ -225,7 +225,7 @@ impl Session {
         for var in crate::compat::env_names("PARENT") {
             cmd.env_remove(var);
         }
-        for (k, v) in spec.env {
+        for (k, v) in &spec.env {
             cmd.env(k, v);
         }
         // Set last, so neither an inherited value nor a preset's env can pick it.
@@ -237,7 +237,23 @@ impl Session {
 
         // A session leader: the orphan reaper must leave it to `reap`.
         let child = super::reaper::own(|| pair.slave.spawn_command(cmd), |c| c.process_id())
-            .with_context(|| format!("starting {:?}", spec.command))?;
+            .with_context(|| {
+                // portable-pty resolves the path itself and can return an
+                // untyped error when it cannot find the executable.
+                if let Some(program) = spec.command.first()
+                    && let Some(provider @ ("claude" | "codex")) = Path::new(program)
+                        .file_name()
+                        .and_then(|name| name.to_str())
+                {
+                    let hint = super::agent_cli::help(provider, |key| {
+                        spec.env.iter().rev().find_map(|(name, value)| {
+                            (name == key).then_some(std::ffi::OsStr::new(value))
+                        })
+                    });
+                    return format!("starting {program:?}. {hint}");
+                }
+                format!("starting {:?}", spec.command)
+            })?;
         drop(pair.slave);
         let mut reader = pair.master.try_clone_reader()?;
         let writer = pair.master.take_writer()?;

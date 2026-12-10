@@ -10,7 +10,8 @@
 //! control characters never reach a terminal, and clients render them as text.
 
 use std::collections::VecDeque;
-use std::io::{BufRead, BufReader, Read, Write};
+use std::ffi::OsStr;
+use std::io::{BufRead, BufReader, ErrorKind, Read, Write};
 use std::os::unix::process::CommandExt;
 use std::path::PathBuf;
 use std::process::{Child, Command, Stdio};
@@ -813,8 +814,20 @@ impl AgentPane {
             command.env(key, value);
         }
         // Its own session: the orphan reaper must leave it to `reap`.
-        let mut child = super::reaper::own(|| command.spawn(), |c| Some(c.id()))
-            .map_err(|e| format!("starting {}: {e}", argv[0]))?;
+        let mut child =
+            super::reaper::own(|| command.spawn(), |c| Some(c.id())).map_err(|error| {
+                let mut message = format!("starting {:?}: {error}", argv[0]);
+                if error.kind() == ErrorKind::NotFound {
+                    let hint = super::agent_cli::help(&self.spec.provider, |key| {
+                        command
+                            .get_envs()
+                            .find(|(name, _)| *name == OsStr::new(key))
+                            .and_then(|(_, value)| value)
+                    });
+                    message.push_str(&format!(". {hint}"));
+                }
+                message
+            })?;
         self.generation += 1;
         let generation = self.generation;
         self.carried = meters::Carried::at_start(&self.meters, self.session_id.is_some());

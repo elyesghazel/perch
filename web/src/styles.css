@@ -6187,6 +6187,10 @@ input[type="radio"] {
   text-overflow: ellipsis;
   white-space: nowrap;
 }
+.wzd-row .wzd-cli-help {
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
 .wzd-ok {
   color: var(--ok, var(--text-2));
   font-size: var(--fs-s);
@@ -6522,6 +6526,9 @@ input[type="radio"] {
   gap: 0.375rem;
   font-size: var(--fs-s);
   color: var(--text-2);
+}
+.prov-help {
+  overflow-wrap: anywhere;
 }
 .prov-more summary {
   cursor: pointer;

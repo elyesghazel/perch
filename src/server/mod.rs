@@ -2,6 +2,7 @@
 
 mod agent;
 pub(crate) use agent::{suggestion_label, summary};
+mod agent_cli;
 mod agent_panes;
 mod agents;
 mod appearance;
