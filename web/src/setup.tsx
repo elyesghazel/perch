@@ -3,7 +3,7 @@
 // it decides and says why it refuses. Signing in happens in a terminal pane
 // running the provider's own CLI, so perch never sees a token.
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 
 import { DictationInstall } from "./dictate-install";
 import type {
@@ -692,6 +692,13 @@ export function SetupWizard({
     onClose();
   };
   const finish = close;
+  // Focus inside the dialog from the start, so Esc reaches its key handler (#282).
+  const body = useRef<HTMLDivElement>(null);
+  // After the dialog has noted what had focus before, so that is given back.
+  useEffect(() => {
+    const frame = requestAnimationFrame(() => body.current?.focus({ preventScroll: true }));
+    return () => cancelAnimationFrame(frame);
+  }, []);
   const signIn = async (target: Target) => {
     setSignInError(await onSignIn(target));
   };
@@ -699,6 +706,8 @@ export function SetupWizard({
     <Dialog label="Set up perch" onClose={close} className="settings wizard">
       <div
         className="wzd"
+        ref={body}
+        tabIndex={-1}
         onKeyDown={(event) => {
           if (event.key === "Escape") close();
         }}

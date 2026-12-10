@@ -13,6 +13,7 @@ import { useHelperFold } from "./use-helper-fold";
 import { ThreadTitles, useTitleOf } from "./thread-titles";
 import { searchHitTitle } from "./thread-title";
 import { type CSSProperties, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { titleProblem } from "./title-limit";
 import { type AgentHost, AgentLogs, PermissionAnswer, QuestionAnswer, showsAllInput, visible } from "./agent";
 import { Connection, type Status } from "./connection";
 import { ComposerDrafts } from "./composer-drafts";
@@ -2279,13 +2280,13 @@ function Session({ name, openHome, systemLight, onRetry, onPaired }: SessionProp
             await contextCommand({ op: "agent_rename", pane: pane.id, agent: pane.agent!.id, title: contextTitle });
           });
         }}>
-          <Field label="Thread title">
-            <Input autoFocus required maxLength={256} value={contextTitle}
+          <Field label="Thread title" hint={titleProblem(contextTitle) || undefined}>
+            <Input autoFocus required value={contextTitle} aria-invalid={titleProblem(contextTitle) ? true : undefined}
               onChange={(event) => setContextTitle(event.target.value)} />
           </Field>
           <div className="dialog-actions">
             <Button variant="quiet" disabled={contextBusy} onClick={() => setContextDialog(null)}>Cancel</Button>
-            <Button type="submit" variant="primary" disabled={!live || contextBusy || !contextTitle.trim()}>Rename</Button>
+            <Button type="submit" variant="primary" disabled={!live || contextBusy || !contextTitle.trim() || !!titleProblem(contextTitle)}>Rename</Button>
           </div>
         </form>
       )}

@@ -5116,6 +5116,9 @@ button.search-hit:hover {
 .settings.wizard > div {
   padding: 0;
 }
+.wzd:focus {
+  outline: none;
+}
 .wzd {
   display: grid;
   grid-template-columns: 12.5rem minmax(0, 1fr);

@@ -45,6 +45,48 @@ pub(super) struct Rebuilt {
     pub notes: Vec<Value>,
 }
 
+/// A thread title: 1 to 256 UTF-8 bytes, no control characters.
+fn valid_title(title: &str) -> bool {
+    !title.is_empty()
+        && title.len() <= 256
+        && !title.chars().any(|c| c.is_control() || is_format_char(c))
+}
+
+/// Invisible format characters (Unicode category Cf) that reorder or hide
+/// text, such as the bidi overrides. The joiners that emoji need stay allowed.
+fn is_format_char(c: char) -> bool {
+    matches!(c,
+        '\u{AD}' | '\u{61C}' | '\u{180E}' | '\u{200B}' | '\u{200E}' | '\u{200F}'
+        | '\u{202A}'..='\u{202E}' | '\u{2060}'..='\u{2064}'
+        | '\u{2066}'..='\u{206F}' | '\u{FEFF}')
+}
+
+/// Drop notices that the thread already ends with: a daemon restart adds its
+/// notes only when the last events of the thread are not those same notes.
+fn coalesce_restart_events(events: Vec<Value>, tail: &[(u64, Arc<str>)]) -> Vec<Value> {
+    let is_note = |event: &Value| matches!(event["kind"].as_str(), Some("notice" | "mode"));
+    let key = |event: &Value| {
+        (
+            event["kind"].clone(),
+            event["level"].clone(),
+            event["text"].clone(),
+            event["from"].clone(),
+            event["to"].clone(),
+        )
+    };
+    let mut trailing = Vec::new();
+    for (_, json) in tail.iter().rev() {
+        match serde_json::from_str::<Value>(json) {
+            Ok(event) if is_note(&event) => trailing.push(key(&event)),
+            _ => break,
+        }
+    }
+    events
+        .into_iter()
+        .filter(|event| !is_note(event) || !trailing.contains(&key(event)))
+        .collect()
+}
+
 fn pending_attention(pending: &agent::Pending) -> String {
     let meta = &pending.meta;
     if !meta.questions.is_empty() {
@@ -344,8 +386,11 @@ impl Server {
         title: &str,
     ) -> Result<(), String> {
         let title = title.trim();
-        if title.is_empty() || title.len() > 256 || title.chars().any(char::is_control) {
-            return Err("use a title between 1 and 256 bytes without control characters".into());
+        if !valid_title(title) {
+            return Err(
+                "use a title of 1 to 256 bytes (not characters: an emoji takes 4) without control or direction characters"
+                    .into(),
+            );
         }
         let agent = self.agent_mut(pane)?;
         if agent.id != expected {
@@ -846,6 +891,7 @@ impl Server {
             .map(|r| json!({"kind": "decision", "request_id": r, "behavior": "lost"}))
             .collect();
         let resumable = stored.session_id.is_some();
+        let stored_id = stored.id.clone();
         let rebuilt = self.rebuild_agent(stored, (rows, cols))?;
         let id = rebuilt.pane;
         let area = ratatui::layout::Rect::new(0, 0, cols + 2, rows + 2);
@@ -883,7 +929,16 @@ impl Server {
         let mut events = lost;
         events.push(json!({"kind": "notice", "level": "warn", "text": text}));
         events.extend(rebuilt.notes);
-        self.agent_emit(id, events);
+        // Restarts must not stack the same notices again (#283).
+        let trailing = self
+            .store
+            .as_mut()
+            .map(|s| s.tail(&stored_id, 8))
+            .unwrap_or_default();
+        let events = coalesce_restart_events(events, &trailing);
+        if !events.is_empty() {
+            self.agent_emit(id, events);
+        }
         if archived {
             return Ok(());
         }
@@ -4478,5 +4533,73 @@ pub(super) mod tests {
                 .contains("\"turn/interrupt\"")
         });
         assert_eq!(codex_request(&h, "turn/interrupt")[0]["turnId"], "turn_1");
+    }
+
+    #[test]
+    fn titles_are_limited_in_bytes_not_characters() {
+        assert!(valid_title(&"a".repeat(256)));
+        assert!(valid_title(&"あ".repeat(85)));
+        assert!(!valid_title(&"あ".repeat(90)));
+        assert!(!valid_title(&"😀".repeat(70)));
+        assert!(!valid_title(""));
+        assert!(!valid_title("a\u{7}b"));
+        assert!(!valid_title("abc\u{202E}def"));
+        assert!(!valid_title("a\u{200B}b"));
+        assert!(valid_title("\u{1F468}\u{200D}\u{1F469}"));
+    }
+
+    #[test]
+    fn restart_notices_do_not_stack() {
+        let note = |text: &str| json!({"kind": "notice", "level": "warn", "text": text});
+        let stored = |event: Value| (1, Arc::<str>::from(event.to_string()));
+        let text = "perch restarted; the next prompt resumes this session.";
+        // The thread already ends with that notice: nothing new.
+        let tail = vec![
+            stored(json!({"kind": "text", "text": "hi"})),
+            stored(note(text)),
+        ];
+        assert!(coalesce_restart_events(vec![note(text)], &tail).is_empty());
+        // Something real came after it, or the notice differs: it is added.
+        let tail = vec![
+            stored(note(text)),
+            stored(json!({"kind": "text", "text": "hi"})),
+        ];
+        assert_eq!(coalesce_restart_events(vec![note(text)], &tail).len(), 1);
+        let tail = vec![stored(note("other"))];
+        assert_eq!(coalesce_restart_events(vec![note(text)], &tail).len(), 1);
+        // Lost permission decisions are never dropped.
+        let lost = json!({"kind": "decision", "behavior": "lost"});
+        let tail = vec![stored(note(text))];
+        assert_eq!(
+            coalesce_restart_events(vec![lost, note(text)], &tail).len(),
+            1
+        );
+    }
+
+    #[test]
+    fn repeated_daemon_restarts_leave_one_notice() {
+        let mut h = Harness::with_store("restart-notices");
+        let pane = h.new_agent();
+        h.pump("init", |s| {
+            s.panes[&pane].agent.as_ref().unwrap().session_id.is_some()
+        });
+        let mut h = h.restart();
+        let mut h = {
+            let (&pane, _) = h.server.panes.iter().next().unwrap();
+            h.pump("idle", |s| s.panes[&pane].state == AgentState::Done);
+            h.restart()
+        };
+        let (&pane, _) = h.server.panes.iter().next().unwrap();
+        let count = h
+            .events(pane)
+            .iter()
+            .filter(|e| {
+                e["text"]
+                    .as_str()
+                    .is_some_and(|t| t.starts_with("perch restarted"))
+            })
+            .count();
+        assert_eq!(count, 1);
+        let _ = &mut h;
     }
 }
