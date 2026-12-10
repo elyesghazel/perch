@@ -4,9 +4,9 @@ name: desktop
 on:
   push:
     branches: [main]
-    paths: ["desktop/**", "src/protocol_version.rs", "assets/icon-*.png", ".github/workflows/desktop.yml"]
+    paths: ["desktop/**", "src/protocol_version.rs", "assets/icon-*.png", ".github/workflows/desktop.yml", ".github/scripts/msi-version.sh"]
   pull_request:
-    paths: ["desktop/**", "src/protocol_version.rs", "assets/icon-*.png", ".github/workflows/desktop.yml"]
+    paths: ["desktop/**", "src/protocol_version.rs", "assets/icon-*.png", ".github/workflows/desktop.yml", ".github/scripts/msi-version.sh"]
 permissions:
   contents: read
 jobs:
@@ -24,3 +24,32 @@ jobs:
       - run: cargo clippy --locked --all-targets -- -D warnings
       - run: cargo test --locked
       - run: cargo build --locked --release
+  windows:
+    runs-on: windows-latest
+    defaults:
+      run:
+        working-directory: desktop
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version: 22
+      # WiX wants a numeric 3-field version that grows with every release; the
+      # script maps 0.3.0-rc.5 to 0.3.5 and 0.3.0 to 0.3.99 (see its header).
+      - name: Build MSI
+        shell: bash
+        run: |
+          bash ../.github/scripts/msi-version.sh --self-test
+          v=$(sed -n 's/^version = "\(.*\)"/\1/p' Cargo.toml | head -1)
+          msi=$(bash ../.github/scripts/msi-version.sh "$v")
+          npx --yes @tauri-apps/cli@2.13.0 build --bundles msi --ci \
+            --config "{\"bundle\":{\"windows\":{\"wix\":{\"version\":\"$msi\"}}}}"
+          mkdir ../msi
+          cp target/release/bundle/msi/*.msi ../msi/perch-desktop-x86_64-windows.msi
+          cd ../msi && sha256sum perch-desktop-x86_64-windows.msi > perch-desktop-x86_64-windows.msi.sha256
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: perch-desktop-windows-msi
+          path: msi/*
