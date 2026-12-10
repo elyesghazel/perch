@@ -47,6 +47,7 @@ import { offersContinue, pastContinueAt } from "./continuation";
 import { canPutAside } from "./threads";
 import type { PanePorts } from "./ports";
 import { visible } from "./visible";
+import { elapsed, workingSince } from "./working";
 import { ActivityRow, Badge, Button, Checkbox, IconButton, Pressable, RadioCard, Select, StatusTag } from "./ui";
 import { type Approval, PLAN_TOOL, decisionBadge, foldApprovals, otherFields, planOutcome, planParts } from "./approvals";
 import { runTitle, thoughtLine, toolLabel, toolView } from "./tool-view";
@@ -587,25 +588,21 @@ function requestOf(item: Item): number | undefined {
   return item.type === "permission" ? item.id : item.type === "tool" ? item.approval?.id : undefined;
 }
 
-/** When the agent started working, re-rendering every second while it works. */
-function useWorkingSince(busy: boolean): number | null {
-  const [since, setSince] = useState<number | null>(busy ? Date.now() : null);
+/** When the running turn started, re-rendering every second while it works. */
+function useWorkingSince(busy: boolean, turnStartedMs: number | undefined): number | null {
+  // Fallback for daemons that don't send turn_started_ms: when this client saw it busy.
+  const [seen, setSeen] = useState<number | null>(busy ? Date.now() : null);
   const [, tick] = useState(0);
   useEffect(() => {
     if (!busy) {
-      setSince(null);
+      setSeen(null);
       return;
     }
-    setSince((s) => s ?? Date.now());
+    setSeen((s) => s ?? Date.now());
     const timer = window.setInterval(() => tick((n) => n + 1), 1000);
     return () => window.clearInterval(timer);
   }, [busy]);
-  return since;
-}
-
-function elapsed(since: number): string {
-  const s = Math.max(0, Math.floor((Date.now() - since) / 1000));
-  return s < 60 ? `${s}s` : `${Math.floor(s / 60)}m ${String(s % 60).padStart(2, "0")}s`;
+  return workingSince(busy, turnStartedMs, seen);
 }
 
 function failure(result: ReplyResult): string | null {
@@ -919,7 +916,7 @@ export function ChatView({
   }
 
   // The live working row: since when, and the tool that runs right now.
-  const since = useWorkingSince(agent.busy);
+  const since = useWorkingSince(agent.busy, agent.meters?.turn_started_ms);
   const runningTool = agent.busy
     ? [...items].reverse().find((i): i is Extract<Item, { type: "tool" }> => i.type === "tool" && !i.result)
     : undefined;
