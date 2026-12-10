@@ -1,4 +1,4 @@
-import { contextTarget, copyContextText } from "./context-menu";
+import { contextTarget } from "./context-menu";
 import type { ITheme } from "@xterm/xterm";
 // The daemon's split tree as nested flex boxes, one xterm.js per leaf, and a
 // draggable divider per split that sends the new ratio to the daemon.
@@ -32,6 +32,7 @@ import { everyLeaf, helpersOf, openWeights, ratioForShare, shownShare } from "./
 import { FoldButton, HelperStrip, HelpersChip } from "./helper-strip";
 import type { HelperFold } from "./use-helper-fold";
 import { PaneTerminal, type SizeInfo, type TermEvents, type Terminals } from "./terminal";
+import type { TerminalClipboardPrefs } from "./terminal-clipboard";
 
 export interface PaneHost {
   terms: Terminals;
@@ -39,6 +40,7 @@ export interface PaneHost {
   live: boolean;
   fontSize: number;
   terminalTheme: ITheme;
+  clipboard: TerminalClipboardPrefs;
   subscribe(pane: PaneId): void;
   unsubscribe(pane: PaneId): void;
   agents: AgentHost;
@@ -474,7 +476,7 @@ function TermView({
 
   useEffect(() => {
     const { terms, events, fontSize, terminalTheme } = hostRef.current;
-    const t = new PaneTerminal(box.current!, pane, events, fontSize, terminalTheme);
+    const t = new PaneTerminal(box.current!, pane, events, fontSize, terminalTheme, () => hostRef.current);
     term.current = t;
     t.onInfo = setInfo;
     terms.add(t);
@@ -521,21 +523,15 @@ function TermView({
       <div className="term" ref={(element) => {
         box.current = element;
         return contextTarget(() => {
-          const terminal = term.current?.term;
+          const terminal = term.current;
           return terminal ? [
-            { label: "Copy", icon: "copy", disabled: !terminal.hasSelection(),
-              run: () => copyContextText(terminal.getSelection()) },
+            { label: "Copy", icon: "copy", disabled: !terminal.term.hasSelection(),
+              run: () => terminal.copySelection() },
             { label: "Paste", icon: "clipboard", disabled: !hostRef.current.live,
-              run: async () => {
-                if (!navigator.clipboard) throw new Error("Clipboard is unavailable in this window.");
-                const before = document.activeElement;
-                const text = await navigator.clipboard.readText();
-                if (term.current?.term === terminal && hostRef.current.live && document.activeElement === before) {
-                  terminal.focus();
-                  terminal.paste(text);
-                }
-              } },
+              run: () => terminal.pasteClipboard() },
             { label: "Select all", icon: "listCheck", run: () => terminal.selectAll() },
+            { label: "Clear selection", icon: "x", disabled: !terminal.term.hasSelection(),
+              run: () => terminal.term.clearSelection() },
           ] : [];
         })(element);
       }} />

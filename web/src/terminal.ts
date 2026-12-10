@@ -8,7 +8,9 @@ import { Terminal, type ITheme } from "@xterm/xterm";
 import { FitAddon } from "@xterm/addon-fit";
 import { WebglAddon } from "@xterm/addon-webgl";
 import type { ColorTheme } from "./appearance";
+import { detectMac } from "./keymap";
 import type { Frame, PaneId } from "./protocol";
+import { clipboardKey, selectedText, type TerminalClipboardPrefs } from "./terminal-clipboard";
 
 interface Position {
   epoch: number;
@@ -20,6 +22,7 @@ export interface TermEvents {
   input(pane: PaneId, data: string | Uint8Array): void;
   /** The output had a gap: subscribe again for a fresh snapshot. */
   resync(pane: PaneId): void;
+  clipboardNotice(message: string, tone?: "bad"): void;
 }
 
 export type Renderer = "webgl" | "dom";
@@ -96,6 +99,33 @@ export function termTheme(isLight: boolean, theme: ColorTheme): ITheme {
   };
 }
 
+async function writeClipboard(doc: Document, text: string) {
+  try {
+    if (navigator.clipboard?.writeText) {
+      await navigator.clipboard.writeText(text);
+      return;
+    }
+  } catch {
+    // A webview can expose the API but deny the operation.
+  }
+  const before = doc.activeElement;
+  const field = doc.createElement("textarea");
+  field.value = text;
+  field.readOnly = true;
+  field.tabIndex = -1;
+  field.setAttribute("aria-hidden", "true");
+  field.style.cssText = "position:fixed;top:0;left:0;opacity:0;pointer-events:none";
+  doc.body.append(field);
+  try {
+    field.select();
+    field.setSelectionRange(0, field.value.length);
+    if (!doc.execCommand("copy")) throw new Error("Could not copy to the clipboard.");
+  } finally {
+    field.remove();
+    if (before instanceof HTMLElement) before.focus({ preventScroll: true });
+  }
+}
+
 export class PaneTerminal {
   readonly term: Terminal;
   renderer: Renderer = "dom";
@@ -103,6 +133,10 @@ export class PaneTerminal {
   private pending: (Position & { rows: number; cols: number }) | null = null;
   private position: Position | null = null;
   private owner: number | null | undefined;
+  private clipboardListeners = new AbortController();
+  private columnSelection = false;
+  private pasteEvents = 0;
+  private pasteTimer: number | undefined;
   /** Called when the PTY's size or its owner changes. */
   onInfo: (info: SizeInfo) => void = () => {};
   me: number | null = null;
@@ -113,6 +147,7 @@ export class PaneTerminal {
     private events: TermEvents,
     fontSize: number,
     theme: ITheme,
+    private clipboardState: () => { clipboard: TerminalClipboardPrefs; live: boolean },
     webgl = !window.matchMedia("(pointer: coarse)").matches,
   ) {
     this.term = new Terminal({
@@ -121,10 +156,13 @@ export class PaneTerminal {
       scrollback: 5000,
       cursorBlink: true,
       allowProposedApi: false,
+      macOptionClickForcesSelection: true,
+      wordSeparator: " ()[]{}'\"`<>",
       theme,
     });
     this.term.loadAddon(this.fit);
     this.term.open(host);
+    this.bindClipboard();
     host.dataset.fontSize = String(fontSize);
     if (webgl) this.loadWebgl();
     else this.host.dataset.renderer = "dom";
@@ -144,6 +182,120 @@ export class PaneTerminal {
       const bytes = Uint8Array.from(data, (c) => c.charCodeAt(0) & 0xff);
       this.events.input(this.pane, bytes);
     });
+  }
+
+  private bindClipboard() {
+    const mac = detectMac();
+    const capture = { capture: true, signal: this.clipboardListeners.signal };
+    const element = this.term.element!;
+    let heldSmartCopy = false;
+    this.term.attachCustomKeyEventHandler((event) => {
+      if (event.type !== "keydown") return true;
+      if (!event.repeat) heldSmartCopy = false;
+      const { smartCtrlC } = this.clipboardState().clipboard;
+      const action = clipboardKey(event, mac, smartCtrlC, this.term.hasSelection() || heldSmartCopy);
+      if (!action) return true;
+      if (action === "paste" && !event.repeat) {
+        // Let the browser or webview deliver a native paste first. This also
+        // works over plain HTTP, where the async clipboard API is unavailable.
+        const pasted = this.pasteEvents;
+        window.clearTimeout(this.pasteTimer);
+        this.pasteTimer = window.setTimeout(() => {
+          if (pasted === this.pasteEvents && this.term.textarea === this.host.ownerDocument.activeElement) {
+            void this.pasteClipboard().catch(() => this.events.clipboardNotice("Use the system Paste command.", "bad"));
+          }
+        }, 0);
+        return false;
+      }
+      event.preventDefault();
+      if (!event.repeat) {
+        heldSmartCopy = action === "copy-and-clear";
+        this.copyWithFeedback(heldSmartCopy);
+      }
+      return false;
+    });
+
+    element.addEventListener("paste", (event) => {
+      this.pasteEvents++;
+      event.preventDefault();
+      event.stopPropagation();
+      const text = event.clipboardData?.getData("text/plain");
+      if (text && this.clipboardState().live) this.term.paste(text);
+    }, capture);
+    element.addEventListener("copy", (event) => {
+      if (!event.clipboardData || !this.term.hasSelection()) return;
+      event.preventDefault();
+      event.stopPropagation();
+      const text = this.selectionText();
+      if (!text) return;
+      event.clipboardData.setData("text/plain", text);
+      this.events.clipboardNotice("Copied");
+    }, capture);
+    this.term.onSelectionChange(() => {
+      if (this.clipboardState().clipboard.copyOnSelect && this.term.hasSelection()) {
+        this.copyWithFeedback(false);
+      }
+    });
+    element.addEventListener("mousedown", (event) => {
+      if (event.button !== 0 || !event.detail) return;
+      const mouseTracking = this.term.modes.mouseTrackingMode !== "none";
+      if (mac && mouseTracking && event.shiftKey && !event.altKey) {
+        // xterm forces selection with Option on macOS and Shift elsewhere.
+        // Route Shift through the same public mouse path when a TUI owns it.
+        event.preventDefault();
+        event.stopImmediatePropagation();
+        element.dispatchEvent(new MouseEvent("mousedown", {
+          bubbles: true, cancelable: true, view: event.view, detail: event.detail,
+          clientX: event.clientX, clientY: event.clientY, button: event.button, buttons: event.buttons,
+          altKey: true, shiftKey: true, ctrlKey: event.ctrlKey, metaKey: event.metaKey,
+        }));
+      } else if (mouseTracking ? (mac ? event.altKey : event.shiftKey) : !event.shiftKey) {
+        // xterm exposes the selection endpoints but not its selection mode.
+        this.columnSelection = !mac && event.altKey && event.detail === 1;
+      }
+    }, capture);
+  }
+
+  private selectionText(): string {
+    const range = this.term.getSelectionPosition();
+    return range ? selectedText(this.term.buffer.active, range, this.columnSelection) : "";
+  }
+
+  async copySelection(clear = false) {
+    const text = this.selectionText();
+    if (clear) this.term.clearSelection();
+    if (!text) return;
+    await writeClipboard(this.host.ownerDocument, text);
+    if (this.host.isConnected) this.events.clipboardNotice("Copied");
+  }
+
+  private copyWithFeedback(clear: boolean) {
+    void this.copySelection(clear).catch(() => {
+      if (this.host.isConnected) this.events.clipboardNotice("Could not copy to the clipboard.", "bad");
+    });
+  }
+
+  async pasteClipboard() {
+    if (!this.clipboardState().live) return;
+    const doc = this.host.ownerDocument;
+    const before = doc.activeElement;
+    const pasted = this.pasteEvents;
+    const current = () => this.host.isConnected && this.clipboardState().live &&
+      doc.activeElement === before && this.pasteEvents === pasted;
+    const text = await navigator.clipboard?.readText?.().catch(() => undefined);
+    if (!current()) return;
+    this.focus();
+    if (text !== undefined) {
+      if (text) this.term.paste(text);
+    } else if (!doc.execCommand("paste")) {
+      // Some webviews only allow the browser/OS to initiate a paste event.
+      throw new Error("Use the system Paste command.");
+    }
+  }
+
+  selectAll() {
+    this.columnSelection = false;
+    this.term.selectAll();
   }
 
   private loadWebgl() {
@@ -238,6 +390,8 @@ export class PaneTerminal {
   }
 
   dispose() {
+    this.clipboardListeners.abort();
+    window.clearTimeout(this.pasteTimer);
     this.term.dispose();
   }
 
