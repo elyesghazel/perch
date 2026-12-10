@@ -29,10 +29,11 @@ import { ModelPicker } from "./model-picker";
 import { type Account, type ModelChoice, lastAccount, lastChoice, modelName, rememberAccount, rememberChoice } from "./model-choice";
 import { type ModelRoute, type RoutePick, autoStart, lastAuto, livePick, pickLine, readPick, rememberAuto } from "./auto-model";
 import type { ContinueDraft } from "./continuation";
-import type { PaneId, PaneMeta } from "./protocol";
+import type { PaneId } from "./protocol";
 import { Avatar, shortPath } from "./sidebar";
 import { providerName, visible } from "./agent";
 import { previewText } from "./preview";
+import { recentThreads } from "./home-recent";
 import { useThreadTitle } from "./thread-titles";
 import { Button, Chip, IconButton, Pressable } from "./ui";
 
@@ -367,14 +368,7 @@ export function Home({ projects, env, onStart, onOpen, draft, onDiscard, pickFol
     if (e.key === "Escape") setOpen(null);
   }
 
-  const recent: { pane: PaneMeta; ws: number; where: string }[] = [];
-  for (const project of projects) {
-    for (const ws of project.workspaces) {
-      for (const { pane } of ws.agents) {
-        if (pane.agent) recent.push({ pane, ws: ws.ws.id, where: `${project.label} / ${ws.label}` });
-      }
-    }
-  }
+  const recent = recentThreads(projects);
 
   const composer = (
     <div
@@ -701,8 +695,9 @@ export function Home({ projects, env, onStart, onOpen, draft, onDiscard, pickFol
                   onClick={() => onOpen(ws, pane.id)}
                 >
                   <Avatar pane={pane} label={providerName(pane.agent!.provider)} />
-                  <span className="ag-msg">{message || titleOf(pane)}</span>
-                  <span className="home-w mono">{where}</span>
+                  <span className="home-t">{titleOf(pane)}</span>
+                  {message && <span className="ag-msg">{message}</span>}
+                  {where && <span className="home-w mono">{where}</span>}
                 </Pressable>
               );
             })}
