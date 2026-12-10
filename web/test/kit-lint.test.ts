@@ -80,10 +80,20 @@ test("circles and capsules keep round corners where corners are continuous", () 
 });
 
 test("font sizes come from the type scale", () => {
-  const size = String.raw`var\(--(?:t-[a-z0-9]+|fs(?:-s)?|chat-font-size)\)`;
+  const size = String.raw`var\(--(?:t-[a-z0-9]+|fs(?:-s|-read)?|chat-font-size)\)`;
   const ok = new RegExp(String.raw`^(?:${size}|inherit|1em|100%|max\(var\(--t-input\), (?:1em|${size})\)|calc\(${size} \* (?:[0-9.]+|var\(--zoom\))\))(?: !important)?$`);
   assert.deepEqual(
     declarations().filter((d) => d.prop === "font-size" && !ok.test(d.value)).map((d) => `${d.at}: ${d.value}`),
+    [],
+  );
+});
+
+test("font weights come from the weight tokens", () => {
+  // --w-body is lighter on light themes than on dark ones (#247): a literal
+  // weight would not follow it.
+  const ok = /^(?:var\(--w-(?:body|m|h)\)|inherit)$/;
+  assert.deepEqual(
+    declarations().filter((d) => d.prop === "font-weight" && !ok.test(d.value)).map((d) => `${d.at}: ${d.value}`),
     [],
   );
 });

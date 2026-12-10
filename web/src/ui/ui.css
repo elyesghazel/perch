@@ -24,7 +24,7 @@ kbd {
   background: var(--field);
   box-shadow: inset 0 0 0 1px var(--edge);
   color: var(--text-3);
-  font: 500 var(--t-s) / 1 var(--f-ui);
+  font: var(--w-m) var(--t-s) / 1 var(--f-ui);
   font-variant-numeric: tabular-nums;
 }
 
@@ -103,7 +103,7 @@ kbd {
   background: var(--need-soft);
   color: var(--need);
   font-size: var(--t-xs);
-  font-weight: 500;
+  font-weight: var(--w-m);
   line-height: 1;
   font-variant-numeric: tabular-nums;
 }
@@ -121,7 +121,7 @@ kbd {
   background: var(--btn-2);
   color: var(--text);
   font-size: var(--fs);
-  font-weight: 500;
+  font-weight: var(--w-m);
   text-decoration: none;
   white-space: nowrap;
   cursor: pointer;
@@ -212,7 +212,7 @@ kbd {
   border-radius: var(--r);
   color: var(--text-2);
   font-size: var(--fs);
-  font-weight: 500;
+  font-weight: var(--w-m);
   white-space: nowrap;
   transition: background-color var(--fast) var(--ease);
 }
@@ -231,7 +231,7 @@ kbd {
   height: 0.8125rem;
 }
 .chip b {
-  font-weight: 500;
+  font-weight: var(--w-m);
   color: var(--text);
 }
 .chip .cv {
@@ -245,7 +245,7 @@ kbd {
   padding: 0 0.375rem 0 0.3125rem;
   background: var(--raised-2);
   font-size: var(--t-xs);
-  font-weight: 500;
+  font-weight: var(--w-m);
 }
 .chip.is-small .icon {
   width: 0.75rem;
@@ -261,7 +261,7 @@ kbd {
 .link-btn {
   padding: 0;
   color: var(--text);
-  font-weight: 500;
+  font-weight: var(--w-m);
   text-decoration: underline;
   text-underline-offset: 3px;
 }
@@ -384,7 +384,7 @@ kbd {
   min-height: var(--h);
   margin: 0;
   font-size: var(--t-l);
-  font-weight: 500;
+  font-weight: var(--w-m);
 }
 .dialog-actions {
   display: flex;
@@ -416,7 +416,7 @@ kbd {
 .k-field-l {
   color: var(--text-2);
   font-size: var(--t-s);
-  font-weight: 500;
+  font-weight: var(--w-m);
 }
 .k-field-hint {
   color: var(--text-3);
@@ -525,7 +525,7 @@ kbd {
   gap: 2px;
 }
 .set-opt b {
-  font-weight: 500;
+  font-weight: var(--w-m);
 }
 .set-opt > span > span {
   color: var(--text-2);
@@ -618,7 +618,7 @@ button.is-loading::after {
   padding: 0.375rem var(--s-2) 0.125rem;
   color: var(--text-3);
   font-size: var(--t-xs);
-  font-weight: 500;
+  font-weight: var(--w-m);
 }
 .pop-o {
   display: flex;
@@ -667,7 +667,7 @@ button.is-loading::after {
   background: var(--hover);
   box-shadow: inset 0 0 0 1px var(--line);
   color: var(--text-3);
-  font-weight: 500;
+  font-weight: var(--w-m);
 }
 /* A row with a second line of help. */
 .pop-o.tall {
@@ -859,7 +859,7 @@ button.is-loading::after {
   text-align: center;
 }
 .k-empty b {
-  font-weight: 500;
+  font-weight: var(--w-m);
 }
 .k-empty p {
   max-width: 24rem;
@@ -934,7 +934,7 @@ button.is-loading::after {
   margin: 0;
   color: var(--text);
   font-size: var(--fs);
-  font-weight: 600;
+  font-weight: var(--w-h);
 }
 .k-fsec-note {
   margin: 0;
@@ -960,7 +960,7 @@ button.is-loading::after {
 .k-tfield-l {
   color: var(--text);
   font-size: var(--fs);
-  font-weight: 500;
+  font-weight: var(--w-m);
 }
 .k-disc {
   display: grid;
@@ -1000,7 +1000,7 @@ button.is-loading::after {
 .k-disc-t {
   color: var(--text);
   font-size: var(--fs);
-  font-weight: 600;
+  font-weight: var(--w-h);
 }
 .k-disc-sum {
   min-width: 0;
@@ -1085,7 +1085,7 @@ button.is-loading::after {
   padding-bottom: var(--s-2);
   color: var(--text);
   font-size: var(--fs);
-  font-weight: 600;
+  font-weight: var(--w-h);
 }
 .k-group-note {
   margin: 0;
@@ -1108,10 +1108,12 @@ button.is-loading::after {
   flex: 1 1 12rem;
   gap: 2px;
   min-width: 0;
+  font-weight: var(--w-m); /* the row's label */
 }
 .k-set-help {
   color: var(--text-3);
   font-size: var(--fs-s);
+  font-weight: var(--w-body);
 }
 .k-set-control {
   display: flex;
@@ -1455,7 +1457,7 @@ summary.act-head:focus-visible > .act-chev,
   flex: none;
   gap: var(--s-1);
   font-size: var(--t-s);
-  font-weight: 500;
+  font-weight: var(--w-m);
   white-space: nowrap;
 }
 .k-st .icon {
@@ -1511,7 +1513,7 @@ summary.act-head:focus-visible > .act-chev,
   border-radius: var(--r);
   color: var(--text-2);
   font-size: var(--fs);
-  font-weight: 500;
+  font-weight: var(--w-m);
   white-space: nowrap;
   transition:
     background-color var(--fast) var(--ease),
@@ -1555,7 +1557,7 @@ summary.act-head:focus-visible > .act-chev,
   margin: 0;
   color: var(--text-3);
   font-size: var(--t-s);
-  font-weight: 500;
+  font-weight: var(--w-m);
 }
 .k-slabel-acts {
   display: flex;
@@ -1606,7 +1608,7 @@ summary.act-head:focus-visible > .act-chev,
 }
 .k-sact.is-strong {
   color: var(--text);
-  font-weight: 500;
+  font-weight: var(--w-m);
 }
 .k-sact.is-strong > .icon {
   color: var(--text-2);
@@ -1654,7 +1656,7 @@ button.k-machine:not(.is-on):hover:enabled {
 .k-machine b {
   overflow: hidden;
   color: var(--text);
-  font-weight: 500;
+  font-weight: var(--w-m);
   text-overflow: ellipsis;
 }
 .k-machine .sd {
@@ -1681,6 +1683,7 @@ button.k-machine:not(.is-on):hover:enabled {
   padding: 0.4375rem var(--s-2);
   border-radius: var(--r);
   color: var(--text);
+  font-size: var(--fs-read);
   text-align: left;
   transition: background-color var(--fast) var(--ease);
 }
@@ -1701,7 +1704,7 @@ button.k-machine:not(.is-on):hover:enabled {
   flex: 1;
   min-width: 0;
   overflow: hidden;
-  font-weight: 500;
+  font-weight: var(--w-m);
   text-overflow: ellipsis;
   white-space: nowrap;
 }
@@ -1752,7 +1755,7 @@ button.k-machine:not(.is-on):hover:enabled {
 }
 .k-thread.is-quiet .k-thread-ttl {
   color: var(--text-2);
-  font-weight: 400;
+  font-weight: var(--w-body);
 }
 .k-thread.is-quiet.is-selected .k-thread-ttl {
   color: var(--text);
@@ -1769,7 +1772,7 @@ button.k-machine:not(.is-on):hover:enabled {
   font-size: var(--t-s);
 }
 .k-thread.is-sub .k-thread-ttl {
-  font-weight: 400;
+  font-weight: var(--w-body);
 }
 
 /* A folder or project heading in a list. */
@@ -1783,7 +1786,7 @@ button.k-machine:not(.is-on):hover:enabled {
   padding: 0 var(--s-2);
   border-radius: var(--r);
   color: var(--text-2);
-  font-weight: 500;
+  font-weight: var(--w-m);
   text-align: left;
 }
 .k-group-row:hover {
@@ -1820,7 +1823,7 @@ button.k-machine:not(.is-on):hover:enabled {
   margin-left: auto;
   color: var(--text-3);
   font-size: var(--t-s);
-  font-weight: 400;
+  font-weight: var(--w-body);
   font-variant-numeric: tabular-nums;
 }
 
@@ -1861,7 +1864,7 @@ button.k-machine:not(.is-on):hover:enabled {
   box-shadow: inset 0 0 0 1px var(--edge);
   color: var(--text-2);
   font-size: var(--t-s);
-  font-weight: 500;
+  font-weight: var(--w-m);
   white-space: nowrap;
 }
 .k-tag .icon {
@@ -2002,7 +2005,7 @@ button.k-machine:not(.is-on):hover:enabled {
 .k-task-ttl {
   min-width: 0;
   overflow: hidden;
-  font-weight: 500;
+  font-weight: var(--w-m);
   text-overflow: ellipsis;
   white-space: nowrap;
 }
@@ -2179,7 +2182,7 @@ button.k-machine:not(.is-on):hover:enabled {
 }
 .k-meter-n {
   color: var(--text);
-  font-weight: 600;
+  font-weight: var(--w-h);
   text-align: right;
   font-variant-numeric: tabular-nums;
 }
@@ -2259,7 +2262,7 @@ button.k-machine:not(.is-on):hover:enabled {
 .k-feed-a {
   min-width: 0;
   overflow: hidden;
-  font-weight: 500;
+  font-weight: var(--w-m);
   text-overflow: ellipsis;
   white-space: nowrap;
 }

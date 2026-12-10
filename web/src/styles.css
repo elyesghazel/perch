@@ -66,10 +66,10 @@ html {
 body {
   background: var(--canvas);
   color: var(--text);
-  font: var(--fs) / 1.5 var(--f-ui);
+  font: var(--w-body) var(--fs) / 1.5 var(--f-ui);
   font-optical-sizing: auto;
   letter-spacing: var(--track);
-  -webkit-font-smoothing: antialiased;
+  -webkit-font-smoothing: var(--smooth);
   overflow: hidden;
   -webkit-text-size-adjust: 100%;
 }
@@ -312,7 +312,7 @@ code {
   margin: 0 0 0.75rem;
   color: var(--text);
   font-size: var(--t-h);
-  font-weight: 600;
+  font-weight: var(--w-h);
   letter-spacing: -0.01em;
 }
 .card h1 .logo {
@@ -331,7 +331,7 @@ code {
 .card label {
   color: var(--text-2);
   font-size: var(--fs-s);
-  font-weight: 500;
+  font-weight: var(--w-m);
 }
 .card input {
   width: 100%;
@@ -345,7 +345,7 @@ code {
   border-radius: var(--r);
   background: var(--btn);
   color: var(--btn-ink);
-  font-weight: 500;
+  font-weight: var(--w-m);
   transition: opacity 140ms var(--ease);
 }
 .card button:hover {
@@ -453,7 +453,7 @@ code {
   padding: 0 0.5rem 0 0.375rem;
   color: var(--text);
   font-size: var(--t-m);
-  font-weight: 500;
+  font-weight: var(--w-m);
 }
 
 .mark .logo {
@@ -485,7 +485,7 @@ code {
   border-radius: var(--r-sm);
   color: var(--text-2);
   font-size: var(--fs-s);
-  font-weight: 500;
+  font-weight: var(--w-m);
   transition:
     background-color 140ms var(--ease),
     color 140ms var(--ease);
@@ -582,7 +582,7 @@ code {
   color: var(--text-3);
   font-family: var(--f-mono);
   font-size: var(--t-xs);
-  font-weight: 400;
+  font-weight: var(--w-body);
 }
 
 .ag {
@@ -669,7 +669,7 @@ code {
   color: var(--text);
 }
 .wsbar-i .strong {
-  font-weight: 500;
+  font-weight: var(--w-m);
 }
 .wsbar .path {
   margin-left: 0;
@@ -696,7 +696,7 @@ code {
 .view-title {
   color: var(--text);
   font-size: var(--t-l);
-  font-weight: 500;
+  font-weight: var(--w-m);
 }
 .banner {
   flex: none;
@@ -943,7 +943,7 @@ code {
 }
 .tab-close-text b {
   color: var(--text);
-  font-weight: 500;
+  font-weight: var(--w-m);
 }
 .tab-close-wait {
   color: var(--need);
@@ -1162,7 +1162,7 @@ code {
 .ask-head .title {
   min-width: 0;
   overflow: hidden;
-  font-weight: 500;
+  font-weight: var(--w-m);
   text-overflow: ellipsis;
   white-space: nowrap;
 }
@@ -1302,7 +1302,7 @@ code {
 }
 .ov-auto-t b {
   color: var(--text);
-  font-weight: 500;
+  font-weight: var(--w-m);
 }
 .ov-auto-sep {
   color: var(--text-3);
@@ -1314,7 +1314,7 @@ code {
   gap: var(--s-1);
   margin-left: auto;
   color: var(--text-2);
-  font-weight: 500;
+  font-weight: var(--w-m);
 }
 .ov-auto-go:hover {
   color: var(--text);
@@ -1354,7 +1354,7 @@ code {
   margin-bottom: var(--s-1);
 }
 .ov-use-h b {
-  font-weight: 500;
+  font-weight: var(--w-m);
 }
 .ov-use-acct {
   min-width: 0;
@@ -1433,7 +1433,7 @@ code {
   padding: 0.75rem 0.5rem 0.25rem;
   color: var(--text-3);
   font-size: var(--fs-s);
-  font-weight: 500;
+  font-weight: var(--w-m);
   cursor: default;
 }
 .palette .pal-g:hover {
@@ -1529,7 +1529,7 @@ code {
   padding: 0 1.25rem;
   border-bottom: 1px solid var(--rule);
   font-size: var(--t-l);
-  font-weight: 500;
+  font-weight: var(--w-m);
 }
 .setting {
   display: flex;
@@ -1584,7 +1584,7 @@ code {
   margin: 0;
   overflow: hidden;
   font-size: var(--t-l);
-  font-weight: 600;
+  font-weight: var(--w-h);
   text-overflow: ellipsis;
   white-space: nowrap;
 }
@@ -1626,7 +1626,7 @@ code {
 .dlg-l {
   color: var(--text-2);
   font-size: var(--fs-s);
-  font-weight: 500;
+  font-weight: var(--w-m);
 }
 .tiles {
   display: grid;
@@ -1662,7 +1662,7 @@ code {
   align-items: center;
   gap: 0.375rem;
   min-width: 0;
-  font-weight: 500;
+  font-weight: var(--w-m);
 }
 .tile b > span,
 .tile > span {
@@ -1731,7 +1731,7 @@ code {
 .dlg-path > b {
   flex: none;
   max-width: 60%;
-  font-weight: 500;
+  font-weight: var(--w-m);
 }
 .dlg-hint {
   color: var(--text-3);
@@ -1834,7 +1834,7 @@ code {
   margin: 0;
   color: var(--text);
   font-size: var(--fs);
-  font-weight: 400;
+  font-weight: var(--w-body);
   text-align: left;
 }
 .plan-card.is-done {
@@ -1849,7 +1849,7 @@ code {
   border-radius: var(--r-sm);
 }
 .plan-title {
-  font-weight: 500;
+  font-weight: var(--w-m);
 }
 .plan-count,
 .plan-from {
@@ -2051,7 +2051,7 @@ code {
 }
 .file-card-name {
   color: var(--text);
-  font-weight: 500;
+  font-weight: var(--w-m);
 }
 .file-card-dir {
   color: var(--text-3);
@@ -2129,7 +2129,7 @@ code {
   font-size: var(--t-xs);
 }
 .widget-prompt {
-  font-weight: 500;
+  font-weight: var(--w-m);
 }
 .widget-note {
   font-size: var(--fs-s);
@@ -2410,7 +2410,7 @@ code {
 }
 .tool-name {
   color: var(--text);
-  font-weight: 500;
+  font-weight: var(--w-m);
   white-space: nowrap;
 }
 .tool-what {
@@ -2853,7 +2853,7 @@ code {
 .agent-question-form legend {
   margin-bottom: 0.375rem;
   padding: 0;
-  font-weight: 600;
+  font-weight: var(--w-h);
 }
 .agent-question-form .question-other {
   width: 100%;
@@ -2935,7 +2935,7 @@ code {
 }
 .done-head {
   color: var(--ok);
-  font-weight: 500;
+  font-weight: var(--w-m);
 }
 .done-stats {
   color: var(--text-3);
@@ -3148,7 +3148,7 @@ code {
 .ph-title {
   color: var(--text);
   font-size: var(--t-2xl);
-  font-weight: 600;
+  font-weight: var(--w-h);
   letter-spacing: -0.01em;
 }
 .ph-head .icon-btn .icon {
@@ -3174,7 +3174,7 @@ code {
   text-overflow: ellipsis;
   white-space: nowrap;
   font-size: var(--t-l);
-  font-weight: 500;
+  font-weight: var(--w-m);
 }
 .ph-title-s span {
   overflow: hidden;
@@ -3249,7 +3249,7 @@ code {
   padding: 0.125rem 0;
   color: var(--text-3);
   font-size: var(--t-xs);
-  font-weight: 500;
+  font-weight: var(--w-m);
   white-space: nowrap;
 }
 .ph-tabs button.active {
@@ -3382,7 +3382,7 @@ code {
   background: var(--btn);
   color: var(--btn-ink);
   box-shadow: none;
-  font-weight: 500;
+  font-weight: var(--w-m);
 }
 
 @media (max-width: 720px), (pointer: coarse) and (max-height: 500px) {
@@ -3497,7 +3497,7 @@ code {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-  font-weight: 500;
+  font-weight: var(--w-m);
 }
 .switch {
   display: inline-flex;
@@ -3708,7 +3708,7 @@ button.search-hit:hover {
 }
 .search-label {
   font-size: var(--fs);
-  font-weight: 500;
+  font-weight: var(--w-m);
 }
 .search-time {
   margin-left: auto;
@@ -3789,7 +3789,7 @@ button.search-hit:hover {
   margin: 0 0 1rem;
   color: var(--text);
   font-size: var(--t-xl);
-  font-weight: 500;
+  font-weight: var(--w-m);
   letter-spacing: -0.01em;
 }
 .home-h span {
@@ -3797,7 +3797,7 @@ button.search-hit:hover {
   margin-top: 0.125rem;
   color: var(--text-3);
   font-size: var(--fs);
-  font-weight: 400;
+  font-weight: var(--w-body);
   letter-spacing: 0;
 }
 .cmp {
@@ -3908,10 +3908,10 @@ button.search-hit:hover {
   padding: 0 0.5rem 0.25rem;
   color: var(--text-3);
   font-size: var(--t-s);
-  font-weight: 500;
+  font-weight: var(--w-m);
 }
 .home-rec-h .faint {
-  font-weight: 400;
+  font-weight: var(--w-body);
 }
 .home-rec .ag {
   height: 2.125rem;
@@ -3957,7 +3957,7 @@ button.search-hit:hover {
 .md h5,
 .md h6 {
   margin: 1rem 0 0.375rem;
-  font-weight: 600;
+  font-weight: var(--w-h);
   letter-spacing: -0.005em;
 }
 .md h3 {
@@ -4090,7 +4090,7 @@ button.search-hit:hover {
 }
 .md th {
   color: var(--text-2);
-  font-weight: 500;
+  font-weight: var(--w-m);
 }
 
 /* Activity rows sit close together; other chat items keep the log's gap. */
@@ -4131,7 +4131,7 @@ button.search-hit:hover {
   font-variant-numeric: tabular-nums;
 }
 .working-esc kbd {
-  font: 0.625rem var(--f-ui);
+  font: var(--t-2xs) var(--f-ui);
   padding: 0 0.25rem;
   border-radius: var(--r-xs);
   background: var(--field);
@@ -4217,7 +4217,7 @@ button.search-hit:hover {
   background: var(--raised);
   color: var(--text-2);
   font-size: var(--t-s);
-  font-weight: 500;
+  font-weight: var(--w-m);
 }
 .u-pill.is-hot {
   background: var(--need-soft);
@@ -4267,11 +4267,11 @@ button.search-hit:hover {
   gap: 0.125rem 0.5rem;
   padding: 0.5rem 0.625rem 0.375rem;
   font-size: var(--fs);
-  font-weight: 600;
+  font-weight: var(--w-h);
 }
 .u-pop-h .faint {
   font-size: var(--t-xs);
-  font-weight: 400;
+  font-weight: var(--w-body);
 }
 .u-p {
   display: grid;
@@ -4293,11 +4293,11 @@ button.search-hit:hover {
   min-width: 0;
   color: var(--text);
   font-size: var(--fs);
-  font-weight: 600;
+  font-weight: var(--w-h);
 }
 .u-acct {
   color: var(--text-2);
-  font-weight: 400;
+  font-weight: var(--w-body);
 }
 .u-ph .icon {
   width: 0.8125rem;
@@ -4337,7 +4337,7 @@ button.search-hit:hover {
 .u-free-t b {
   color: var(--need);
   font-size: var(--t-s);
-  font-weight: 600;
+  font-weight: var(--w-h);
 }
 .u-free .button {
   flex: none;
@@ -4356,7 +4356,7 @@ button.search-hit:hover {
   gap: 0.4375rem;
   color: var(--text);
   font-size: var(--fs);
-  font-weight: 600;
+  font-weight: var(--w-h);
 }
 .u-conf-h .icon,
 .u-conf-b .icon {
@@ -4534,7 +4534,7 @@ button.search-hit:hover {
 .set-main h3 {
   margin: 0.75rem 0 0.25rem;
   font-size: var(--t-l);
-  font-weight: 600;
+  font-weight: var(--w-h);
 }
 .set-main .small {
   margin: 0.5rem 0 0;
@@ -4689,7 +4689,7 @@ button.search-hit:hover {
 .app-settings .set-main h3 {
   margin: 0 0 var(--s-2);
   font-size: var(--t-xl);
-  font-weight: 600;
+  font-weight: var(--w-h);
 }
 .set-desc {
   margin: 0 0 var(--s-2);
@@ -4711,7 +4711,7 @@ button.search-hit:hover {
   }
   .app-settings .set-head h2 {
     font-size: var(--t-2xl);
-    font-weight: 600;
+    font-weight: var(--w-h);
   }
   .set-leave {
     display: none;
@@ -4743,8 +4743,8 @@ button.search-hit:hover {
   height: 1rem;
   padding: 0 0.25rem;
   border-radius: var(--r-sm);
-  font-size: var(--t-2xs);
-  font-weight: 500;
+  font-size: var(--t-xs);
+  font-weight: var(--w-m);
   white-space: nowrap;
 }
 .auto-mode {
@@ -4813,7 +4813,7 @@ button.search-hit:hover {
   margin: 0;
   color: var(--text);
   font-size: var(--t-l);
-  font-weight: 600;
+  font-weight: var(--w-h);
 }
 .dlg-warn p {
   margin: 0;
@@ -4883,7 +4883,7 @@ button.search-hit:hover {
 }
 .set-t {
   color: var(--text);
-  font-weight: 500;
+  font-weight: var(--w-m);
 }
 .set-r {
   display: flex;
@@ -4929,7 +4929,7 @@ button.search-hit:hover {
   background: var(--raised-2);
   color: var(--text-2);
   font-size: var(--t-xs);
-  font-weight: 400;
+  font-weight: var(--w-body);
 }
 .set-url {
   display: flex;
@@ -5007,11 +5007,11 @@ button.search-hit:hover {
   min-width: 0;
 }
 .dev b {
-  font-weight: 500;
+  font-weight: var(--w-m);
   overflow-wrap: anywhere;
 }
 .dev b .faint {
-  font-weight: 400;
+  font-weight: var(--w-body);
 }
 .dev > div > span {
   color: var(--text-3);
@@ -5085,7 +5085,7 @@ button.search-hit:hover {
   padding: 0;
   border: 0;
   font-size: var(--t-h);
-  font-weight: 600;
+  font-weight: var(--w-h);
 }
 .wzd-m .set-g {
   padding: 0;
@@ -5175,7 +5175,7 @@ button.search-hit:hover {
 }
 .thread-link b {
   color: var(--text);
-  font-weight: 500;
+  font-weight: var(--w-m);
 }
 .brief-card summary {
   display: flex;
@@ -5296,7 +5296,7 @@ button.search-hit:hover {
 }
 .dict-t {
   font-size: var(--fs);
-  font-weight: 500;
+  font-weight: var(--w-m);
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
 }
@@ -5369,7 +5369,7 @@ button.search-hit:hover {
 .dict-set h4 {
   margin: 0.75rem 0 0;
   font-size: var(--fs-s);
-  font-weight: 600;
+  font-weight: var(--w-h);
 }
 .set-help {
   display: block;
@@ -5530,7 +5530,7 @@ button.search-hit:hover {
 .auto-head h1 {
   margin: 0;
   font-size: var(--t-2xl);
-  font-weight: 600;
+  font-weight: var(--w-h);
 }
 .auto-head p {
   margin: var(--s-2) 0 0;
@@ -5594,7 +5594,7 @@ button.search-hit:hover {
 }
 .auto-row-text b {
   overflow: hidden;
-  font-weight: 500;
+  font-weight: var(--w-m);
   text-overflow: ellipsis;
   white-space: nowrap;
 }
@@ -5668,7 +5668,7 @@ button.search-hit:hover {
 .auto-runs-head h2 {
   margin: 0;
   font-size: var(--t-l);
-  font-weight: 600;
+  font-weight: var(--w-h);
 }
 .auto-runs-head span {
   color: var(--text-2);
@@ -5689,7 +5689,7 @@ button.auto-run:hover {
 }
 .auto-run b {
   overflow: hidden;
-  font-weight: 500;
+  font-weight: var(--w-m);
   text-overflow: ellipsis;
   white-space: nowrap;
 }
@@ -5894,7 +5894,7 @@ button.auto-run:hover {
   background: var(--raised-2);
   box-shadow: inset 0 0 0 1px var(--line-2);
   font-size: var(--t-s);
-  font-weight: 600;
+  font-weight: var(--w-h);
 }
 .room-ask {
   display: flex;
@@ -6042,7 +6042,7 @@ button.auto-run:hover {
 .time-col button.is-on {
   background: var(--sel);
   color: var(--text);
-  font-weight: 500;
+  font-weight: var(--w-m);
 }
 .phone .time-col button {
   height: 2.25rem;
@@ -6152,7 +6152,7 @@ input[type="radio"] {
   border-bottom: 1px solid var(--rule);
   color: var(--text);
   font-size: var(--fs-s);
-  font-weight: 500;
+  font-weight: var(--w-m);
 }
 .sp-h .icon {
   width: 0.875rem;
@@ -6161,7 +6161,7 @@ input[type="radio"] {
 }
 .sp-h .mono {
   font-size: var(--t-xs);
-  font-weight: 400;
+  font-weight: var(--w-body);
 }
 .a-add {
   color: var(--ok);
@@ -6400,7 +6400,7 @@ input[type="radio"] {
   font-size: var(--fs-s);
 }
 .prov-title b {
-  font-weight: 600;
+  font-weight: var(--w-h);
 }
 .prov-head {
   display: flex;
@@ -7761,7 +7761,7 @@ input[type="radio"] {
   white-space: nowrap;
 }
 .pane-head .pane-tab .title {
-  font-weight: 500;
+  font-weight: var(--w-m);
 }
 .pane-tab .pane-model {
   flex: none;
@@ -7883,7 +7883,7 @@ input[type="radio"] {
 .uh-head h1 {
   margin: 0;
   font-size: var(--t-l);
-  font-weight: 600;
+  font-weight: var(--w-h);
   letter-spacing: var(--track-h);
 }
 .uh-note {
@@ -7948,7 +7948,7 @@ input[type="radio"] {
 .uh-fig b {
   margin-right: var(--s-2);
   font-size: var(--t-fig);
-  font-weight: 600;
+  font-weight: var(--w-h);
   letter-spacing: -0.022em;
   line-height: 1.1;
 }
@@ -8009,7 +8009,7 @@ input[type="radio"] {
   border-bottom: 1px solid var(--line);
   color: var(--text-3);
   font-size: var(--t-xs);
-  font-weight: 400;
+  font-weight: var(--w-body);
   text-align: right;
 }
 .uh-table td {
@@ -8034,7 +8034,7 @@ input[type="radio"] {
   height: 36px;
   border-top: 1px solid var(--line);
   color: var(--text);
-  font-weight: 600;
+  font-weight: var(--w-h);
 }
 .uh-table tbody tr.uh-acc:first-child td {
   border-top: 0;
@@ -8066,7 +8066,7 @@ input[type="radio"] {
   overflow: hidden;
   color: var(--text-3);
   font-size: var(--t-s);
-  font-weight: 400;
+  font-weight: var(--w-body);
   text-overflow: ellipsis;
   white-space: nowrap;
 }
