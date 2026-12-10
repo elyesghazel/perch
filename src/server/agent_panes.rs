@@ -45,6 +45,11 @@ pub(super) struct Rebuilt {
     pub notes: Vec<Value>,
 }
 
+/// A thread title: 1 to 256 UTF-8 bytes, no control characters.
+fn valid_title(title: &str) -> bool {
+    !title.is_empty() && title.len() <= 256 && !title.chars().any(char::is_control)
+}
+
 fn pending_attention(pending: &agent::Pending) -> String {
     let meta = &pending.meta;
     if !meta.questions.is_empty() {
@@ -344,8 +349,11 @@ impl Server {
         title: &str,
     ) -> Result<(), String> {
         let title = title.trim();
-        if title.is_empty() || title.len() > 256 || title.chars().any(char::is_control) {
-            return Err("use a title between 1 and 256 bytes without control characters".into());
+        if !valid_title(title) {
+            return Err(
+                "use a title of 1 to 256 bytes (not characters: an emoji takes 4) without control characters"
+                    .into(),
+            );
         }
         let agent = self.agent_mut(pane)?;
         if agent.id != expected {
@@ -4475,5 +4483,15 @@ pub(super) mod tests {
                 .contains("\"turn/interrupt\"")
         });
         assert_eq!(codex_request(&h, "turn/interrupt")[0]["turnId"], "turn_1");
+    }
+
+    #[test]
+    fn titles_are_limited_in_bytes_not_characters() {
+        assert!(valid_title(&"a".repeat(256)));
+        assert!(valid_title(&"あ".repeat(85)));
+        assert!(!valid_title(&"あ".repeat(90)));
+        assert!(!valid_title(&"😀".repeat(70)));
+        assert!(!valid_title(""));
+        assert!(!valid_title("a\u{7}b"));
     }
 }
