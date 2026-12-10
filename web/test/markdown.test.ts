@@ -93,11 +93,12 @@ test("plain text copes with a message the daemon cut", () => {
   assert.equal(plainText("**Done.** All `tests` pass... [7 more bytes]"), "Done. All tests pass…");
 });
 
-test("a recent thread's row has the provider's mark, named, and no word for it", () => {
+test("a recent thread's row has the provider's mark, named, and only the title (#227)", () => {
   const home = readFileSync(new URL("../src/home.tsx", import.meta.url), "utf8");
   const row = home.slice(home.indexOf('aria-label="Recent threads"'));
   assert.ok(row.includes("<Avatar pane={pane} label={providerName("));
-  assert.ok(row.includes("previewText(pane, "));
+  assert.ok(row.includes('<span className="home-t">{titleOf(pane)}</span>'));
+  assert.ok(!row.includes("previewText(pane, "));
   assert.ok(!row.includes("ag-name"));
 });
 

@@ -37,7 +37,7 @@ import { type Action, type Binding, type Hit, detectHost, detectMac, hitFor, key
 import { steerQueued } from "./queue";
 import { FindBar, KeysOverlay } from "./keys-overlay";
 import { ChatMove } from "./chat-move";
-import { SetupWizard, type SetupStep, setupDone } from "./setup";
+import { SetupWizard, type SetupStep, setupDone, setupSeen } from "./setup";
 import { shouldSubmitPairLink } from "./pair-code";
 import { PairForm, Refused, defaultLabel, takePairCode } from "./pair";
 import { SIGNED_OUT, notePaired, renewIfDue, wasPaired } from "./session";
@@ -789,15 +789,22 @@ function Session({ name, openHome, systemLight, onRetry, onPaired }: SessionProp
     };
   }, [live, request, presetsRev]);
 
-  // First run (#35): open the setup wizard once per browser, only on a
-  // client that may change remote access, i.e. on this machine.
+  // First run (#35): open the setup wizard once per environment (#227),
+  // only on a client that may change remote access, i.e. on this machine.
   useEffect(() => {
-    if (!live || setupDone()) return;
+    if (!live) return;
+    // A browser set up before the daemon kept this tells it (#227).
+    if (setupDone()) {
+      void request({ op: "setup_seen", mark: true });
+      return;
+    }
     let stop = false;
-    void request({ op: "remote_status" }).then((result) => {
+    void (async () => {
+      if (await setupSeen(request)) return;
+      const result = await request({ op: "remote_status" });
       const body = "Ok" in result ? (result.Ok as { can_control?: boolean }) : null;
       if (!stop && body?.can_control && !setupDone()) setDialog((d) => d ?? "setup");
-    });
+    })();
     return () => {
       stop = true;
     };

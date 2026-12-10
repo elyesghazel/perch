@@ -1,8 +1,8 @@
 // What the UI derives from the daemon's state message: one state per agent,
 // and the project > workspace > agent tree for the sidebar.
 
-import { type PaneId, type PaneMeta, type WorkspaceMeta, leaves } from "./protocol";
-import { CHATS_KEY, isChatFolder } from "./chats";
+import { type PaneId, type PaneMeta, type WorkspaceMeta, leaves } from "./protocol.ts";
+import { CHATS_KEY, isChatFolder } from "./chats.ts";
 
 export type Activity = "needs" | "parked" | "working" | "done" | "idle" | "exited";
 
@@ -61,13 +61,14 @@ export interface ProjectView {
   workspaces: WorkspaceView[];
 }
 
-/** Like the TUI's `workspace_name`: the given name, else the folder of the
- * focused pane, else its title. */
+/** Like the TUI's `workspace_name`: the given name, else the title of the
+ * focused thread once it has one, else that pane's folder, else its title. */
 export function workspaceLabel(ws: WorkspaceMeta, index: number, panes: Map<PaneId, PaneMeta>) {
   if (ws.name) return ws.name;
   const pane = panes.get(ws.focus) ?? panes.get(leaves(ws.root)[0]);
   if (!pane) return `workspace ${index + 1}`;
-  if (pane.agent?.generated_title) return pane.agent.generated_title;
+  // The pane's title is the thread's: a rename wins over the generated one (#227).
+  if (pane.agent?.generated_title) return pane.title;
   if (pane.cwd) return basename(pane.cwd);
   return pane.title;
 }

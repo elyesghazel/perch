@@ -71,6 +71,7 @@ impl Server {
             | Request::HistoryExport(_)
             | Request::SetupStatus
             | Request::SetupDefaults { .. }
+            | Request::SetupSeen { .. }
             | Request::Providers
             | Request::ProviderSet { .. }
             | Request::ProviderAccountAdd { .. }
@@ -280,6 +281,7 @@ impl Server {
                 Ok(()) => json!({ "ok": true, "default": preset }),
                 Err(e) => err(format!("{e:#}")),
             },
+            Request::SetupSeen { mark } => self.setup_seen(mark),
             Request::ListDelegateProviders { .. } => {
                 err("provider listing goes through Server::answer")
             }
@@ -872,7 +874,8 @@ impl Server {
 impl Server {
     /// `presets`: every enabled preset, and for an agent preset what the
     /// model picker shows (#174): its default and extra models, its colour,
-    /// and the models its provider reported last, or the fallback table's.
+    /// the models its provider reported last, or the fallback table's, and
+    /// whether its CLI is installed.
     fn presets_reply(&self) -> Value {
         let presets: Vec<Value> = self
             .cfg
@@ -895,6 +898,8 @@ impl Server {
                     out["models"] = json!(p.models);
                     out["color"] = json!(p.color.as_deref().filter(|c| crate::config::color_ok(c)));
                     out["catalog"] = json!({ "source": source, "models": models });
+                    // Pickers offer only what can start here (#227).
+                    out["installed"] = json!(super::setup::program(p).is_some());
                 }
                 out
             })

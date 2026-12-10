@@ -338,7 +338,7 @@ code {
   height: 2.25rem;
   font-size: var(--t-input); /* no iOS zoom on focus */
 }
-.card button {
+.card form button {
   height: 2.25rem;
   margin-top: 0.5rem;
   padding: 0 1rem;
@@ -348,11 +348,15 @@ code {
   font-weight: 500;
   transition: opacity 140ms var(--ease);
 }
-.card button:hover {
+.card form button:hover {
   opacity: 0.88;
 }
-.card button:disabled {
+.card form button:disabled {
   opacity: 0.5;
+}
+/* The desktop app's way back to another environment (#227). */
+.card-envs {
+  margin-top: 1.5rem;
 }
 .card .card-brand {
   display: flex;
@@ -3917,6 +3921,14 @@ button.search-hit:hover {
   height: 2.125rem;
   padding-left: 0.5rem;
 }
+/* Only the title, the folder at the end (#227). */
+.home-rec .home-t {
+  flex: 1 1 0;
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
 .home-w {
   margin-left: auto;
   padding-left: 0.5rem;
@@ -4485,13 +4497,18 @@ button.search-hit:hover {
   flex: none;
   width: 100%;
 }
-.set-nav {
-  display: grid;
+.set-scroll {
+  display: flex;
   flex: 1;
-  align-content: start;
-  gap: 2px;
+  flex-direction: column;
+  gap: 0.5rem;
   min-height: 0;
   overflow-y: auto;
+}
+.set-nav {
+  display: grid;
+  align-content: start;
+  gap: 2px;
 }
 .set-nav button {
   display: flex;
@@ -4524,6 +4541,7 @@ button.search-hit:hover {
 }
 .set-setup {
   flex: none;
+  margin-top: auto;
 }
 .set-main {
   min-width: 0;

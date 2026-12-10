@@ -12,11 +12,13 @@ import {
   accountName,
   brandName,
   defaultName,
+  isModel,
   listedModels,
   modelEfforts,
   modelName,
   validModel,
 } from "./model-choice";
+import type { CatalogModel } from "./protocol";
 import { Chip, Pressable, ProviderAvatar, Segmented } from "./ui";
 
 /** A provider's mark, with the account's colour as a dot when it has one. */
@@ -201,9 +203,10 @@ export function ModelPicker({ accounts: given, preset, provider, choice, named, 
     const here = own(a);
     const def = defaultName(a);
     // The default model is the Default row: it is not listed a second time.
-    const models = listedModels(a).filter((m) => def === null || m.name !== def || (here && m.id === choice.model));
-    const is = (m: { id: string; resolved?: string }) =>
-      here && !autoOn && choice.model !== null && (m.id === choice.model || m.resolved === choice.model);
+    const models = listedModels(a).filter(
+      (m) => def === null || m.name !== def || (here && choice.model !== null && isModel(a, m, choice.model)),
+    );
+    const is = (m: CatalogModel) => here && !autoOn && choice.model !== null && isModel(a, m, choice.model);
     const custom = here && choice.model !== null && !models.some(is);
     const list = [...models, ...(custom ? [{ id: choice.model!, name: modelName(a, choice.model!) }] : [])];
     return (

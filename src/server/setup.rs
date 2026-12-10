@@ -212,6 +212,9 @@ fn report(presets: [Option<Preset>; 2], tailscale: Option<PathBuf>) -> Value {
     })
 }
 
+/// The store's flag for `setup_seen`.
+const SETUP_SEEN: &str = "setup_seen";
+
 impl Server {
     /// Answer `setup_status` for an attached client, from a worker thread.
     pub(super) fn setup_status(&mut self, client: ClientId, id: u64) {
@@ -240,6 +243,19 @@ impl Server {
             busy.store(false, Ordering::SeqCst);
             let _ = events.send(ServerEvent::SetupDone(client, id, response));
         });
+    }
+
+    /// `setup_seen` (#227): whether the wizard was finished or skipped on
+    /// any device, saved with the environment's threads; `mark` saves that
+    /// it was. Without a store nothing is saved and each browser decides.
+    pub(super) fn setup_seen(&mut self, mark: bool) -> Value {
+        let Some(store) = self.store.as_mut() else {
+            return json!({"ok": true, "seen": false});
+        };
+        if mark && !store.set_flag(SETUP_SEEN) {
+            return json!({"ok": false, "error": "could not save that setup was done"});
+        }
+        json!({"ok": true, "seen": store.flag(SETUP_SEEN)})
     }
 
     /// config.toml as it is on disk now, so a change from setup keeps what
@@ -493,6 +509,26 @@ esac"#,
         h.server.setup_status(7, 1);
         assert!(!h.server.setup_busy.load(Ordering::SeqCst));
         assert!(!h.dir.join("claude.log").exists());
+    }
+
+    #[test]
+    fn a_finished_setup_counts_for_every_device_and_survives_a_restart() {
+        let seen = |h: &mut Harness, mark: bool| {
+            h.server.request(crate::proto::Request::SetupSeen { mark })
+        };
+        let mut h = Harness::with_store("setup-seen");
+        assert_eq!(seen(&mut h, false), json!({"ok": true, "seen": false}));
+        assert_eq!(seen(&mut h, true), json!({"ok": true, "seen": true}));
+        let mut h = h.restart();
+        assert_eq!(seen(&mut h, false), json!({"ok": true, "seen": true}));
+        // A browser sends {op:"setup_seen"} without `mark`.
+        let parsed: crate::proto::Request =
+            serde_json::from_value(json!({"op": "setup_seen"})).unwrap();
+        assert!(matches!(
+            parsed,
+            crate::proto::Request::SetupSeen { mark: false }
+        ));
+        assert!(parsed.refused_in_pane());
     }
 
     #[test]

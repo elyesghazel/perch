@@ -292,26 +292,30 @@ export function Settings({
                 }
               }}
             />
-            <nav className="set-nav" aria-label="Settings sections">
-              {shown.map((s) => (
-                <Pressable
-                  key={s.id}
-                  ref={s.id === open ? current : undefined}
-                  aria-current={!query && s.id === open ? "page" : undefined}
-                  onClick={() => {
-                    setQuery("");
-                    setPicked(s.id);
-                  }}
-                >
-                  <Icon name={s.icon} />
-                  <span>{s.name}</span>
-                  <Icon name="chevRight" className="set-go" />
-                </Pressable>
-              ))}
-            </nav>
-            <Button variant="quiet" className="set-setup" onClick={() => onSetup()} title="Accounts, remote access, pairing, memory, defaults and notifications in one go">
-              Run setup
-            </Button>
+            {/* One scroll for the list and Run setup: a short window never puts
+                one over the other (#227). */}
+            <div className="set-scroll">
+              <nav className="set-nav" aria-label="Settings sections">
+                {shown.map((s) => (
+                  <Pressable
+                    key={s.id}
+                    ref={s.id === open ? current : undefined}
+                    aria-current={!query && s.id === open ? "page" : undefined}
+                    onClick={() => {
+                      setQuery("");
+                      setPicked(s.id);
+                    }}
+                  >
+                    <Icon name={s.icon} />
+                    <span>{s.name}</span>
+                    <Icon name="chevRight" className="set-go" />
+                  </Pressable>
+                ))}
+              </nav>
+              <Button variant="quiet" className="set-setup" onClick={() => onSetup()} title="Accounts, remote access, pairing, memory, defaults and notifications in one go">
+                Run setup
+              </Button>
+            </div>
           </div>
           <SavedContext.Provider value={note.saved}>
             <div className="set-main" ref={main}>

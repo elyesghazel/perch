@@ -510,6 +510,8 @@ export type Request =
   | { op: "remote_status" }
   | { op: "remote_set"; enabled: boolean; method?: RemoteMethod; public_url?: string }
   | { op: "setup_status" }
+  /** Whether setup was done on any device (#227); `mark` saves that it was. */
+  | { op: "setup_seen"; mark?: boolean }
   | { op: "providers" }
   | ({ op: "provider_set"; preset: string } & ProviderChange)
   | { op: "provider_account_add"; from: string; name: string }
@@ -807,6 +809,8 @@ export interface Presets {
     color?: string | null;
     /** The models its provider reported last, or perch's fallback table. */
     catalog?: { source: "reported" | "fallback"; models: CatalogModel[] };
+    /** Whether its CLI is on the daemon's machine (#227); missing on an older daemon. */
+    installed?: boolean;
   }[];
   default: string;
   /** The saved Auto or Bypass default per provider (#137); missing on an older daemon. */

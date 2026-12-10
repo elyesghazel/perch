@@ -86,8 +86,9 @@ export function presetLabel(provider: string, preset: string): string {
   return own.charAt(0).toUpperCase() + own.slice(1);
 }
 
-/** The agent presets of a `presets` reply, as accounts. Without one (an
- * older daemon), one account per provider, named by the provider. */
+/** The agent presets of a `presets` reply whose CLI is installed, as
+ * accounts. Without one (an older daemon), one account per provider, named
+ * by the provider. */
 export function accountsOf(presets: Presets | null): Account[] {
   if (!presets) {
     return Object.keys(BRANDS).map((provider) => ({
@@ -95,7 +96,7 @@ export function accountsOf(presets: Presets | null): Account[] {
     }));
   }
   return presets.presets
-    .filter((p) => typeof p.agent === "string" && p.agent)
+    .filter((p) => typeof p.agent === "string" && p.agent && p.installed !== false)
     .map((p) => ({
       preset: p.name,
       provider: p.agent!,
@@ -117,13 +118,28 @@ export function accountName(account: Pick<Account, "preset" | "provider">): stri
   return suffix ? `${brand} · ${suffix}` : brand;
 }
 
+/** Whether listed model `m` is model `id` on `account`: by id, by the full
+ * id an alias stands for, or, while the account has only the fallback table
+ * (no report since the daemon started), a bare Claude alias like "haiku" as
+ * the table's model of that family, the newest one (#227). */
+export function isModel(account: Pick<Account, "provider" | "fallback"> | undefined, m: CatalogModel, id: string): boolean {
+  if (m.id === id || m.resolved === id) return true;
+  return (
+    !!account?.fallback &&
+    account.provider === "claude" &&
+    /^[a-z]+$/.test(id) &&
+    !m.resolved &&
+    m.id.startsWith(`claude-${id}-`)
+  );
+}
+
 /** The name of model `id` for `account`: what its provider reported (by id
  * or by the full id an alias stands for), else the id itself. */
 export function modelName(account: Account | undefined, id: string): string {
   const long = id.endsWith("[1m]");
   const base = long ? id.slice(0, -4) : id;
   const models = account?.models ?? [];
-  const found = models.find((m) => m.id === base) ?? models.find((m) => m.resolved === base);
+  const found = models.find((m) => m.id === base) ?? models.find((m) => isModel(account, m, base));
   if (!found) return id;
   return long ? `${found.name} (1M)` : found.name;
 }
@@ -144,7 +160,7 @@ export function listedModels(account: Account): CatalogModel[] {
   if (account.provider === "acp") return [];
   const out = account.models.filter((m) => !m.more);
   for (const id of [account.model, ...account.extra]) {
-    if (id && !out.some((m) => m.id === id || m.resolved === id)) out.push({ id, name: modelName(account, id) });
+    if (id && !out.some((m) => isModel(account, m, id))) out.push({ id, name: modelName(account, id) });
   }
   return out;
 }
@@ -156,7 +172,7 @@ export function modelEfforts(account: Account | undefined, provider: string, id:
   const model =
     id === null
       ? account?.models.find((m) => m.default)
-      : account?.models.find((m) => m.id === id || m.resolved === id);
+      : account?.models.find((m) => isModel(account, m, id));
   const reported = model?.efforts?.filter((e) => all.includes(e));
   return reported && reported.length ? reported : all;
 }

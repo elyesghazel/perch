@@ -548,6 +548,8 @@ pub struct AgentPane {
     main_model: Option<String>,
     /// Claude: the model `meters.context_window` belongs to.
     window_model: Option<String>,
+    /// Claude: what earlier processes of the session counted (#227).
+    carried: meters::Carried,
     /// Restart in the spec's mode once the turn ends: Bypass was left
     /// mid-turn (#62), and only a new process surely runs without it.
     pub relaunch: bool,
@@ -626,6 +628,7 @@ impl AgentPane {
             queue_held: false,
             main_model: None,
             window_model: None,
+            carried: meters::Carried::default(),
             relaunch: false,
             room: None,
             unseen: Default::default(),
@@ -800,6 +803,7 @@ impl AgentPane {
             .map_err(|e| format!("starting {}: {e}", argv[0]))?;
         self.generation += 1;
         let generation = self.generation;
+        self.carried = meters::Carried::at_start(&self.meters, self.session_id.is_some());
         let stdout = child.stdout.take().unwrap();
         let mut stdin = child.stdin.take().unwrap();
         let mut stderr = child.stderr.take().unwrap();
@@ -1135,18 +1139,13 @@ impl AgentPane {
     /// A turn's `result`: `total_cost_usd` and `modelUsage` are running
     /// totals of the session (the newest replaces the last, never summed),
     /// and `modelUsage.<model>.contextWindow` is the model's window.
+    /// Both count from this process's start: `carried` adds what earlier
+    /// processes of the session counted.
     fn claude_result(&mut self, message: &Value) {
-        if let Some(cost) = message.get("total_cost_usd").and_then(Value::as_f64) {
-            // A crash or startup error may carry zeroed values.
-            if cost > 0.0 || message["is_error"] != true {
-                self.meters.set_cost(cost, "claude");
-            }
-        }
-        let Some(models) = message["modelUsage"].as_object() else {
-            return;
-        };
+        let models = message["modelUsage"].as_object();
         let total: u64 = models
-            .values()
+            .into_iter()
+            .flat_map(|models| models.values())
             .flat_map(|m| {
                 [
                     "inputTokens",
@@ -1159,8 +1158,17 @@ impl AgentPane {
             .fold(0, u64::saturating_add)
             .min(meters::MAX_TOKENS);
         if total > 0 {
-            self.meters.total_tokens = Some(total);
+            self.meters.total_tokens = Some(self.carried.tokens(total));
         }
+        if let Some(cost) = message.get("total_cost_usd").and_then(Value::as_f64) {
+            // A crash or startup error may carry zeroed values.
+            if cost > 0.0 || message["is_error"] != true {
+                self.meters.set_cost(self.carried.usd(cost), "claude");
+            }
+        }
+        let Some(models) = models else {
+            return;
+        };
         // The main model's entry: other models (sub-agents, internal calls)
         // have their own windows.
         let named = [self.model.as_deref(), self.main_model.as_deref()];

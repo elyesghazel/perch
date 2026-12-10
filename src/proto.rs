@@ -1636,6 +1636,13 @@ pub enum Request {
         #[serde(default, skip_serializing_if = "Option::is_none")]
         mode: Option<String>,
     },
+    /// Whether the setup wizard was finished or skipped on any device of
+    /// this environment (#227), so a newly paired one doesn't show it again;
+    /// `mark` records that it was. Refused inside a pane.
+    SetupSeen {
+        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+        mark: bool,
+    },
     /// Every agent preset as a provider account (#76), with whether its CLI
     /// is installed and signed in. Env values never come back, only names.
     /// Attached clients only; refused inside a pane.
@@ -1945,6 +1952,7 @@ impl Request {
                 | Request::SetupStatus
                 | Request::AppearanceSet { .. }
                 | Request::SetupDefaults { .. }
+                | Request::SetupSeen { .. }
                 | Request::Providers
                 | Request::ProviderSet { .. }
                 | Request::ProviderAccountAdd { .. }
