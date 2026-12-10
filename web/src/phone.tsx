@@ -8,7 +8,8 @@ import { PaneBox, type PaneHost, PaneThreadMenu } from "./panes";
 import type { PaneId, PaneMeta } from "./protocol";
 import { ThreadModeBadge } from "./modes";
 import { useThreadTitle } from "./thread-titles";
-import { Button, IconButton, Pressable } from "./ui";
+import { emptyTerminalActions, showBackArrow, showTabBar } from "./phone-chrome";
+import { Button, EmptyState, IconButton, Pressable } from "./ui";
 
 export type PhoneView = "home" | "inbox" | "overview" | "watchers" | "usage" | "agents" | "search" | "term";
 
@@ -97,7 +98,7 @@ export function Phone(props: PhoneProps) {
   );
   return (
     <div className={`phone view-${view}`}>
-      {view === "term" && current ? (
+      {current && showBackArrow(view, true) ? (
         <header className="ph-head ph-head-term">
           <IconButton aria-label="Back to threads" onClick={() => props.onView("agents")}>
             <Icon name="back" />
@@ -189,11 +190,20 @@ export function Phone(props: PhoneProps) {
               )}
             </>
           ) : (
-            <p className="empty muted">Pick an agent first.</p>
+            <EmptyState title="No thread open"
+              action={
+                <div className="ph-empty-actions">
+                  {emptyTerminalActions.map((a) => (
+                    <Button key={a.view} variant={a.primary ? "primary" : undefined} onClick={() => props.onView(a.view)}>{a.label}</Button>
+                  ))}
+                </div>
+              }>
+              Pick a thread to see its terminal, or start a new task.
+            </EmptyState>
           )}
         </div>
       )}
-      {view !== "term" && (
+      {showTabBar(view, !!current) && (
         <nav className="ph-tabs" aria-label="Views">
           {tabs.map((tab) => (
             <Pressable
