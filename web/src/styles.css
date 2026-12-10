@@ -3426,11 +3426,26 @@ code {
     opacity: 0;
   }
 }
+/* Reduced motion (#241): decorative motion (rise, fade, flash, pulse,
+   transitions) stops, but a spinner is a status signal, so the "working"
+   spinners keep turning, just slower. Their selectors outrank `*`, so their
+   !important wins. Add new spinners here. */
 @media (prefers-reduced-motion: reduce) {
   *,
-  *::before {
+  *::before,
+  *::after {
     animation: none !important;
     transition: none !important;
+  }
+  .k-spin,
+  .act-spin,
+  .spin-ring,
+  .av.working::before,
+  button.is-loading::after,
+  .working .sd,
+  .sd.working,
+  .continue-live .sd {
+    animation: spin 2.4s linear infinite !important;
   }
 }
 
