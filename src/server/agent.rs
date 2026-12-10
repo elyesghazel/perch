@@ -572,6 +572,12 @@ pub struct AgentPane {
     pub acp_delegate_mode: Option<String>,
     /// Continued in / continued from another thread (#57).
     pub links: Links,
+    /// A side chat (#234) on Claude: the parent's session, forked on the first
+    /// start instead of resumed.
+    pub(super) side_fork_from: Option<String>,
+    /// A side chat's note, and for providers without a fork the parent's
+    /// history, sent along with its first prompt and never shown or stored.
+    pub(super) side_context: Option<String>,
     pub(super) pending_title: bool,
     /// Workspace to rejoin if it still exists in this daemon.
     pub archived_from: Option<crate::proto::WorkspaceId>,
@@ -613,6 +619,8 @@ impl AgentPane {
             codex: None,
             codex_fork: None,
             strict_codex_resume: false,
+            side_fork_from: None,
+            side_context: None,
             fork_replacement: None,
             fork_since: None,
             acp: None,
@@ -750,6 +758,15 @@ impl AgentPane {
         let mut argv = self.spec.argv(self.session_id.as_deref());
         let perch_mcp = profile.is_none() && env.iter().any(|(key, _)| key == "PERCH_PANE_TOKEN");
         if self.spec.provider == "claude" {
+            if self.session_id.is_none()
+                && let Some(parent) = self
+                    .side_fork_from
+                    .as_deref()
+                    .filter(|s| valid_session_id(s))
+            {
+                argv.push(format!("--resume={parent}"));
+                argv.push("--fork-session".into());
+            }
             argv.extend(self.run_args.iter().cloned());
             if perch_mcp {
                 let ask = !env
@@ -1847,6 +1864,7 @@ impl AgentPane {
             brief: self.brief_meta(),
             continued_to: self.links.continued_to.clone(),
             continued_from: self.links.continued_from.clone(),
+            side_of: self.links.side_of.clone(),
             settled: self.links.settled,
             archived: self.links.archived,
             pinned: self.links.pinned,
