@@ -52,7 +52,7 @@ test("the chip names the model and effort", () => {
   assert.equal(choiceLabel({ model: "opus", effort: "high" }), "opus · high");
 });
 
-import { accountName, accountsOf, defaultName, listedModels, modelEfforts, modelName, presetLabel } from "../src/model-choice.ts";
+import { accountName, accountsOf, defaultName, isModel, listedModels, modelEfforts, modelName, presetLabel } from "../src/model-choice.ts";
 import type { Presets } from "../src/protocol.ts";
 
 const reported: Presets = {
@@ -114,6 +114,38 @@ test("agent presets become accounts with the daemon's names and checked colours"
   assert.deepEqual(modelEfforts(main, "claude", null), ["low", "max"]);
   assert.deepEqual(modelEfforts(main, "claude", "haiku"), effortOptions("claude"));
   assert.deepEqual(modelEfforts(acp, "acp", null), []);
+});
+
+test("until Claude reports its list, a bare alias is the fallback's model of its family (#227)", () => {
+  const fallback = [
+    { id: "claude-opus-5-5", name: "Opus 5.5" },
+    { id: "claude-haiku-5-5", name: "Haiku 5.5" },
+  ];
+  const [claude] = accountsOf({
+    default: "claude",
+    presets: [{ name: "claude", command: ["claude"], agent: "claude", model: "haiku", models: ["opus", "claude-opus-5"], catalog: { source: "fallback", models: fallback } }],
+  });
+  assert.equal(modelName(claude, "haiku"), "Haiku 5.5");
+  assert.ok(isModel(claude, fallback[1], "haiku"));
+  assert.ok(!isModel(claude, fallback[0], "haiku"));
+  assert.ok(!isModel(claude, fallback[1], "claude-haiku"), "only a bare alias");
+  // No raw "haiku" or "opus" next to the named rows; an unknown id still shows.
+  assert.deepEqual(listedModels(claude).map((m) => m.name), ["Opus 5.5", "Haiku 5.5", "claude-opus-5"]);
+  // A reported list names aliases itself: no guessing there.
+  const [main] = accountsOf(reported);
+  assert.ok(!isModel(main, { id: "claude-haiku-6", name: "Haiku 6" }, "haiku"));
+});
+
+test("an agent preset whose CLI is not installed is not offered (#227)", () => {
+  const presets: Presets = {
+    default: "claude",
+    presets: [
+      { name: "claude", command: ["claude"], agent: "claude", installed: true },
+      { name: "codex", command: ["codex"], agent: "codex", installed: false },
+      { name: "older", command: ["claude"], agent: "claude" },
+    ],
+  };
+  assert.deepEqual(accountsOf(presets).map((a) => a.preset), ["claude", "older"]);
 });
 
 test("without a presets reply each provider is one account with no names", () => {
