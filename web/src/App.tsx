@@ -1174,6 +1174,23 @@ function Session({ name, openHome, systemLight, onRetry, onPaired }: SessionProp
         if ("Ok" in result && typeof result.Ok === "number") setPendingOpen(result.Ok);
         return result;
       } : undefined,
+      side: features.includes("thread_forks")
+        ? {
+            open: async (pane, agent, question) => {
+              const result = await command({ op: "agent_side", pane, agent, question });
+              if ("Ok" in result && typeof result.Ok === "number") setPendingOpen(result.Ok);
+              return result;
+            },
+            keep: (pane, agent) => command({ op: "agent_side_keep", pane, agent }),
+            close: async (pane) => {
+              const instance = daemonInstance.current;
+              if (!instance) return "The daemon is not ready.";
+              const agent = panesRef.current.get(pane)?.agent?.id ?? null;
+              const result = await command({ op: "pane_context_close", pane, instance, agent });
+              return "Err" in result ? result.Err : null;
+            },
+          }
+        : undefined,
       chatMove: features.includes("chats") && chatsDir ? (meta) => setMovingChat(meta.id) : undefined,
       chatsDir,
       room: features.includes("rooms")

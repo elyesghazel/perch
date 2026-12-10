@@ -45,6 +45,7 @@ import { composerQueues } from "./queue";
 import { PlanCard } from "./plan-card";
 import { Meters, MetersToggle, compactedHow, compactionSizes, contextPercent, useNow } from "./meters";
 import { offersContinue, pastContinueAt } from "./continuation";
+import { draftWithAnswer, parseSide, withSideCommand } from "./side";
 import { canPutAside } from "./threads";
 import type { PanePorts } from "./ports";
 import { visible } from "./visible";
@@ -251,6 +252,14 @@ export interface AgentHost {
    * that can't. Failures are shown by the host. */
   thread?: (meta: PaneMeta, action: ThreadAction) => void;
   fork?: (pane: PaneId, agent: string, event: number, replacement?: string) => Promise<ReplyResult>;
+  /** Side chats (#234); undefined with a daemon that can't. `open` starts
+   * one beside the thread (sending `question` at once), `keep` turns it into a
+   * normal thread, `close` discards it. */
+  side?: {
+    open(pane: PaneId, agent: string, question?: string): Promise<ReplyResult>;
+    keep(pane: PaneId, agent: string): Promise<ReplyResult>;
+    close(pane: PaneId): Promise<string | null>;
+  };
   /** Turn a No folder chat into a workspace (#111); undefined unless the
    * pane's folder is a chat and the daemon can move it. */
   chatMove?: (meta: PaneMeta) => void;
@@ -758,10 +767,13 @@ export function ChatView({
     () => ({
       room,
       pane,
-      commands: host.commands && (() => host.commands!(pane)),
+      commands:
+        host.commands &&
+        (() =>
+          host.commands!(pane).then((list) => (host.side && !agent.side_of && !agent.profile ? withSideCommand(list) : list))),
       files: host.findFiles && ((query: string) => host.findFiles!(pane, query)),
     }),
-    [room, host, pane],
+    [room, host, pane, agent.side_of, agent.profile],
   );
   const mentions = useComposerMenu(sources, text, caret, (completed, at) => {
     setText(completed);
@@ -892,6 +904,9 @@ export function ChatView({
     const failed = await drafts.send(agent.id, async (text) => {
       setError(null);
       host.logs.release(pane);
+      // `/side` is perch's own command: a side chat next to this thread (#234).
+      const side = host.side && !agent.side_of && !agent.profile && files.length === 0 ? parseSide(text) : null;
+      if (side) return failure(await host.side!.open(pane, agent.id, side.question || undefined));
       const message = withAttachments(text, files);
       // A message naming profiles goes to them; the thread shows their replies.
       const handles = room && text.includes("@") ? mentionedHandles(text, await room.profiles()) : [];
@@ -1107,6 +1122,9 @@ export function ChatView({
           <Dismiss onClick={() => host.logs.dismiss(pane)} />
         </div>
       )}
+      {agent.side_of && (
+        <SideBar meta={meta} host={host} answer={[...items].reverse().find((i) => i.type === "text")?.text ?? null} />
+      )}
       {log?.anchor !== undefined && (
         <div className="history-banner" role="status">
           <span className="muted">
@@ -1247,6 +1265,12 @@ export function ChatView({
           onPick={(mode, confirm) => host.setMode(pane, mode, confirm)}
         />
         <span className="spacer" />
+        {host.side && !agent.side_of && !agent.profile && (
+          <IconButton label="Side chat (/side)" disabled={!host.live}
+            onClick={() => void host.side!.open(pane, agent.id).then((r) => { const f = failure(r); if (f) setError(f); })}>
+            <Icon name="branch" />
+          </IconButton>
+        )}
         {host.files && (
           <>
             <IconButton
@@ -1376,6 +1400,55 @@ function ThreadLink({ item, host }: { item: Extract<Item, { type: "link" }>; hos
 /** Above the composer (17, 18): the context meter turned amber past the
  * threshold with the offer to continue, then the brief while it is asked for,
  * written and ready. */
+/** The label of a side chat (#234): whose it is, and its three ways out. */
+function SideBar({ meta, host, answer }: { meta: PaneMeta; host: AgentHost; answer: string | null }) {
+  const agent = meta.agent!;
+  const link = agent.side_of!;
+  const parent = host.paneOf(link.agent);
+  const [error, setError] = useState<string | null>(null);
+
+  function toThread() {
+    if (parent === null || answer === null) return;
+    host.drafts.edit(link.agent, (draft) => draftWithAnswer(draft, answer));
+    host.openPane(parent);
+  }
+
+  async function run(work: Promise<ReplyResult | string | null>) {
+    setError(null);
+    const result = await work;
+    const failed = typeof result === "string" || result === null ? result : failure(result);
+    if (failed) setError(failed);
+  }
+
+  return (
+    <div className="continue-bar side-bar" role="status">
+      <Badge>Side chat</Badge>
+      <span className="continue-note">
+        of{" "}
+        {parent !== null ? (
+          <Pressable className="link-btn" onClick={() => host.openPane(parent)}>
+            {visible(link.title)}
+          </Pressable>
+        ) : (
+          <b title="That thread is closed">{visible(link.title)}</b>
+        )}
+        . It starts from that thread's context, read-only; the thread never sees it.
+      </span>
+      <span className="spacer" />
+      <Button disabled={!host.live || parent === null || answer === null} onClick={toThread}>
+        Send to thread
+      </Button>
+      <Button disabled={!host.live || !host.side} onClick={() => void run(host.side!.keep(meta.id, agent.id))}>
+        Keep as thread
+      </Button>
+      <Button variant="quiet" disabled={!host.live || !host.side} onClick={() => void run(host.side!.close(meta.id))}>
+        Close
+      </Button>
+      {error && <span className="error">{error}</span>}
+    </div>
+  );
+}
+
 function ContinueBar({ meta, host }: { meta: PaneMeta; host: AgentHost }) {
   const agent = meta.agent!;
   const used = contextPercent(agent.meters);

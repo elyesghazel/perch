@@ -551,6 +551,8 @@ impl Server {
                 | Command::AgentBrief { .. }
                 | Command::AgentFork { .. }
                 | Command::AgentForkLatest { .. }
+                | Command::AgentSide { .. }
+                | Command::AgentSideKeep { .. }
                 | Command::AgentRename { .. }
                 | Command::PaneFolderTrust { .. }
                 | Command::PaneContextClose { .. }
@@ -927,6 +929,12 @@ impl Server {
                 replacement,
                 revert_files,
             } => self.agent_fork(client, pane, &agent, event, replacement, revert_files)?,
+            Command::AgentSide {
+                pane,
+                agent,
+                question,
+            } => self.agent_side(client, pane, &agent, question)?,
+            Command::AgentSideKeep { pane, agent } => self.agent_side_keep(pane, &agent)?,
             Command::UsageRefresh => self.usage_refresh(),
             Command::UsageReset {
                 provider,

@@ -62,6 +62,9 @@ pub struct Links {
     pub continued_to: Option<AgentLink>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub continued_from: Option<AgentLink>,
+    /// The thread this one is a side chat of (#234).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub side_of: Option<AgentLink>,
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub settled: bool,
     #[serde(skip_serializing_if = "std::ops::Not::not")]

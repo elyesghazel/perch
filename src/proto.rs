@@ -386,6 +386,20 @@ pub enum Command {
         #[serde(default, skip_serializing_if = "std::ops::Not::not")]
         revert_files: bool,
     },
+    /// Open a side chat of the named thread (#234): a new, read-only thread
+    /// that starts from this one's context and never writes into it. With a
+    /// `question` it is sent at once. Full scope, outside panes.
+    AgentSide {
+        pane: PaneId,
+        agent: String,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        question: Option<String>,
+    },
+    /// Turn the side chat `pane` into a normal thread, linked to its parent.
+    AgentSideKeep {
+        pane: PaneId,
+        agent: String,
+    },
     /// Ask agent pane `pane` for a handoff brief (#57): one short turn
     /// without tools, sent when the agent is idle (a running turn is never
     /// interrupted). Full scope, and never from inside a pane.
@@ -764,6 +778,9 @@ pub struct AgentMeta {
     /// The thread this one continues (#57).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub continued_from: Option<AgentLink>,
+    /// The thread this one is a side chat of (#234).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub side_of: Option<AgentLink>,
     /// Put aside until the next prompt or explicit restore.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub settled: bool,

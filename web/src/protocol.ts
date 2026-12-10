@@ -125,6 +125,8 @@ export interface AgentMeta {
   continued_to?: AgentLink;
   /** The thread this one continues. */
   continued_from?: AgentLink;
+  /** The thread this one is a side chat of (#234). */
+  side_of?: AgentLink;
   /** Put aside until the next prompt or a restore: listed under Settled. */
   settled?: boolean;
   /** Out of the layout until restored (#32): listed under Archived. */
@@ -437,6 +439,8 @@ export type Command =
   | { op: "agent_brief"; pane: PaneId }
   | { op: "agent_rename"; pane: PaneId; agent: string; title: string }
   | { op: "agent_fork_latest"; pane: PaneId; agent: string }
+  | { op: "agent_side"; pane: PaneId; agent: string; question?: string }
+  | { op: "agent_side_keep"; pane: PaneId; agent: string }
   | { op: "pane_folder_trust"; pane: PaneId; folder: string; identity: string; instance: string; trusted: boolean }
   | { op: "pane_context_close"; pane: PaneId; instance: string; agent: string | null }
   | { op: "agent_fork"; pane: PaneId; agent: string; event: number; replacement?: string }

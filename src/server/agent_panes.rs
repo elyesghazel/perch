@@ -1360,7 +1360,13 @@ impl Server {
         };
         let agent = self.agent_mut(pane)?;
         let parked = agent.limit.is_some();
-        let event = agent.prompt_with_images(text, &context, replies, images)?;
+        // A side chat's first prompt carries its note (#234).
+        let sent_context = match &agent.side_context {
+            Some(side) => format!("{side}{context}"),
+            None => context.clone(),
+        };
+        let event = agent.prompt_with_images(text, &sent_context, replies, images)?;
+        agent.side_context = None;
         if let Some(own_words) = person {
             self.memory_track(pane, folder, context, text, own_words);
         }

@@ -5208,6 +5208,9 @@ button.search-hit:hover {
   color: var(--text-3);
   font-size: var(--t-xs);
 }
+.side-bar {
+  margin-top: 0.5rem;
+}
 .continue-ctx {
   color: var(--text-2);
   font-variant-numeric: tabular-nums;

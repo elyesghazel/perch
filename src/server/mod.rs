@@ -47,6 +47,7 @@ mod schedules;
 mod search;
 mod session;
 mod setup;
+mod side_chat;
 mod small_model;
 mod state;
 mod store;
