@@ -14,6 +14,7 @@ mod config_settings;
 mod connector;
 mod continuation;
 mod cron;
+mod default_prompt;
 mod delegation;
 mod dictation;
 mod files;
