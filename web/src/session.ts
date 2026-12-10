@@ -90,5 +90,36 @@ export function notePaired(storage = local()) {
 }
 
 export const SIGNED_OUT =
-  "This device was signed out: its pairing expired after 30 days without use, or it was removed " +
-  "in Settings or with perch devices revoke. Pair it again with a new code.";
+  "This device was signed out: its pairing ended or it was removed in Settings or with " +
+  "perch devices revoke. Pair it again with a new code.";
+
+const EXPIRED =
+  "This device was signed out: its pairing expired after 30 days without use. " +
+  "Pair it again with a new code.";
+
+const LOCAL_ENDED =
+  "This session ended with the daemon: a browser paired on the local address is kept in " +
+  "memory only, so a restart signs it out. Pair it again with a new code.";
+
+type Place = Pick<Location, "protocol" | "hostname">;
+
+/** Whether this page was opened on the loopback address over plain http, the
+ * only place a pairing is a memory-only local session. */
+export function onLocalAddress(loc: Place = location): boolean {
+  return loc.protocol === "http:" && ["127.0.0.1", "localhost", "[::1]"].includes(loc.hostname);
+}
+
+/** What a dropped or refused connection means, from asking the daemon about
+ * this browser's cookie: `null` while the daemon is unreachable or still knows
+ * the browser (keep retrying), else the text for the pairing form. */
+export async function endedNotice(
+  fetcher: typeof fetch = fetch,
+  storage = local(),
+  now = Date.now(),
+  loc: Place = location,
+): Promise<string | null> {
+  const result = await renew(fetcher, storage, now);
+  if (result === "expired") return EXPIRED;
+  if (result === "refused") return onLocalAddress(loc) ? LOCAL_ENDED : SIGNED_OUT;
+  return null;
+}

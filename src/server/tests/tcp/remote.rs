@@ -691,6 +691,56 @@ fn serve_is_off_while_the_daemon_is_down_and_back_after_a_restart() {
 }
 
 #[test]
+fn a_paired_device_survives_a_daemon_restart_and_unknown_tokens_stay_refused() {
+    let daemon = start(None);
+    let on = set(&daemon, true, Some("tailscale"));
+    assert_eq!(on["ok"], true, "{on}");
+    let addr = on["listen"].as_str().unwrap().to_owned();
+    let revoked = pair_at(&daemon, &addr, "full");
+    let id = daemon.legacy(r#"{"op":"devices"}"#)["devices"][0]["id"]
+        .as_str()
+        .unwrap()
+        .to_owned();
+    let reply = daemon.legacy(&json!({"op":"revoke", "device":id}).to_string());
+    assert_eq!(reply["ok"], true, "{reply}");
+    let token = pair_at(&daemon, &addr, "full");
+    let bearer = |addr: &str, token: &str| {
+        upgrade(
+            addr,
+            "/",
+            addr,
+            &format!("Authorization: Bearer {token}\r\n"),
+        )
+    };
+    assert_eq!(bearer(&addr, &token), 101);
+
+    let mut daemon = daemon;
+    daemon.stop().unwrap();
+    let daemon = start_again(daemon);
+    let deadline = Instant::now() + TIMEOUT;
+    let addr = loop {
+        let status = daemon.legacy(r#"{"op":"remote_status"}"#);
+        if let Some(addr) = status["listen"].as_str() {
+            break addr.to_owned();
+        }
+        assert!(
+            Instant::now() < deadline,
+            "no listener after restart: {status}"
+        );
+        thread::sleep(Duration::from_millis(20));
+    };
+    assert_eq!(
+        bearer(&addr, &token),
+        101,
+        "a persisted device must survive"
+    );
+    assert_eq!(bearer(&addr, &revoked), 401, "a revoked device stays out");
+    let unknown = "A".repeat(43);
+    assert_eq!(bearer(&addr, &unknown), 401);
+    assert_eq!(bearer(&addr, "not-a-token"), 401);
+}
+
+#[test]
 fn turning_off_says_what_stays_reachable_and_drops_the_code() {
     let daemon = start(Some("127.0.0.1:0"));
     let on = set(&daemon, true, Some("loopback"));
