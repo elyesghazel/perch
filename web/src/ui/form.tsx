@@ -1,5 +1,6 @@
-// Fields and choices (#109). They keep the platform's own elements, so labels,
-// keyboard use and phone pickers work as everywhere else.
+// Fields and choices (#109). They keep the platform's own elements, so labels
+// and keyboard use work as everywhere else; Select, which a platform draws
+// badly, lives in select.tsx.
 
 import { type ComponentPropsWithRef, type KeyboardEvent, type ReactNode, useEffect, useId, useRef, useState } from "react";
 import { Pressable } from "./button.tsx";
@@ -99,10 +100,6 @@ export function NumberInput({ value, onValue, min, max, unit, className, onKeyDo
 
 export function Textarea({ className, ...rest }: ComponentPropsWithRef<"textarea">) {
   return <textarea {...rest} className={cx("k-input", "k-textarea", className)} />;
-}
-
-export function Select({ className, ...rest }: ComponentPropsWithRef<"select">) {
-  return <select {...rest} className={cx("k-input", "k-select", className)} />;
 }
 
 /** An on/off switch; the change applies at once. */

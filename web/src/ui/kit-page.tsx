@@ -132,7 +132,20 @@ function Components({ id }: { id: string }) {
           <Textarea aria-label="Disabled notes" disabled title="Needs full access" placeholder="Disabled" />
         </Line>
         <Line label="select">
-          <Select aria-label="Size"><option>Default</option></Select>
+          <Select aria-label="Size" defaultValue="">
+            <option value="">Default</option>
+            <option value="13">13 px</option>
+            <option value="14">14 px</option>
+            <option value="15" disabled>15 px (unavailable)</option>
+            <option value="16">16 px</option>
+          </Select>
+          <Select aria-label="Start new workspaces with" defaultValue="shell">
+            <optgroup label="Terminal"><option value="shell">shell</option></optgroup>
+            <optgroup label="Agents">
+              <option value="claude">Claude</option>
+              <option value="codex">Codex</option>
+            </optgroup>
+          </Select>
           <Select aria-label="Disabled size" disabled title="Needs full access"><option>Disabled</option></Select>
           <Select aria-label="Loading size" aria-busy><option>Loading</option></Select>
         </Line>
