@@ -34,6 +34,7 @@ import { Dismiss } from "./dismiss";
 import { mentionedHandles, profileOf } from "./mentions";
 import type { ComposerDrafts } from "./composer-drafts";
 import { ComposerMenu, useComposerMenu } from "./composer-menu";
+import { DraftStash, PromptHistory, Recall } from "./prompt-history";
 import type { SlashCommand } from "./completions";
 import { RoomAsk, type RoomHost, RoomReply, RoomStatus } from "./rooms";
 import { BYPASS, ModePicker, modeLabel, modeNote, nextSafeMode } from "./modes";
@@ -52,7 +53,7 @@ import type { PanePorts } from "./ports";
 import { visible } from "./visible";
 import { changedPaths, codexChanges, inputSummary, mainKey, mainText, quickAllow, showsAllInput } from "./request-view";
 import { elapsed, waitingLabel, workingSince } from "./working";
-import { ActivityRow, WorkedRow, Badge, Button, Checkbox, IconButton, Pressable, RadioCard, Select, StatusTag } from "./ui";
+import { ActivityRow, WorkedRow, Badge, Button, Checkbox, IconButton, MenuButton, MenuItem, MenuLabel, MenuSeparator, Pressable, RadioCard, Select, StatusTag } from "./ui";
 import { type Item, type ToolItem, type StepRow, readImages, requestOf, transcriptRows } from "./turn-fold";
 import { PLAN_TOOL, decisionBadge, foldApprovals, otherFields, planOutcome, planParts } from "./approvals";
 import { runTitle, thoughtLine, toolLabel, toolView } from "./tool-view";
@@ -291,6 +292,47 @@ function threadAccounts(accounts: Account[], provider: string, preset: string | 
 }
 
 export { providerName };
+
+const promptHistory = new PromptHistory();
+const draftStash = new DraftStash();
+
+/** A prompt as one line for a menu row. */
+function oneLine(text: string): string {
+  const line = text.replace(/\s+/g, " ").trim();
+  return line.length > 60 ? `${line.slice(0, 59)}…` : line;
+}
+
+/** Recall and stash without a keyboard: the box's menu (#90). */
+function PromptMenu({ text, close, fill }: { text: string; close: () => void; fill: (text: string) => void }) {
+  const stashed = draftStash.entries();
+  const recent = promptHistory.recent(8);
+  return (
+    <>
+      <MenuItem disabledReason={text.trim() ? undefined : "Nothing in the box to stash"} onClick={() => {
+        if (draftStash.put(text)) fill("");
+        close();
+      }}>Stash this draft</MenuItem>
+      {stashed.length > 0 && <MenuSeparator />}
+      {stashed.length > 0 && <MenuLabel>Stashed drafts</MenuLabel>}
+      {stashed.map(({ index, text: draft }) => (
+        <MenuItem key={`s${index}`} title={visible(draft)} onClick={() => {
+          const taken = draftStash.take(index, text);
+          if (taken !== null) fill(taken);
+          close();
+        }}>{visible(oneLine(draft))}</MenuItem>
+      ))}
+      <MenuSeparator />
+      <MenuLabel>Earlier prompts</MenuLabel>
+      {recent.length === 0 && <MenuItem disabledReason="Nothing sent yet">No earlier prompts</MenuItem>}
+      {recent.map((prompt, i) => (
+        <MenuItem key={`h${i}`} title={visible(prompt)} onClick={() => {
+          fill(prompt);
+          close();
+        }}>{visible(oneLine(prompt))}</MenuItem>
+      ))}
+    </>
+  );
+}
 
 /** When a usage limit resets, as local time. */
 export function resetsAt(seconds: unknown): string {
@@ -645,6 +687,7 @@ export function ChatView({
   // Profiles are mentioned from a thread's own pane, not from a profile's.
   const room = agent.profile ? undefined : host.room;
   const [caret, setCaret] = useState(0);
+  const recall = useRef(new Recall());
   const picker = useRef<HTMLInputElement>(null);
   const box = useRef<HTMLTextAreaElement>(null);
   const [dropping, setDropping] = useState(false);
@@ -787,7 +830,9 @@ export function ChatView({
     event?.preventDefault();
     if (!sendable || sending || dictation.active) return;
     const files = attached.list;
+    let sentText = "";
     const failed = await drafts.send(agent.id, async (text) => {
+      sentText = text;
       setError(null);
       host.logs.release(pane);
       // `/side` is perch's own command: a side chat next to this thread (#234).
@@ -801,6 +846,8 @@ export function ChatView({
       return failure(await (queues ? host.queue(pane, { action: "add", text: message }) : host.prompt(pane, message)));
     });
     if (failed === null) {
+      promptHistory.record(sentText);
+      recall.current.reset();
       setDictated(false);
       attached.remove(files.map((a) => a.key));
     } else if (failed !== undefined) setError(failed);
@@ -828,8 +875,35 @@ export function ChatView({
     attached.add(Array.from(files));
   }
 
+  /** Put a recalled or stashed text into the box, caret at its end. */
+  function fill(next: string) {
+    setText(next);
+    setCaret(next.length);
+    requestAnimationFrame(() => {
+      box.current?.focus();
+      box.current?.setSelectionRange(next.length, next.length);
+    });
+  }
+
+  function recallPrompt(direction: "up" | "down") {
+    const history = promptHistory.list();
+    const next = direction === "up" ? recall.current.older(history, text) : recall.current.newer(history);
+    if (next !== null) fill(next);
+  }
+
   function key(event: KeyboardEvent<HTMLTextAreaElement>) {
     if (dictationKey(event) || mentions.key(event)) return;
+    // Up in an empty box brings back the last prompt, as in a shell (#90).
+    if ((event.key === "ArrowUp" || event.key === "ArrowDown") && !event.shiftKey && !event.altKey && !event.ctrlKey
+      && !event.metaKey && !event.nativeEvent.isComposing) {
+      const { selectionStart, selectionEnd } = event.currentTarget;
+      const direction = event.key === "ArrowUp" ? "up" : "down";
+      if (recall.current.wants(direction, text, selectionStart, selectionStart !== selectionEnd)) {
+        event.preventDefault();
+        recallPrompt(direction);
+        return;
+      }
+    }
     if (event.key === "Enter" && !event.shiftKey && !event.nativeEvent.isComposing) {
       event.preventDefault();
       void send();
@@ -1206,6 +1280,9 @@ export function ChatView({
             </IconButton>
           </>
         )}
+        <MenuButton above variant="quiet" className="composer-more" label="Earlier prompts and stash" content={<Icon name="more" />}>
+          {(close) => <PromptMenu text={text} close={close} fill={fill} />}
+        </MenuButton>
         <MicButton dictation={dictation} disabled={!host.live} />
         {/* While the agent works the round button stops it; once there is
             something to queue it sends, and Stop stays beside it. */}

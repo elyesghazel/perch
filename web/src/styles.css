@@ -7622,6 +7622,11 @@ input[type="radio"] {
   width: 2rem;
   height: 2rem;
 }
+.composer-bar > .composer-more > button {
+  width: 2rem;
+  height: 2rem;
+  padding: 0;
+}
 /* Send is a rounded square, Stop a circle (04, 05). */
 .composer .send {
   flex: none;

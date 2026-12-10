@@ -193,7 +193,7 @@ export function MenuLabel({ children }: { children: ReactNode }) {
 
 /** A button that opens a menu under it; a press outside or Esc closes it.
  * `children` gets `close` to call once an item ran. */
-export function MenuButton({ label, content, variant, chip, align = "end", className, disabled, children }: {
+export function MenuButton({ label, content, variant, chip, align = "end", above, className, disabled, children }: {
   /** Names the button and its menu. */
   label: string;
   /** What the button shows. */
@@ -203,6 +203,8 @@ export function MenuButton({ label, content, variant, chip, align = "end", class
   chip?: boolean;
   /** Which edge of the button the menu lines up with. */
   align?: "start" | "end";
+  /** Open upward, for a button at the bottom of the screen. */
+  above?: boolean;
   className?: string;
   disabled?: boolean;
   children(close: () => void): ReactNode;
@@ -236,7 +238,7 @@ export function MenuButton({ label, content, variant, chip, align = "end", class
         </Button>
       )}
       {open && (
-        <Menu label={label} className={cx("k-menubtn-pop", align === "start" && "is-start")}>
+        <Menu label={label} className={cx("k-menubtn-pop", align === "start" && "is-start", above && "is-above")}>
           {children(() => setOpen(false))}
         </Menu>
       )}

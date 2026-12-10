@@ -248,6 +248,9 @@ function Components({ id }: { id: string }) {
           <MenuButton chip label="Helpers: 3, 1 needs you" content={<><Icon name="panelRight" /><b>Helpers 3</b><StatusTag tone="need">· 1 needs you</StatusTag></>}>
             {(close) => <MenuItem onClick={close}>Collapse all helpers</MenuItem>}
           </MenuButton>
+          <MenuButton above variant="quiet" label="More for the box" content={<Icon name="more" />}>
+            {(close) => <MenuItem onClick={close}>Stash draft</MenuItem>}
+          </MenuButton>
         </Line>
         <Line label="tooltip (hover or focus)">
           <Tooltip text="Opens the palette"><Button>Hover me</Button></Tooltip>
