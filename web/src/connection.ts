@@ -1,6 +1,7 @@
 // The WebSocket to the daemon on this page's own origin. The browser sends
 // the HttpOnly pairing cookie with the upgrade; no script ever sees the token.
 
+import { endedNotice } from "./session";
 import {
   type ClientMsg,
   type Frame,
@@ -13,7 +14,7 @@ export type Status =
   | { kind: "connecting" }
   | { kind: "live" }
   /** Never attached in this page: no cookie, a revoked one, or no daemon. */
-  | { kind: "unpaired"; reason: string }
+  | { kind: "unpaired"; reason: string; notice?: string }
   /** Was attached and lost the link; retrying. */
   | { kind: "offline"; reason: string }
   | { kind: "failed"; reason: string };
@@ -91,18 +92,26 @@ export class Connection {
         this.handlers.status({ kind: "failed", reason: refused });
         return;
       }
-      if (!this.everLive) {
-        // A rejected upgrade (revoked cookie, wrong host) and an unreachable
-        // daemon look the same to a page: offer pairing and a retry.
-        this.handlers.status({
-          kind: "unpaired",
-          reason: "This device is not paired, or the daemon is not reachable.",
-        });
-        return;
+      // Ask the daemon why before deciding: a cookie it no longer knows (a
+      // restart ended a local session, a revoked device) must not loop.
+      if (this.everLive) {
+        this.handlers.status({ kind: "offline", reason: "Connection lost, reconnecting..." });
       }
-      const delay = Math.min(5000, 250 * 2 ** this.retry++);
-      this.handlers.status({ kind: "offline", reason: "Connection lost, reconnecting..." });
-      this.timer = window.setTimeout(() => this.open(), delay);
+      void endedNotice().then((notice) => {
+        if (this.closed || this.socket) return;
+        if (notice) {
+          this.handlers.status({ kind: "unpaired", reason: "This device is not paired.", notice });
+        } else if (!this.everLive) {
+          // An unreachable daemon looks the same as a rejected upgrade.
+          this.handlers.status({
+            kind: "unpaired",
+            reason: "This device is not paired, or the daemon is not reachable.",
+          });
+        } else {
+          const delay = Math.min(5000, 250 * 2 ** this.retry++);
+          this.timer = window.setTimeout(() => this.open(), delay);
+        }
+      });
     };
   }
 

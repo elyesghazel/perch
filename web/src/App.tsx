@@ -1710,7 +1710,7 @@ function Session({ name, openHome, systemLight, onRetry, onPaired }: SessionProp
   }, [prWs, request, notePr]);
 
   if (status.kind === "unpaired") {
-    return <PairForm onPaired={onPaired} notice={wasPaired() ? SIGNED_OUT : undefined} />;
+    return <PairForm onPaired={onPaired} notice={status.notice ?? (wasPaired() ? SIGNED_OUT : undefined)} />;
   }
   if (status.kind === "failed") return <Refused reason={status.reason} onRetry={onRetry} />;
 

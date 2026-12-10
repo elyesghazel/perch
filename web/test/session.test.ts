@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { RENEW_EVERY, due, notePaired, renew, renewIfDue, wasPaired } from "../src/session.ts";
+import { RENEW_EVERY, due, endedNotice, notePaired, onLocalAddress, renew, renewIfDue, wasPaired } from "../src/session.ts";
 
 function memory(): Storage {
   const items = new Map<string, string>();
@@ -72,4 +72,42 @@ test("broken storage is ignored", () => {
   assert.equal(wasPaired(storage), false);
   assert.equal(due(storage), true);
   assert.equal(wasPaired(undefined), false);
+});
+
+const localPage = { protocol: "http:", hostname: "127.0.0.1" };
+const securePage = { protocol: "https:", hostname: "perch.example" };
+
+test("a local session the daemon forgot says it ended with the daemon, not a 30-day expiry", async () => {
+  const gone = answer(401, { error: "missing or invalid device token" }).fetcher;
+  const text = await endedNotice(gone, memory(), 0, localPage);
+  assert.match(text ?? "", /ended with the daemon/);
+  assert.doesNotMatch(text ?? "", /30 days/);
+});
+
+test("a removed device off the local address does not blame the daemon or the 30 days", async () => {
+  const gone = answer(401, { error: "missing or invalid device token" }).fetcher;
+  const text = await endedNotice(gone, memory(), 0, securePage);
+  assert.match(text ?? "", /removed/);
+  assert.doesNotMatch(text ?? "", /30 days|memory/);
+});
+
+test("only a real idle expiry mentions 30 days", async () => {
+  const expired = answer(401, { error: "pairing expired", expired: true }).fetcher;
+  assert.match((await endedNotice(expired, memory(), 0, securePage)) ?? "", /30 days/);
+});
+
+test("a reachable session or a down daemon keeps the page reconnecting", async () => {
+  assert.equal(await endedNotice(answer(200, { session: true }).fetcher, memory(), 0, localPage), null);
+  assert.equal(await endedNotice(answer(200, { device: "d" }).fetcher, memory(), 0, securePage), null);
+  const down = (async () => {
+    throw new TypeError("network");
+  }) as unknown as typeof fetch;
+  assert.equal(await endedNotice(down, memory(), 0, localPage), null);
+});
+
+test("the local address is loopback over plain http only", () => {
+  assert.equal(onLocalAddress(localPage), true);
+  assert.equal(onLocalAddress({ protocol: "http:", hostname: "localhost" }), true);
+  assert.equal(onLocalAddress({ protocol: "https:", hostname: "127.0.0.1" }), false);
+  assert.equal(onLocalAddress({ protocol: "http:", hostname: "192.168.1.5" }), false);
 });

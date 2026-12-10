@@ -201,6 +201,35 @@ fn local_browser_devices_are_ephemeral_and_never_accepted_as_persistent_tokens()
 }
 
 #[test]
+fn a_restart_keeps_persisted_devices_and_drops_only_local_sessions() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("devices.toml");
+    let mut store = PairingStore::open(&path).unwrap();
+    let (kept, device) = store.mint("remote", Scope::Full).unwrap();
+    let (revoked, gone) = store.mint("old", Scope::Full).unwrap();
+    let code = store.issue(Scope::Full).unwrap();
+    let (local, _) = store.redeem_local(&code, "browser").unwrap();
+    assert!(store.verify_local(&local).is_some());
+    assert!(store.revoke(&gone.id).unwrap());
+
+    // The daemon restarts: a fresh store over the same file.
+    let mut store = PairingStore::open(&path).unwrap();
+    assert_eq!(store.verify(&kept).unwrap().id, device.id);
+    // The local session is gone and is not an expiry: the client tells the
+    // two apart by the missing `expired` flag.
+    assert!(store.verify_local(&local).is_none());
+    assert!(store.verify(&local).is_none());
+    assert!(matches!(store.renew_browser(&local), Renewal::Unknown));
+    // Revoked and made-up tokens stay refused.
+    assert!(store.verify(&revoked).is_none());
+    assert!(store.verify_local(&revoked).is_none());
+    let unknown = URL_SAFE_NO_PAD.encode([7u8; TOKEN_BYTES]);
+    assert!(store.verify(&unknown).is_none());
+    assert!(store.verify_local(&unknown).is_none());
+    assert!(matches!(store.renew_browser(&unknown), Renewal::Unknown));
+}
+
+#[test]
 fn desktop_sessions_expire_and_renew_only_their_own_device() {
     let (dir, _, mut store) = store();
     let (phone_token, phone) = store.mint("perch desktop", Scope::Full).unwrap();
