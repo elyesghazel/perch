@@ -3,11 +3,42 @@
 // text node; nothing here sets HTML. Links open in a new tab without the
 // opener or a referrer.
 
-import { type ReactNode, memo } from "react";
+import { type ReactNode, createContext, memo, useContext } from "react";
+import { FileThumbnail } from "./attachments";
+import { inFolder, previewFormat } from "./files";
+import type { PaneId } from "./protocol";
+import type { PreviewSelection } from "./file-preview";
 import { highlight } from "./highlight";
 import { type Block, type Inline, parse } from "./markdown";
 import { WidgetView } from "./widget-view";
 import { WIDGET_LANG, parseWidget } from "./widgets";
+
+/** Where an agent's `![alt](path)` images load from: its folder, through the
+ * downloads endpoint and its rules. Without it they show as their alt text. */
+export type ImageSource = {
+  pane: PaneId;
+  folder: string | null | undefined;
+  onPreview(file: PreviewSelection, trigger: HTMLButtonElement): void;
+};
+export const ImageContext = createContext<ImageSource | null>(null);
+
+function decoded(src: string): string {
+  try {
+    return decodeURIComponent(src);
+  } catch {
+    return src;
+  }
+}
+
+/** The picture loads as a blob into an image element (FileThumbnail), so an SVG
+ * cannot run script; anything that is not an image file in the folder is text. */
+function InlineImage({ src, alt }: { src: string; alt: string }) {
+  const source = useContext(ImageContext);
+  const path = source ? inFolder(decoded(src.trim()), source.folder) : null;
+  const format = path ? previewFormat(path) : undefined;
+  if (!source || !path || format?.kind !== "image") return <>{alt || src}</>;
+  return <FileThumbnail pane={source.pane} path={path} format={format} onPreview={source.onPreview} />;
+}
 
 function spans(nodes: Inline[]): ReactNode[] {
   return nodes.map((n, i) => {
@@ -22,6 +53,8 @@ function spans(nodes: Inline[]): ReactNode[] {
         return <em key={i}>{spans(n.c)}</em>;
       case "del":
         return <del key={i}>{spans(n.c)}</del>;
+      case "image":
+        return <InlineImage key={i} src={n.src} alt={n.alt} />;
       case "link":
         return (
           <a key={i} href={n.href} title={n.href} target="_blank" rel="noopener noreferrer">

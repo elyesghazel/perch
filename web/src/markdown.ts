@@ -10,7 +10,9 @@ export type Inline =
   | { t: "strong"; c: Inline[] }
   | { t: "em"; c: Inline[] }
   | { t: "del"; c: Inline[] }
-  | { t: "link"; href: string; c: Inline[] };
+  | { t: "link"; href: string; c: Inline[] }
+  /** `![alt](path)` with a local target. Never a remote one: those become plain links. */
+  | { t: "image"; src: string; alt: string };
 
 export type Block =
   | { t: "p"; c: Inline[] }
@@ -138,6 +140,13 @@ export function parse(src: string, depth = 0): Block[] {
   return out;
 }
 
+/** A target that can name a file in the agent's folder: no scheme (http,
+ * data, javascript, ...) and not protocol-relative. */
+function localTarget(target: string): boolean {
+  const t = target.trim();
+  return t !== "" && !t.startsWith("//") && !/^[a-z][a-z0-9+.-]+:/i.test(t) && !/[\\<>"'`]/.test(t);
+}
+
 const linkAt = /\[([^\]\n]{0,500})\]\(([^()\s]{0,2000}(?:\([^()\s]{0,500}\))?[^()\s]{0,500})\)/y;
 const urlAt = /https?:\/\/[^\s<>"'`]{0,2000}[^\s<>"'`.,;:!?)\]]/iy;
 
@@ -201,9 +210,19 @@ export function inline(src: string, depth = 0): Inline[] {
       linkAt.lastIndex = i;
       const m = linkAt.exec(src);
       if (m) {
-        flush();
+        const image = text.endsWith("!");
+        if (image && localTarget(m[2])) {
+          text = text.slice(0, -1);
+          flush();
+          out.push({ t: "image", src: m[2], alt: m[1] });
+          i += m[0].length;
+          continue;
+        }
         const href = safeHref(m[2]);
-        if (href) out.push({ t: "link", href, c: inline(m[1], depth + 1) });
+        // A remote image is never loaded: it stays a link to click.
+        if (image && href) text = text.slice(0, -1);
+        flush();
+        if (href) out.push({ t: "link", href, c: inline(m[1] || href, depth + 1) });
         else out.push({ t: "text", v: m[0], label: m[1] });
         i += m[0].length;
         continue;
@@ -255,7 +274,8 @@ function plainSpans(nodes: Inline[], cut: boolean): string {
   for (const n of nodes) {
     // The "!" of an image goes with its target.
     if (n.t === "link" || (n.t === "text" && n.label !== undefined)) out = out.replace(/!$/, "");
-    if (n.t === "code") out += n.v;
+    if (n.t === "image") out += n.alt;
+    else if (n.t === "code") out += n.v;
     else if (n.t !== "text") out += plainSpans(n.c, cut);
     else if (n.label !== undefined) out += plainSpans(inline(n.label), cut);
     // A cut message can hold a mark whose other half is gone.
