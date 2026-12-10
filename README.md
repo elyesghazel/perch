@@ -133,6 +133,16 @@ volumes:
 - Agents run as the container user and can reach every mounted folder.
 - A bind-mounted folder keeps its owner from the host. Give each one to uid 1000 (`chown -R 1000:1000`), whether it is for `/config`, `/state`, `/home/perch` or `/workspace`; the container stops with a message when it cannot use `/config` or `/state`. Named volumes need nothing.
 - Back up the `/config` and `/state` volumes (`/home/perch` holds credentials, so treat a copy of it as a secret). Upgrading is pulling a new image and recreating the container.
+- Verify an image before you run it. Images are signed with cosign (keyless, GitHub OIDC) and carry an SBOM and provenance:
+
+  ```sh
+  cosign verify ghcr.io/elyesghazel/perch:edge \
+    --certificate-oidc-issuer https://token.actions.githubusercontent.com \
+    --certificate-identity-regexp '^https://github\.com/elyesghazel/perch/\.github/workflows/docker\.yml@refs/(heads/main|tags/v.*)$'
+  docker buildx imagetools inspect ghcr.io/elyesghazel/perch:edge --format '{{ json .SBOM }}'
+  docker buildx imagetools inspect ghcr.io/elyesghazel/perch:edge --format '{{ json .Provenance }}'
+  ```
+
 - Build it yourself with `docker build -t perch .` (on a small machine add `--build-arg CARGO_BUILD_JOBS=2`).
 
 ## Supported agents

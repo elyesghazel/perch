@@ -1745,6 +1745,17 @@ The daemon is a remote shell. One auth or Origin bug means remote code execution
   memory: after a daemon restart a repeat is a new attempt, which the person confirms again.
 - **Never the default:** binding 0.0.0.0, skipping auth for "trusted networks", tokens in query strings, `view` clients sending input, or the auto-started local daemon opening TCP.
 
+### Container deployment (#59)
+
+The image (README, "Docker") runs `perch serve` as uid 1000 under `tini`. What changes against a host install:
+
+- **Same checks, same PID namespace.** The daemon and its panes live in one container, so the `SO_PEERCRED` + `/proc` walk above sees a pane's whole ancestry up to pid 1 (`tini`). `docker exec perch perch pair` is not a descendant of a pane or of the daemon (the engine starts it), so it is allowed; the same command from a pane is refused. Do not run the container with `--pid=host`, which breaks that walk's assumption of a private namespace.
+- **Listen address.** The entrypoint writes `listen = "0.0.0.0:7878"` on first start and sets `PERCH_ALLOW_NON_LOOPBACK_LISTEN=1` for the daemon alone. Pairing and device tokens stay on. The port is published on the host's loopback only; anything else on the container's network can reach it, so the pairing code is the protection there.
+- **Host and Origin.** The allowlist comes from `public_url` and `allowed_hosts` in `/config/config.toml`; the default names `http://localhost:7878`. Behind a proxy, edit those and restart. There is no environment-variable override yet.
+- **What is not isolated.** Agents run as the container user with access to every mounted folder and to `/home/perch` (agent CLI sign-ins). The container is a packaging boundary, not a sandbox around agents; trusted folders apply to container paths (`/workspace/...`), not host paths. Mount only what agents may touch.
+- **Healthcheck.** A TCP connect to `127.0.0.1:7878`, so it reads nothing from the daemon and answers nothing about its state.
+- **Supply chain.** Each published image carries an SBOM and max-mode provenance, and the multi-arch manifest is signed with cosign keyless (GitHub OIDC; the signing identity is the `docker.yml` workflow on `main` or a `v*` tag). README shows the `cosign verify` command.
+
 ## 6. Migration steps
 
 The TUI keeps working after each step.

@@ -44,11 +44,17 @@ ENV PERCH_CONFIG_DIR=/config \
 # on the daemon it starts, so panes and derived images do not inherit it.
 LABEL org.opencontainers.image.title="perch" \
       org.opencontainers.image.description="Run coding agents on your own server" \
-      org.opencontainers.image.licenses="MIT"
+      org.opencontainers.image.licenses="MIT" \
+      org.opencontainers.image.source="https://github.com/elyesghazel/perch" \
+      org.opencontainers.image.url="https://github.com/elyesghazel/perch"
 USER perch
 WORKDIR /workspace
 # Config (config.toml), state (paired devices, agent history, trusted folders)
 # and the folders agents work in.
 VOLUME ["/config", "/state", "/workspace"]
 EXPOSE 7878
+# Is the daemon accepting connections? A bare TCP connect: no request, no
+# state, nothing about the daemon is read.
+HEALTHCHECK --interval=30s --timeout=3s --start-period=10s --retries=3 \
+  CMD ["bash", "-c", "exec 3<>/dev/tcp/127.0.0.1/7878"]
 ENTRYPOINT ["/usr/bin/tini", "--", "/usr/local/bin/perch-entrypoint"]
