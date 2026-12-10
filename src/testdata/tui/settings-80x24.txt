@@ -1,0 +1,24 @@
+▌⠋ parser fix · Claude   ctx 21% · $0… │ ○ shell          ⎇ fix-tests  /srv/app
+  Settings
+  General
+    Prefix key                 ctrl+b
+    Default preset             shell
+    Splits inherit cwd         ● on
+    Mouse                      ● on
+    Kitty keyboard protocol    ● on
+    Close pane on exit 0       ● on
+    Show pressed keys          ○ off
+    Confirm close/quit         ● on
+    Scrollback lines           10000
+
+  Rings
+    Pulse                      ● on
+    Clear on focus             ● on
+    Ring on bell               ● on
+    Ring on OSC notify         ● on
+
+  Press it, then a command key. e.g. ctrl+b, ctrl+a, ctrl+space
+
+  ↑↓ move  ←→ change  enter edit  s save  esc close
+
+ ● devbox  C-k palette  C-b ? keys                          ⠋ 1 running   12:00

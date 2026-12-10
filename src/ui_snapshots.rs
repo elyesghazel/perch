@@ -523,7 +523,12 @@ fn inbox_and_status_bar() {
     snapshot("inbox-80x24-closed", &buf);
     let status = text(&buf).lines().last().unwrap().to_string();
     assert!(status.contains("● devbox"), "{status}");
-    assert!(status.contains("○ 0  ● 1 need you  ✓ 0"), "{status}");
+    // Only the counts that are not zero, in words.
+    assert!(status.contains("● 1 needs you  C-b u jump"), "{status}");
+    assert!(
+        !status.contains("running") && !status.contains("done"),
+        "{status}"
+    );
 }
 
 #[test]
@@ -861,7 +866,7 @@ fn watchers_sit_at_the_bottom_left_and_open_on_enter() {
     ));
     let t = text(&render(&mut a, 120, 40));
     assert!(
-        t.contains("schedule · nightly tests") && t.contains("0 6 * * *"),
+        t.contains("Schedule · nightly tests") && t.contains("0 6 * * *"),
         "{t}"
     );
     // Any other key closes it; a watcher's items show as text only.
@@ -1347,4 +1352,146 @@ fn watcher_editor_loads_full_spec_and_keeps_stale_save_visible() {
         message, ClientMsg::Request { req: Request::WatcherSave { watcher, .. }, .. }
         if watcher.result.review && watcher.source == crate::proto::WatcherSource::GithubIssues { repo: "other/public".into() }
     )));
+}
+
+/// The first column on row `y` that shows `sym`.
+fn find_in_row(buf: &Buffer, y: u16, sym: &str) -> Option<u16> {
+    (0..buf.area.width).find(|&x| buf[(x, y)].symbol() == sym)
+}
+
+/// The row that holds `needle`.
+fn row_of(buf: &Buffer, needle: &str) -> Option<u16> {
+    text(buf)
+        .lines()
+        .position(|l| l.contains(needle))
+        .map(|y| y as u16)
+}
+
+#[test]
+fn dialogs_are_toned_surfaces_and_framed_without_colour() {
+    for depth in [Depth::True, Depth::Ansi256, Depth::Ansi16, Depth::None] {
+        let (mut a, _) = working(depth);
+        a.run(crate::app::Action::Settings);
+        let buf = render(&mut a, 80, 24);
+        let t = text(&buf);
+        assert!(t.contains("Settings") && t.contains("Prefix key"), "{t}");
+        assert!(t.contains("↑↓ move") && t.contains("esc close"), "{t}");
+        let y = row_of(&buf, "Settings").unwrap();
+        if a.pal.tones() {
+            assert!(!t.contains('╭') && !t.contains('╰'), "{depth:?}\n{t}");
+            let x = find_in_row(&buf, y, "S").unwrap();
+            assert_eq!(buf[(x, y)].bg, a.pal.float, "{depth:?}");
+            // The selected row is lit across the dialog, not only its label.
+            let sel = row_of(&buf, "Prefix key").unwrap();
+            let right = (0..80).rev().find(|&x| buf[(x, sel)].bg == a.pal.highlight);
+            let left = find_in_row(&buf, sel, "P").unwrap();
+            assert!(right.is_some_and(|r| r > left + 40), "{depth:?}");
+        } else {
+            assert!(t.contains('╭') && t.contains('╰'), "{depth:?}\n{t}");
+        }
+        if depth == Depth::True {
+            snapshot("settings-80x24", &buf);
+        }
+    }
+    let (mut a, _) = working(Depth::True);
+    a.run(crate::app::Action::Help);
+    snapshot("help-80x24", &render(&mut a, 80, 24));
+}
+
+#[test]
+fn split_heads_are_told_apart_by_tone() {
+    let (mut a, _) = working(Depth::True);
+    let buf = render(&mut a, 120, 40);
+    assert_eq!(a.pane_rects.len(), 2);
+    for (id, r) in &a.pane_rects {
+        let head = a.pane_head(*r);
+        let row: String = (head.x..head.right())
+            .map(|x| buf[(x, head.y)].symbol())
+            .collect();
+        assert!(!row.contains('─'), "{row}");
+        let want = if a.focused() == Some(*id) {
+            a.pal.highlight
+        } else {
+            a.pal.raised
+        };
+        assert_eq!(buf[(head.x + 2, head.y)].bg, want, "{row}");
+        assert_eq!(buf[(head.right() - 2, head.y)].bg, want, "{row}");
+    }
+    // Without surface colours a rule tells them apart.
+    let (mut a, _) = working(Depth::None);
+    let buf = render(&mut a, 120, 40);
+    for (_, r) in &a.pane_rects {
+        let head = a.pane_head(*r);
+        let row: String = (head.x..head.right())
+            .map(|x| buf[(x, head.y)].symbol())
+            .collect();
+        assert!(row.contains('─'), "{row}");
+    }
+}
+
+#[test]
+fn the_column_is_told_apart_by_tone_or_a_hairline() {
+    for depth in [Depth::True, Depth::Ansi256, Depth::Ansi16, Depth::None] {
+        let (mut a, _) = full(depth);
+        let buf = render(&mut a, 120, 40);
+        let sb = a.sidebar_area.unwrap();
+        let edge = sb.right() - 1;
+        let lines = (sb.y..sb.bottom())
+            .filter(|&y| buf[(edge, y)].symbol() == "│")
+            .count();
+        if a.pal.tones() {
+            assert_eq!(lines, 0, "{depth:?}");
+            assert_ne!(a.pal.sidebar_bg, a.pal.canvas, "{depth:?}");
+            assert_eq!(buf[(edge, sb.y + 3)].bg, a.pal.sidebar_bg, "{depth:?}");
+        } else {
+            assert_eq!(lines, sb.height as usize, "{depth:?}");
+        }
+    }
+    // A theme that gives the column the canvas colour gets the hairline back.
+    let (mut a, _) = full(Depth::True);
+    a.pal.sidebar_bg = a.pal.canvas;
+    let buf = render(&mut a, 120, 40);
+    let sb = a.sidebar_area.unwrap();
+    assert_eq!(buf[(sb.right() - 1, sb.y + 3)].symbol(), "│");
+}
+
+#[test]
+fn the_open_workspace_is_lit_until_the_keys_walk_the_column() {
+    let (mut a, sent) = full(Depth::True);
+    let buf = render(&mut a, 120, 40);
+    let y = row_of(&buf, "fix-tests").unwrap();
+    assert_eq!(buf[(5, y)].bg, a.pal.highlight);
+    // Walking the column lights only the row under the keys.
+    key(&mut a, &sent, KeyCode::Char('b'), KeyModifiers::CONTROL);
+    key(&mut a, &sent, KeyCode::Tab, KeyModifiers::NONE);
+    let buf = render(&mut a, 120, 40);
+    let sb = a.sidebar_area.unwrap();
+    let lit = (sb.y..sb.bottom())
+        .filter(|&y| buf[(5, y)].bg == a.pal.highlight)
+        .count();
+    assert_eq!(lit, 1);
+}
+
+#[test]
+fn an_idle_shell_does_not_spin() {
+    let (mut a, _) = working(Depth::True);
+    let t = text(&render(&mut a, 120, 40));
+    assert!(t.contains("○ shell"), "{t}");
+    assert!(!t.contains("⠋ shell"), "{t}");
+    // The agent beside it still works.
+    assert!(t.contains("⠋ parser fix"), "{t}");
+}
+
+#[test]
+fn request_cards_sit_on_the_amber_tone_without_a_frame() {
+    let (mut a, _) = asking(Depth::True, 1);
+    let buf = render(&mut a, 80, 24);
+    let t = text(&buf);
+    assert!(!t.contains('╭'), "{t}");
+    let y = row_of(&buf, "[1] Bash wants to run").unwrap();
+    let x = find_in_row(&buf, y, "[").unwrap();
+    assert_eq!(buf[(x - 2, y)].symbol(), "▌");
+    assert_eq!(buf[(x, y)].bg, a.pal.need_soft);
+    // The tone runs to the end of the column, past the words.
+    assert_eq!(buf[(x + 50, y)].bg, a.pal.need_soft);
 }

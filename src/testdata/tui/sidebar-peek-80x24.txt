@@ -1,24 +1,24 @@
- ◯ perch           ^K search │1% · $0… │ ⠋ shell ──────── ⎇ fix-tests  /srv/app
-                             │         │
- + New task            C-b o │         │
-                             │ None;   │
- Needs you                   │         │
-   Nothing needs you         │         │
-                             │         │
- Workspaces                  │         │
- ▾ app                       │         │
-▌  ⠋ app           fix-tests │         │
-   ⠋ parser fix              │         │
-   ⠋ shell                   │         │
-                             │         │
- Rooms                       │         │
-   @mention a profile        │         │
-                             │         │
-                             │         │
-                             │         │
-                             │est pa…  │
-                             │         │
- Watchers                    │         │
-   None yet                  │         │
- ● devbox          connected │         │
- ● devbox   C-k palette  C-b ? keys               ⠋ 1  ● 0 need you  ✓ 0  12:00
+ ◯ perch           ^K search  1% · $0… │ ○ shell          ⎇ fix-tests  /srv/app
+                                       │
+ + New task            C-b o           │
+                               None;   │
+ Needs you                             │
+   Nothing needs you                   │
+                                       │
+ Workspaces                            │
+ ▾ app                                 │
+▌  ⠋ app           fix-tests           │
+   ⠋ parser fix                        │
+   ○ shell                             │
+                                       │
+ Rooms                                 │
+   @mention a profile                  │
+                                       │
+                                       │
+                                       │
+                              est pa…  │
+                                       │
+ Watchers                              │
+   None yet                            │
+ ● devbox          connected           │
+ ● devbox  C-k palette  C-b ? keys                          ⠋ 1 running   12:00

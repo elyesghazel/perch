@@ -1,0 +1,24 @@
+▌⠋ parser fix · Claude   ctx 21% · $0… │ ○ shell          ⎇ fix-tests  /srv/app
+  Keys · ↑↓ scroll, any other key closes
+  prefix C-b, then (twice sends it, esc cancels):
+    x                               close pane
+    N                               continue the agent in a new thread
+    d · q                           detach from perch
+    down / j · left / h · right / l · up / k  move focus
+    tab / w                         walk the sidebar with the keys
+    ?                               this help
+    o                               new agent prompt (folder, provider, mode)
+    i                               notification inbox
+    a                               launch a preset (agent picker)
+    m                               permission mode of the agent
+    c                               new workspace (default preset)
+    u                               jump to latest ring
+    n                               next workspace
+    C-k                             command palette (search everything)
+    p                               previous workspace
+    r / ,                           rename workspace
+    J / S-down · H / S-left · L / S-right · K / S-up  resize pane
+    [                               scroll back
+    s                               settings
+
+ ● devbox  C-k palette  C-b ? keys                          ⠋ 1 running   12:00
