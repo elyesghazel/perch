@@ -93,6 +93,59 @@ impl AgentMeters {
     }
 }
 
+/// What earlier Claude processes of the same session counted (#227).
+/// Claude's `result` totals start from zero in each process, so a relaunch
+/// that resumes the session (a model switch, a daemon restart) would make the
+/// meters drop while the run time keeps adding up. Unless the new process's
+/// first report already reaches what was counted (it restored its totals
+/// itself), that count is added on.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct Carried {
+    tokens: u64,
+    micro_usd: u64,
+    decided: bool,
+}
+
+impl Carried {
+    /// A process starts on `meters`; `resumed` when it continues a session.
+    pub fn at_start(meters: &AgentMeters, resumed: bool) -> Self {
+        if !resumed {
+            return Self {
+                decided: true,
+                ..Self::default()
+            };
+        }
+        Self {
+            tokens: meters.total_tokens.unwrap_or(0),
+            micro_usd: meters
+                .cost
+                .as_ref()
+                .filter(|c| c.provider == "claude")
+                .map_or(0, |c| c.micro_usd),
+            decided: false,
+        }
+    }
+
+    /// The session's token total from this process's running total.
+    pub fn tokens(&mut self, reported: u64) -> u64 {
+        if !self.decided && reported > 0 {
+            self.decided = true;
+            if reported >= self.tokens {
+                *self = Self {
+                    decided: true,
+                    ..Self::default()
+                };
+            }
+        }
+        reported.saturating_add(self.tokens).min(MAX_TOKENS)
+    }
+
+    /// The session's cost in US dollars from this process's running total.
+    pub fn usd(&self, reported: f64) -> f64 {
+        reported + self.micro_usd as f64 / 1e6
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::super::{AgentPane, AgentSpec};
@@ -431,6 +484,49 @@ mod tests {
         m.begin_turn(20_000);
         m.end_turn(19_000);
         assert_eq!((m.run_ms, m.last_turn_ms), (2_500, Some(0)));
+    }
+
+    #[test]
+    fn a_resumed_process_adds_to_what_the_session_counted() {
+        let result = |cost: f64, input: u64| {
+            json!({"type": "result", "subtype": "success", "is_error": false,
+                   "total_cost_usd": cost, "modelUsage": {"claude-big": {
+                       "inputTokens": input, "contextWindow": 200_000}}})
+        };
+        let cost = |a: &AgentPane| a.meters.cost.as_ref().map(|c| c.micro_usd);
+        let mut agent = claude();
+        agent.session_id = Some("abc".into());
+        agent.ingest(result(0.5, 1_000));
+        assert_eq!(
+            (agent.meters.total_tokens, cost(&agent)),
+            (Some(1_000), Some(500_000))
+        );
+        // A model switch relaunches Claude, whose totals start again at zero.
+        agent.carried = Carried::at_start(&agent.meters, true);
+        agent.ingest(result(0.1, 300));
+        assert_eq!(
+            (agent.meters.total_tokens, cost(&agent)),
+            (Some(1_300), Some(600_000))
+        );
+        agent.ingest(result(0.2, 700));
+        assert_eq!(
+            (agent.meters.total_tokens, cost(&agent)),
+            (Some(1_700), Some(700_000))
+        );
+        // A process that restored the totals itself reports at least as much.
+        agent.carried = Carried::at_start(&agent.meters, true);
+        agent.ingest(result(0.8, 1_900));
+        assert_eq!(
+            (agent.meters.total_tokens, cost(&agent)),
+            (Some(1_900), Some(800_000))
+        );
+        // A fresh session carries nothing.
+        agent.carried = Carried::at_start(&agent.meters, false);
+        agent.ingest(result(0.05, 10));
+        assert_eq!(
+            (agent.meters.total_tokens, cost(&agent)),
+            (Some(10), Some(50_000))
+        );
     }
 
     #[test]
