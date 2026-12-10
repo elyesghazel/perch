@@ -1496,6 +1496,7 @@ impl Server {
             return;
         }
         self.usage_sign_in_ended(id);
+        let parent = self.panes.get(&id).and_then(|p| p.parent);
         if let Some(mut p) = self.panes.remove(&id) {
             if let (Some(agent), Some(store)) = (p.agent.as_deref(), self.store.as_mut()) {
                 store.close_agent(&agent.id, super::agent_panes::now_ms());
@@ -1510,6 +1511,9 @@ impl Server {
             && let Err(e) = self.trust.prune_worktrees()
         {
             eprintln!("perch: {e}");
+        }
+        if let Some(parent) = parent {
+            self.helpers_check(parent);
         }
         self.publish_state();
     }
@@ -1941,6 +1945,7 @@ impl Server {
         if self.last_info.elapsed() >= Duration::from_secs(1) {
             self.last_info = Instant::now();
             self.threads_due();
+            self.helpers_tick();
             for p in self.panes.values_mut() {
                 p.refresh_info();
             }

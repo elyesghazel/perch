@@ -23,8 +23,11 @@ and can step in. Use them for independent subtasks that can run in parallel \
 conversation, so include the context, files and the expected output. Give each a \
 short name.
 - delegate_updates: reads new helper messages from your thread without blocking.\n\
-- wait_for_agents: blocks until they finish and returns each agent's final reply. \
-Call it again if it times out.
+- wait_for_agents with background: true (the default choice): perch watches your \
+helpers, you end your turn right away, the person can keep talking to you, and \
+perch wakes you with a new message holding each helper's state and final reply \
+once they settle. Without background it blocks your turn until they finish; use \
+that only for short waits, and call it again if it times out.
 - An agent in state needs_input is waiting on a permission prompt or a question: \
 read_agent shows its screen, send_to_agent answers it, or ask the user to look at \
 that pane.
@@ -47,7 +50,7 @@ fn tools() -> Value {
     json!([
         {
             "name": "spawn_agent",
-            "description": "Start a sub-agent (default: Claude Code) in a new visible perch pane with a task. Returns its pane id right away; the agent works in parallel. Structured parents receive updates in their thread. Use wait_for_agents for a blocking wait.",
+            "description": "Start a sub-agent (default: Claude Code) in a new visible perch pane with a task. Returns its pane id right away; the agent works in parallel. Structured parents receive updates in their thread. To wait for results, call wait_for_agents with background: true and end your turn; perch wakes you when the helpers settle.",
             "inputSchema": {
                 "type": "object",
                 "properties": {
@@ -83,13 +86,14 @@ fn tools() -> Value {
         },
         {
             "name": "wait_for_agents",
-            "description": "Wait until agents are done, need input or exited, then return each one's state and final reply. Default: all agents you spawned.",
+            "description": "Wait until agents are done, need input or exited. Prefer background: true: it returns at once, you end your turn, the person can keep talking to you, and perch wakes you with a message holding each agent's state and final reply when they settle (an agent that needs approval or fails wakes you early, once). Without background it blocks your turn and returns each one's state and final reply; use that for short waits only. Default: all agents you spawned.",
             "inputSchema": {
                 "type": "object",
                 "properties": {
+                    "background": { "type": "boolean", "description": "Don't hold the turn: return now, end your turn, and get a wake message from perch when they settle. A new background wait replaces an older one." },
                     "panes": { "type": "array", "items": { "type": "integer" }, "description": "Pane ids. Default: all your agents." },
                     "until": { "type": "string", "enum": ["all", "any"], "description": "all (default) or return as soon as any one settles." },
-                    "timeout_secs": { "type": "integer", "description": "Give up after this long and return current states (default 300, max 1800)." }
+                    "timeout_secs": { "type": "integer", "description": "Blocking wait only: give up after this long and return current states (default 300, max 1800)." }
                 }
             }
         },
@@ -191,7 +195,7 @@ fn call(name: &str, a: &Value) -> Result<Value> {
             let v = ipc::request(&Request::Spawn(req))?;
             let mut answer = json!({
                 "spawned": v["pane"],
-                "next": "use wait_for_agents if you need to block until the helper finishes"
+                "next": "to get its result, call wait_for_agents with background: true once all helpers are started, then end your turn: perch wakes you with their replies. Block (without background) only for short waits"
             });
             if let Some(worktree) = v.get("worktree") {
                 answer["worktree"] = worktree.clone();
@@ -226,6 +230,9 @@ fn call(name: &str, a: &Value) -> Result<Value> {
                     .collect()
             });
             let any = a.get("until").and_then(Value::as_str) == Some("any");
+            if a.get("background").and_then(Value::as_bool) == Some(true) {
+                return background_wait(from, token, ids, any);
+            }
             let secs = a
                 .get("timeout_secs")
                 .and_then(Value::as_u64)
@@ -275,6 +282,36 @@ fn call(name: &str, a: &Value) -> Result<Value> {
         }
         other => anyhow::bail!("unknown tool {other}"),
     })
+}
+
+/// `wait_for_agents` with `background`: perch watches the helpers and wakes
+/// this thread with their results; the turn ends now.
+fn background_wait(
+    from: Option<u32>,
+    token: Option<crate::proto::PaneToken>,
+    ids: Option<Vec<u32>>,
+    any: bool,
+) -> Result<Value> {
+    let v = ipc::request(&Request::WatchAgents {
+        from: from.context("a background wait requires a parent pane")?,
+        token: token.context("a background wait requires a pane token")?,
+        panes: ids.unwrap_or_default(),
+        any,
+    })?;
+    if v["waiting"] != true {
+        return Ok(json!({
+            "waiting": false,
+            "agents": v["agents"],
+            "note": v["note"].as_str().unwrap_or("they have settled already: their states and replies are here, no wake follows"),
+        }));
+    }
+    Ok(json!({
+        "waiting": true,
+        "agents": v["agents"],
+        "next": "End your turn now: tell the person briefly what you are waiting for and stop. \
+                 perch wakes you with a new message holding each helper's state and final reply \
+                 when they settle. Meanwhile the person may talk to you; answer them normally.",
+    }))
 }
 
 fn handle(msg: &Value) -> Option<Value> {
@@ -386,6 +423,28 @@ mod tests {
         assert!(
             handle(&json!({"jsonrpc": "2.0", "method": "notifications/initialized"})).is_none()
         );
+    }
+
+    #[test]
+    fn the_lead_is_steered_to_the_background_wait() {
+        let tools = tools();
+        let wait = tools
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|t| t["name"] == "wait_for_agents")
+            .unwrap();
+        assert_eq!(
+            wait["inputSchema"]["properties"]["background"]["type"],
+            "boolean"
+        );
+        assert!(
+            wait["description"]
+                .as_str()
+                .unwrap()
+                .contains("Prefer background: true")
+        );
+        assert!(INSTRUCTIONS.contains("background: true"));
     }
 
     #[test]

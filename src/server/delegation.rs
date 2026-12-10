@@ -122,6 +122,12 @@ impl Server {
         let mut event = data.clone();
         event["kind"] = "delegate_update".into();
         event["agent"] = child.id.clone().into();
+        let ended = matches!(status, "finished" | "failed" | "stopped");
+        if let Ok(child) = self.agent_mut(pane)
+            && ended
+        {
+            child.delegate_status = Some((status, child.last_id));
+        }
         self.agent_emit(parent, vec![event]);
     }
 

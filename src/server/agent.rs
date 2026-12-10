@@ -582,6 +582,15 @@ pub struct AgentPane {
     pub commands: Vec<commands::SlashCommand>,
     /// The models the running process reported (#174); None: not (yet).
     pub reported_models: Option<Vec<crate::models::ModelInfo>>,
+    /// A background wait for this thread's helpers (#240). Not stored: a
+    /// restart ends it.
+    pub helper_wait: Option<super::helper_wait::HelperWait>,
+    /// As a helper: how its newest turn ended ("finished", "failed",
+    /// "stopped") and the event id it ended at, from `delegate_observe`.
+    pub delegate_status: Option<(&'static str, u64)>,
+    /// As a helper: the state its parent was last woken for by a background
+    /// wait (#240), so one approval or failure wakes it once.
+    pub reported_to_parent: Option<String>,
 }
 
 impl AgentPane {
@@ -640,6 +649,9 @@ impl AgentPane {
             links: Links::default(),
             pending_title: false,
             reported_models: None,
+            helper_wait: None,
+            delegate_status: None,
+            reported_to_parent: None,
             archived_from: None,
             profile: None,
             profile_meta: None,
@@ -1838,6 +1850,7 @@ impl AgentPane {
                 .iter()
                 .map(super::pr_wake::PrLink::meta)
                 .collect(),
+            waiting_for: self.helper_wait.as_ref().map(|w| w.meta.clone()),
         }
     }
 }

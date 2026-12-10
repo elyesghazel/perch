@@ -1487,8 +1487,11 @@ local perch daemon processes. It has no WebSocket or remote connector access. Se
   that folder's Git HEAD, with no supplied path or base. Git runs offline, with a cleared environment, no global
   configuration, hooks or remote protocols. The worktree does not inherit trust.
 - Completion and approval notices appear in the parent thread. The parent agent can fetch them without blocking with
-  `delegate_updates`, passing the last event id as its cursor. Results never start model turns. `wait_for_agents`
-  stays available when the parent wants to wait.
+  `delegate_updates`, passing the last event id as its cursor. Results never start model turns on their own.
+  `wait_for_agents` stays available when the parent wants to wait; with `background: true` the parent ends its
+  turn and the daemon wakes it with one message once the helpers settle (all, or any one), or early, once, when one
+  needs approval, fails or hits a usage limit (#240). That wake was asked for by the parent, so it is not held in
+  Auto or Bypass; it waits only for the parent to be idle, behind a person's turn and queued prompts.
 
 ## 5. Remote security
 
