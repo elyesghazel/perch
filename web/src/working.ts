@@ -12,3 +12,13 @@ export function elapsed(since: number, now = Date.now()): string {
   const s = Math.max(0, Math.floor((now - since) / 1000));
   return s < 60 ? `${s}s` : `${Math.floor(s / 60)}m ${String(s % 60).padStart(2, "0")}s`;
 }
+
+/**
+ * The quiet row of a thread that waits for its helpers in the background
+ * (#240): "Waiting for 2 helpers" and their names.
+ */
+export function waitingLabel(wait: { count: number; names?: string[] }): { title: string; detail: string } {
+  const names = (wait.names ?? []).join(", ");
+  if (wait.count <= 0) return { title: "Helpers settled", detail: "their results come next" };
+  return { title: `Waiting for ${wait.count} ${wait.count === 1 ? "helper" : "helpers"}`, detail: names };
+}

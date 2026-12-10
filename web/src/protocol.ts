@@ -136,6 +136,14 @@ export interface AgentMeta {
   subagents?: SubAgent[];
   /** Pull requests whose reviews, comments, CI and merge wake this thread (#182). */
   pull_requests?: PrLinkMeta[];
+  /** The thread waits for its helpers in the background and is woken when they settle (#240). */
+  waiting_for?: HelperWaitMeta;
+}
+
+/** A background wait for helpers (#240): how many still work and their names (plain text). */
+export interface HelperWaitMeta {
+  count: number;
+  names?: string[];
 }
 
 export type PrAction = "link" | "unlink" | "stop" | "resume" | "deliver" | "allow_elevated" | "deny_elevated";

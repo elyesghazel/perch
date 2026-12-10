@@ -47,7 +47,7 @@ import { offersContinue, pastContinueAt } from "./continuation";
 import { canPutAside } from "./threads";
 import type { PanePorts } from "./ports";
 import { visible } from "./visible";
-import { elapsed, workingSince } from "./working";
+import { elapsed, waitingLabel, workingSince } from "./working";
 import { ActivityRow, Badge, Button, Checkbox, IconButton, Pressable, RadioCard, Select, StatusTag } from "./ui";
 import { type Approval, PLAN_TOOL, decisionBadge, foldApprovals, otherFields, planOutcome, planParts } from "./approvals";
 import { runTitle, thoughtLine, toolLabel, toolView } from "./tool-view";
@@ -589,6 +589,16 @@ function requestOf(item: Item): number | undefined {
 }
 
 /** When the running turn started, re-rendering every second while it works. */
+/** Idle, but waiting for helpers in the background (#240): a quiet row, no spinner. */
+function WaitingRow({ wait }: { wait: { count: number; names?: string[] } }) {
+  const { title, detail } = waitingLabel(wait);
+  return (
+    <div role="status" aria-live="polite" title={(wait.names ?? []).join(", ")}>
+      <ActivityRow quiet icon={<Icon name="users" />} title={title} detail={detail} />
+    </div>
+  );
+}
+
 function useWorkingSince(busy: boolean, turnStartedMs: number | undefined): number | null {
   // Fallback for daemons that don't send turn_started_ms: when this client saw it busy.
   const [seen, setSeen] = useState<number | null>(busy ? Date.now() : null);
@@ -1108,6 +1118,9 @@ export function ChatView({
         {planBefore === undefined && planCard}
         {agent.memory_notice && !log?.anchor && (
           <MemoryCard key={agent.memory_notice.id} notice={agent.memory_notice} pane={pane} live={host.live} send={host.memory} />
+        )}
+        {!agent.busy && agent.waiting_for && agent.pending.length === 0 && (
+          <WaitingRow wait={agent.waiting_for} />
         )}
         {agent.busy && since !== null && agent.pending.length === 0 && (
           <div className="working-row" role="status" aria-live="polite">
