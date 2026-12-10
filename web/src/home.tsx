@@ -35,6 +35,8 @@ import { providerName, visible } from "./agent";
 import { recentThreads } from "./home-recent";
 import { useThreadTitle } from "./thread-titles";
 import { Button, Chip, IconButton, Pressable } from "./ui";
+import { type BrowseFn, listedDirs, wanted } from "./folder-browse";
+import { FolderBrowser, useFit, useListing } from "./folder-browser";
 
 type HomeProvider = "claude" | "codex" | "acp";
 
@@ -97,6 +99,9 @@ interface HomeProps {
   onRefreshModels?(): void;
   /** The daemon takes files for a new task (#181). */
   attach?: boolean;
+  /** List the sub-folders of a folder on the daemon's machine (#75); undefined
+   * with a daemon that can't. */
+  browse?: BrowseFn;
   /** Only the task box, for the top of the overview (#162): no heading or
    * recent threads, and it takes no focus by itself. */
   compact?: boolean;
@@ -143,7 +148,7 @@ function recentFolders(projects: ProjectView[]): Folder[] {
  * yet. Both boxes share it, and it stays when a box goes away on a view change. */
 let unsent = "";
 
-export function Home({ projects, env, onStart, onOpen, draft, onDiscard, pickFolder: keyPick, onPickDone, noFolder = false, commands, defaultModes, accounts, onRefreshModels, attach = false, compact = false, routeModel }: HomeProps) {
+export function Home({ projects, env, onStart, onOpen, draft, onDiscard, pickFolder: keyPick, onPickDone, noFolder = false, commands, defaultModes, accounts, onRefreshModels, attach = false, compact = false, routeModel, browse }: HomeProps) {
   const folders = useMemo(() => recentFolders(projects), [projects]);
   const titleOf = useThreadTitle();
   // The brief goes in as the value of a textarea: text, never markup, with
@@ -195,13 +200,15 @@ export function Home({ projects, env, onStart, onOpen, draft, onDiscard, pickFol
   const autoOn = autoOffered && autoPicked && provider === "claude";
   const shownPick = autoOn ? livePick(pick, text) : null;
   const shownOverride = shownPick ? override : null;
-  const [open, setOpen] = useState<"folder" | null>(null);
+  const [open, setOpen] = useState<"folder" | "browse" | null>(null);
   const [typed, setTyped] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   // Bypass was picked before a folder: the folder list says why it opened.
   const [bypassWaits, setBypassWaits] = useState(false);
   const box = useRef<HTMLTextAreaElement>(null);
+  const folderPop = useRef<HTMLDivElement>(null);
+  useFit(folderPop);
   const [caret, setCaret] = useState(0);
   // `/` lists the commands of the picked provider and folder (#122).
   const slash = useComposerMenu(
@@ -245,7 +252,10 @@ export function Home({ projects, env, onStart, onOpen, draft, onDiscard, pickFol
   const sendAction = homeSendAction(text, cwd, busy || routing || dictation.active || filesWaiting, chat, staged.list.length > 0);
   const hasImages = staged.list.some((f) => f.image || f.thumb);
   const [active, setActive] = useState(0);
-  const folderList = folderChoices(folders, typed, noFolder);
+  // A full path typed into the folder field lists its folders (#75); the
+  // list's own shown/hidden choice is its own, so only the default is asked.
+  const listing = useListing(browse, open === "folder" ? wanted(typed, false) : null);
+  const folderList = folderChoices(folders, typed, noFolder, listedDirs(listing.have, typed, false));
   // Ctrl+N opens the folder list; Ctrl+Alt+N picks No folder (#111, #122).
   useEffect(() => {
     if (!keyPick) return;
@@ -421,8 +431,8 @@ export function Home({ projects, env, onStart, onOpen, draft, onDiscard, pickFol
       <div className="cmp-b">
         <Chip
           className="cmp-folder"
-          aria-expanded={open === "folder"}
-          onClick={() => setOpen(open === "folder" ? null : "folder")}
+          aria-expanded={open !== null}
+          onClick={() => setOpen(open ? null : "folder")}
           title={chat ? "No folder: a new empty folder for this chat" : folder?.path ?? "Pick a folder for the agent"}
         >
           <Icon name={chat ? "chat" : "folder"} />
@@ -547,7 +557,7 @@ export function Home({ projects, env, onStart, onOpen, draft, onDiscard, pickFol
         </div>
       )}
       {open === "folder" && (
-        <div className="pop home-pop" role="listbox" aria-label="Folders">
+        <div ref={folderPop} className="pop home-pop" role="listbox" aria-label="Folders">
           {bypassWaits && (
             <p className="pop-f faint" role="status">
               Bypass holds for one folder: pick it here, then choose Bypass again.
@@ -582,6 +592,14 @@ export function Home({ projects, env, onStart, onOpen, draft, onDiscard, pickFol
                 if (e.key === "Escape") {
                   setOpen(null);
                   box.current?.focus();
+                } else if (e.key === "Tab" && !e.shiftKey && folderList[Math.min(active, folderList.length - 1)]?.kind === "dir") {
+                  // Tab goes into the folder, like a shell does.
+                  e.preventDefault();
+                  const pick = folderList[Math.min(active, folderList.length - 1)];
+                  if (pick.kind === "dir") {
+                    setTyped(`${pick.path}/`);
+                    setActive(0);
+                  }
                 } else if (e.key === "ArrowDown" || e.key === "ArrowUp") {
                   e.preventDefault();
                   const step = e.key === "ArrowDown" ? 1 : -1;
@@ -590,13 +608,20 @@ export function Home({ projects, env, onStart, onOpen, draft, onDiscard, pickFol
               }}
               autoFocus
             />
+            {browse && (
+              <IconButton label="Browse folders" size="small" onClick={() => setOpen("browse")}>
+                <Icon name="folder" />
+              </IconButton>
+            )}
           </form>
           {folderList.map((c, i) => {
             const picked = c.kind === "chat" ? chat : !chat && c.path === folder?.path;
             const first = c.kind === "recent" && (i === 0 || folderList[i - 1].kind !== "recent");
+            const firstDir = c.kind === "dir" && (i === 0 || folderList[i - 1].kind !== "dir");
             return (
               <Fragment key={c.kind === "chat" ? "chat" : `${c.kind}:${c.path}`}>
                 {first && <div className="pop-h">Recent</div>}
+                {firstDir && <div className="pop-h">On {env}</div>}
                 <Pressable
                   id={`home-folder-${i}`}
                   role="option"
@@ -615,7 +640,25 @@ export function Home({ projects, env, onStart, onOpen, draft, onDiscard, pickFol
               </Fragment>
             );
           })}
+          {listing.error && typed.trim().startsWith("/") && (
+            <p className="pop-f faint" role="status">
+              {listing.error}
+            </p>
+          )}
         </div>
+      )}
+      {open === "browse" && browse && (
+        <FolderBrowser
+          browse={browse}
+          env={env}
+          start={folder && !folder.chat ? folder.path : null}
+          onBack={() => setOpen("folder")}
+          onUse={(path) => {
+            pickFolder({ path, branch: null });
+            setOpen(null);
+            box.current?.focus();
+          }}
+        />
       )}
     </div>
   );

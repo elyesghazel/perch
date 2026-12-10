@@ -1049,6 +1049,18 @@ mount: nothing in it is touched on the daemon's loop, inside it no symlink is fo
 regular files with one name are read (first 8 KiB), and names and texts pass the same filters as an
 agent's own report. The scan has a one-second reply deadline. A stalled worker keeps its slot until it exits.
 
+### Folder browser (#75)
+
+`browse_folders {path, prefix, hidden}` (feature `browse_folders`; full scope, refused in panes) lists the
+sub-folders of `path` (none: the home folder) for the start screen's folder field and Browse button. The
+daemon has no allowed-root list, so the rule is the one for starting an agent there: a full-scope client
+outside every pane, and a view-only device or a pane is refused. The path must be absolute and is
+normalised (`.` and `..` resolved, then links), and the answer names the real path. Only folder names come
+back (links to folders count, files and broken links do not), sorted, at most 200 (`truncated` says more
+exist) from at most 20,000 entries read. Hidden folders and the system folders at `/` stay out unless
+`hidden` is set; a `.` prefix asks for hidden ones. Errors (missing, not a folder, no permission) are
+replies, never panics. The listing runs on a worker with two slots and a two-second reply deadline.
+
 ### Port previews (#47)
 
 A development server a pane's processes listen on opens through the daemon as a Preview tab, at

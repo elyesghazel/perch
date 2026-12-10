@@ -8368,3 +8368,28 @@ input[type="radio"] {
   justify-content: flex-end;
   gap: var(--s-2);
 }
+.home-pop {
+  max-height: min(28rem, calc(100 * var(--vh1) - var(--s-8)));
+  overflow-y: auto;
+}
+/* Opened upward when there is more room above the box (set by useFit). */
+.home-pop[data-up] {
+  top: auto;
+  bottom: calc(100% - 0.25rem);
+}
+/* The folder browser: only the list scrolls, the header (path, Up) and the
+   footer (hidden toggle, Use) stay put. */
+.home-pop.fb {
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+.home-pop.fb > * {
+  flex: none;
+}
+.home-pop.fb > .fb-list {
+  flex: 1 1 auto;
+  min-height: 3rem;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}

@@ -819,6 +819,7 @@ pub(super) fn is_async(req: &Request) -> bool {
                 | Request::WorkspacePrCreate { .. }
                 | Request::AgentFiles { .. }
                 | Request::FolderCommands { .. }
+                | Request::BrowseFolders { .. }
                 | Request::ListDelegateProviders { .. }
                 | Request::SmallModelGenerate { .. }
                 | Request::RouteModel { .. }
@@ -834,6 +835,7 @@ pub(super) fn in_pane_error(req: &Request) -> &'static str {
         }
         Request::AgentFiles { .. }
         | Request::FolderCommands { .. }
+        | Request::BrowseFolders { .. }
         | Request::SmallModelGenerate { .. }
         | Request::RouteModel { .. } => IN_PANE,
         Request::WorkspaceGit { .. }
@@ -1080,6 +1082,25 @@ impl Server {
                     Err(e) => self.deliver(reply, Err(Refused::other(e))),
                 }
             }
+            // Listing a folder reads the disk too.
+            Request::BrowseFolders {
+                path,
+                prefix,
+                hidden,
+            } => match super::browse_folders::start_dir(path) {
+                Ok(path) => match super::browse_folders::Slot::take() {
+                    Some(slot) => self.request_worker(reply, move || {
+                        super::browse_folders::with_deadline(slot, move || {
+                            super::browse_folders::list(&path, &prefix, hidden)
+                        })
+                    }),
+                    None => self.deliver(
+                        reply,
+                        Err(Refused::other("too many folder listings running")),
+                    ),
+                },
+                Err(e) => self.deliver(reply, Err(Refused::other(e))),
+            },
             req => {
                 let v = self.request(req);
                 self.deliver(reply, Ok(v));

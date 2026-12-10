@@ -78,6 +78,7 @@ import {
 import { usePrefs } from "./prefs";
 import { DEFAULT_APPEARANCE, readAppearance } from "./appearance";
 import { Home, type HomeStart } from "./home";
+import { type BrowseFn, listingOf } from "./folder-browse";
 import { sameModes } from "./home-send";
 import { Icon, type IconName, Logo } from "./icons";
 import { SearchView } from "./search";
@@ -1745,6 +1746,15 @@ function Session({ name, openHome, systemLight, onRetry, onPaired }: SessionProp
         return "Ok" in result ? commandsOf(result.Ok) : null;
       }
     : undefined;
+  /** The folder browser and path autocomplete on the start screen (#75). */
+  const browseFolders: BrowseFn | undefined = features.includes("browse_folders")
+    ? async (path, prefix, hidden) => {
+        const result = await request({ op: "browse_folders", path, prefix, hidden });
+        if ("Err" in result) return { error: result.Err };
+        const listing = listingOf(result.Ok);
+        return listing ? { listing } : { error: "The daemon sent a folder list perch could not read." };
+      }
+    : undefined;
   /** Auto model in the new-task box (#159). */
   const routeModel = features.includes("auto_model")
     ? async (text: string, preset: string | null) => {
@@ -2422,6 +2432,7 @@ function Session({ name, openHome, systemLight, onRetry, onPaired }: SessionProp
             onOpen={(_, pane) => openPane(pane)}
             noFolder={features.includes("chats")}
             commands={homeCommands}
+            browse={browseFolders}
             routeModel={routeModel}
             defaultModes={defaultModes}
             accounts={accounts}
@@ -2612,6 +2623,7 @@ function Session({ name, openHome, systemLight, onRetry, onPaired }: SessionProp
               onPickDone={() => setHomeKey(null)}
               noFolder={features.includes("chats")}
               commands={homeCommands}
+            browse={browseFolders}
               routeModel={routeModel}
               defaultModes={defaultModes}
               accounts={accounts}
@@ -2807,6 +2819,7 @@ function Session({ name, openHome, systemLight, onRetry, onPaired }: SessionProp
                 onPickDone={() => setHomeKey(null)}
                 noFolder={features.includes("chats")}
                 commands={homeCommands}
+                browse={browseFolders}
               routeModel={routeModel}
                 defaultModes={defaultModes}
                 accounts={accounts}

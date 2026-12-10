@@ -7,6 +7,7 @@ mod agent_panes;
 mod agents;
 mod appearance;
 mod automation_mode;
+mod browse_folders;
 mod chats;
 mod claude;
 mod client;
