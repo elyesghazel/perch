@@ -3,14 +3,14 @@ import { contextTarget, copyContextText } from "./context-menu";
 // links under the tool cards for files coming out.
 
 import { type MouseEvent, useEffect, useRef, useState } from "react";
-import { visible } from "./agent";
+import { visible } from "./visible";
 import {
-  RASTER, baseName, download, fetchPreview, fileUrl, inFolder, previewFormat, rasterImage, stageFile, unstageFile, uploadFile,
+  RASTER, baseName, download, fetchPreview, fileUrl, inFolder, previewFormat, rasterImage, type PreviewFormat, stageFile, unstageFile, uploadFile,
 } from "./files";
 import type { PreviewSelection } from "./file-preview";
 import { Icon } from "./icons";
 import type { PaneId } from "./protocol";
-import { Button, ButtonLink, IconButton, Pressable } from "./ui";
+import { Button, ButtonLink, IconButton, ImageThumbnail } from "./ui";
 
 export interface Attachment {
   key: number;
@@ -198,10 +198,7 @@ export function SentFiles({ pane, folder, paths, notInline, note, onPreview }: {
         }
         return (
           <figure key={path} className="sent-image">
-            <Pressable className="sent-thumb" aria-label={`Open ${visible(baseName(path))} full size`}
-              onClick={(event) => onPreview({ path: relative, format }, event.currentTarget)}>
-              <Thumb pane={pane} path={relative} mime={format.mime} />
-            </Pressable>
+            <FileThumbnail pane={pane} path={relative} format={format} onPreview={onPreview} />
             {notInline.has(path) && <figcaption className="faint">sent as a file path</figcaption>}
           </figure>
         );
@@ -211,28 +208,56 @@ export function SentFiles({ pane, folder, paths, notInline, note, onPreview }: {
   );
 }
 
-function Thumb({ pane, path, mime }: { pane: PaneId; path: string; mime: string }) {
-  const [url, setUrl] = useState<string | null>(null);
+export function FileThumbnail({ pane, path, format, small, onPreview }: {
+  pane: PaneId;
+  path: string;
+  format: PreviewFormat;
+  small?: boolean;
+  onPreview(file: PreviewSelection, trigger: HTMLButtonElement): void;
+}) {
+  const button = useRef<HTMLButtonElement>(null);
+  const [url, setUrl] = useState<string>();
   const [failed, setFailed] = useState(false);
+  const mime = format.mime;
   useEffect(() => {
     const abort = new AbortController();
-    let made: string | null = null;
-    fetchPreview(pane, path, { kind: "image", mime }, abort.signal).then(
-      ({ blob }) => {
-        made = URL.createObjectURL(blob);
-        setUrl(made);
-      },
-      () => {
-        if (!abort.signal.aborted) setFailed(true);
-      },
-    );
+    let made: string | undefined;
+    function load() {
+      fetchPreview(pane, path, { kind: "image", mime }, abort.signal).then(
+        ({ blob }) => {
+          if (abort.signal.aborted) return;
+          made = URL.createObjectURL(blob);
+          setUrl(made);
+        },
+        () => {
+          if (!abort.signal.aborted) setFailed(true);
+        },
+      );
+    }
+    // Closed activity rows stay in the DOM for event search. Fetch their
+    // images only when a reader actually scrolls them into view.
+    const element = button.current;
+    const observer = element && typeof IntersectionObserver !== "undefined" ? new IntersectionObserver(([entry]) => {
+      if (!entry.isIntersecting) return;
+      observer?.disconnect();
+      load();
+    }) : null;
+    if (observer && element) observer.observe(element);
+    else load();
     return () => {
+      observer?.disconnect();
       abort.abort();
       if (made) URL.revokeObjectURL(made);
     };
   }, [pane, path, mime]);
-  if (failed) return <span className="sent-thumb-missing"><Icon name="file" />{visible(baseName(path))}</span>;
-  return url ? <img src={url} alt={visible(baseName(path))} /> : <span className="sent-thumb-wait" aria-label="loading" />;
+  const name = visible(baseName(path));
+  return (
+    <ImageThumbnail
+      ref={button} small={small} name={name} src={url}
+      fallback={failed ? <span className="image-thumb-fallback"><Icon name="file" />{name}</span> : undefined}
+      onClick={(event) => onPreview({ path, format }, event.currentTarget)}
+    />
+  );
 }
 
 /** The prompt that goes to the agent: the text, then the attached paths. */

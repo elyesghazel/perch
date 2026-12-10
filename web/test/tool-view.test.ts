@@ -11,7 +11,10 @@ test("a web search shows its query, not its JSON", () => {
 });
 
 test("files show their last parts, commands their summary", () => {
-  assert.equal(toolView("Read", { file_path: "/home/a/src/web/src/agent.tsx" }, "").what, "…/web/src/agent.tsx");
+  assert.equal(toolView("Read", { file_path: "/home/a/src/web/src/agent.tsx" }, "").what, "agent.tsx");
+  const two = toolView("Read", { locations: ["/a/b/one.ts", "/a/c/two.ts"] }, "");
+  assert.equal(two.what, "one.ts, two.ts");
+  assert.equal(two.full, "/a/b/one.ts\n/a/c/two.ts");
   assert.equal(toolView("Bash", { command: "ls" }, "ls").label, "Ran");
   assert.equal(toolView("Edit", { file_path: "a.ts" }, "edit a.ts").what, "a.ts");
   assert.equal(toolView("apply_patch", {}, "edit b.ts (+1 more file)").what, "b.ts (+1 more file)");

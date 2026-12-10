@@ -8,6 +8,8 @@ export interface ToolView {
   label: string;
   /** What it acted on, in one line. */
   what: string;
+  /** The full path or paths behind `what`, for a tooltip. */
+  full?: string;
   /** A helper agent the call started (Claude's Task/Agent tool). */
   helper?: { title: string; kind: string };
 }
@@ -19,10 +21,28 @@ const field = (input: unknown, ...keys: string[]): string => {
   return "";
 };
 
+/** File paths provided by a read tool (including structured agent locations). */
+export function readPaths(name: string, input: unknown): string[] {
+  if (!["read", "read_file", "view", "view_image"].includes(name.toLowerCase())) return [];
+  const path = field(input, "file_path", "path");
+  const locations = (input as { locations?: unknown } | null)?.locations;
+  return [...(path ? [path] : []), ...(Array.isArray(locations) ? locations.filter((p): p is string => typeof p === "string" && p !== "") : [])];
+}
+
 /** The last few parts of a path, so the file name always shows. */
 export function shortPath(path: string, parts = 3): string {
   const bits = path.split("/").filter(Boolean);
   return bits.length > parts ? `…/${bits.slice(-parts).join("/")}` : path;
+}
+
+/** The file name of a path: the part that must stay readable when a row is cut short. */
+export function baseName(path: string): string {
+  return path.split("/").filter(Boolean).at(-1) ?? path;
+}
+
+/** Every path as file names, the whole paths kept for a tooltip. */
+function files(paths: string[]): Pick<ToolView, "what" | "full"> {
+  return { what: paths.map(baseName).join(", "), full: paths.join("\n") };
 }
 
 /** A URL without its scheme and a trailing slash. */
@@ -46,17 +66,19 @@ export function toolView(name: string, input: unknown, summary: string): ToolVie
     case "shell":
     case "exec_command":
     case "local_shell":
+    case "execute":
       return { icon: "term", label: "Ran", what: summary };
     case "read":
     case "read_file":
-    case "view": {
-      const path = field(input, "file_path", "path");
-      return { icon: "file", label: "Read", what: path ? shortPath(path) : summary };
+    case "view":
+    case "view_image": {
+      const paths = readPaths(name, input);
+      return { icon: "file", label: "Read", ...(paths.length ? files(paths) : { what: summary }) };
     }
     case "write":
     case "create_file": {
       const path = field(input, "file_path", "path");
-      return { icon: "pencil", label: "Wrote", what: path ? shortPath(path) : summary };
+      return { icon: "pencil", label: "Wrote", ...(path ? files([path]) : { what: summary }) };
     }
     case "edit":
     case "multiedit":
@@ -65,7 +87,7 @@ export function toolView(name: string, input: unknown, summary: string): ToolVie
     case "str_replace":
     case "file_change": {
       const path = field(input, "file_path", "notebook_path", "path");
-      return { icon: "pencil", label: "Edited", what: path ? shortPath(path) : summary.replace(/^edit /, "") };
+      return { icon: "pencil", label: "Edited", ...(path ? files([path]) : { what: summary.replace(/^edit /, "") }) };
     }
     case "grep":
     case "glob":
