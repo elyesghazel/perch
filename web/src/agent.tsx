@@ -31,6 +31,7 @@ import { MemoryCard } from "./memory";
 import { mentionAsks, takeMention, withMention } from "./mention-ask";
 import { Dismiss } from "./dismiss";
 import { mentionedHandles, type Profile, profileOf } from "./mentions";
+import type { ComposerDrafts } from "./composer-drafts";
 import { ComposerMenu, useComposerMenu } from "./composer-menu";
 import type { SlashCommand } from "./completions";
 import { RoomAsk, type RoomHost, RoomReply, RoomStatus } from "./rooms";
@@ -208,6 +209,7 @@ export interface AgentHost {
   /** Ask the daemon again for the accounts' models. */
   refreshModels?(): void;
   logs: AgentLogs;
+  drafts: ComposerDrafts;
   live: boolean;
   /** The daemon takes uploads and serves downloads (`/files/<pane>`). */
   files: boolean;
@@ -640,17 +642,18 @@ export function ChatView({
   const stick = useRef(true);
   const chatRef = useRef<HTMLDivElement>(null);
   const dock = useRef<HTMLDivElement>(null);
-  const [text, setText] = useState("");
+  const agent = meta.agent!;
+  const { drafts } = host;
+  const { text, sending } = useSyncExternalStore(drafts.subscribe, () => drafts.get(agent.id));
+  const setText = (change: string | ((now: string) => string)) => drafts.edit(agent.id, change);
   const [error, setError] = useState<string | null>(null);
   // Put away for as long as this pane stays on screen (#120).
   const [trustHidden, setTrustHidden] = useState(false);
-  const [sending, setSending] = useState(false);
   const [editing, setEditing] = useState<{ event: number; text: string } | null>(null);
   const [forking, setForking] = useState(false);
   const [forkError, setForkError] = useState<{ event: number; text: string } | null>(null);
   const hostRef = useRef(host);
   hostRef.current = host;
-  const agent = meta.agent!;
   const canFork = host.live && !!host.fork && agent.provider === "codex" && !agent.archived;
 
   async function fork(event: number, replacement?: string) {
@@ -886,23 +889,20 @@ export function ChatView({
     event?.preventDefault();
     if (!sendable || sending || dictation.active) return;
     const files = attached.list;
-    setSending(true);
-    setError(null);
-    host.logs.release(pane);
-    const message = withAttachments(text, files);
-    // A message naming profiles goes to them; the thread shows their replies.
-    const handles = room && text.includes("@") ? mentionedHandles(text, await room.profiles()) : [];
-    // While a turn runs (or others wait), it joins the queue (#80).
-    const failed = handles.length
-      ? await room!.say(pane, handles, message)
-      : failure(await (queues ? host.queue(pane, { action: "add", text: message }) : host.prompt(pane, message)));
-    setSending(false);
-    if (failed) setError(failed);
-    else {
-      setText("");
+    const failed = await drafts.send(agent.id, async (text) => {
+      setError(null);
+      host.logs.release(pane);
+      const message = withAttachments(text, files);
+      // A message naming profiles goes to them; the thread shows their replies.
+      const handles = room && text.includes("@") ? mentionedHandles(text, await room.profiles()) : [];
+      if (handles.length) return room!.say(pane, handles, message);
+      // Once queued, the text belongs to the queue, including when steered.
+      return failure(await (queues ? host.queue(pane, { action: "add", text: message }) : host.prompt(pane, message)));
+    });
+    if (failed === null) {
       setDictated(false);
       attached.remove(files.map((a) => a.key));
-    }
+    } else if (failed !== undefined) setError(failed);
   }
 
   function dragOver(event: DragEvent) {

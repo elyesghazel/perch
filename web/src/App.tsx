@@ -15,6 +15,7 @@ import { searchHitTitle } from "./thread-title";
 import { type CSSProperties, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { type AgentHost, AgentLogs, PermissionAnswer, QuestionAnswer, visible } from "./agent";
 import { Connection, type Status } from "./connection";
+import { ComposerDrafts } from "./composer-drafts";
 import { type ContinueDraft, continueDraft } from "./continuation";
 import { Inbox, type InboxActions } from "./inbox";
 import { type OpenRequest, openMessage, openPlace, takeOpenLink } from "./notify-open";
@@ -411,6 +412,7 @@ function Session({ name, openHome, systemLight, onRetry, onPaired }: SessionProp
   const layoutBox = useRef<HTMLDivElement>(null);
   const terms = useMemo(() => new Terminals(), []);
   const agentLogs = useMemo(() => new AgentLogs(), []);
+  const composerDrafts = useMemo(() => new ComposerDrafts(), []);
   const nextId = useRef(1);
   const pending = useRef(new Map<number, (result: ReplyResult) => void>());
 
@@ -1121,6 +1123,7 @@ function Session({ name, openHome, systemLight, onRetry, onPaired }: SessionProp
       accounts,
       refreshModels,
       logs: agentLogs,
+      drafts: composerDrafts,
       live,
       files,
       subscribe: (id) =>
@@ -1206,7 +1209,7 @@ function Session({ name, openHome, systemLight, onRetry, onPaired }: SessionProp
         : undefined,
       machine,
     }),
-    [agentLogs, live, files, command, request, continueIn, openPane, threads, restore, features, machine, accounts, refreshModels],
+    [agentLogs, composerDrafts, live, files, command, request, continueIn, openPane, threads, restore, features, machine, accounts, refreshModels],
   );
 
   const host: PaneHost = useMemo(
