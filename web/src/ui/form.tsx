@@ -1,17 +1,30 @@
 // Fields and choices (#109). They keep the platform's own elements, so labels,
 // keyboard use and phone pickers work as everywhere else.
 
-import type { ComponentPropsWithRef, ReactNode } from "react";
+import { type ComponentPropsWithRef, type KeyboardEvent, type ReactNode, useEffect, useId, useRef, useState } from "react";
 import { Pressable } from "./button.tsx";
 import { cx } from "./cx.ts";
 
-/** A label stacked above its control, with an optional hint below. */
-export function Field({ label, hint, children, className }: {
+/** A label stacked above its control, with an optional hint below. `group`
+ *  is for a control made of several buttons (Segmented): a label element
+ *  around them would press the first one. */
+export function Field({ label, hint, children, className, group }: {
   label: ReactNode;
   hint?: ReactNode;
   children: ReactNode;
   className?: string;
+  group?: boolean;
 }) {
+  const id = useId();
+  if (group) {
+    return (
+      <div className={cx("k-field", className)} role="group" aria-labelledby={id}>
+        <span className="k-field-l" id={id}>{label}</span>
+        {children}
+        {hint && <span className="k-field-hint">{hint}</span>}
+      </div>
+    );
+  }
   return (
     <label className={cx("k-field", className)}>
       <span className="k-field-l">{label}</span>
@@ -23,6 +36,65 @@ export function Field({ label, hint, children, className }: {
 
 export function Input({ className, ...rest }: ComponentPropsWithRef<"input">) {
   return <input {...rest} className={cx("k-input", className)} />;
+}
+
+/** A whole number without the platform's spinner: digits only, arrow keys
+ *  step it, and a value outside min..max is refused on submit. Empty is
+ *  `undefined`. */
+export function NumberInput({ value, onValue, min, max, unit, className, onKeyDown, ...rest }:
+  Omit<ComponentPropsWithRef<"input">, "type" | "value" | "onChange" | "min" | "max" | "ref"> & {
+    value: number | undefined;
+    onValue(value: number | undefined): void;
+    min?: number;
+    max?: number;
+    /** A short unit drawn inside the field's end: "min", "s". */
+    unit?: string;
+  }) {
+  const known = value !== undefined && Number.isFinite(value) ? value : undefined;
+  const [raw, setRaw] = useState(known === undefined ? "" : String(known));
+  const input = useRef<HTMLInputElement>(null);
+  const typed = raw === "" ? undefined : Number(raw);
+  // A new value from outside replaces what is typed.
+  useEffect(() => {
+    if (typed !== known) setRaw(known === undefined ? "" : String(known));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [known]);
+  const out = typed !== undefined && ((min !== undefined && typed < min) || (max !== undefined && typed > max));
+  useEffect(() => {
+    const range = min !== undefined && max !== undefined ? `from ${min} to ${max}` : min !== undefined ? `of at least ${min}` : `up to ${max}`;
+    input.current?.setCustomValidity(out ? `Enter a number ${range}.` : "");
+  }, [out, min, max]);
+  function set(text: string) {
+    setRaw(text);
+    onValue(text === "" ? undefined : Number(text));
+  }
+  function step(event: KeyboardEvent<HTMLInputElement>) {
+    onKeyDown?.(event);
+    const by = { ArrowUp: 1, ArrowDown: -1 }[event.key];
+    if (!by || event.defaultPrevented) return;
+    event.preventDefault();
+    let next = (typed ?? min ?? 0) + (typed === undefined ? 0 : by);
+    if (min !== undefined) next = Math.max(min, next);
+    if (max !== undefined) next = Math.min(max, next);
+    set(String(next));
+  }
+  return (
+    <span className={cx("k-num", className)}>
+      <input
+        {...rest}
+        ref={input}
+        type="text"
+        inputMode="numeric"
+        autoComplete="off"
+        className="k-input"
+        value={raw}
+        aria-invalid={out || undefined}
+        onKeyDown={step}
+        onChange={(event) => set(event.target.value.replace(/\D/g, "").slice(0, 9))}
+      />
+      {unit && <span className="k-num-unit" aria-hidden="true">{unit}</span>}
+    </span>
+  );
 }
 
 export function Textarea({ className, ...rest }: ComponentPropsWithRef<"textarea">) {
@@ -84,5 +156,70 @@ export function Segmented<T extends string>({ label, value, options, onChange, d
         </Pressable>
       ))}
     </div>
+  );
+}
+
+/** Fields that pair naturally, side by side; one column on a phone. */
+export function FieldRow({ children }: { children: ReactNode }) {
+  return <div className="k-frow">{children}</div>;
+}
+
+/** A form's group of fields under a short heading: where, what, when. */
+export function FormSection({ title, note, children }: { title: string; note?: ReactNode; children: ReactNode }) {
+  const id = useId();
+  return (
+    <section className="k-fsec" aria-labelledby={id}>
+      <h3 className="k-fsec-t" id={id}>{title}</h3>
+      {children}
+      {note && <p className="k-fsec-note">{note}</p>}
+    </section>
+  );
+}
+
+/** Settings most people leave alone, folded away until asked for. `summary`
+ *  says their current values on the closed line. A field inside that the
+ *  form refuses opens it, so the browser can point at it. */
+export function Disclosure({ title, summary, defaultOpen, children }: {
+  title: string;
+  summary?: ReactNode;
+  defaultOpen?: boolean;
+  children: ReactNode;
+}) {
+  const box = useRef<HTMLDetailsElement>(null);
+  return (
+    <details
+      ref={box}
+      className="k-disc"
+      open={defaultOpen}
+      onInvalidCapture={() => {
+        if (box.current) box.current.open = true;
+      }}
+    >
+      <summary className="k-disc-s">
+        <span className="k-disc-t">{title}</span>
+        {summary && <span className="k-disc-sum">{summary}</span>}
+      </summary>
+      <div className="k-disc-body">{children}</div>
+    </details>
+  );
+}
+
+/** A switch with its label and one line of help, for a form: the whole row
+ *  flips it. */
+export function ToggleField({ label, hint, checked, disabled, onChange }: {
+  label: string;
+  hint?: ReactNode;
+  checked: boolean;
+  disabled?: boolean;
+  onChange(on: boolean): void;
+}) {
+  return (
+    <label className={cx("k-tfield", disabled && "is-off")}>
+      <span className="k-tfield-text">
+        <span className="k-tfield-l">{label}</span>
+        {hint && <span className="k-field-hint">{hint}</span>}
+      </span>
+      <Toggle checked={checked} disabled={disabled} onChange={(event) => onChange(event.target.checked)} />
+    </label>
   );
 }

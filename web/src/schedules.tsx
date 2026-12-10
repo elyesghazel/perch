@@ -11,7 +11,7 @@ import { TimeField } from "./time-field";
 import type { PaneId, RunMeta, RunStatus, ScheduleMeta, ScheduleSpec } from "./protocol";
 import { AutomationMode } from "./modes";
 import { AutomationRow, nearTime, type Outcome, OutcomeTag } from "./automation-row";
-import { Button, Pressable, Select } from "./ui";
+import { Button, Field, FieldRow, FormDialog, FormSection, Input, Pressable, RowStatus, Segmented, Select, Textarea, ToggleField } from "./ui";
 
 export interface ScheduleActions {
   /** Create or edit; resolves to an error message or null. */
@@ -404,81 +404,77 @@ function ScheduleForm({
     );
     setBusy(false);
   }
+  const fresh = initial.id === undefined;
+  const warning = modeWarning(modes[preset]);
   return (
-    <form className="sched-form" onSubmit={submit}>
-      <span className="view-title">{initial.id ? "Edit schedule" : "New schedule"}</span>
-      <label>
-        <span>Name</span>
-        <input value={name} onChange={(e) => setName(e.target.value)} maxLength={80} required />
-      </label>
-      <div className="sched-row">
-        <label>
-          <span>When</span>
-          <Select value={when} onChange={(e) => setWhen(e.target.value as When)}>
-            <option value="daily">Daily at</option>
-            <option value="weekdays">Weekdays at</option>
-            <option value="hourly">Hourly</option>
-            <option value="cron">Cron expression</option>
-          </Select>
-        </label>
+    <FormDialog
+      label={fresh ? "New schedule" : "Edit schedule"}
+      title={fresh ? "New schedule" : "Edit schedule"}
+      description="Start an agent with the same prompt at a set time, every day, on weekdays or by cron."
+      submit={fresh ? "Create schedule" : "Save schedule"}
+      onSubmit={(e) => void submit(e)}
+      onCancel={onCancel}
+      disabled={!live || busy}
+      busy={busy}
+      error={error}
+    >
+      <Field label="Name">
+        <Input value={name} onChange={(e) => setName(e.target.value)} maxLength={80} required placeholder="e.g. Morning dependency check" />
+      </Field>
+
+      <FormSection title="Where it runs">
+        <FieldRow>
+          <Field label="Agent preset">
+            <Select value={preset} onChange={(e) => setPreset(e.target.value)} required>
+              {presets.map((p) => (
+                <option key={p} value={p}>
+                  {p}
+                </option>
+              ))}
+            </Select>
+          </Field>
+          <Field label="Folder">
+            <Input className="mono" value={cwd} onChange={(e) => setCwd(e.target.value)} placeholder="/path/to/project" required />
+          </Field>
+        </FieldRow>
+        {warning && <RowStatus>{warning}</RowStatus>}
+      </FormSection>
+
+      <FormSection
+        title="What it does"
+        note="Approvals still wait in the inbox; a run never approves by itself. Auto or Bypass is picked on the schedule's card; changing the prompt, time, preset or folder puts it back to Ask."
+      >
+        <Field label="Prompt">
+          <Textarea value={prompt} rows={4} onChange={(e) => setPrompt(e.target.value)} required
+            placeholder="What should the agent do each time this runs?" />
+        </Field>
+      </FormSection>
+
+      <FormSection title="When it runs">
+        <Field group label="Repeats">
+          <Segmented<When> label="Repeats" value={when} options={whenOptions} onChange={setWhen} />
+        </Field>
         {(when === "daily" || when === "weekdays") && (
-          <div className="time-label">
-            <span>Time</span>
+          <Field group label="Time" hint="Local time of the machine perch runs on.">
             <TimeField value={time} onChange={setTime} label="Time" />
-          </div>
+          </Field>
         )}
+        {when === "hourly" && <p className="k-field-hint">At the start of every hour.</p>}
         {when === "cron" && (
-          <label className="grow">
-            <span>Minute hour day month weekday</span>
-            <input className="mono" value={cron} onChange={(e) => setCron(e.target.value)} required />
-          </label>
+          <Field label="Cron expression" hint="Minute hour day month weekday, in the machine's local time.">
+            <Input className="mono" value={cron} onChange={(e) => setCron(e.target.value)} required />
+          </Field>
         )}
-      </div>
-      <div className="sched-row">
-        <label>
-          <span>Agent preset</span>
-          <Select value={preset} onChange={(e) => setPreset(e.target.value)} required>
-            {presets.map((p) => (
-              <option key={p} value={p}>
-                {p}
-              </option>
-            ))}
-          </Select>
-        </label>
-        <label className="grow">
-          <span>Folder</span>
-          <input
-            className="mono"
-            value={cwd}
-            onChange={(e) => setCwd(e.target.value)}
-            placeholder="/path/to/project"
-            required
-          />
-        </label>
-      </div>
-      {modeWarning(modes[preset]) && <p className="warning">{modeWarning(modes[preset])}</p>}
-      <label>
-        <span>Prompt</span>
-        <textarea value={prompt} rows={4} onChange={(e) => setPrompt(e.target.value)} required />
-      </label>
-      <label className="check">
-        <input type="checkbox" checked={enabled} onChange={(e) => setEnabled(e.target.checked)} />
-        <span>On</span>
-      </label>
-      <p className="faint">
-        Local time of the machine perch runs on. Approvals still wait in the inbox; a run never approves by itself.
-        Auto or Bypass is picked on the schedule's card; changing the prompt, time, preset or folder puts it back to
-        Ask.
-      </p>
-      {error && <p className="error">{error}</p>}
-      <div className="actions">
-        <Button type="submit" variant="primary" disabled={!live || busy}>
-          Save
-        </Button>
-        <Button variant="quiet" onClick={onCancel}>
-          Cancel
-        </Button>
-      </div>
-    </form>
+      </FormSection>
+
+      <ToggleField label="Enabled" hint="Disabled schedules stay saved but do not run." checked={enabled} onChange={setEnabled} />
+    </FormDialog>
   );
 }
+
+const whenOptions: readonly { value: When; label: string }[] = [
+  { value: "daily", label: "Daily" },
+  { value: "weekdays", label: "Weekdays" },
+  { value: "hourly", label: "Hourly" },
+  { value: "cron", label: "Cron" },
+];

@@ -109,7 +109,6 @@ pre,
 .tool-output,
 .file-link span,
 .sched-where code,
-.sched-form .mono,
 .search-snippet,
 .md code,
 .md-code pre,
@@ -1134,7 +1133,6 @@ code {
 /* Fields and code on these cards take the card's field tone, as on .k-card. */
 .ask,
 .permission.open,
-.sched-form,
 .prov-card {
   --field: var(--field-on-card);
   --field-hover: var(--field-on-card-hover);
@@ -3469,8 +3467,7 @@ code {
   gap: var(--gap);
 }
 /* Schedule and watcher cards sit on the kit's card surface (#162). */
-.sched-card,
-.sched-form {
+.sched-card {
   --bgc: var(--card);
   padding: var(--pad);
   border-radius: var(--r-lg);
@@ -3585,55 +3582,6 @@ button.run:hover {
 }
 .pill.idle {
   color: var(--text-3);
-}
-.sched-form {
-  display: grid;
-  gap: 0.75rem;
-  margin-bottom: 0.75rem;
-  box-shadow: inset 0 0 0 1px var(--edge), var(--card-shadow);
-}
-.sched-form label {
-  display: grid;
-  gap: 0.25rem;
-  min-width: 0;
-  color: var(--text-2);
-  font-size: var(--fs-s);
-}
-.sched-form label.check {
-  display: flex;
-  align-items: center;
-  gap: 0.5rem;
-}
-.sched-form input:not([type="checkbox"]),
-.sched-form textarea {
-  width: 100%;
-  min-width: 0;
-  padding: 0.375rem 0.5rem;
-  border: 1px solid var(--edge);
-  border-radius: var(--r-sm);
-  background: var(--field);
-  color: var(--text);
-  font-size: var(--fs);
-}
-.sched-form textarea {
-  resize: vertical;
-}
-.sched-form .mono {
-  font-family: var(--f-mono);
-}
-.sched-form p {
-  margin: 0;
-}
-.sched-row {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 0.75rem;
-}
-.sched-row > label {
-  flex: 1 1 9rem;
-}
-.sched-row > label.grow {
-  flex: 3 1 14rem;
 }
 @media (max-width: 720px), (pointer: coarse) and (max-height: 500px) {
   .schedules {
@@ -6005,14 +5953,6 @@ button.auto-run:hover {
   corner-shape: round;
 }
 
-/* Time of day without a native picker (#70): type it or pick it. */
-.time-label {
-  display: grid;
-  gap: 0.25rem;
-  min-width: 0;
-  color: var(--text-2);
-  font-size: var(--fs-s);
-}
 /* First-run setup wizard (#35). */
 .set-field {
   display: grid;
@@ -6021,30 +5961,43 @@ button.auto-run:hover {
   color: var(--text-2);
   font-size: var(--fs-s);
 }
+/* Time of day without a native picker (#70): type it or pick it. */
 .time-field {
   position: relative;
   display: grid;
+  justify-self: start;
   gap: 0.25rem;
 }
+/* Drawn like the kit's field: the field tone, a ring only for focus. */
 .time-in {
   display: flex;
   align-items: center;
-  width: 7.5rem;
-  border: 1px solid var(--edge);
-  border-radius: var(--r-sm);
+  width: 8rem;
+  height: var(--h);
+  border-radius: var(--r);
   background: var(--field);
+  box-shadow: inset 0 0 0 1px var(--edge);
+}
+.time-in:hover {
+  background: var(--field-hover);
 }
 .time-in:focus-within {
-  border-color: var(--focus);
+  box-shadow: inset 0 0 0 1px var(--focus);
 }
 .time-in.is-bad {
-  border-color: var(--bad);
+  box-shadow: inset 0 0 0 1px var(--bad);
 }
-.sched-form .time-in input {
+.time-in input {
   flex: 1;
   width: 100%;
+  min-width: 0;
+  height: 100%;
+  padding: 0 0.625rem;
   border: 0;
   background: none;
+  color: var(--text);
+  font: inherit;
+  font-size: var(--fs);
   outline: none;
   font-variant-numeric: tabular-nums;
 }
@@ -6118,8 +6071,7 @@ input[type="radio"] {
   color: var(--text);
   font-size: var(--fs);
 }
-.set-field .k-select,
-.sched-form .k-select {
+.set-field .k-select {
   width: 100%;
 }
 .set-field input[aria-invalid="true"] {
