@@ -994,6 +994,19 @@ deadlines until it is authenticated and has a transfer slot. Of a refused body a
 an unauthenticated sender; for an authenticated one at most four times the upload limit, so that it sees
 the answer. Each stored upload is logged with the device and the path.
 
+**Scratch folder (#113).** Each agent thread has `<state dir>/scratch/<env>/<agent id>` (0700, named
+from the thread's own id), made at start and passed as `PERCH_SCRATCH` to Claude, Codex and ACP agents;
+the first prompt after a start adds "Put temporary files in $PERCH_SCRATCH". For ACP `fs/*` requests and
+Accept edits it counts as inside the agent's area next to the project folder: exactly that folder
+(canonical, not a link), not its parent and not another thread's. Purging or archiving the thread deletes
+it; `[scratch] keep_days` (default 30, 0 = off) removes folders unchanged for that long, `[scratch]
+max_mb` (default 1024) caps all of them together (ACP writes are refused with a message and the threads
+get a notice; Claude and Codex write with their own tools, so perch can only warn). `{"op":"scratch_list",
+"pane":N}` lists the files (`path`, `bytes`, `modified_ms`, plus `used_bytes`, `max_bytes`, `full`,
+`keep_days`); `GET /files/<pane>?area=scratch&path=<relative>` downloads one, under the same device
+scope, pane check, limits and download headers as the project folder. Claude Code keeps its own
+scratchpad: no documented flag or variable points it elsewhere, so it is left alone.
+
 **Clients.** The web composer attaches files by button (on a phone: photo library, camera or files), drag
 and drop, or paste, stores them with `exists=rename`, and appends their paths to the prompt under
 `Attached files:`. Tool cards that name a file inside the agent's folder (`file_path`, `notebook_path`,

@@ -571,12 +571,9 @@ impl AgentPane {
 
     /// The files an allowed tool call names: the agent may write them now.
     fn acp_approve(&mut self, tool: &Value) {
-        let Ok(root) = self.acp_root() else {
-            return;
-        };
         let paths: Vec<PathBuf> = Self::acp_paths(tool)
             .into_iter()
-            .filter_map(|p| confine(&root, p, true).ok())
+            .filter_map(|p| self.acp_confine(p, true).ok().map(|(file, ..)| file))
             .collect();
         let acp = self.acp();
         for path in paths {
@@ -1007,8 +1004,7 @@ impl AgentPane {
 
     fn acp_read(&mut self, id: Value, params: &Value) -> Vec<Value> {
         let path = str_at(params, "path").unwrap_or("");
-        let read = self.acp_root().and_then(|root| {
-            let file = confine(&root, path, false)?;
+        let read = self.acp_confine(path, false).and_then(|(file, root, _)| {
             let bytes = read_file(&root, &file)?;
             let text = String::from_utf8(bytes).map_err(|_| "it is not text".to_string())?;
             let skip = params["line"].as_u64().unwrap_or(1).saturating_sub(1) as usize;
@@ -1047,16 +1043,20 @@ impl AgentPane {
         } else {
             self.acp().approved.clone()
         };
-        let written = self.acp_root().and_then(|root| {
+        let written = (|| {
             if !trusted {
-                return Err("the folder is not trusted in perch (/trust trusts it)".into());
+                return Err("the folder is not trusted in perch (/trust trusts it)".to_string());
             }
             let content = content.ok_or("there is no content")?;
             if content.len() > MAX_FILE {
                 return Err(format!("the content is over {MAX_FILE} bytes"));
             }
-            writable_root(&root)?;
-            let file = confine(&root, path, true)?;
+            let (file, root, in_scratch) = self.acp_confine(path, true)?;
+            if in_scratch {
+                self.scratch_room(&file, content.len())?;
+            } else {
+                writable_root(&root)?;
+            }
             if !approved.contains(&file) {
                 return Err(
                     "no edit of this file was allowed in this turn (perch writes only files an \
@@ -1065,7 +1065,7 @@ impl AgentPane {
                 );
             }
             write_file(&root, &file, content.as_bytes())
-        });
+        })();
         match written {
             Ok(()) => {
                 self.acp_reply(id, Value::Null);
@@ -1082,13 +1082,56 @@ impl AgentPane {
         }
     }
 
-    /// Whether every location of `tool` is inside the pane's folder.
+    /// Whether every location of `tool` is inside the pane's folder or its
+    /// scratch folder.
     fn acp_all_inside(&self, tool: &Value) -> bool {
-        let Ok(root) = self.acp_root() else {
-            return false;
-        };
         let paths = Self::acp_paths(tool);
-        !paths.is_empty() && paths.iter().all(|p| confine(&root, p, true).is_ok())
+        !paths.is_empty() && paths.iter().all(|p| self.acp_confine(p, true).is_ok())
+    }
+
+    /// Whether every location of `tool` may be written without asking in
+    /// Accept edits: in the scratch folder, or in a folder perch writes in.
+    fn acp_all_writable(&self, tool: &Value) -> bool {
+        let paths = Self::acp_paths(tool);
+        !paths.is_empty()
+            && paths.iter().all(|p| {
+                self.acp_confine(p, true)
+                    .is_ok_and(|(_, root, scratch)| scratch || writable_root(&root).is_ok())
+            })
+    }
+
+    /// `path` inside the pane's folder or, only as far as it goes, its own
+    /// scratch folder (#113): the file as it really is, the root it lies in,
+    /// and whether that is the scratch folder. Not the folder above the
+    /// scratch folder, not another thread's, and never through a link.
+    fn acp_confine(&self, path: &str, write: bool) -> Result<(PathBuf, PathBuf, bool), String> {
+        let main = self
+            .acp_root()
+            .and_then(|root| confine(&root, path, write).map(|file| (file, root)));
+        let error = match main {
+            Ok((file, root)) => return Ok((file, root, false)),
+            Err(error) => error,
+        };
+        if let Some(scratch) = &self.scratch
+            && let Ok(real) = super::super::scratch::real_dir(&scratch.root, &scratch.dir)
+            && let Ok(file) = confine(&real, path, write)
+        {
+            return Ok((file, real, true));
+        }
+        Err(error)
+    }
+
+    /// Room in the scratch area for `bytes` more in `file` (#113).
+    fn scratch_room(&self, file: &Path, bytes: usize) -> Result<(), String> {
+        let Some(scratch) = &self.scratch else {
+            return Ok(());
+        };
+        let used = super::super::scratch::used_bytes(&scratch.root);
+        let held = std::fs::symlink_metadata(file).map_or(0, |m| m.len());
+        if used.saturating_sub(held).saturating_add(bytes as u64) > self.scratch_max {
+            return Err(super::super::scratch::full_message(used, self.scratch_max));
+        }
+        Ok(())
     }
 
     fn acp_permission(&mut self, id: Value, params: &Value) -> Vec<Value> {
@@ -1182,8 +1225,7 @@ impl AgentPane {
             && !self.brief_writing()
             && str_at(&tool, "kind") == Some("edit")
             && has_diff
-            && self.acp_all_inside(&tool)
-            && self.acp_root().is_ok_and(|r| writable_root(&r).is_ok())
+            && self.acp_all_writable(&tool)
             && let Some((option, _)) = allow_once
         {
             let option = option.clone();

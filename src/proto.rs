@@ -1881,6 +1881,11 @@ pub enum Request {
     AgentCommands {
         pane: PaneId,
     },
+    /// The files in agent pane `pane`'s scratch folder (#113) and how full
+    /// the scratch area is. Download one with `GET /files/<pane>?area=scratch&path=`.
+    ScratchList {
+        pane: PaneId,
+    },
     /// The slash commands a new agent of `provider` in `cwd` (none: a No
     /// folder chat) would offer, for the start screen (#122). Attached
     /// clients only; refused inside a pane.
@@ -2071,6 +2076,7 @@ impl Request {
                 | Request::ProfileDelete { .. }
                 | Request::PanePorts { .. }
                 | Request::AgentCommands { .. }
+                | Request::ScratchList { .. }
                 | Request::AgentFiles { .. }
                 | Request::FolderCommands { .. }
                 | Request::BrowseFolders { .. }

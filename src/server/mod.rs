@@ -48,6 +48,7 @@ mod resume;
 mod rooms;
 mod route_model;
 mod schedules;
+mod scratch;
 mod search;
 mod session;
 mod setup;
@@ -740,5 +741,7 @@ mod modes_tests;
 mod new_task_files_tests;
 #[cfg(test)]
 mod queue_tests;
+#[cfg(test)]
+mod scratch_tests;
 #[cfg(test)]
 mod tests;

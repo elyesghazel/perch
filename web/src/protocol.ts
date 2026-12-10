@@ -520,6 +520,7 @@ export type Request =
   | { op: "workspace_pr_create"; ws: number; title: string; body?: string; base?: string; draft?: boolean }
   | { op: "pane_ports"; pane: PaneId }
   | { op: "agent_commands"; pane: PaneId }
+  | { op: "scratch_list"; pane: PaneId }
   | { op: "folder_commands"; provider: string; cwd: string | null }
   /** The sub-folders of `path` (null: home) on the daemon's machine (#75). */
   | { op: "browse_folders"; path: string | null; prefix?: string; hidden?: boolean }

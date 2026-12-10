@@ -527,3 +527,67 @@ fn a_new_task_file_waits_under_an_id_for_its_device() {
         404
     );
 }
+
+/// A thread's scratch folder (#113) downloads like its project folder: the
+/// same device scope, and nothing outside it, not even the folder above or
+/// another thread's.
+#[test]
+fn scratch_files_download_under_the_same_rules_as_the_folder() {
+    let s = setup();
+    let auth = bearer(&s.token);
+    let listed = s
+        .daemon
+        .legacy(&format!(r#"{{"op":"scratch_list","pane":{}}}"#, s.pane));
+    assert_eq!(listed["ok"], true, "{listed}");
+    let root = s.daemon.dir.path().join("scratch/test");
+    let mut folders: Vec<_> = std::fs::read_dir(&root)
+        .unwrap()
+        .map(|e| e.unwrap().path())
+        .collect();
+    assert_eq!(folders.len(), 1);
+    let own = std::fs::canonicalize(folders.remove(0)).unwrap();
+    std::fs::write(own.join("a.txt"), "scratch text").unwrap();
+    std::fs::write(s.dir.join("a.txt"), "project text").unwrap();
+    let other = root.join("othertask");
+    std::fs::create_dir_all(&other).unwrap();
+    std::fs::write(other.join("secret"), "theirs").unwrap();
+    std::os::unix::fs::symlink(&other, own.join("peek")).unwrap();
+    std::os::unix::fs::symlink(&s.dir, own.join("project")).unwrap();
+
+    let scratch = |query: &str, extra: &str| {
+        get(
+            &s.authority,
+            "GET",
+            &format!("/files/{}?{query}", s.pane),
+            &s.authority,
+            extra,
+        )
+    };
+    let (status, body) = scratch("area=scratch&path=a.txt", &auth);
+    assert_eq!(status, 200, "{body}");
+    assert!(body.ends_with("scratch text"), "{body}");
+    assert!(body.contains("attachment"), "{body}");
+    // Without the area it is still the project folder.
+    let (status, body) = scratch("path=a.txt", &auth);
+    assert_eq!((status, body.ends_with("project text")), (200, true));
+    // Nothing beside or above it, by name or through a link.
+    for path in [
+        "..%2Fothertask%2Fsecret",
+        "%2Fetc%2Fhostname",
+        "peek%2Fsecret",
+        "project%2Fa.txt",
+        "nothing",
+    ] {
+        let (status, body) = scratch(&format!("area=scratch&path={path}"), &auth);
+        assert!(matches!(status, 400 | 403 | 404), "{path}: {status} {body}");
+        assert!(
+            !body.contains("theirs") && !body.contains("project text"),
+            "{path}"
+        );
+    }
+    assert_eq!(scratch("area=nope&path=a.txt", &auth).0, 400);
+    // Not without credentials.
+    assert_eq!(scratch("area=scratch&path=a.txt", "").0, 401);
+    // Uploads have no area.
+    assert_eq!(s.put("name=a&area=scratch", &auth, "x").0, 400);
+}

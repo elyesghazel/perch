@@ -597,6 +597,19 @@ pub struct AgentPane {
     /// As a helper: the state its parent was last woken for by a background
     /// wait (#240), so one approval or failure wakes it once.
     pub reported_to_parent: Option<String>,
+    /// The thread's scratch folder (#113), set before each start.
+    pub scratch: Option<Scratch>,
+    /// Bytes all scratch folders may hold together (`[scratch] max_mb`).
+    pub scratch_max: u64,
+    /// The first prompt after a start said where the folder is.
+    pub(super) scratch_told: bool,
+}
+
+/// A thread's scratch folder and the folder that holds all of them.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Scratch {
+    pub root: PathBuf,
+    pub dir: PathBuf,
 }
 
 impl AgentPane {
@@ -660,6 +673,9 @@ impl AgentPane {
             helper_wait: None,
             delegate_status: None,
             reported_to_parent: None,
+            scratch: None,
+            scratch_max: 0,
+            scratch_told: false,
             archived_from: None,
             profile: None,
             profile_meta: None,
@@ -826,9 +842,26 @@ impl AgentPane {
                 command.env_remove(var);
             }
         }
+        command.env_remove(super::scratch::ENV);
         // A server's own variable wins over a preset's of the same name.
         for (key, value) in self.spec.env.iter().chain(&self.mcp.env).chain(env) {
             command.env(key, value);
+        }
+        // The scratch folder (#113): its own to each thread, made now, so
+        // every provider finds it. Set last, so no preset points a thread at
+        // another's folder; one that can't be made is left out.
+        if let Some(scratch) = self.scratch.clone() {
+            match super::scratch::ensure(&scratch.root, &scratch.dir) {
+                Ok(()) => {
+                    command.env(super::scratch::ENV, &scratch.dir);
+                    self.scratch_told = false;
+                }
+                Err(error) => {
+                    eprintln!("perch: no scratch folder for thread {}: {error}", self.id);
+                    command.env_remove(super::scratch::ENV);
+                    self.scratch = None;
+                }
+            }
         }
         // Its own session: the orphan reaper must leave it to `reap`.
         let mut child =

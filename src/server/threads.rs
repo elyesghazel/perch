@@ -144,6 +144,10 @@ impl Server {
         } else if restoring {
             self.restore_thread_layout(pane);
         }
+        if archiving {
+            // Its scratch files go with it (#113); restoring starts a new folder.
+            self.scratch_forget(&id);
+        }
         if matches!(action, ThreadAction::Settle | ThreadAction::Archive) {
             let session = self
                 .panes

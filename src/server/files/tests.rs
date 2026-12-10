@@ -474,6 +474,7 @@ fn transfers_are_bounded_per_device_and_in_total() {
         op: Op::Download {
             path: "a".into(),
             head: true,
+            scratch: false,
         },
         device: Some(device.into()),
         expect_continue: false,
@@ -490,4 +491,16 @@ fn transfers_are_bounded_per_device_and_in_total() {
     assert!(files.reserve(&request("z")).is_some());
     drop(slots);
     assert!(files.running().is_empty());
+}
+
+#[test]
+fn the_scratch_guard_lets_the_state_folder_through_and_nothing_else() {
+    let scratch = crate::ipc::state_dir()
+        .unwrap()
+        .join("scratch/default/abc123");
+    assert!(Guard::system().blocks(&scratch));
+    assert!(!Guard::for_scratch().blocks(&scratch));
+    // Everything else it protects stays protected.
+    let home = dirs::home_dir().unwrap();
+    assert!(Guard::for_scratch().blocks(&home.join(".ssh/id_ed25519")));
 }

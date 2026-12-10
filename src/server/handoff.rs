@@ -520,8 +520,10 @@ impl Server {
         let token = (!p.agent.as_ref().unwrap().links.watcher_managed).then_some(&p.token);
         let env = self.agent_env(pane, parent, token);
         let events = self.events.clone();
+        let scratch = self.scratch_for(&self.panes[&pane].agent.as_deref().unwrap().id);
         let agent = self.agent_mut(pane)?;
         agent.mcp = mcp;
+        (agent.scratch, agent.scratch_max) = scratch;
         if let Err(error) = agent.start(pane, &env, events) {
             // Back to the old provider, stopped: the next prompt resumes it.
             let (preset, spec, session, parked, limit, acp_mode, policy) = before;
