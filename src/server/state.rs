@@ -928,9 +928,11 @@ impl Server {
                 mode,
                 confirm,
             } => self.automation_mode(kind, automation, rev, mode, confirm)?,
-            Command::AgentHandoff { pane, provider } => {
-                self.agent_handoff(pane, &provider, false)?
-            }
+            Command::AgentHandoff {
+                pane,
+                provider,
+                preset,
+            } => self.agent_handoff_on(pane, &provider, preset, false)?,
             Command::AgentResume { pane } => self.agent_resume(pane, false)?,
             Command::AgentBrief { pane } => self.agent_brief(pane)?,
             Command::AgentFork {

@@ -1160,7 +1160,7 @@ function Session({ name, openHome, systemLight, onRetry, onPaired }: SessionProp
       queue: (pane, action) => command({ op: "agent_queue", pane, ...action }),
       memory: (action) => request({ op: "memory", ...action }),
       trust: (pane) => command({ op: "trust_folder", pane }),
-      handoff: (pane, provider) => command({ op: "agent_handoff", pane, provider }),
+      handoff: (pane, provider, preset) => command({ op: "agent_handoff", pane, provider, ...(preset ? { preset } : {}) }),
       resume: (pane) => command({ op: "agent_resume", pane }),
       setMode: async (pane, mode, confirmBypass) => {
         const result = await command({ op: "agent_set_mode", pane, mode, confirm_bypass: confirmBypass || undefined });

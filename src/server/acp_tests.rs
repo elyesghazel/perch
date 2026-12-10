@@ -295,6 +295,7 @@ fn acp_threads_are_searched_and_hand_off() {
             Command::AgentHandoff {
                 pane,
                 provider: "claude".into(),
+                preset: None,
             },
         )
         .unwrap();

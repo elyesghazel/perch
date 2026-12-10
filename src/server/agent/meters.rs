@@ -397,6 +397,7 @@ mod tests {
                 crate::proto::Command::AgentHandoff {
                     pane,
                     provider: "codex".into(),
+                    preset: None,
                 },
             )
             .unwrap();

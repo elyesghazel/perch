@@ -374,6 +374,10 @@ pub enum Command {
     AgentHandoff {
         pane: PaneId,
         provider: String,
+        /// The agent preset to start on when the thread has no parked session
+        /// of `provider`; none: its first enabled one (#185).
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        preset: Option<String>,
     },
     /// Branch from a server-owned transcript event. A replacement edits
     /// the selected user turn in the new thread. Full scope, outside panes.
