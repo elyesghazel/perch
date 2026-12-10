@@ -1,11 +1,14 @@
 // Below 720 px: five tabs (Overview, Threads, Inbox, Automations, Usage), and one
 // thread or terminal at a time with a key bar for the keys a phone keyboard lacks.
 
-import { type ReactNode, type PointerEvent as ReactPointerEvent } from "react";
+import { type ReactNode, type PointerEvent as ReactPointerEvent, useRef, useState } from "react";
 import { Icon, type IconName } from "./icons";
 import { activity, activityLabel } from "./model";
 import { PaneBox, type PaneHost, PaneThreadMenu } from "./panes";
+import { portLabel, usePanePreview } from "./port-preview";
 import type { PaneId, PaneMeta } from "./protocol";
+import { SubagentSheet, SwitcherButton } from "./subagent-sheet";
+import { type SubagentFamily, familySize } from "./threads";
 import { ThreadModeBadge } from "./modes";
 import { useThreadTitle } from "./thread-titles";
 import { emptyTerminalActions, showBackArrow, showTabBar } from "./phone-chrome";
@@ -23,8 +26,10 @@ interface PhoneProps {
   wsId: number | null;
   focused: PaneId | null;
   current: PaneMeta | undefined;
-  /** The agent threads in the current pane's folder (`workspaceThreads`). */
-  threads?: PaneMeta[];
+  /** The threads linked to the current one (`subagentFamily`, #243), and the
+   * panes by id for its parent line. */
+  family?: SubagentFamily;
+  parent?: PaneMeta;
   /** The current workspace's name, for the terminal header. */
   wsLabel?: string;
   host: PaneHost;
@@ -88,6 +93,22 @@ export function Phone(props: PhoneProps) {
     term: "Terminal",
   };
   const title = current ? titleOf(current) : "";
+  const [switching, setSwitching] = useState(false);
+  const root = useRef<HTMLDivElement>(null);
+  // The port preview lives here, not in the pane: the header and the sheet
+  // offer it on a phone.
+  const shown = view === "term" && !!current && !props.diff;
+  const preview = usePanePreview(current?.id ?? -1, props.host.agents.ports, props.host.agents.live && shown, root);
+  const ports = preview.ports?.ports ?? [];
+  const port = ports.length > 0 || preview.open !== null
+    ? {
+        label: portLabel(ports.find((p) => p.port === (preview.open ?? ports[0]?.port)) ?? { port: preview.open ?? 0, name: "" }),
+        open: preview.open !== null,
+        onToggle: preview.toggle,
+      }
+    : undefined;
+  const family = current?.agent ? props.family : undefined;
+  const linked = !!family && familySize(family) > 0;
   // A chat's workspace is often named after the thread: no second line then.
   const subtitle = current ? [props.wsLabel, current.branch].filter(Boolean).join(" / ") || current.cwd || "" : "";
   const where = subtitle.trim() === title.trim() ? "" : subtitle;
@@ -97,21 +118,32 @@ export function Phone(props: PhoneProps) {
     </IconButton>
   );
   return (
-    <div className={`phone view-${view}`}>
+    <div className={`phone view-${view}`} ref={root}>
       {current && showBackArrow(view, true) ? (
         <header className="ph-head ph-head-term">
           <IconButton aria-label="Back to threads" onClick={() => props.onView("agents")}>
             <Icon name="back" />
           </IconButton>
           <div className="ph-title-s">
-            <b>
-              {title} <ThreadModeBadge agent={current.agent} />
-            </b>
-            {where && <span>{where}</span>}
+            {linked && family && !props.diff ? (
+              <SwitcherButton title={<>{title} <ThreadModeBadge agent={current.agent} /></>} family={family} current={current.id}
+                onOpen={() => setSwitching(true)} />
+            ) : (
+              <b>
+                {title} <ThreadModeBadge agent={current.agent} />
+              </b>
+            )}
+            {linked && props.parent ? (
+              <Pressable className="ph-up" onClick={() => props.onOpen(props.parent!.id)}>
+                ↑ {titleOf(props.parent)}
+              </Pressable>
+            ) : (
+              where && <span>{where}</span>
+            )}
           </div>
           <span className={`pill ${state}`}>{activityLabel[state]}</span>
           {menu}
-          <PaneThreadMenu meta={current} host={props.host} />
+          <PaneThreadMenu meta={current} host={props.host} preview={!linked ? port : undefined} />
         </header>
       ) : (
         <header className="ph-head">
@@ -163,7 +195,7 @@ export function Phone(props: PhoneProps) {
                 host={props.host}
                 onFocus={() => {}}
                 bare
-                threads={props.threads}
+                preview={preview}
               />
               {!current.agent && (
               <div className="keybar" role="toolbar" aria-label="Terminal keys">
@@ -221,6 +253,18 @@ export function Phone(props: PhoneProps) {
             </Pressable>
           ))}
         </nav>
+      )}
+      {switching && linked && family && current && (
+        <SubagentSheet
+          family={family}
+          current={current.id}
+          live={props.host.agents.live}
+          accounts={props.host.agents.accounts}
+          port={port}
+          onOpen={props.onOpen}
+          onAction={props.host.agents.thread}
+          onClose={() => setSwitching(false)}
+        />
       )}
       {props.dialogs}
     </div>

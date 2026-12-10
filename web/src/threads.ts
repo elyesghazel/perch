@@ -1,7 +1,7 @@
 // Settle, archive and pin (#32): which actions a thread offers.
 
 import type { AgentNode } from "./model";
-import type { AgentMeta, PaneMeta, ThreadAction } from "./protocol";
+import type { AgentMeta, PaneMeta, SubAgent, ThreadAction } from "./protocol";
 
 /** The daemon puts a thread aside only while nothing is going on in it. */
 export function canPutAside(agent: AgentMeta): boolean {
@@ -95,4 +95,63 @@ export function nextTab(tabs: { id: number }[], closed: number): number | null {
   const at = tabs.findIndex((t) => t.id === closed);
   if (at < 0) return null;
   return (tabs[at + 1] ?? tabs[at - 1])?.id ?? null;
+}
+
+export interface FamilyRow {
+  pane: PaneMeta;
+  /** 0 for the root, 1 for a thread it started, and so on. */
+  depth: number;
+}
+
+export interface SubagentFamily {
+  /** The root thread, then every thread spawned from it (`parent` links), each
+   * followed by its own, in the order they were opened. */
+  rows: FamilyRow[];
+  /** The provider's own in-thread sub-agents of the current thread: read-only,
+   * they have no pane. */
+  provider: SubAgent[];
+}
+
+/** The threads linked to `current` (#243): the root of its `parent` chain and
+ * everything spawned below it. Threads that merely share the folder are not
+ * part of it. Settled and archived threads are left out unless they are
+ * `current` or lead to it. */
+export function subagentFamily(current: PaneMeta, panes: Iterable<PaneMeta>): SubagentFamily {
+  const byId = new Map<number, PaneMeta>();
+  for (const p of panes) if (p.agent) byId.set(p.id, p);
+  byId.set(current.id, current);
+  const provider = current.agent?.subagents ?? [];
+  // Up to the root; a missing parent or a loop ends the climb.
+  const path = new Set<number>([current.id]);
+  let root = current;
+  for (let up = byId.get(root.parent ?? -1); up && !path.has(up.id); up = byId.get(root.parent ?? -1)) {
+    path.add(up.id);
+    root = up;
+  }
+  const kids = new Map<number, PaneMeta[]>();
+  for (const p of byId.values()) {
+    if (p.parent === null || p.id === root.id) continue;
+    const list = kids.get(p.parent) ?? [];
+    list.push(p);
+    kids.set(p.parent, list);
+  }
+  const rows: FamilyRow[] = [];
+  const seen = new Set<number>();
+  const walk = (pane: PaneMeta, depth: number) => {
+    seen.add(pane.id);
+    rows.push({ pane, depth });
+    for (const child of (kids.get(pane.id) ?? []).sort((a, b) => a.id - b.id)) {
+      const aside = child.agent?.archived || child.agent?.settled;
+      if (seen.has(child.id) || (aside && !path.has(child.id))) continue;
+      walk(child, depth + 1);
+    }
+  };
+  walk(root, 0);
+  return { rows, provider };
+}
+
+/** How many threads the picker offers besides the root: its spawned threads
+ * and the provider's own sub-agents. Zero: no picker. */
+export function familySize(family: SubagentFamily): number {
+  return Math.max(0, family.rows.length - 1) + family.provider.length;
 }

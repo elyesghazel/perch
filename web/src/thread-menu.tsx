@@ -15,6 +15,7 @@ export function ThreadMenu({
   onAction,
   onChatMove,
   onSplit,
+  preview,
 }: {
   meta: PaneMeta;
   live: boolean;
@@ -23,6 +24,8 @@ export function ThreadMenu({
   onChatMove?: (meta: PaneMeta) => void;
   /** Splits the thread's pane (#123); absent where only one pane shows. */
   onSplit?: (split: Split) => void;
+  /** A port the thread listens on, to preview or stop previewing (phone, #243). */
+  preview?: { label: string; open: boolean; onToggle(): void };
 }) {
   const [open, setOpen] = useState(false);
   const box = useRef<HTMLSpanElement>(null);
@@ -77,6 +80,22 @@ export function ThreadMenu({
               </span>
             </Pressable>
           ))}
+          {preview && (
+            <Pressable
+              role="menuitem"
+              className="pop-o tall"
+              onClick={() => {
+                setOpen(false);
+                preview.onToggle();
+              }}
+            >
+              <Icon name="globe" />
+              <span className="pop-t">
+                <span>{preview.open ? "Close the preview" : `Preview ${preview.label}`}</span>
+                <span className="faint">a page this thread serves</span>
+              </span>
+            </Pressable>
+          )}
           {onSplit && (
             <>
               <div className="pop-sep" role="separator" />

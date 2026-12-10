@@ -83,6 +83,46 @@ export function usePanePorts(
   return ports;
 }
 
+/** A pane's listening ports and its preview: which port is shown, and how to
+ * toggle or close it (focus goes back to whatever opened it). */
+export interface PanePreview {
+  ports: PanePorts | null;
+  /** The port shown in the preview; null while it is closed. */
+  open: number | null;
+  toggle(): void;
+  /** Switch the open preview to another port. */
+  show(port: number): void;
+  close(): void;
+}
+
+export function usePanePreview(
+  pane: PaneId,
+  list: ((pane: PaneId) => Promise<PanePorts | null>) | undefined,
+  live: boolean,
+  box: RefObject<HTMLElement | null>,
+): PanePreview {
+  const ports = usePanePorts(pane, list, live, box);
+  const [open, setOpen] = useState<number | null>(null);
+  const trigger = useRef<HTMLElement | null>(null);
+  useEffect(() => setOpen(null), [pane]);
+  return {
+    ports,
+    open,
+    toggle() {
+      trigger.current = document.activeElement as HTMLElement | null;
+      setOpen((now) => (now !== null ? null : (ports?.ports[0]?.port ?? null)));
+    },
+    show: setOpen,
+    close() {
+      setOpen(null);
+      trigger.current?.focus({ preventScroll: true });
+      trigger.current = null;
+    },
+  };
+}
+
+export { portLabel };
+
 function portLabel(p: ForwardedPort): string {
   return p.name ? `:${p.port} ${visible(p.name)}` : `:${p.port}`;
 }

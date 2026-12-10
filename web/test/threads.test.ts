@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import type { AgentMeta, PaneMeta } from "../src/protocol.ts";
-import { archivedThreads, closeChoices, nextTab, splitSettled, threadChoices } from "../src/threads.ts";
+import { archivedThreads, closeChoices, nextTab, splitSettled, subagentFamily, familySize, threadChoices } from "../src/threads.ts";
 
 const agent = (over: Partial<AgentMeta> = {}): AgentMeta => ({
   id: "a",
@@ -79,4 +79,48 @@ test("settled threads and their helpers are not listed with the others", () => {
 
 test("a thread is listed again once the daemon unsettles it", () => {
   assert.deepEqual(ids(splitSettled([node(1, 0, agent({ settled: false }))]).shown), [1]);
+});
+
+const pane = (id: number, parent: number | null, over: Partial<AgentMeta> = {}, cwd = "/repo") =>
+  ({ id, parent, cwd, agent: agent({ id: `a${id}`, ...over }) }) as PaneMeta;
+const fam = (rows: { pane: PaneMeta; depth: number }[]) => rows.map((r) => `${r.pane.id}:${r.depth}`);
+
+test("the family of a root thread is itself and what it spawned, nested (#243)", () => {
+  const all = [pane(1, null), pane(2, 1), pane(3, 2), pane(4, 1), pane(5, null)];
+  assert.deepEqual(fam(subagentFamily(all[0]!, all).rows), ["1:0", "2:1", "3:2", "4:1"]);
+});
+
+test("inside a sub-agent the family still starts at the root", () => {
+  const all = [pane(1, null), pane(2, 1), pane(3, 2), pane(4, 1)];
+  assert.deepEqual(fam(subagentFamily(all[2]!, all).rows), ["1:0", "2:1", "3:2", "4:1"]);
+});
+
+test("threads in the same folder without a parent link are left out", () => {
+  const all = [pane(1, null), pane(2, null), pane(3, 1)];
+  assert.deepEqual(fam(subagentFamily(all[0]!, all).rows), ["1:0", "3:1"]);
+  assert.equal(familySize(subagentFamily(all[1]!, all)), 0);
+});
+
+test("provider sub-agents are the current thread's, read only", () => {
+  const sub = [{ id: "s", title: "explore", state: "working" as const }];
+  const all = [pane(1, null, { subagents: sub }), pane(2, 1)];
+  const family = subagentFamily(all[0]!, all);
+  assert.deepEqual(family.provider, sub);
+  assert.deepEqual(fam(family.rows), ["1:0", "2:1"]);
+  assert.equal(familySize(family), 2);
+  assert.deepEqual(subagentFamily(all[1]!, all).provider, []);
+});
+
+test("settled and archived children are hidden, unless current or on the way to it", () => {
+  const all = [pane(1, null), pane(2, 1, { settled: true }), pane(3, 1, { archived: true }), pane(4, 2), pane(5, 1)];
+  assert.deepEqual(fam(subagentFamily(all[0]!, all).rows), ["1:0", "5:1"]);
+  assert.deepEqual(fam(subagentFamily(all[3]!, all).rows), ["1:0", "2:1", "4:2", "5:1"]);
+});
+
+test("a missing parent or a parent loop does not hang", () => {
+  const lone = pane(7, 99);
+  assert.deepEqual(fam(subagentFamily(lone, [lone]).rows), ["7:0"]);
+  const a = pane(1, 2);
+  const b = pane(2, 1);
+  assert.equal(subagentFamily(a, [a, b]).rows.length, 2);
 });
