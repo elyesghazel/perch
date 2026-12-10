@@ -1,9 +1,10 @@
 // Things that sit above the page (#109): dialogs and sheets, popovers and
 // menus, toasts, tooltips and tabs. Menus are the base for context menus (#108).
 
-import { type ComponentPropsWithRef, type FormEvent, type KeyboardEvent, type ReactNode, useEffect, useRef, useState } from "react";
+import { type ComponentPropsWithRef, type FormEvent, type KeyboardEvent, type ReactNode, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { Button, type ButtonVariant, Chip, type PressProps, Pressable } from "./button.tsx";
 import { cx } from "./cx.ts";
+import { keepInside } from "./keep-inside.ts";
 
 /** A modal panel over a scrim; on a phone the same panel is a sheet. With a
  *  `title` the kit draws the heading and pads the body; without one the
@@ -151,10 +152,11 @@ function moveInMenu(event: KeyboardEvent<HTMLDivElement>) {
   items.at(to % items.length)?.focus();
 }
 
-export function Menu({ label, className, onKeyDown, ...rest }: ComponentPropsWithRef<"div"> & { label: string }) {
+export function Menu({ label, className, onKeyDown, ref, ...rest }: ComponentPropsWithRef<"div"> & { label: string }) {
   return (
     <Popover
       {...rest}
+      ref={ref}
       className={cx("k-menu", className)}
       role="menu"
       aria-label={label}
@@ -211,6 +213,22 @@ export function MenuButton({ label, content, variant, chip, align = "end", above
 }) {
   const [open, setOpen] = useState(false);
   const box = useRef<HTMLSpanElement>(null);
+  const pop = useRef<HTMLDivElement>(null);
+  // Keep the menu inside the viewport: a button near the right edge of a phone
+  // would otherwise let it run off the screen.
+  useLayoutEffect(() => {
+    const el = pop.current;
+    if (!open || !el) return;
+    const fit = () => {
+      el.style.translate = "";
+      const r = el.getBoundingClientRect();
+      const dx = keepInside(r.left, r.right, document.documentElement.clientWidth);
+      if (dx) el.style.translate = `${dx}px 0`;
+    };
+    fit();
+    window.addEventListener("resize", fit);
+    return () => window.removeEventListener("resize", fit);
+  }, [open]);
   useEffect(() => {
     if (!open) return;
     const away = (e: PointerEvent) => {
@@ -238,7 +256,7 @@ export function MenuButton({ label, content, variant, chip, align = "end", above
         </Button>
       )}
       {open && (
-        <Menu label={label} className={cx("k-menubtn-pop", align === "start" && "is-start", above && "is-above")}>
+        <Menu ref={pop} label={label} className={cx("k-menubtn-pop", align === "start" && "is-start", above && "is-above")}>
           {children(() => setOpen(false))}
         </Menu>
       )}

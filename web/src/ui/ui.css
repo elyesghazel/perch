@@ -2025,6 +2025,7 @@ button.k-machine:not(.is-on):hover:enabled {
   right: 0;
   z-index: var(--z-float);
   min-width: 13rem;
+  max-width: calc(100vw - 1rem);
 }
 .k-menubtn-pop.is-above {
   top: auto;
