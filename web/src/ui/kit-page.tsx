@@ -8,7 +8,7 @@ import {
   AccountDot, ActivityRow, CardHead, FeedRow, GroupRow, ListCard, ListHead, MeterGroup, MeterRow, NavTabs, ProgressBar, ProviderAvatar,
   MachinePill, ProviderCard, CopyField, SectionLabel, SideAction, StatusTag, TaskRow, ThreadRow,
   Badge, Button, ButtonLink, Card, Checkbox, Chip, Count, Dialog, EmptyState, Field, IconButton, Input, Kbd, ListRow, Menu,
-  MenuItem, MenuSeparator, Popover, Pressable, RadioCard, RingAvatar, RowStatus, Segmented, Select, SettingRow,
+  MenuItem, MenuSeparator, Popover, Pressable, Sheet, RadioCard, RingAvatar, RowStatus, Segmented, Select, SettingRow,
   SettingsGroup, Skeleton, SwitchRow, Tabs, Tag, Textarea, Toast, Toggle, Tooltip, MenuButton, MenuCheck, MenuLabel, PaneStrip,
   Disclosure, FieldRow, FormDialog, FormSection, NumberInput, ToggleField, ImageThumbnail, WorkedRow,
 } from "./index.ts";
@@ -296,6 +296,12 @@ function Components({ id }: { id: string }) {
             </div>
           </Dialog>
         </div>
+        <div className="kit-stage is-sheet">
+          <Sheet label={`Example sheet ${id}`} title="Pick a thread" onClose={noop}>
+            <Pressable className="kit-sheet-row">Root thread</Pressable>
+            <Pressable className="kit-sheet-row">A thread it started</Pressable>
+          </Sheet>
+        </div>
         <div className="kit-stage is-form">
           <FormDialog label={`New schedule ${id}`} title="New schedule" description="Start an agent with the same prompt at a set time."
             submit="Create schedule" onSubmit={noop} onCancel={noop} error="Pick a folder that exists.">
@@ -508,6 +514,9 @@ body { margin: 0; }
 .kit-float > .pop { position: static; min-width: 12rem; animation: none; }
 .kit-stage { position: relative; height: 9rem; transform: translateZ(0); overflow: hidden; border-radius: var(--r-lg); }
 .kit-stage.is-tall { height: 13rem; }
+.kit-stage.is-sheet { height: 14rem; }
+.kit-stage .sheet-backdrop { position: absolute; }
+.kit-sheet-row { display: flex; align-items: center; min-height: var(--h); padding: 0 var(--s-3); border-radius: var(--r-lg); text-align: left; }
 .kit-stage.is-form { height: 34rem; }
 .kit-stage .backdrop { position: absolute; padding-top: var(--s-6); }
 .kit-toasts { position: relative; height: 3rem; }

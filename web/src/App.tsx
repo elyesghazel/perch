@@ -7,7 +7,7 @@ import { type ContextAction, copyContextText } from "./context-menu";
 import { DefaultModes, safeModes } from "./modes";
 import { DictationEnv, DictationOffer, DictationShown } from "./dictate";
 import { DictationInstall } from "./dictate-install";
-import { archivedThreads, splitSettled, threadChoices, workspaceThreads } from "./threads";
+import { archivedThreads, splitSettled, subagentFamily, threadChoices } from "./threads";
 import { pruneReopened, settledHidden, shownLeaves } from "./helper-panes";
 import { useHelperFold } from "./use-helper-fold";
 import { ThreadTitles, useTitleOf } from "./thread-titles";
@@ -2591,7 +2591,8 @@ function Session({ name, openHome, systemLight, onRetry, onPaired }: SessionProp
           wsId={wsId}
           focused={focused}
           current={current}
-          threads={current ? workspaceThreads(current, panes.values()) : undefined}
+          family={current?.agent ? subagentFamily(current, panes.values()) : undefined}
+          parent={current?.parent != null ? panes.get(current.parent) : undefined}
           wsLabel={wsLabel}
           host={host}
           ctrl={ctrl}

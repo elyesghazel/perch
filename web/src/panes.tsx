@@ -21,7 +21,7 @@ import { Button, IconButton, Pressable, ProviderAvatar } from "./ui";
 import { Icon, ProviderMark } from "./icons";
 import type { Account } from "./model-choice";
 import { isChatFolder } from "./chats";
-import { PortPreview, PortTab, usePanePorts } from "./port-preview";
+import { type PanePreview, PortPreview, PortTab, usePanePreview } from "./port-preview";
 import { Avatar } from "./sidebar";
 import type { Node, PaneId, PaneMeta, Split, ThreadAction } from "./protocol";
 import { SplitButton } from "./split-button";
@@ -208,6 +208,9 @@ interface PaneBoxProps {
   /** The agent threads in the pane's folder, itself included (`workspaceThreads`):
    * its head shows each as a tab. */
   threads?: PaneMeta[];
+  /** The preview state, when a parent shows its controls (the phone header
+   * and sheet): the pane then does not poll for ports itself. */
+  preview?: PanePreview;
   /** The helper panes this thread started: its head offers to fold them. */
   helpers?: PaneMeta[];
   /** The split it sits in, if any: a helper there can fold that way. */
@@ -285,7 +288,7 @@ function ThreadTabs({ pane, state, threads, open, live, onAction, accounts }: {
 
 /** A thread tab's mark: the provider's, with the account's colour; a
  * terminal's icon otherwise. */
-function TabMark({ meta, accounts }: { meta: PaneMeta; accounts?: Account[] }) {
+export function TabMark({ meta, accounts }: { meta: PaneMeta; accounts?: Account[] }) {
   const agent = meta.agent;
   if (!agent) return <Avatar pane={meta} />;
   const color = accounts?.find((a) => a.preset === agent.preset && a.provider === agent.provider)?.color ?? null;
@@ -294,38 +297,28 @@ function TabMark({ meta, accounts }: { meta: PaneMeta; accounts?: Account[] }) {
 
 /** The "..." menu of an agent thread: settle, archive, pin, and a split
  * where more than one pane shows. Nothing for a terminal. */
-export function PaneThreadMenu({ meta, host, onSplit }: { meta: PaneMeta; host: PaneHost; onSplit?: (split: Split) => void }) {
+export function PaneThreadMenu({ meta, host, onSplit, preview }: {
+  meta: PaneMeta;
+  host: PaneHost;
+  onSplit?: (split: Split) => void;
+  preview?: { label: string; open: boolean; onToggle(): void };
+}) {
   const agents = host.agents;
   if (!meta.agent || !agents.thread) return null;
   return (
-    <ThreadMenu meta={meta} live={agents.live} onAction={agents.thread} onSplit={onSplit}
+    <ThreadMenu meta={meta} live={agents.live} onAction={agents.thread} onSplit={onSplit} preview={preview}
       onChatMove={agents.chatMove && isChatFolder(meta.cwd, agents.chatsDir) ? agents.chatMove : undefined} />
   );
 }
 
-export function PaneBox({ pane, meta, focused, host, onFocus, bare, threads, helpers, lie }: PaneBoxProps) {
+export function PaneBox({ pane, meta, focused, host, onFocus, bare, threads, helpers, lie, preview: given }: PaneBoxProps) {
   const state: Activity = meta ? activity(meta) : "idle";
   const showsBypass = useShowsBypass(meta?.agent);
   const box = useRef<HTMLDivElement>(null);
   // Ports the pane's processes listen on, offered as a preview tab (#47).
-  const ports = usePanePorts(pane, host.agents.ports, host.agents.live, box);
-  const [previewPort, setPreviewPort] = useState<number | null>(null);
-  const trigger = useRef<HTMLElement | null>(null);
-  const portTab = ports && (
-    <PortTab
-      ports={ports.ports}
-      open={previewPort}
-      onToggle={() => {
-        trigger.current = document.activeElement as HTMLElement | null;
-        setPreviewPort((open) => (open !== null ? null : (ports.ports[0]?.port ?? null)));
-      }}
-    />
-  );
-  function closePreview() {
-    setPreviewPort(null);
-    trigger.current?.focus({ preventScroll: true });
-    trigger.current = null;
-  }
+  const own = usePanePreview(pane, host.agents.ports, host.agents.live && !given, box);
+  const { ports, open: previewPort, toggle: togglePreview, show: setPreviewPort, close: closePreview } = given ?? own;
+  const portTab = ports && !bare && <PortTab ports={ports.ports} open={previewPort} onToggle={togglePreview} />;
   // Where a dragged thread would land (#123).
   const [drop, setDrop] = useState<Side | null>(null);
   const takes = (event: ReactDragEvent) =>
@@ -366,7 +359,6 @@ export function PaneBox({ pane, meta, focused, host, onFocus, bare, threads, hel
   const fold = host.helpers;
   const helperChip = fold && helpers && helpers.length > 0 && <HelpersChip helpers={helpers} fold={fold} />;
   const foldButton = fold && meta?.agent && meta.parent !== null && lie && <FoldButton meta={meta} flat={lie === "flat"} fold={fold} />;
-  const others = bare && meta ? (threads ?? []).filter((t) => t.id !== pane) : [];
   return (
     <div
       className={`pane-box${focused ? " focused" : ""}`}
@@ -415,16 +407,6 @@ export function PaneBox({ pane, meta, focused, host, onFocus, bare, threads, hel
           {split && <SplitButton live={host.agents.live} keys={host.splitKeys} onSplit={split} />}
           {foldButton}
           {menu}
-        </div>
-      )}
-      {/* On a phone the thread menu sits in the header (Phone); the strip
-          only shows for the other threads of the folder or a port. */}
-      {bare && (others.length > 0 || !!ports?.ports.length || previewPort !== null) && (
-        <div className="bare-strip">
-          {others.length > 0 && <ThreadTabs pane={pane} state={state} threads={others} open={host.agents.openPane}
-            live={host.agents.live} onAction={host.agents.thread} accounts={host.agents.accounts} />}
-          {portTab}
-          <span className="spacer" />
         </div>
       )}
       <div className="pane-surface">
