@@ -34,6 +34,8 @@ import {
 type Ask = (req: Request) => Promise<ReplyResult>;
 
 const POLL_MS = 1500;
+/** "No agent": new tasks start the plain shell preset. */
+const TERMINAL = "terminal";
 
 function tone(state: Summary["state"]): "done" | "need" | "pause" | "bad" {
   if (state === "signed-in") return "done";
@@ -68,9 +70,9 @@ export function ProviderOverview({
   const current = defaultProvider(cards);
 
   const makeDefault = async (provider: string) => {
-    const choice = choices.find((c) => c.provider === provider);
-    if (!choice) return;
-    const result = await request({ op: "setup_defaults", preset: choice.preset });
+    const preset = provider === TERMINAL ? "shell" : choices.find((c) => c.provider === provider)?.preset;
+    if (!preset) return;
+    const result = await request({ op: "setup_defaults", preset });
     const reply = "Err" in result ? { ok: false, error: result.Err } : (result.Ok as { ok?: boolean; error?: string });
     setError(reply.ok === true ? null : (reply.error ?? "perch did not answer"));
     onChanged();
@@ -110,16 +112,12 @@ export function ProviderOverview({
               : "New tasks start a plain terminal. Pick an agent to start that instead."
           }
         >
-          {choices.length > 0 ? (
-            <Segmented
-              label="Default agent"
-              value={current ?? ""}
-              options={choices.map((c) => ({ value: c.provider, label: c.label }))}
-              onChange={(p) => void makeDefault(p)}
-            />
-          ) : (
-            <span className="faint small">Install an agent first.</span>
-          )}
+          <Segmented
+            label="Default agent"
+            value={current ?? TERMINAL}
+            options={[...choices.map((c) => ({ value: c.provider, label: c.label })), { value: TERMINAL, label: "Terminal" }]}
+            onChange={(p) => void makeDefault(p)}
+          />
         </SettingRow>
       </SettingsGroup>
       {error && <RowStatus tone="bad">{error}</RowStatus>}
