@@ -12,7 +12,7 @@ export function utf8Bytes(text: string): number {
 export function titleProblem(title: string): string {
   const text = title.trim();
   if (!text) return "";
-  if (/\p{Cc}/u.test(text)) return "Remove the control characters from the title.";
+  if (/\p{Cc}|(?![\u200C\u200D])\p{Cf}/u.test(text)) return "Remove the control or invisible direction characters from the title.";
   const bytes = utf8Bytes(text);
   if (bytes > TITLE_MAX_BYTES) {
     return `The title is ${bytes} bytes; the limit is ${TITLE_MAX_BYTES} bytes. Shorten it (an emoji or a kanji takes 3 to 4 bytes).`;

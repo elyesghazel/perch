@@ -47,7 +47,18 @@ pub(super) struct Rebuilt {
 
 /// A thread title: 1 to 256 UTF-8 bytes, no control characters.
 fn valid_title(title: &str) -> bool {
-    !title.is_empty() && title.len() <= 256 && !title.chars().any(char::is_control)
+    !title.is_empty()
+        && title.len() <= 256
+        && !title.chars().any(|c| c.is_control() || is_format_char(c))
+}
+
+/// Invisible format characters (Unicode category Cf) that reorder or hide
+/// text, such as the bidi overrides. The joiners that emoji need stay allowed.
+fn is_format_char(c: char) -> bool {
+    matches!(c,
+        '\u{AD}' | '\u{61C}' | '\u{180E}' | '\u{200B}' | '\u{200E}' | '\u{200F}'
+        | '\u{202A}'..='\u{202E}' | '\u{2060}'..='\u{2064}'
+        | '\u{2066}'..='\u{206F}' | '\u{FEFF}')
 }
 
 /// Drop notices that the thread already ends with: a daemon restart adds its
@@ -377,7 +388,7 @@ impl Server {
         let title = title.trim();
         if !valid_title(title) {
             return Err(
-                "use a title of 1 to 256 bytes (not characters: an emoji takes 4) without control characters"
+                "use a title of 1 to 256 bytes (not characters: an emoji takes 4) without control or direction characters"
                     .into(),
             );
         }
@@ -4529,6 +4540,9 @@ pub(super) mod tests {
         assert!(!valid_title(&"😀".repeat(70)));
         assert!(!valid_title(""));
         assert!(!valid_title("a\u{7}b"));
+        assert!(!valid_title("abc\u{202E}def"));
+        assert!(!valid_title("a\u{200B}b"));
+        assert!(valid_title("\u{1F468}\u{200D}\u{1F469}"));
     }
 
     #[test]

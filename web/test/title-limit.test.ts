@@ -11,6 +11,8 @@ test("the title limit counts bytes, not characters", () => {
 });
 
 test("a title with control characters is named as such", () => {
-  assert.match(titleProblem("a\u0007b"), /control characters/);
+  assert.match(titleProblem("a\u0007b"), /control or invisible/);
+  assert.match(titleProblem("abc\u202Edef"), /invisible/);
+  assert.equal(titleProblem("👨\u200D👩"), "");
   assert.equal(titleProblem("   "), "");
 });
