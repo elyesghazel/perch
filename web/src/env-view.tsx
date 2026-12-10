@@ -12,7 +12,7 @@ import {
 } from "./environments";
 import { resetTime } from "./usage-view";
 import { isRecordingShortcut } from "./shortcuts";
-import { Pressable } from "./ui";
+import { MachinePill, Pressable } from "./ui";
 
 const EVERY_MS = 15_000;
 const AGAIN_MS = 1_200;
@@ -98,18 +98,17 @@ export function Machines({ envs, live }: { envs: EnvState; live: boolean }) {
         const note = envs.going === env.name ? "connecting…" : environmentNote(env, resetTime);
         const name = environmentLabel(env.name);
         return (
-          <Pressable
+          <MachinePill
             key={env.name}
-            className={`mx-m${env.current ? " is-on" : ""}${env.state === "offline" ? " is-off" : ""}`}
-            aria-current={env.current ? "true" : undefined}
+            current={env.current}
+            off={env.state === "offline"}
             disabled={!env.switchable}
             title={`${name}: ${env.current && !live ? "not connected" : note}${env.default ? " (default)" : ""}`}
             onClick={() => envs.go(env.name)}
-          >
-            <span className={`sd ${dot(env, live)}`} aria-hidden="true" />
-            <b>{name}</b>
-            <span className="mx-ms">{env.state === "online" || envs.going === env.name ? note : ""}</span>
-          </Pressable>
+            dot={<span className={`sd ${dot(env, live)}`} aria-hidden="true" />}
+            name={name}
+            note={env.state === "online" || envs.going === env.name ? note : ""}
+          />
         );
       })}
     </div>

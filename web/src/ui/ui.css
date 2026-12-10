@@ -1386,6 +1386,102 @@ summary.act-head:focus-visible > .act-chev,
   height: 0.9375rem;
 }
 
+/* New task and Search head the sidebar: ghost rows as tall as a thread row,
+   the shortcut faint until the row is hovered or focused. */
+.k-sact {
+  display: flex;
+  align-items: center;
+  gap: var(--s-2);
+  width: 100%;
+  height: var(--h-row);
+  margin-bottom: 2px;
+  padding: 0 var(--s-2);
+  border-radius: var(--r);
+  color: var(--text-2);
+  font-size: var(--fs);
+  text-align: left;
+  transition:
+    background-color var(--fast) var(--ease),
+    color var(--fast) var(--ease);
+}
+.k-sact:hover {
+  background: var(--hover);
+  color: var(--text);
+}
+.k-sact[aria-current="page"] {
+  background: var(--sel);
+  color: var(--text);
+}
+.k-sact > .icon {
+  flex: none;
+  width: var(--i);
+  height: var(--i);
+  color: var(--text-3);
+}
+.k-sact.is-strong {
+  color: var(--text);
+  font-weight: 500;
+}
+.k-sact.is-strong > .icon {
+  color: var(--text-2);
+}
+.k-sact-l {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.k-sact kbd {
+  opacity: 0;
+  transition: opacity var(--fast) var(--ease);
+}
+.k-sact:hover kbd,
+.k-sact:focus-visible kbd {
+  opacity: 1;
+}
+
+/* A machine: a small pill with its state dot. */
+.k-machine {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--s-1);
+  min-width: 0;
+  height: var(--h-sm);
+  padding: 0 var(--s-2);
+  border-radius: var(--r);
+  box-shadow: inset 0 0 0 1px var(--edge);
+  color: var(--text-2);
+  font-size: var(--t-xs);
+  white-space: nowrap;
+}
+.k-machine.is-on {
+  background: var(--field);
+}
+button.k-machine:not(.is-on):hover:enabled {
+  background: var(--hover);
+}
+.k-machine:disabled,
+.k-machine.is-off {
+  opacity: 0.6;
+}
+.k-machine b {
+  overflow: hidden;
+  color: var(--text);
+  font-weight: 500;
+  text-overflow: ellipsis;
+}
+.k-machine .sd {
+  width: 0.4375rem;
+  height: 0.4375rem;
+  border-width: 1.5px;
+}
+.k-machine-note {
+  margin-left: auto;
+  color: var(--text-3);
+  font-variant-numeric: tabular-nums;
+}
+
 /* A thread row (sidebar variant C, #162): two lines while it wants
    attention, one quiet line once seen; helpers one compact line. */
 .k-thread {

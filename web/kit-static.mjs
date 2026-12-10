@@ -25,7 +25,7 @@ function rules(css) {
 }
 
 /** What the kit page borrows from the screens' stylesheet. */
-const BORROWED = /^(\*|body|code|h[1-4]|(button|input|select|textarea)(?=[,\s{])|\.(icon|muted|faint|pop|pop-[a-z]+|set-opts|rec|link-btn)(?![\w-])|@keyframes (spin|rise|fade)(?![\w-]))/;
+const BORROWED = /^(\*|body|code|h[1-4]|(button|input|select|textarea)(?=[,\s{])|\.(icon|sd|muted|faint|pop|pop-[a-z]+|set-opts|rec|link-btn)(?![\w-])|@keyframes (spin|rise|fade)(?![\w-]))/;
 
 const server = await createServer({ server: { middlewareMode: true, hmr: false, ws: false }, appType: "custom", logLevel: "error" });
 let body;
