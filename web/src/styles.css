@@ -8246,3 +8246,8 @@ input[type="radio"] {
   width: 0.75rem;
   height: 0.75rem;
 }
+.ph-empty-actions {
+  display: flex;
+  gap: var(--s-2);
+  margin-top: var(--s-2);
+}
