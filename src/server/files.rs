@@ -71,6 +71,8 @@ const STRANGER_DRAIN: u64 = 64 * 1024;
 pub struct AgentFolder {
     pub dir: Option<PathBuf>,
     pub agent: String,
+    /// The thread's scratch folder (#113), as it really is, once it exists.
+    pub scratch: Option<PathBuf>,
 }
 
 /// A refused request: the status, why, and how much of the body to swallow.
@@ -129,10 +131,24 @@ impl Guard {
     /// perch's own config, state and runtime folders, and the places that hold
     /// this user's keys and tokens.
     pub fn system() -> Self {
+        Self::protecting(true)
+    }
+
+    /// The same list for downloads from a scratch folder (#113), which lies
+    /// in the state folder: that folder is the one place it is not guarding.
+    /// The folder the transfer is confined to is the thread's own scratch
+    /// folder, not the state folder.
+    pub fn for_scratch() -> Self {
+        Self::protecting(false)
+    }
+
+    fn protecting(state: bool) -> Self {
         let home = dirs::home_dir();
         let mut protected = vec![crate::config::config_dir()];
         protected.extend(dirs::config_dir().map(|dir| dir.join("amux")));
-        protected.extend(crate::ipc::state_dir().ok());
+        if state {
+            protected.extend(crate::ipc::state_dir().ok());
+        }
         protected.extend(
             crate::ipc::socket_path("default")
                 .parent()
@@ -663,6 +679,8 @@ pub struct Files {
     upload_limit: u64,
     download_limit: u64,
     guard: Guard,
+    /// For `area=scratch` downloads (#113).
+    scratch_guard: Guard,
     running: Mutex<HashMap<String, usize>>,
     stopping: AtomicBool,
     /// Dictation (#63) shares the listeners' transfer rules.
@@ -695,6 +713,7 @@ impl Files {
             upload_limit: cfg.max_upload_mb.saturating_mul(1024 * 1024),
             download_limit: cfg.max_download_mb.saturating_mul(1024 * 1024),
             guard: Guard::system(),
+            scratch_guard: Guard::for_scratch(),
             running: Mutex::new(HashMap::new()),
             stopping: AtomicBool::new(false),
             dictation: Dictation::default(),
@@ -833,9 +852,15 @@ impl Files {
                 .remove("path")
                 .ok_or_else(|| bad("path is missing"))?;
             check_relative(&path)?;
+            let scratch = match params.remove("area").as_deref() {
+                None | Some("folder") => false,
+                Some("scratch") => true,
+                Some(_) => return Err(bad("area is \"folder\" or \"scratch\"")),
+            };
             Op::Download {
                 path,
                 head: method == "HEAD",
+                scratch,
             }
         };
         if !params.is_empty() {
@@ -1005,6 +1030,8 @@ enum Op {
     Download {
         path: String,
         head: bool,
+        /// From the thread's scratch folder instead of its project folder.
+        scratch: bool,
     },
     /// A file for a new task (#181).
     Stage {
@@ -1285,20 +1312,16 @@ pub fn refuse(mut conn: Stream, already: usize, refusal: Refusal) -> io::Result<
     Ok(())
 }
 
-fn agent_folder(events: &SyncSender<ServerEvent>, pane: PaneId) -> Checked<(PathBuf, String)> {
+fn agent_folder(events: &SyncSender<ServerEvent>, pane: PaneId) -> Checked<AgentFolder> {
     let gone = || Refusal::new(503, "the daemon is not answering");
     let (send, reply) = mpsc::channel();
     events
         .send(ServerEvent::AgentFolder(pane, send))
         .map_err(|_| gone())?;
-    let folder = reply
+    reply
         .recv_timeout(Duration::from_secs(10))
         .map_err(|_| gone())?
-        .ok_or_else(|| Refusal::new(404, format!("pane {pane} is not an agent pane")))?;
-    let dir = folder
-        .dir
-        .ok_or_else(|| Refusal::new(404, "this agent has no folder"))?;
-    Ok((dir, folder.agent))
+        .ok_or_else(|| Refusal::new(404, format!("pane {pane} is not an agent pane")))
 }
 
 /// Carry out an authorized request. `rest` is what of the body arrived with
@@ -1404,13 +1427,33 @@ fn run_in_pane(
     alive: &dyn Fn() -> bool,
     refuse_after: impl Fn(Stream, Refusal) -> io::Result<()>,
 ) -> io::Result<()> {
-    let (dir, agent) = match agent_folder(events, pane) {
+    let folder = match agent_folder(events, pane) {
         Ok(found) => found,
         Err(refusal) => return refuse_after(conn, refusal),
     };
+    let agent = folder.agent.clone();
+    let no_folder = || Refusal::new(404, "this agent has no folder");
     match op {
-        Op::Download { path, head } => {
-            let opened = files.guard.open_download(&dir, &path, files.download_limit);
+        Op::Download {
+            path,
+            head,
+            scratch,
+        } => {
+            let opened = if scratch {
+                match &folder.scratch {
+                    Some(dir) => {
+                        files
+                            .scratch_guard
+                            .open_download(dir, &path, files.download_limit)
+                    }
+                    None => Err(Refusal::new(404, "this thread has no scratch folder")),
+                }
+            } else {
+                match &folder.dir {
+                    Some(dir) => files.guard.open_download(dir, &path, files.download_limit),
+                    None => Err(no_folder()),
+                }
+            };
             let (file, length) = match opened {
                 Ok(opened) => opened,
                 Err(refusal) => return refuse_after(conn, refusal),
@@ -1441,7 +1484,10 @@ fn run_in_pane(
             exists,
             length,
         } => {
-            let upload = files.guard.upload(&dir, &agent, &name, dest, exists);
+            let upload = match &folder.dir {
+                Some(dir) => files.guard.upload(dir, &agent, &name, dest, exists),
+                None => Err(no_folder()),
+            };
             let mut upload = match upload {
                 Ok(upload) => upload,
                 Err(refusal) => return refuse_after(conn, refusal),

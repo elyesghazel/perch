@@ -150,6 +150,12 @@ pub(super) struct Server {
     pub(super) staging: Arc<super::files::staging::Staging>,
     /// The token history scan (#220).
     pub(super) usage_history: super::usage_history::History,
+    /// The folder that holds every thread's scratch folder (#113).
+    pub(super) scratch_root: PathBuf,
+    /// When the scratch folders were last swept for age and size.
+    pub(super) scratch_swept: Option<Instant>,
+    /// The scratch folders reached `[scratch] max_mb` and the threads know.
+    pub(super) scratch_full: bool,
 }
 
 /// What this daemon can do, for clients to offer.
@@ -202,6 +208,14 @@ impl Server {
         };
         let whisper = super::dictation::setup::Setup::new(&cfg.dictation, &config_file);
         let socket_dir = socket.parent().map(Path::to_path_buf).unwrap_or_default();
+        // Tests never touch the user's state folder.
+        let scratch_root = super::scratch::root_for(
+            &match cfg!(test) {
+                true => socket_dir.clone(),
+                false => crate::ipc::state_dir().unwrap_or_else(|_| socket_dir.clone()),
+            },
+            &env,
+        );
         Self {
             whisper,
             cfg,
@@ -262,6 +276,9 @@ impl Server {
                 socket_dir.join("staged-files"),
             )),
             usage_history: Default::default(),
+            scratch_root,
+            scratch_swept: None,
+            scratch_full: false,
         }
     }
 
@@ -1978,6 +1995,7 @@ impl Server {
         if self.last_info.elapsed() >= Duration::from_secs(1) {
             self.last_info = Instant::now();
             self.threads_due();
+            self.scratch_due();
             self.helpers_tick();
             for p in self.panes.values_mut() {
                 p.refresh_info();

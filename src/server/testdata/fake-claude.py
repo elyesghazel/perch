@@ -29,6 +29,14 @@ def record(entry):
         with open(log, "a") as f:
             f.write(json.dumps(entry) + "\n")
 
+# perch tells a thread where its scratch folder is, once, ahead of the prompt (#113).
+SCRATCH_NOTE = "[perch] Put temporary files in $PERCH_SCRATCH (a folder only this thread uses).\n\n"
+def unnote(text):
+    if isinstance(text, str) and text.startswith(SCRATCH_NOTE):
+        record({"scratch_note": True})
+        return text[len(SCRATCH_NOTE):]
+    return text
+
 record({"argv": args})
 # `auth status` (#135): FAKE_AUTH is the JSON it prints; by default a made-up
 # subscription sign-in, FAKE_EMAIL and FAKE_ORG naming it.
@@ -181,11 +189,14 @@ for line in sys.stdin:
                 working = None
                 out(end)
     elif kind == "user":
-        text = message["message"]["content"]
-        record({"prompt": text})
+        text = unnote(message["message"]["content"])
         if isinstance(text, list):
             # Text and image blocks (#181): the text block is the prompt.
+            text = [dict(b, text=unnote(b["text"])) if b.get("type") == "text" else b for b in text]
+            record({"prompt": text})
             text = next(b["text"] for b in text if b.get("type") == "text")
+        else:
+            record({"prompt": text})
         if held:
             # A message during a held turn joins it, as Claude takes one (#80).
             held = False

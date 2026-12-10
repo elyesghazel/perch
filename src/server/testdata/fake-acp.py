@@ -18,7 +18,16 @@ def record(entry):
         with open(log, "a") as f:
             f.write(json.dumps(entry) + "\n")
 
+# perch tells a thread where its scratch folder is, once, ahead of the prompt (#113).
+SCRATCH_NOTE = "[perch] Put temporary files in $PERCH_SCRATCH (a folder only this thread uses).\n\n"
+def unnote(text):
+    if isinstance(text, str) and text.startswith(SCRATCH_NOTE):
+        record({"scratch_note": True})
+        return text[len(SCRATCH_NOTE):]
+    return text
+
 record({"argv": sys.argv[1:]})
+record({"env": {k: v for k, v in os.environ.items() if k.startswith(("PERCH", "AMUX"))}})
 sessions_file = (log or "/dev/null") + ".acp-sessions"
 
 def load_sessions():
@@ -213,7 +222,8 @@ for line in sys.stdin:
         if params.get("sessionId") != session:
             fail("prompt for another session")
         prompt_id = id
-        text = params["prompt"][0]["text"]
+        text = unnote(params["prompt"][0]["text"])
+        record({"prompt": text})
         history("user", text)
         run(text)
     elif method == "session/cancel":

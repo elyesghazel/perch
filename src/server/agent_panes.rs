@@ -601,6 +601,10 @@ impl Server {
         Some(AgentFolder {
             dir: agent.spec.workdir(),
             agent: agent.id.clone(),
+            scratch: agent
+                .scratch
+                .as_ref()
+                .and_then(|s| super::scratch::real_dir(&s.root, &s.dir).ok()),
         })
     }
 
@@ -752,6 +756,7 @@ impl Server {
         let (allocation, warning) = self.worktree_environment(agent.spec.cwd.as_deref(), &mut env);
         let preview = super::ports::new_cap(&mut env)?;
         agent.mcp = self.mcp_launch(&agent)?;
+        self.arm_scratch(&mut agent);
         agent.start_with_profile(
             id,
             &env,
@@ -1224,10 +1229,12 @@ impl Server {
         };
         let runtime = self.prompt_dir();
         let mcp = self.mcp_launch(self.panes[&pane].agent.as_deref().unwrap())?;
+        let scratch = self.scratch_for(&self.panes[&pane].agent.as_deref().unwrap().id);
         let agent = self.agent_mut(pane)?;
         agent.spec.project_settings = spec.project_settings;
         agent.spec.chat_folder = spec.chat_folder;
         agent.mcp = mcp;
+        (agent.scratch, agent.scratch_max) = scratch;
         if let Some((profile, binding, preset_model)) = &profile {
             let mut spec = agent.spec.clone();
             spec.model = profile.model.clone().or_else(|| preset_model.clone());
@@ -1416,12 +1423,18 @@ impl Server {
         let agent = self.agent_mut(pane)?;
         let parked = agent.limit.is_some();
         // A side chat's first prompt carries its note (#234).
-        let sent_context = match &agent.side_context {
+        let mut sent_context = match &agent.side_context {
             Some(side) => format!("{side}{context}"),
             None => context.clone(),
         };
+        // Where its scratch folder is, once after each start (#113).
+        let note = agent.scratch.is_some() && !agent.scratch_told && !text.starts_with('/');
+        if note {
+            sent_context.insert_str(0, super::scratch::PROMPT_NOTE);
+        }
         let event = agent.prompt_with_images(text, &sent_context, replies, images)?;
         agent.side_context = None;
+        agent.scratch_told |= note;
         if let Some(own_words) = person {
             self.memory_track(pane, folder, context, text, own_words);
         }
@@ -2214,6 +2227,8 @@ impl Server {
         let purged: Option<Vec<String>> =
             pane.map(|pane| vec![self.panes[&pane].agent.as_ref().unwrap().id.clone()]);
         self.watch_forget(purged.as_deref());
+        // Scratch files are agent output too (#113).
+        self.scratch_purge(&panes, pane.is_none());
         for &pane in &panes {
             self.agent_mut(pane)?.forget();
             // Clear the screen and its scrollback before the notice.
@@ -2531,6 +2546,8 @@ pub(super) mod tests {
             h.server.profile_dir = h.dir.join("profiles");
             h.server.mode_defaults =
                 super::super::mode_defaults::ModeDefaults::open(&h.dir, "test");
+            // Outside the project folder, like the state folder is.
+            h.server.scratch_root = scratch(&format!("{name}-state")).join("scratch/test");
             h
         }
 
@@ -2561,6 +2578,7 @@ pub(super) mod tests {
         /// [`Self::restart`] with a changed config for the new daemon.
         pub fn restart_with(self, set: impl FnOnce(&mut Config)) -> Self {
             let dir = self.dir.clone();
+            let scratch_root = self.server.scratch_root.clone();
             let had_acp = self.server.cfg.presets.iter().any(|p| p.name == "fake-acp");
             drop(self.server);
             let (events, rx) = mpsc::sync_channel(1024);
@@ -2586,6 +2604,7 @@ pub(super) mod tests {
             h.server.profile_dir = h.dir.join("profiles");
             h.server.mode_defaults =
                 super::super::mode_defaults::ModeDefaults::open(&h.dir, "test");
+            h.server.scratch_root = scratch_root;
             if had_acp {
                 let log = h.dir.join("fake.log");
                 h.server.cfg.presets.push(fake_acp_preset(&log));
@@ -4214,7 +4233,11 @@ pub(super) mod tests {
         assert_eq!(start["approvalsReviewer"], "user");
         assert_eq!(start["cwd"], h.dir.display().to_string());
         let turn = &codex_request(&h, "turn/start")[0];
-        assert_eq!(turn["input"][0]["text"], "hello");
+        // With where the thread's scratch folder is, once (#113).
+        assert_eq!(
+            turn["input"][0]["text"],
+            format!("{}hello", crate::server::scratch::PROMPT_NOTE)
+        );
         assert_eq!(turn["threadId"], agent.session_id.clone().unwrap().as_str());
 
         // Typed into the terminal view, a line is a prompt too, and the

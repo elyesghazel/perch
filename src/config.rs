@@ -42,6 +42,7 @@ pub struct Config {
     pub small_model: SmallModelConfig,
     pub worktrees: WorktreesConfig,
     pub chats: ChatsConfig,
+    pub scratch: ScratchConfig,
     pub theme: Theme,
     pub presets: Vec<Preset>,
     /// MCP servers handed to Claude and Codex agent panes (#84).
@@ -273,6 +274,28 @@ pub struct WorktreesConfig {
     /// list leaves dotenv loading to the project.
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub env_keys: Vec<String>,
+}
+
+/// `[scratch]` (#113): the per-thread folder agents keep temporary files in
+/// (`PERCH_SCRATCH`). Both keys are read where they are used.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(default)]
+pub struct ScratchConfig {
+    /// Remove a thread's scratch folder when nothing in it changed for this
+    /// many days. 0 keeps it until the thread is purged or archived.
+    pub keep_days: u32,
+    /// Most MiB all scratch folders of this daemon may hold together. Past
+    /// it perch refuses its own scratch writes and tells the thread.
+    pub max_mb: u64,
+}
+
+impl Default for ScratchConfig {
+    fn default() -> Self {
+        Self {
+            keep_days: 30,
+            max_mb: 1024,
+        }
+    }
 }
 
 /// `[chats]` (#111): where a "No folder" chat gets its own empty folder.
@@ -648,6 +671,7 @@ impl Default for Config {
             small_model: SmallModelConfig::default(),
             worktrees: WorktreesConfig::default(),
             chats: ChatsConfig::default(),
+            scratch: ScratchConfig::default(),
             theme: Theme::default(),
             mcp: Vec::new(),
             skills: SkillsConfig::default(),

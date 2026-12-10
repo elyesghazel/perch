@@ -88,6 +88,16 @@ export const GENERAL_GROUPS: { title: string; note?: string; fields: Field[] }[]
     ],
   },
   {
+    title: "Scratch",
+    fields: [
+      {
+        key: "scratch.keep_days", kind: "int", min: 0, max: 3650, label: "Keep scratch files for",
+        help: "days without a change; 0 keeps them until the thread is purged or archived",
+      },
+      { key: "scratch.max_mb", kind: "int", min: 1, max: 1_048_576, label: "Largest scratch area", help: "MB, all threads together" },
+    ],
+  },
+  {
     title: "Server",
     fields: [
       { key: "server.max_upload_mb", kind: "int", min: 1, max: 10_240, label: "Largest upload", help: "MB" },

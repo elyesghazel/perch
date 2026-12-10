@@ -127,6 +127,8 @@ settings! {
     "watchers.gh" => watchers.gh: Kind::Text(program), true;
     "worktrees.dir" => worktrees.dir: Kind::Text(folder), true;
     "worktrees.env_keys" => worktrees.env_keys: Kind::List(env_key, 64), true;
+    "scratch.keep_days" => scratch.keep_days: Kind::Int(0, 3650), true;
+    "scratch.max_mb" => scratch.max_mb: Kind::Int(1, 1_048_576), true;
 
     // Read once when the daemon starts.
     "server.max_upload_mb" => server.max_upload_mb: Kind::Int(1, 10_240), false;

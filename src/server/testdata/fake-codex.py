@@ -29,6 +29,14 @@ def record(entry):
         with open(log, "a") as f:
             f.write(json.dumps(entry) + "\n")
 
+# perch tells a thread where its scratch folder is, once, ahead of the prompt (#113).
+SCRATCH_NOTE = "[perch] Put temporary files in $PERCH_SCRATCH (a folder only this thread uses).\n\n"
+def unnote(text):
+    if isinstance(text, str) and text.startswith(SCRATCH_NOTE):
+        record({"scratch_note": True})
+        return text[len(SCRATCH_NOTE):]
+    return text
+
 record({"argv": args})
 record({"env": {k: v for k, v in os.environ.items() if k.startswith(("PERCH", "AMUX", "FAKE_MCP")) and not k.endswith("PANE_TOKEN")}
         | {"PID": str(os.getpid()), "SID": str(os.getsid(0))}})
@@ -190,7 +198,7 @@ for line in sys.stdin:
                 need(part, "type", "text", "text_elements")
         if params.get("effort", "medium") not in ("minimal", "low", "medium", "high", "xhigh"):
             fail(f"effort {params.get('effort')!r}")
-        text = params["input"][0]["text"]
+        text = unnote(params["input"][0]["text"])
         record({"prompt": text})
         with open(threads_file, "a") as f:
             f.write(thread + "\n")

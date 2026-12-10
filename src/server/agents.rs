@@ -107,6 +107,7 @@ impl Server {
             | Request::ProfileDelete { .. }
             | Request::PanePorts { .. }
             | Request::AgentCommands { .. }
+            | Request::ScratchList { .. }
             | Request::AgentFiles { .. }
             | Request::FolderCommands { .. }
             | Request::BrowseFolders { .. }
@@ -202,6 +203,7 @@ impl Server {
             | Request::RepoSuggest { .. }
             | Request::RepoCheck { .. } => err("worktree requests go through Server::answer"),
             Request::AgentCommands { pane } => self.agent_commands(pane),
+            Request::ScratchList { pane } => self.scratch_list(pane),
             Request::DiffComment {
                 ws,
                 path,
