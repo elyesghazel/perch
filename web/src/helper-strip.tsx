@@ -1,0 +1,101 @@
+// Folding helper panes (#238): the strip a folded helper shows, the collapse
+// button in a helper's header and the Helpers chip in its parent's header.
+
+import { Icon, type IconName } from "./icons";
+import { type Activity, activity } from "./model";
+import { panePreview } from "./preview";
+import type { PaneMeta } from "./protocol";
+import { useThreadTitle } from "./thread-titles";
+import { IconButton, MenuButton, MenuCheck, MenuItem, MenuLabel, MenuSeparator, PaneStrip, StatusTag, type StatusTone } from "./ui";
+import type { HelperFold } from "./use-helper-fold";
+
+interface Look {
+  tone?: StatusTone;
+  icon: IconName;
+  word: string;
+  spin?: boolean;
+}
+
+/** How a helper's state reads on its strip and in the chip's menu. */
+export function helperLook(meta: PaneMeta, state: Activity = activity(meta)): Look {
+  switch (state) {
+    case "needs":
+      return { tone: "need", icon: "needCircle", word: "Needs you" };
+    case "working":
+      return { tone: "work", icon: "arc", word: "Working", spin: true };
+    case "done":
+      return { tone: "done", icon: "doneCircle", word: "Done" };
+    case "parked":
+      return { tone: "pause", icon: "pauseCircle", word: "Paused" };
+    case "exited":
+      return meta.exited !== null && meta.exited !== 0
+        ? { tone: "bad", icon: "failCircle", word: "Failed" }
+        : { icon: "doneCircle", word: "Exited" };
+    default:
+      return { icon: "doneCircle", word: "Idle" };
+  }
+}
+
+const lookIcon = (look: Look) => <Icon name={look.icon} className={look.spin ? "k-spin" : undefined} />;
+
+/** A folded helper; a press unfolds it in place. */
+export function HelperStrip({ meta, flat, fold }: { meta: PaneMeta; flat: boolean; fold: HelperFold }) {
+  const titleOf = useThreadTitle();
+  const look = helperLook(meta);
+  return (
+    <PaneStrip name={titleOf(meta)} state={look.word} tone={look.tone} icon={lookIcon(look)} detail={panePreview(meta) || null}
+      flat={flat} onExpand={() => fold.fold([meta], false)} />
+  );
+}
+
+/** The collapse button in a helper's header. */
+export function FoldButton({ meta, flat, fold }: { meta: PaneMeta; flat: boolean; fold: HelperFold }) {
+  return (
+    <IconButton size="small" className="pane-fold" label="Collapse into a strip" onClick={() => fold.fold([meta], true)}>
+      <Icon name={flat ? "chevDown" : "chevRight"} />
+    </IconButton>
+  );
+}
+
+/** The parent's "Helpers N" chip: fold or unfold them all or one by one. */
+export function HelpersChip({ helpers, fold }: { helpers: PaneMeta[]; fold: HelperFold }) {
+  const titleOf = useThreadTitle();
+  const needing = helpers.filter((h) => activity(h) === "needs").length;
+  const allFolded = helpers.every((h) => fold.folded.has(h.id));
+  const noneFolded = helpers.every((h) => !fold.folded.has(h.id));
+  return (
+    <MenuButton chip className="pane-helpers" label={`Helpers: ${helpers.length}${needing ? `, ${needing} need you` : ""}`}
+      content={
+        <>
+          <Icon name="panelRight" />
+          <b><span className="pane-helpers-word">Helpers </span>{helpers.length}</b>
+          {needing > 0 && (
+            <StatusTag tone="need">· {needing}<span className="pane-helpers-word"> {needing === 1 ? "needs" : "need"} you</span></StatusTag>
+          )}
+        </>
+      }>
+      {(close) => (
+        <>
+          <MenuItem disabled={allFolded} onClick={() => { fold.fold(helpers, true); close(); }}>Collapse all helpers</MenuItem>
+          <MenuItem disabled={noneFolded} onClick={() => { fold.fold(helpers, false); close(); }}>Expand all helpers</MenuItem>
+          <MenuSeparator />
+          <MenuLabel>Helpers</MenuLabel>
+          {helpers.map((h) => {
+            const look = helperLook(h);
+            const folded = fold.folded.has(h.id);
+            return (
+              <MenuItem key={h.id} title={`${titleOf(h)}: ${look.word}. ${folded ? "Expand" : "Collapse"}`}
+                onClick={() => fold.fold([h], !folded)}>
+                <StatusTag tone={look.tone ?? "pause"} icon={lookIcon(look)} />
+                <span className="pane-helper-name">{titleOf(h)}</span>
+                <span className={look.tone === "need" ? "r pane-helper-need" : "r faint"}>{folded ? "collapsed" : "open"}</span>
+              </MenuItem>
+            );
+          })}
+          <MenuSeparator />
+          <MenuCheck checked={fold.autoExpand} onClick={() => fold.setAutoExpand(!fold.autoExpand)}>Expand when it needs me</MenuCheck>
+        </>
+      )}
+    </MenuButton>
+  );
+}

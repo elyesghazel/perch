@@ -8,6 +8,8 @@ import { DefaultModes, safeModes } from "./modes";
 import { DictationEnv, DictationOffer, DictationShown } from "./dictate";
 import { DictationInstall } from "./dictate-install";
 import { archivedThreads, splitSettled, threadChoices, workspaceThreads } from "./threads";
+import { pruneReopened, settledHidden, shownLeaves } from "./helper-panes";
+import { useHelperFold } from "./use-helper-fold";
 import { ThreadTitles, useTitleOf } from "./thread-titles";
 import { searchHitTitle } from "./thread-title";
 import { type CSSProperties, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
@@ -443,10 +445,22 @@ function Session({ name, openHome, systemLight, onRetry, onPaired }: SessionProp
       return { ...all, [ws]: pr };
     });
   }, []);
+  // A settled thread's pane closes in every window (#238) until it is
+  // opened again from Settled here; prompting it unsettles it, which opens
+  // it everywhere again.
+  const [reopened, setReopened] = useState<ReadonlySet<string>>(() => new Set());
+  useEffect(() => setReopened((r) => pruneReopened(r, panes.values())), [panes]);
+  const hiddenPanes = useMemo(() => settledHidden(panes.values(), reopened), [panes, reopened]);
+  const helperFold = useHelperFold(panes);
+  const unfold = helperFold.fold;
+  const shownIds = workspace ? shownLeaves(workspace.root, hiddenPanes) : [];
+  // A folded helper is never the focused pane: it would take the keys, and a
+  // ring there would count as seen.
+  const openIds = phone ? shownIds : shownIds.filter((id) => !helperFold.folded.has(id));
   const focused =
     workspace && panes.size
       ? (() => {
-          const ids = leaves(workspace.root);
+          const ids = openIds;
           const mine = focusByWs.get(workspace.id);
           if (mine !== undefined && ids.includes(mine)) return mine;
           return ids.includes(workspace.focus) ? workspace.focus : (ids[0] ?? null);
@@ -728,6 +742,11 @@ function Session({ name, openHome, systemLight, onRetry, onPaired }: SessionProp
     (pane: PaneId) => {
       const ws = workspaceOf(workspaces, pane);
       if (!ws) return;
+      const meta = panes.get(pane);
+      const settled = meta?.agent;
+      if (settled?.settled) setReopened((r) => (r.has(settled.id) ? r : new Set(r).add(settled.id)));
+      // Opening a folded helper from the sidebar unfolds it.
+      if (meta) unfold([meta], false);
       setWsId(ws.id);
       setFocusByWs((m) => new Map(m).set(ws.id, pane));
       setPhoneView("term");
@@ -737,7 +756,7 @@ function Session({ name, openHome, systemLight, onRetry, onPaired }: SessionProp
       // An explicit pick on a phone counts as having seen the ring.
       if (coarse && panes.get(pane)?.ring) conn.current?.send({ t: "ack_ring", pane, dismiss: true });
     },
-    [workspaces, panes],
+    [workspaces, panes, unfold],
   );
   openPaneRef.current = openPane;
 
@@ -2502,6 +2521,7 @@ function Session({ name, openHome, systemLight, onRetry, onPaired }: SessionProp
     split: (pane, split) => void splitHere(pane, split),
     splitKeys: kb("split"),
     move: canMove ? (pane, target, side) => void movePane(pane, target, side) : undefined,
+    helpers: phone ? undefined : helperFold,
   };
 
   if (phone) {
@@ -2709,9 +2729,9 @@ function Session({ name, openHome, systemLight, onRetry, onPaired }: SessionProp
             {deskView === "watchers" && watchersView}
             {deskView === "search" && search}
             {deskView === "usage" && usagePage}
-            <div className="layout" ref={layoutBox} hidden={deskView !== "panes" || !workspace}>
+            <div className="layout" ref={layoutBox} hidden={deskView !== "panes" || !workspace || shownIds.length === 0}>
               <DictationShown.Provider value={deskView === "panes"}>
-                {workspace && (
+                {workspace && shownIds.length > 0 && (
                   <Layout
                     node={workspace.root}
                     path=""
@@ -2720,12 +2740,13 @@ function Session({ name, openHome, systemLight, onRetry, onPaired }: SessionProp
                     host={paneHost}
                     onFocus={focusPane}
                     onRatio={setRatio}
+                    hidden={hiddenPanes}
                   />
                 )}
               </DictationShown.Provider>
               {canDiff && diffOpen && workspace && diffPanel(workspace.id)}
             </div>
-            {(deskView === "home" || (deskView === "panes" && !workspace && live)) && (
+            {(deskView === "home" || (deskView === "panes" && (!workspace || shownIds.length === 0) && live)) && (
               <Home
                 key={deskView === "home" && draft ? draft.from : "new"}
                 projects={projects}
