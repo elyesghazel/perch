@@ -46,6 +46,49 @@ export function Dialog({ label, title, size = "medium", onClose, children, class
   );
 }
 
+/** A panel that rises from the bottom edge over a scrim, for picking one of a
+ *  few rows (#243). Unlike a Dialog it is a sheet on every width and takes the
+ *  full phone width. Esc or a press on the scrim closes it; focus goes back to
+ *  what opened it. */
+export function Sheet({ label, title, onClose, children, className }: {
+  label: string;
+  title?: ReactNode;
+  onClose(): void;
+  children: ReactNode;
+  className?: string;
+}) {
+  const close = useRef(onClose);
+  close.current = onClose;
+  useEffect(() => {
+    const before = document.activeElement;
+    const esc = (event: globalThis.KeyboardEvent) => {
+      if (event.key !== "Escape") return;
+      event.preventDefault();
+      event.stopImmediatePropagation();
+      close.current();
+    };
+    window.addEventListener("keydown", esc, true);
+    return () => {
+      window.removeEventListener("keydown", esc, true);
+      if (before instanceof HTMLElement && before.isConnected) before.focus({ preventScroll: true });
+    };
+  }, []);
+  return (
+    <div
+      className="sheet-backdrop"
+      onPointerDown={(event) => {
+        if (event.target === event.currentTarget) onClose();
+      }}
+    >
+      <div className={cx("sheet", className)} role="dialog" aria-modal="true" aria-label={label}>
+        <span className="sheet-grip" aria-hidden="true" />
+        {title !== undefined && <h2 className="sheet-h">{title}</h2>}
+        <div className="sheet-body">{children}</div>
+      </div>
+    </div>
+  );
+}
+
 /** A dialog that is one form: a title and one line on what it is for, the
  *  fields scrolling in between, and Cancel plus the primary action in a
  *  footer that stays put. Esc cancels; a press on the scrim does not, so a

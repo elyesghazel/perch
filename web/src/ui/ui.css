@@ -368,6 +368,53 @@ kbd {
   max-height: calc(84 * var(--vh1));
 }
 /* A dialog with a kit title: the heading, then the body, padded as one. */
+.sheet-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 10;
+  display: flex;
+  justify-content: center;
+  align-items: flex-end;
+  background: var(--scrim);
+  animation: fade 160ms var(--ease);
+}
+.sheet {
+  width: min(32rem, 100%);
+  max-height: calc(80 * var(--vh1));
+  display: flex;
+  flex-direction: column;
+  padding-bottom: env(safe-area-inset-bottom);
+  border-radius: var(--r-xl) var(--r-xl) 0 0;
+  background: var(--float);
+  box-shadow: var(--shadow);
+  overflow: hidden;
+  animation: rise var(--med) var(--ease);
+}
+.sheet-grip {
+  flex: none;
+  align-self: center;
+  width: 2.25rem;
+  height: 0.25rem;
+  margin-top: var(--s-2);
+  border-radius: var(--r-pill);
+  corner-shape: round;
+  background: var(--raised-2);
+}
+.sheet-h {
+  flex: none;
+  margin: 0;
+  padding: var(--s-3) var(--s-4) var(--s-2);
+  font-size: var(--t-l);
+  font-weight: var(--w-m);
+}
+.sheet-body {
+  display: grid;
+  align-content: start;
+  gap: var(--s-1);
+  min-height: 0;
+  padding: var(--s-1) var(--s-2) var(--s-3);
+  overflow-y: auto;
+}
 .dialog-body {
   display: grid;
   gap: var(--s-2);
