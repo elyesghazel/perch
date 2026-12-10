@@ -86,6 +86,13 @@ export function useFit(ref: RefObject<HTMLElement | null>) {
       let bottom = vv ? vv.offsetTop + vv.height : window.innerHeight;
       const tabs = document.querySelector(".ph-tabs")?.getBoundingClientRect();
       if (tabs && tabs.height > 0) bottom = Math.min(bottom, tabs.top);
+      const bar = document.querySelector(".statusbar")?.getBoundingClientRect();
+      if (bar && bar.height > 0) bottom = Math.min(bottom, bar.top);
+      // Also stop at the nearest ancestor that clips or scrolls.
+      for (let n = el.parentElement; n && n !== document.body; n = n.parentElement) {
+        const o = getComputedStyle(n);
+        if (/(auto|scroll|hidden|clip)/.test(o.overflowY)) bottom = Math.min(bottom, n.getBoundingClientRect().bottom);
+      }
       const below = bottom - (anchor.bottom - gap) - edge;
       const above = anchor.top - gap - edge;
       if (natural > below && above > below) {
