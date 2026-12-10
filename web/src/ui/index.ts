@@ -1,7 +1,7 @@
 export { Button, ButtonLink, type ButtonProps, type ButtonVariant, Chip, IconButton, Pressable, type PressProps } from "./button.tsx";
 export { cx } from "./cx.ts";
 export { Badge, Card, Count, EmptyState, Kbd, ListRow, RingAvatar, type RingState, Skeleton, Tag } from "./display.tsx";
-export { Checkbox, Disclosure, Field, FieldRow, FormSection, Input, NumberInput, RadioCard, Segmented, Select, Textarea, Toggle, ToggleField } from "./form.tsx";
+export { Checkbox, Disclosure, Field, FieldRow, FormSection, Input, NumberInput, RadioCard, Segmented, Textarea, Toggle, ToggleField } from "./form.tsx";
 export { ActivityRow, type ActivityRowProps, type ActivityState } from "./activity.tsx";
 export { Dialog, FormDialog, Menu, MenuButton, MenuCheck, MenuItem, MenuLabel, MenuSeparator, Popover, Tabs, Toast, Tooltip } from "./overlay.tsx";
 export { PaneStrip } from "./strip.tsx";
@@ -30,3 +30,4 @@ export {
   TaskRow,
   type TaskRowProps,
 } from "./shell.tsx";
+export { Select, type SelectChange } from "./select.tsx";
