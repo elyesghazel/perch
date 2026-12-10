@@ -762,6 +762,9 @@ impl AgentPane {
         } else {
             None
         };
+        if profile.is_none() {
+            argv.extend(super::default_prompt::args(&self.spec));
+        }
         let profile_prompt = profile
             .map(|(profile, runtime)| profile.launch(runtime, &mut argv))
             .transpose()?;
