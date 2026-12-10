@@ -6,8 +6,12 @@ import type { PaneId } from "./protocol";
 
 export type Uploaded = { Ok: { path: string; name: string } } | { Err: string };
 
-export function fileUrl(pane: PaneId, path: string): string {
-  return `/files/${pane}?path=${encodeURIComponent(path)}`;
+/** Which of an agent's folders a path is in: its project folder, or the
+ * thread's own scratch folder (#113). */
+export type FileArea = "scratch";
+
+export function fileUrl(pane: PaneId, path: string, area?: FileArea): string {
+  return `/files/${pane}?${area ? `area=${area}&` : ""}path=${encodeURIComponent(path)}`;
 }
 
 export function baseName(path: string): string {
@@ -151,11 +155,11 @@ export function previewFormat(path: string): PreviewFormat | undefined {
 /** Reuse the normal download checks and bound client memory even when a
  * reverse proxy omits the length. The MIME comes from our display allowlist. */
 export async function fetchPreview(
-  pane: PaneId, path: string, format: PreviewFormat, signal: AbortSignal,
+  pane: PaneId, path: string, format: PreviewFormat, signal: AbortSignal, area?: FileArea,
 ): Promise<{ blob: Blob; tag: string | null }> {
   const maxMiB = format.kind === "html" || format.mime === "image/svg+xml" ? 1 : format.kind === "video" ? 64 : 32;
   const limit = maxMiB * 1024 * 1024;
-  const response = await fetch(fileUrl(pane, path), {
+  const response = await fetch(fileUrl(pane, path, area), {
     signal, cache: "no-store", mode: "same-origin", redirect: "error",
   });
   if (!response.ok || !response.body) {
@@ -182,8 +186,8 @@ export async function fetchPreview(
 
 /** The file's version tag (#37), asked with `HEAD`: a live preview fetches
  * the file again only when it differs. Throws what went wrong. */
-export async function previewTag(pane: PaneId, path: string, signal: AbortSignal): Promise<string | null> {
-  const response = await fetch(fileUrl(pane, path), {
+export async function previewTag(pane: PaneId, path: string, signal: AbortSignal, area?: FileArea): Promise<string | null> {
+  const response = await fetch(fileUrl(pane, path, area), {
     method: "HEAD", signal, cache: "no-store", mode: "same-origin", redirect: "error",
   });
   if (!response.ok) throw new Error(refusal(response.status));
@@ -192,8 +196,8 @@ export async function previewTag(pane: PaneId, path: string, signal: AbortSignal
 
 /** Download a file the agent touched. Asks first, so that a refusal shows as
  * a message and not as a broken download. Returns what went wrong, or null. */
-export async function download(pane: PaneId, path: string): Promise<string | null> {
-  const url = fileUrl(pane, path);
+export async function download(pane: PaneId, path: string, area?: FileArea): Promise<string | null> {
+  const url = fileUrl(pane, path, area);
   try {
     const response = await fetch(url, { method: "HEAD", cache: "no-store" });
     if (!response.ok) return refusal(response.status);

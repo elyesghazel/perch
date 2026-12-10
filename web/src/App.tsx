@@ -93,6 +93,7 @@ import { environmentLabel } from "./environments";
 import { type TermEvents, Terminals, termTheme } from "./terminal";
 import { CloseWorkspace, NewWorktree } from "./worktree";
 import { DiffPanel } from "./diff";
+import { ScratchPanel } from "./scratch";
 import type { PrInfo } from "./ship";
 import { safeUrl } from "./ship-parse";
 import { statusCounters } from "./status-counts";
@@ -427,6 +428,7 @@ function Session({ name, openHome, systemLight, onRetry, onPaired }: SessionProp
 
   const workspace = workspaces.find((w) => w.id === wsId);
   const [diffOpen, setDiffOpen] = useState(false);
+  const [scratchOpen, setScratchOpen] = useState(false);
   // Keymap state (#111): sidebar hidden, find bar, closed thread views, and a
   // bump that tells Home to open its folder list (chat: No folder picked).
   const side = useSideSize();
@@ -1617,6 +1619,7 @@ function Session({ name, openHome, systemLight, onRetry, onPaired }: SessionProp
       case "diff":
         if (canDiff) {
           show("panes");
+          setScratchOpen(false);
           setDiffOpen(true);
         }
         return;
@@ -1737,6 +1740,10 @@ function Session({ name, openHome, systemLight, onRetry, onPaired }: SessionProp
   const current = focused !== null ? panes.get(focused) : undefined;
   /** The diff panel (#41) is for git workspaces. */
   const canDiff = features.includes("diff") && !!workspace && !!(workspace.worktree || current?.project);
+  /** The Scratch tab (#113) is for agent threads, on daemons that have it. */
+  const canScratch = features.includes("scratch") && !!current?.agent;
+  const toggleDiff = () => { setScratchOpen(false); setDiffOpen(!diffOpen); };
+  const toggleScratch = () => { setDiffOpen(false); setScratchOpen(!scratchOpen); };
   const wsLabel = projects.flatMap((p) => p.workspaces).find((w) => w.ws.id === wsId)?.label;
 
   /** Slash commands on the start screen (#122). */
@@ -1826,7 +1833,21 @@ function Session({ name, openHome, systemLight, onRetry, onPaired }: SessionProp
             keys: kb("diff"),
             run: () => {
               show("panes");
-              setDiffOpen(!diffOpen);
+              toggleDiff();
+            },
+          },
+        ]
+      : []),
+    ...(canScratch
+      ? [
+          {
+            id: "scratch", icon: "folder" as const,
+            group: "Workspace",
+            label: scratchOpen ? "Close scratch" : "Open scratch",
+            hint: "temporary files of this thread",
+            run: () => {
+              show("panes");
+              toggleScratch();
             },
           },
         ]
@@ -2253,7 +2274,7 @@ function Session({ name, openHome, systemLight, onRetry, onPaired }: SessionProp
       } },
       { label: "New terminal", icon: "term", disabled: !live || !folder, run: () => newWorkspace("shell", folder ?? undefined) },
       { label: "Open diff", icon: "branch", disabled: !live || !features.includes("diff") || !(ws.worktree || meta?.project),
-        run: () => { openPane(ws.focus); setDiffOpen(true); } },
+        run: () => { openPane(ws.focus); setScratchOpen(false); setDiffOpen(true); } },
       { label: "Reveal path (copy)", icon: "copy", disabled: !folder,
         run: () => copyContextText(folder ?? "") },
     ];
@@ -2515,6 +2536,10 @@ function Session({ name, openHome, systemLight, onRetry, onPaired }: SessionProp
   const diffPanel = (ws: number) => (
     <DiffPanel ws={ws} live={live} request={request} onClose={() => setDiffOpen(false)} onPr={notePr} />
   );
+  const scratchPanel = (pane: number) => (
+    <ScratchPanel key={pane} pane={pane} panes={panes} live={live} request={request} titleOf={titleOf}
+      onClose={() => setScratchOpen(false)} />
+  );
   const hitTitle = (hit: SearchHit) => {
     const meta = hit.pane !== null ? panes.get(hit.pane) : undefined;
     return searchHitTitle(hit, meta?.agent?.id === hit.agent ? meta : undefined, titleOf, presetNames);
@@ -2638,7 +2663,9 @@ function Session({ name, openHome, systemLight, onRetry, onPaired }: SessionProp
           watchers={watchersView}
           usagePage={usagePage}
           search={search}
-          diff={canDiff && diffOpen && workspace ? diffPanel(workspace.id) : undefined}
+          diff={canDiff && diffOpen && workspace
+            ? diffPanel(workspace.id)
+            : canScratch && scratchOpen && current ? scratchPanel(current.id) : undefined}
           onPalette={() => setDialog("palette")}
           onSettings={() => setDialog("settings")}
           banners={banners}
@@ -2755,14 +2782,16 @@ function Session({ name, openHome, systemLight, onRetry, onPaired }: SessionProp
                     {shortPath(current.cwd)}
                   </span>
                 )}
+                {(canDiff || canScratch) && <span className="spacer" />}
+                {canScratch && (
+                  <Button size="small" aria-pressed={scratchOpen} onClick={toggleScratch}>
+                    {scratchOpen ? "Close scratch" : "Scratch"}
+                  </Button>
+                )}
                 {canDiff && (
-                  <>
-                    <span className="spacer" />
-                    <Button size="small" aria-pressed={diffOpen}
-                      onClick={() => setDiffOpen(!diffOpen)}>
-                      {diffOpen ? "Close diff" : "Open diff"}
-                    </Button>
-                  </>
+                  <Button size="small" aria-pressed={diffOpen} onClick={toggleDiff}>
+                    {diffOpen ? "Close diff" : "Open diff"}
+                  </Button>
                 )}
               </div>
             )}
@@ -2806,6 +2835,7 @@ function Session({ name, openHome, systemLight, onRetry, onPaired }: SessionProp
                 )}
               </DictationShown.Provider>
               {canDiff && diffOpen && workspace && diffPanel(workspace.id)}
+              {canScratch && scratchOpen && current && scratchPanel(current.id)}
             </div>
             {(deskView === "home" || (deskView === "panes" && (!workspace || shownIds.length === 0) && live)) && (
               <Home

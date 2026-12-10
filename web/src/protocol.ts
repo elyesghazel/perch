@@ -521,6 +521,8 @@ export type Request =
   | { op: "pane_ports"; pane: PaneId }
   | { op: "agent_commands"; pane: PaneId }
   | { op: "scratch_list"; pane: PaneId }
+  /** Delete one plain file of a thread's scratch folder (#113). */
+  | { op: "scratch_delete"; pane: PaneId; path: string }
   | { op: "folder_commands"; provider: string; cwd: string | null }
   /** The sub-folders of `path` (null: home) on the daemon's machine (#75). */
   | { op: "browse_folders"; path: string | null; prefix?: string; hidden?: boolean }

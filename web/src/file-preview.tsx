@@ -1,5 +1,5 @@
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
-import { baseName, download, fetchPreview, inFolder, previewFormat, previewTag, type PreviewFormat } from "./files";
+import { baseName, download, type FileArea, fetchPreview, inFolder, previewFormat, previewTag, type PreviewFormat } from "./files";
 import { Icon } from "./icons";
 import type { PaneId } from "./protocol";
 import { visible } from "./visible";
@@ -15,6 +15,8 @@ type PreviewContent =
 export interface PreviewSelection {
   path: string;
   format: PreviewFormat;
+  /** The thread's scratch folder instead of its project folder (#113). */
+  area?: FileArea;
 }
 
 function dataUrl(file: Blob): Promise<string> {
@@ -88,7 +90,7 @@ export function FilePreview({
 
   useEffect(() => {
     if (!file) return;
-    const { path, format } = file;
+    const { path, format, area } = file;
     const request = new AbortController();
     let url: string | undefined;
     let shown = false;
@@ -96,7 +98,7 @@ export function FilePreview({
     async function open() {
       loading.current = true;
       try {
-        const { blob: file, tag } = await fetchPreview(pane, path, format, request.signal);
+        const { blob: file, tag } = await fetchPreview(pane, path, format, request.signal, area);
         if (request.signal.aborted) return;
         const show = (next: PreviewContent) => {
           shown = true;
@@ -158,7 +160,7 @@ export function FilePreview({
       if (checking || loading.current || document.hidden || shownTag.current === undefined) return;
       checking = true;
       try {
-        const tag = await previewTag(pane, file!.path, request.signal);
+        const tag = await previewTag(pane, file!.path, request.signal, file!.area);
         if (request.signal.aborted || !tag || tag === shownTag.current) {
           candidate = null;
         } else if (tag !== candidate) {
@@ -188,7 +190,7 @@ export function FilePreview({
   }, [pane, file, step, busy]);
 
   async function save() {
-    if (file) setDownloadError(await download(pane, file.path));
+    if (file) setDownloadError(await download(pane, file.path, file.area));
   }
 
   return (
