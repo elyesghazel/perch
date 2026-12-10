@@ -1478,8 +1478,12 @@ local perch daemon processes. It has no WebSocket or remote connector access. Se
 - `list_providers` shows enabled presets, configured models, supported effort levels and known sign-in and limit state.
   Sign-in is cached for up to one minute, separately from Settings. An account with a known exhausted window is
   refused, with alternative presets when available.
-- `spawn_agent` accepts a provider, preset, title, model, effort and safe mode. A helper's permission ceiling is
-  stored across daemon restarts and provider handoffs. Plan and read-only map to Claude Plan and Codex read-only.
+- `spawn_agent` accepts a provider, preset, title, model, effort and optional permission mode. Helpers inherit
+  the parent thread's mode when the provider supports it. A helper can start in a stricter mode. If it asks
+  for a higher mode, the tool reports the clamp. When switching providers, perch uses a compatible mode
+  within the helper's ceiling, which is stored across daemon restarts. Plan and read-only map to Claude Plan
+  and Codex read-only. Codex has no Auto or Bypass mode in perch, so delegates use its default approval mode
+  in their place.
   For an ACP helper, set `acp_delegate_mode` on a preset only after configuring and checking that the adapter asks
   for tool actions in that mode. perch verifies that the adapter offers and acknowledges the mode before sending the
   task. A preset without this setting can start a normal ACP pane and cannot be selected as a helper.

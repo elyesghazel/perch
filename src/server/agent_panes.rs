@@ -624,18 +624,20 @@ impl Server {
         size: (u16, u16),
         parent: Option<PaneId>,
         task: Option<&str>,
-    ) -> Result<PaneId, String> {
+    ) -> Result<(PaneId, Option<String>), String> {
         let super::delegation::Prepared {
             preset,
             mut spec,
             policy,
             acp_mode,
+            mode_note,
         } = prepared;
         self.decide_folder_trust(&mut spec);
         let mut agent = AgentPane::new(agent::new_agent_id()?, spec);
         agent.links.delegation = Some(policy);
         agent.acp_delegate_mode = acp_mode;
-        self.spawn_and_prompt(&preset, agent, size, parent, task)
+        let id = self.spawn_and_prompt(&preset, agent, size, parent, task)?;
+        Ok((id, mode_note))
     }
 
     fn spawn_and_prompt(
@@ -927,8 +929,20 @@ impl Server {
         }
         let mut acp_mode = None;
         if let Some(policy) = &mut links.delegation {
+            use super::delegation::PermissionLevel;
+            let preset = self
+                .cfg
+                .preset(&preset_name)
+                .filter(|preset| preset.agent.as_deref() == Some(spec.provider.as_str()));
+            let mode = if preset.is_some() {
+                &stored_mode
+            } else {
+                &spec.permission_mode
+            };
+            let restored = PermissionLevel::parse(mode).unwrap_or(PermissionLevel::ReadOnly);
+            policy.permission = policy.ceiling().min(restored);
             spec.model = model;
-            acp_mode = policy.constrain(&mut spec, self.cfg.preset(&preset_name))?;
+            acp_mode = policy.constrain(&mut spec, preset)?;
         }
         spec.validate()?;
         self.decide_folder_trust(&mut spec);

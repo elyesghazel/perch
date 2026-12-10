@@ -12,11 +12,48 @@ use super::state::Server;
 const MAX_UPDATES: usize = 16;
 const MAX_REPLY: usize = 8 * 1024;
 
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub(super) enum PermissionLevel {
+    ReadOnly,
+    Untrusted,
+    #[default]
+    Ask,
+    AcceptEdits,
+    Auto,
+    Bypass,
+}
+
+impl PermissionLevel {
+    pub(super) fn parse(mode: &str) -> Option<Self> {
+        Some(match mode {
+            "plan" | "read-only" => Self::ReadOnly,
+            "untrusted" => Self::Untrusted,
+            "default" | "ask" => Self::Ask,
+            "acceptEdits" => Self::AcceptEdits,
+            "auto" => Self::Auto,
+            "bypassPermissions" => Self::Bypass,
+            _ => return None,
+        })
+    }
+
+    pub(super) fn of(spec: &AgentSpec) -> Self {
+        if agent::codex_forces_read_only(spec) {
+            Self::ReadOnly
+        } else {
+            Self::parse(&spec.permission_mode).unwrap_or(Self::ReadOnly)
+        }
+    }
+}
+
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Delegation {
     pub parent: Option<String>,
     pub title: Option<String>,
+    // Retain the read-only ceiling of helpers stored before permission inheritance.
     pub read_only: bool,
+    #[serde(default)]
+    pub(super) permission: PermissionLevel,
 }
 
 pub(super) struct Prepared {
@@ -24,41 +61,65 @@ pub(super) struct Prepared {
     pub spec: AgentSpec,
     pub policy: Delegation,
     pub acp_mode: Option<String>,
+    pub mode_note: Option<String>,
 }
 
 impl Delegation {
-    /// Apply the user's preset without letting it widen the helper's policy.
-    /// ACP has no portable way to express Ask, so it needs an explicitly
-    /// configured adapter mode, verified during session startup.
+    pub(super) fn ceiling(&self) -> PermissionLevel {
+        if self.read_only {
+            PermissionLevel::ReadOnly
+        } else {
+            self.permission
+        }
+    }
+
+    /// Apply the helper's ceiling, preserving any restrictions from its preset.
+    /// ACP needs an explicitly configured adapter mode, verified during startup.
     pub(super) fn constrain(
         &mut self,
         spec: &mut AgentSpec,
         preset: Option<&Preset>,
     ) -> Result<Option<String>, String> {
-        self.read_only |= matches!(
-            spec.permission_mode.as_str(),
-            "plan" | "read-only" | "untrusted"
-        );
-        let (mode, acp) = match (spec.provider.as_str(), self.read_only) {
-            ("claude", true) => ("plan", None),
-            ("codex", true) => ("read-only", None),
-            ("claude" | "codex", false) => ("default", None),
-            ("acp", true) => {
+        use PermissionLevel::*;
+
+        let preset_level = preset
+            .and_then(|preset| preset.permission_mode.as_deref())
+            .and_then(PermissionLevel::parse);
+        self.permission = self.ceiling();
+        if matches!(preset_level, Some(ReadOnly | Untrusted)) {
+            self.permission = ReadOnly;
+        }
+        let (mode, acp) = match (spec.provider.as_str(), self.permission) {
+            ("claude", ReadOnly | Untrusted) => ("plan", None),
+            ("claude", Ask) => ("default", None),
+            ("claude", AcceptEdits) => ("acceptEdits", None),
+            ("claude", Auto) => ("auto", None),
+            ("claude", Bypass) => ("bypassPermissions", None),
+            ("codex", ReadOnly) => ("read-only", None),
+            ("codex", Untrusted) => ("untrusted", None),
+            ("codex", _) => ("default", None),
+            ("acp", ReadOnly | Untrusted) => {
                 return Err("this adapter has no verified read-only mode for delegation".into());
             }
-            ("acp", false) => {
+            ("acp", level) => {
                 let mode = preset
                     .and_then(|preset| preset.acp_delegate_mode.as_ref())
                     .filter(|mode| agent::valid_session_id(mode))
                     .ok_or(
                         "this ACP preset needs a verified acp_delegate_mode to receive delegates",
                     )?;
-                ("default", Some(mode.clone()))
+                let permission = if level >= AcceptEdits {
+                    "acceptEdits"
+                } else {
+                    "default"
+                };
+                (permission, Some(mode.clone()))
             }
             _ => return Err("unknown delegate provider".into()),
         };
+        self.permission = PermissionLevel::parse(mode).unwrap();
         spec.permission_mode = mode.into();
-        spec.chosen_mode = false;
+        spec.chosen_mode = agent::ELEVATED_MODES.contains(&mode);
         spec.validate()?;
         Ok(acp)
     }
@@ -156,7 +217,8 @@ impl Server {
 mod tests {
     use serde_json::json;
 
-    use crate::proto::{DelegateOptions, Request, SpawnReq};
+    use crate::layout::PaneId;
+    use crate::proto::{AgentDecision, Command, DelegateOptions, Request, SpawnReq};
     use crate::server::agent_panes::tests::{Harness, fake_acp_preset};
 
     #[test]
@@ -220,37 +282,146 @@ mod tests {
         }
     }
 
-    #[test]
-    fn restricted_parent_cannot_delegate_to_a_looser_mode_or_shell() {
-        let mut h = Harness::new("delegate-mode");
-        let parent = h.new_agent();
-        let token = h.server.panes[&parent].token.clone();
-        h.server.agent_mut(parent).unwrap().spec.permission_mode = "plan".into();
-        let request = SpawnReq {
+    fn request(h: &Harness, parent: PaneId, preset: &str, mode: Option<&str>) -> SpawnReq {
+        SpawnReq {
             from: Some(parent),
-            token: Some(token),
+            token: Some(h.server.panes[&parent].token.clone()),
             task: Some("summarize the examples".into()),
-            preset: Some("fake-codex".into()),
-            delegate: Some(DelegateOptions {
-                mode: Some("ask".into()),
+            preset: Some(preset.into()),
+            delegate: mode.map(|mode| DelegateOptions {
+                mode: Some(mode.into()),
                 ..Default::default()
             }),
             ..Default::default()
-        };
-        let reply = h.server.request(Request::Spawn(request.clone()));
-        assert_eq!(reply["ok"], false, "{reply}");
-        let mut command = request.clone();
+        }
+    }
+
+    fn set_mode(h: &mut Harness, pane: PaneId, mode: &str) {
+        h.server
+            .command(
+                0,
+                Command::AgentSetMode {
+                    pane,
+                    agent: None,
+                    mode: mode.into(),
+                    confirm_bypass: mode == "bypassPermissions",
+                },
+            )
+            .unwrap();
+    }
+
+    fn spawn(h: &mut Harness, request: SpawnReq) -> (PaneId, serde_json::Value) {
+        let reply = h.server.request(Request::Spawn(request));
+        assert_eq!(reply["ok"], true, "{reply}");
+        (reply["pane"]["id"].as_u64().unwrap() as PaneId, reply)
+    }
+
+    #[test]
+    fn helpers_start_with_their_parents_mode() {
+        for mode in [
+            "default",
+            "acceptEdits",
+            "auto",
+            "bypassPermissions",
+            "plan",
+        ] {
+            let mut h = Harness::new(&format!("delegate-inherit-{mode}"));
+            let parent = h.new_agent();
+            set_mode(&mut h, parent, mode);
+            let log = h.dir.join("helper.log");
+            let mut preset = super::super::agent_panes::tests::fake_preset(&log);
+            preset.name = "fake-helper".into();
+            // The thread's mode wins over the child preset's normal mode.
+            preset.permission_mode = Some("acceptEdits".into());
+            h.server.cfg.presets.push(preset);
+            let req = request(&h, parent, "fake-helper", None);
+            let (helper, reply) = spawn(&mut h, req);
+            assert!(reply.get("mode_note").is_none(), "{reply}");
+            h.pump("helper finished", |s| s.panes[&helper].reply.is_some());
+            let argv = std::fs::read_to_string(log).unwrap();
+            let argv: serde_json::Value =
+                serde_json::from_str(argv.lines().next().unwrap()).unwrap();
+            assert!(
+                argv["argv"]
+                    .as_array()
+                    .unwrap()
+                    .windows(2)
+                    .any(|args| { args[0] == "--permission-mode" && args[1] == mode }),
+                "{argv}"
+            );
+        }
+    }
+
+    #[test]
+    fn a_helper_can_ask_for_less_and_is_clamped_when_it_asks_for_more() {
+        let mut h = Harness::new("delegate-mode");
+        let parent = h.new_agent();
+        let elevated = request(&h, parent, "fake-agent", Some("bypassPermissions"));
+        let (helper, reply) = spawn(&mut h, elevated);
+        assert!(reply["mode_note"].as_str().unwrap().contains("exceeds"));
+        assert_eq!(
+            h.server.agent_mut(helper).unwrap().spec.permission_mode,
+            "default"
+        );
+
+        set_mode(&mut h, parent, "bypassPermissions");
+        let req = request(&h, parent, "fake-agent", Some("auto"));
+        let (helper, reply) = spawn(&mut h, req);
+        assert!(reply.get("mode_note").is_none(), "{reply}");
+        assert_eq!(
+            h.server.agent_mut(helper).unwrap().spec.permission_mode,
+            "auto"
+        );
+
+        let req = request(&h, parent, "fake-codex", None);
+        let (helper, reply) = spawn(&mut h, req);
+        assert!(reply["mode_note"].as_str().unwrap().contains("default"));
+        assert_eq!(
+            h.server.agent_mut(helper).unwrap().spec.permission_mode,
+            "default"
+        );
+    }
+
+    #[test]
+    fn a_restricted_parent_cannot_delegate_to_a_looser_mode_or_shell() {
+        let mut h = Harness::new("delegate-restricted");
+        let parent = h.new_agent();
+        set_mode(&mut h, parent, "plan");
+        let req = request(&h, parent, "fake-codex", Some("ask"));
+        let mut command = req.clone();
         command.command = Some("true".into());
         assert_eq!(h.server.request(Request::Spawn(command))["ok"], false);
         assert_eq!(h.server.panes.len(), 1);
-        let mut safe = request;
-        safe.delegate.as_mut().unwrap().mode = Some("read-only".into());
-        let reply = h.server.request(Request::Spawn(safe));
-        assert_eq!(reply["ok"], true, "{reply}");
-        let helper = reply["pane"]["id"].as_u64().unwrap() as u32;
+        let (helper, reply) = spawn(&mut h, req);
+        assert!(reply["mode_note"].as_str().unwrap().contains("read-only"));
         assert_eq!(
             h.server.agent_mut(helper).unwrap().spec.permission_mode,
             "read-only"
+        );
+
+        let req = request(&h, helper, "fake-agent", Some("auto"));
+        let (nested, reply) = spawn(&mut h, req);
+        assert!(reply["mode_note"].as_str().unwrap().contains("plan"));
+        assert_eq!(
+            h.server.agent_mut(nested).unwrap().spec.permission_mode,
+            "plan"
+        );
+    }
+
+    #[test]
+    fn an_inherited_elevated_mode_survives_restart() {
+        let mut h = Harness::with_store("delegate-restore-auto");
+        let parent = h.new_agent();
+        set_mode(&mut h, parent, "auto");
+        let req = request(&h, parent, "fake-agent", None);
+        let (helper, _) = spawn(&mut h, req);
+        h.pump("helper finished", |s| s.panes[&helper].reply.is_some());
+        let keeper = h.server.agent_mut(helper).unwrap().id.clone();
+        let mut h = h.restart();
+        let helper = h.server.pane_of(&keeper).unwrap();
+        assert_eq!(
+            h.server.agent_mut(helper).unwrap().spec.permission_mode,
+            "auto"
         );
     }
 
@@ -337,7 +508,7 @@ mod tests {
             from: Some(parent),
             token: Some(h.server.panes[&parent].token.clone()),
             preset: Some("fake-agent".into()),
-            task: Some("hang".into()),
+            task: Some("touch permitted.txt".into()),
             ..Default::default()
         }));
         assert_eq!(launched["ok"], true, "{launched}");
@@ -357,6 +528,19 @@ mod tests {
         );
         assert!(h.server.panes[&parent].reply.is_none());
         assert!(!h.server.agent_mut(parent).unwrap().busy);
+
+        let helper = launched["pane"]["id"].as_u64().unwrap() as PaneId;
+        let request = h.server.agent_mut(helper).unwrap().pending[0]
+            .meta
+            .request_id
+            .clone();
+        h.server
+            .agent_answer(helper, &request, None, AgentDecision::Allow, None, None)
+            .unwrap();
+        h.pump("approved helper finished", |s| {
+            s.panes[&helper].reply.is_some()
+        });
+        assert!(h.dir.join("permitted.txt").is_file());
     }
 
     #[test]
