@@ -628,6 +628,8 @@ export function ChatView({
   const items = useMemo(() => toItems(log?.events ?? []), [log]);
   const list = useRef<HTMLDivElement>(null);
   const stick = useRef(true);
+  const chatRef = useRef<HTMLDivElement>(null);
+  const dock = useRef<HTMLDivElement>(null);
   const [text, setText] = useState("");
   const [error, setError] = useState<string | null>(null);
   // Put away for as long as this pane stays on screen (#120).
@@ -823,6 +825,24 @@ export function ChatView({
       hostRef.current.logs.reached(pane);
     }
   }, [items, target, paused, log, pane, memoryNotice?.id]);
+
+  // On a phone with the keyboard up the dock (composer and the cards over
+  // it) floats over the log (#259): the log's bottom padding follows its
+  // height, and a log read to the end stays at the end whenever its box or
+  // the dock changes size, the keyboard opening or closing included.
+  useEffect(() => {
+    const el = list.current;
+    const d = dock.current;
+    const c = chatRef.current;
+    if (!el || !d || !c || typeof ResizeObserver === "undefined") return;
+    const observer = new ResizeObserver(() => {
+      c.style.setProperty("--dock-h", `${Math.round(d.getBoundingClientRect().height)}px`);
+      if (stick.current) el.scrollTop = el.scrollHeight;
+    });
+    observer.observe(el);
+    observer.observe(d);
+    return () => observer.disconnect();
+  }, []);
 
   // Every attachment has to be through, or removed: none is dropped silently.
   const waiting = attached.list.some((a) => !a.path);
@@ -1047,6 +1067,7 @@ export function ChatView({
   const runningView = runningFolded ? toolView(runningTool.name, runningTool.input, inputSummary(runningTool.input, runningTool.name)) : null;
   const chat = (
     <div
+      ref={chatRef}
       className={`chat${dropping ? " dropping" : ""}`}
       data-agent={agent.id}
       onDragEnter={dragOver}
@@ -1124,6 +1145,9 @@ export function ChatView({
           </div>
         )}
       </div>
+      {/* Laid out in the column (display: contents) except on a phone
+          with the keyboard up, where it floats over the log (#259). */}
+      <div className="chat-dock" ref={dock}>
       {back.length > 0 && !agent.limit && !agent.busy && (
         <div className="switch-back">
           <span className="muted">Runs on {providerName(agent.provider)} now.</span>
@@ -1280,6 +1304,7 @@ export function ChatView({
           />
         </div>
       )}
+      </div>
       {dropping && (
         <div className="drop-hint" aria-hidden="true">
           Drop to attach

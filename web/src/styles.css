@@ -44,6 +44,12 @@ body,
     overscroll-behavior: contain;
     transform: translateY(var(--vvt, 0px));
   }
+  /* A thread's composer has the keyboard (#259): the app keeps its full
+     height, running on under the keyboard, and only the composer rises
+     (.chat-dock below). */
+  :root[data-kb-chat] #root {
+    height: calc(var(--vvh, 100%) + var(--kb, 0px));
+  }
 }
 
 /* iOS zooms in on any field under 16px when it gets focus and does not zoom
@@ -7646,6 +7652,52 @@ input[type="radio"] {
   left: 0;
   width: auto;
   max-width: none;
+}
+
+/* The composer and the cards over it. In the column everywhere, except on a
+   phone while the thread's composer has the keyboard (#259, data-kb-chat
+   from App.tsx): then they float over the log, right above the keyboard, on
+   a translucent blurred band, and the log scrolls on underneath with room
+   for them and the keyboard at its end. The folder's thread strip and the
+   context row step aside while typing. The blur sits on a pseudo-element
+   and the dock has no z-index, so it neither becomes the box the pickers'
+   fixed popovers are placed in nor traps their layers; the model sheet, at
+   the bottom of the now taller app, moves up onto the keyboard. */
+.chat-dock {
+  display: contents;
+}
+:root[data-kb-chat] .phone .chat-dock {
+  position: absolute;
+  right: 0;
+  bottom: var(--kb, 0px);
+  left: 0;
+  display: flex;
+  flex-direction: column;
+  padding-top: var(--s-2);
+}
+:root[data-kb-chat] .phone .chat-dock::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: color-mix(in srgb, var(--canvas) 72%, transparent);
+  -webkit-backdrop-filter: blur(16px);
+  backdrop-filter: blur(16px);
+}
+/* Painted after the band, in order. */
+:root[data-kb-chat] .phone .chat-dock > * {
+  position: relative;
+}
+:root[data-kb-chat] .phone .pop.mode-pop.model-pop.is-sheet {
+  bottom: var(--kb, 0px);
+}
+:root[data-kb-chat] .phone .chat-log {
+  padding-bottom: calc(var(--dock-h, 0px) + var(--kb, 0px) + 0.75rem);
+}
+:root[data-kb-chat] .phone :is(.chat-foot, .bare-strip) {
+  display: none;
+}
+:root[data-kb-chat] .phone .composer {
+  margin-bottom: var(--s-2);
 }
 
 /* The model picker (02): every account's models under its name, Default on

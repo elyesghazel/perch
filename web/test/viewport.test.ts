@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { keyboardUp, MIN_FIELD_PX, PHONE_QUERY, viewportVars } from "../src/viewport.ts";
+import { CHAT_FIELD_SELECTOR, keyboardInset, keyboardUp, MIN_FIELD_PX, PHONE_QUERY, viewportVars } from "../src/viewport.ts";
 
 const css = ["ui/tokens.css", "ui/ui.css", "styles.css"]
   .map((f) => readFileSync(new URL(`../src/${f}`, import.meta.url), "utf8"))
@@ -83,4 +83,28 @@ test("the keyboard counts as up only when it takes real room", () => {
   // A pinch zoom alone is not a keyboard.
   assert.equal(keyboardUp({ height: 422, offsetTop: 200, scale: 2 }, 844), false);
   assert.equal(keyboardUp({ height: 300, offsetTop: 0, scale: 1 }, 0), false);
+});
+
+test("the composer rises by the keyboard's height, the app keeps its own (#259)", () => {
+  // iPhone 390x844, keyboard up: 336px of the page sit under it.
+  assert.equal(keyboardInset({ height: 508.4, offsetTop: 120, scale: 1 }, 844), 336);
+  // No keyboard, a toolbar change, or a pinch zoom: nothing to lift.
+  assert.equal(keyboardInset({ height: 844, offsetTop: 0, scale: 1 }, 844), 0);
+  assert.equal(keyboardInset({ height: 780, offsetTop: 0, scale: 1 }, 844), 0);
+  assert.equal(keyboardInset({ height: 300, offsetTop: 100, scale: 2 }, 844), 0);
+  assert.equal(keyboardInset({ height: 300, offsetTop: 0, scale: 1 }, 0), 0);
+});
+
+test("only a thread's composer on a phone floats over the log (#259)", () => {
+  assert.match(CHAT_FIELD_SELECTOR, /^\.phone \.chat /);
+  const code = css.replace(/\/\*[\s\S]*?\*\//g, "");
+  // The app grows by the keyboard only while a thread's composer has it.
+  assert.match(code, /:root\[data-kb-chat\] #root \{\s*height: calc\(var\(--vvh, 100%\) \+ var\(--kb, 0px\)\);/);
+  // Off the phone, or without the keyboard, the dock is part of the column.
+  assert.match(code, /\.chat-dock \{\s*display: contents;\s*\}/);
+  for (const m of code.matchAll(/([^{}]*\.chat-dock[^{}]*)\{/g)) {
+    const selector = m[1].trim();
+    if (selector === ".chat-dock") continue;
+    assert.match(selector, /^:root\[data-kb-chat\] \.phone /, `${selector} is phone-and-keyboard only`);
+  }
 });
