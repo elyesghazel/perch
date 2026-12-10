@@ -2663,6 +2663,7 @@ function Session({ name, openHome, systemLight, onRetry, onPaired }: SessionProp
           watchers={watchersView}
           usagePage={usagePage}
           search={search}
+          scratch={canScratch ? { open: scratchOpen, onToggle: toggleScratch } : undefined}
           diff={canDiff && diffOpen && workspace
             ? diffPanel(workspace.id)
             : canScratch && scratchOpen && current ? scratchPanel(current.id) : undefined}

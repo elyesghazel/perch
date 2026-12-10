@@ -126,7 +126,7 @@ function refusal(status: number): string {
   }
 }
 
-export type PreviewFormat = { kind: "html" | "pdf" | "image" | "video"; mime: string };
+export type PreviewFormat = { kind: "html" | "pdf" | "image" | "video" | "text"; mime: string };
 
 export function previewFormat(path: string): PreviewFormat | undefined {
   const name = baseName(path);
@@ -149,16 +149,38 @@ export function previewFormat(path: string): PreviewFormat | undefined {
     case "mov": return { kind: "video", mime: "video/quicktime" };
     case "ogv": return { kind: "video", mime: "video/ogg" };
     case "webm": return { kind: "video", mime: "video/webm" };
+    case "txt":
+    case "md":
+    case "markdown":
+    case "log":
+    case "csv":
+    case "tsv":
+    case "json":
+    case "jsonl":
+    case "yaml":
+    case "yml":
+    case "toml":
+    case "ini": return { kind: "text", mime: "text/plain" };
   }
+}
+
+/** How much of a plain text file the preview shows. */
+export const TEXT_LIMIT = 256 * 1024;
+
+/** The text of a preview blob: what was fetched, decoded as UTF-8, never
+ * markup. A cut in the middle of a character shows as one replacement mark. */
+export function previewText(bytes: Uint8Array): string {
+  return new TextDecoder("utf-8", { fatal: false }).decode(bytes);
 }
 
 /** Reuse the normal download checks and bound client memory even when a
  * reverse proxy omits the length. The MIME comes from our display allowlist. */
 export async function fetchPreview(
   pane: PaneId, path: string, format: PreviewFormat, signal: AbortSignal, area?: FileArea,
-): Promise<{ blob: Blob; tag: string | null }> {
+): Promise<{ blob: Blob; tag: string | null; truncated?: boolean }> {
   const maxMiB = format.kind === "html" || format.mime === "image/svg+xml" ? 1 : format.kind === "video" ? 64 : 32;
-  const limit = maxMiB * 1024 * 1024;
+  // Plain text shows its first part and says so, instead of refusing.
+  const limit = format.kind === "text" ? TEXT_LIMIT : maxMiB * 1024 * 1024;
   const response = await fetch(fileUrl(pane, path, area), {
     signal, cache: "no-store", mode: "same-origin", redirect: "error",
   });
@@ -171,12 +193,16 @@ export async function fetchPreview(
   const chunks: BlobPart[] = [];
   let bytes = 0;
   try {
-    if (Number(response.headers.get("content-length")) > limit) throw new Error(tooLarge);
+    if (format.kind !== "text" && Number(response.headers.get("content-length")) > limit) throw new Error(tooLarge);
     for (;;) {
       const { done, value } = await reader.read();
       if (done) return { blob: new Blob(chunks, { type: format.mime }), tag: response.headers.get("etag") };
       bytes += value.byteLength;
-      if (bytes > limit) throw new Error(tooLarge);
+      if (bytes > limit) {
+        if (format.kind !== "text") throw new Error(tooLarge);
+        chunks.push(value.subarray(0, value.byteLength - (bytes - limit)));
+        return { blob: new Blob(chunks, { type: format.mime }), tag: response.headers.get("etag"), truncated: true };
+      }
       chunks.push(value);
     }
   } finally {

@@ -38,20 +38,24 @@ function Files({
             {visible(name)}
           </span>
         );
+        const previewable = !!previewFormat(f.path);
         return (
-          <div role="listitem" key={f.path}>
+          // The whole row opens the preview; the buttons at its end stop the click.
+          <div role="listitem" key={f.path} className={previewable ? "sc-row is-previewable" : "sc-row"}
+            onClick={previewable ? () => onOpen(pane, f) : undefined}>
             <ListRow
               lead={<Icon name="file" />}
-              title={previewFormat(f.path)
-                ? <Pressable className="sc-open" aria-label={`Preview ${visible(f.path)}`} onClick={() => onOpen(pane, f)}>{title}</Pressable>
+              title={previewable
+                ? <Pressable className="sc-open" aria-label={`Preview ${visible(f.path)}`}
+                    onClick={(e) => { e.stopPropagation(); onOpen(pane, f); }}>{title}</Pressable>
                 : title}
               note={`${formatSize(f.bytes)} · ${modifiedText(f.modified_ms, now)}`}
               end={
                 <>
-                  <IconButton aria-label={`Download ${visible(f.path)}`} onClick={() => onSave(pane, f)}>
+                  <IconButton aria-label={`Download ${visible(f.path)}`} onClick={(e) => { e.stopPropagation(); onSave(pane, f); }}>
                     <Icon name="download" />
                   </IconButton>
-                  <IconButton aria-label={`Delete ${visible(f.path)}`} onClick={() => onDelete(pane, f)}>
+                  <IconButton aria-label={`Delete ${visible(f.path)}`} onClick={(e) => { e.stopPropagation(); onDelete(pane, f); }}>
                     <Icon name="x" />
                   </IconButton>
                 </>

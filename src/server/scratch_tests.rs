@@ -535,3 +535,33 @@ fn scratch_delete_needs_a_full_device() {
         "a process in a pane may not delete scratch files"
     );
 }
+
+#[test]
+fn a_thread_that_was_never_armed_still_lists_and_deletes_its_files() {
+    let mut h = Harness::new("scratch-unarmed");
+    let (a, b) = (h.new_agent(), h.new_agent());
+    let (own, other) = (folder(&h, a), folder(&h, b));
+    std::fs::write(own.join("x.txt"), "12345").unwrap();
+    std::fs::write(other.join("theirs.txt"), "t").unwrap();
+    // As after a restart: the pane is restored but nothing started it again.
+    for pane in [a, b] {
+        h.server.agent_mut(pane).unwrap().scratch = None;
+    }
+    let listed = h.server.scratch_list(a);
+    let files: Vec<_> = listed["files"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|f| f["path"].as_str().unwrap())
+        .collect();
+    assert_eq!(files, ["x.txt"], "{listed}");
+    assert_eq!(
+        h.server.agent_folder(a).unwrap().scratch,
+        Some(own.canonicalize().unwrap())
+    );
+    // Delete stays confined to its own folder.
+    assert_eq!(deleted(&h, a, "../theirs.txt")["ok"], false);
+    assert!(other.join("theirs.txt").exists());
+    assert_eq!(deleted(&h, a, "x.txt")["ok"], true);
+    assert!(!own.join("x.txt").exists());
+}

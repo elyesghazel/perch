@@ -89,3 +89,21 @@ test("scratch downloads name the area, project downloads do not", () => {
   assert.equal(fileUrl(7, "a b.png", "scratch"), "/files/7?area=scratch&path=a%20b.png");
   assert.equal(fileUrl(7, "a b.png"), "/files/7?path=a%20b.png");
 });
+
+test("plain text kinds preview as text and never as markup", async (t) => {
+  const { fetchPreview, previewFormat, previewText, TEXT_LIMIT } = await import("../src/files.ts");
+  for (const path of ["notes.txt", "README.MD", "run.log", "data.json", "a/b.yaml"]) {
+    assert.deepEqual(previewFormat(path), { kind: "text", mime: "text/plain" }, path);
+  }
+  assert.equal(previewFormat("page.html")?.kind, "html");
+  assert.equal(previewText(new TextEncoder().encode("<script>alert(1)</script>")), "<script>alert(1)</script>");
+  const big = "x".repeat(TEXT_LIMIT + 1000);
+  t.mock.method(globalThis, "fetch", async () => new Response(big));
+  const { blob, truncated } = await fetchPreview(3, "big.log", previewFormat("big.log")!, new AbortController().signal, "scratch");
+  assert.equal(truncated, true);
+  assert.equal(blob.size, TEXT_LIMIT);
+  t.mock.method(globalThis, "fetch", async () => new Response("small"));
+  const small = await fetchPreview(3, "a.txt", previewFormat("a.txt")!, new AbortController().signal);
+  assert.equal(small.truncated, undefined);
+  assert.equal(await small.blob.text(), "small");
+});
