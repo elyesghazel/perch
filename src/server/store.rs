@@ -1062,6 +1062,25 @@ impl Store {
         self.check("saving a counter", result);
     }
 
+    /// Whether flag `key` was set (`meta`, value 1).
+    pub fn flag(&mut self, key: &str) -> bool {
+        let result = self.db.query_row(
+            "SELECT EXISTS(SELECT 1 FROM meta WHERE key = ?1 AND value = 1)",
+            params![key],
+            |row| row.get::<_, bool>(0),
+        );
+        self.check("loading a flag", result).unwrap_or(false)
+    }
+
+    /// Set flag `key`; whether it was saved.
+    pub fn set_flag(&mut self, key: &str) -> bool {
+        let result = self.db.execute(
+            "INSERT OR REPLACE INTO meta (key, value) VALUES (?1, 1)",
+            params![key],
+        );
+        self.check("saving a flag", result).is_some()
+    }
+
     /// Schedules (#26), as JSON bodies.
     pub fn schedules(&mut self) -> Vec<String> {
         let result = (|| {

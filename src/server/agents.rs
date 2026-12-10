@@ -71,6 +71,7 @@ impl Server {
             | Request::HistoryExport(_)
             | Request::SetupStatus
             | Request::SetupDefaults { .. }
+            | Request::SetupSeen { .. }
             | Request::Providers
             | Request::ProviderSet { .. }
             | Request::ProviderAccountAdd { .. }
@@ -280,6 +281,7 @@ impl Server {
                 Ok(()) => json!({ "ok": true, "default": preset }),
                 Err(e) => err(format!("{e:#}")),
             },
+            Request::SetupSeen { mark } => self.setup_seen(mark),
             Request::ListDelegateProviders { .. } => {
                 err("provider listing goes through Server::answer")
             }

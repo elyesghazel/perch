@@ -36,13 +36,23 @@ export type SetupStep = (typeof SETUP_STEPS)[number];
 
 const DONE_KEY = "perch.setup.done";
 
-/** Whether this browser finished or skipped the wizard. */
+/** Whether this browser finished or skipped the wizard, or learnt that
+ * another device of this environment did. */
 export function setupDone(): boolean {
   try {
     return localStorage.getItem(DONE_KEY) === "1";
   } catch {
     return true;
   }
+}
+
+/** Whether the daemon says setup was finished or skipped on any device
+ * (#227); false on an older daemon, which keeps the choice per browser. */
+export async function setupSeen(request: Ask): Promise<boolean> {
+  const result = await request({ op: "setup_seen" });
+  const seen = "Ok" in result && (result.Ok as { seen?: unknown } | null)?.seen === true;
+  if (seen) markDone();
+  return seen;
 }
 
 function markDone() {
@@ -675,14 +685,13 @@ export function SetupWizard({
   useEffect(() => onStep?.(SETUP_STEPS[step]), [step, onStep]);
   const next = () => setStep((s) => Math.min(s + 1, SETUP_STEPS.length - 1));
   const back = () => setStep((s) => Math.max(s - 1, 0));
-  const finish = () => {
-    markDone();
-    onClose();
-  };
+  // Done for every device of this environment, not only this browser (#227).
   const close = () => {
     markDone();
+    void request({ op: "setup_seen", mark: true });
     onClose();
   };
+  const finish = close;
   const signIn = async (target: Target) => {
     setSignInError(await onSignIn(target));
   };

@@ -510,6 +510,8 @@ export type Request =
   | { op: "remote_status" }
   | { op: "remote_set"; enabled: boolean; method?: RemoteMethod; public_url?: string }
   | { op: "setup_status" }
+  /** Whether setup was done on any device (#227); `mark` saves that it was. */
+  | { op: "setup_seen"; mark?: boolean }
   | { op: "providers" }
   | ({ op: "provider_set"; preset: string } & ProviderChange)
   | { op: "provider_account_add"; from: string; name: string }
