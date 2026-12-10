@@ -251,11 +251,12 @@ fn agent_icon(app: &App, p: &PaneView) -> (&'static str, Style) {
         }
         (_, Exited) => ("✓", Style::default().fg(pal.muted)),
         (_, Done) => ("✓", Style::default().fg(pal.done)),
-        // A restored agent waits in Starting for its next prompt: idle, as
-        // in the sidebar, until it is busy.
+        // A restored agent waits in Starting for its next prompt, and a
+        // shell sits in Starting while its prompt waits: both idle, as in
+        // the sidebar's workspace row, until they are busy.
         _ if p.meta.working
             || p.meta.state == Working
-            || (p.meta.state == Starting && p.meta.agent.as_ref().is_none_or(|a| a.busy)) =>
+            || (p.meta.state == Starting && p.meta.agent.as_ref().is_some_and(|a| a.busy)) =>
         {
             (spinner(app), Style::default().fg(pal.working))
         }
