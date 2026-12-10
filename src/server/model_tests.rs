@@ -423,6 +423,22 @@ fn pickers_get_claudes_own_model_names_once_it_reported_them() {
 }
 
 #[test]
+fn pickers_learn_which_agent_clis_are_installed() {
+    let h = Harness::new("model-names-installed");
+    let missing = h.dir.join("no-such-cli").display().to_string();
+    let mut h = h.restart_with(|cfg| {
+        let codex = cfg
+            .presets
+            .iter_mut()
+            .find(|p| p.name == "fake-codex")
+            .unwrap();
+        codex.command = vec![missing];
+    });
+    assert_eq!(catalog(&mut h, "fake-agent")["installed"], true);
+    assert_eq!(catalog(&mut h, "fake-codex")["installed"], false);
+}
+
+#[test]
 fn reported_models_survive_a_restart() {
     let mut h = Harness::with_store("model-names-restart");
     h.attach(8);

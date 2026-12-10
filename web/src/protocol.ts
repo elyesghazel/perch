@@ -807,6 +807,8 @@ export interface Presets {
     color?: string | null;
     /** The models its provider reported last, or perch's fallback table. */
     catalog?: { source: "reported" | "fallback"; models: CatalogModel[] };
+    /** Whether its CLI is on the daemon's machine (#227); missing on an older daemon. */
+    installed?: boolean;
   }[];
   default: string;
   /** The saved Auto or Bypass default per provider (#137); missing on an older daemon. */

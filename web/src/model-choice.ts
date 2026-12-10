@@ -86,8 +86,9 @@ export function presetLabel(provider: string, preset: string): string {
   return own.charAt(0).toUpperCase() + own.slice(1);
 }
 
-/** The agent presets of a `presets` reply, as accounts. Without one (an
- * older daemon), one account per provider, named by the provider. */
+/** The agent presets of a `presets` reply whose CLI is installed, as
+ * accounts. Without one (an older daemon), one account per provider, named
+ * by the provider. */
 export function accountsOf(presets: Presets | null): Account[] {
   if (!presets) {
     return Object.keys(BRANDS).map((provider) => ({
@@ -95,7 +96,7 @@ export function accountsOf(presets: Presets | null): Account[] {
     }));
   }
   return presets.presets
-    .filter((p) => typeof p.agent === "string" && p.agent)
+    .filter((p) => typeof p.agent === "string" && p.agent && p.installed !== false)
     .map((p) => ({
       preset: p.name,
       provider: p.agent!,
