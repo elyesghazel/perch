@@ -10,6 +10,7 @@ import {
   Badge, Button, ButtonLink, Card, Checkbox, Chip, Count, Dialog, EmptyState, Field, IconButton, Input, Kbd, ListRow, Menu,
   MenuItem, MenuSeparator, Popover, Pressable, RadioCard, RingAvatar, RowStatus, Segmented, Select, SettingRow,
   SettingsGroup, Skeleton, SwitchRow, Tabs, Tag, Textarea, Toast, Toggle, Tooltip, MenuButton,
+  Disclosure, FieldRow, FormDialog, FormSection, NumberInput, ToggleField,
 } from "./index.ts";
 import tokens from "./tokens.css?raw";
 
@@ -140,6 +141,32 @@ function Components({ id }: { id: string }) {
           <Segmented label="Density" value="a" options={[{ value: "a", label: "Comfortable" }, { value: "b", label: "Compact" }]} onChange={noop} />
           <Segmented label="Disabled" value="a" disabled options={[{ value: "a", label: "Full" }, { value: "b", label: "View" }]} onChange={noop} />
         </Line>
+        <Line label="number (no spinner)">
+          <NumberInput aria-label="Minutes" min={1} max={1440} unit="min" value={60} onValue={noop} />
+          <NumberInput aria-label="Cost limit" min={1} value={undefined} placeholder="No limit" onValue={noop} />
+          <NumberInput aria-label="Out of range" min={1} max={5} value={9} onValue={noop} />
+        </Line>
+        <FormSection title="Form section" note="A note under the section's fields.">
+          <FieldRow>
+            <Field label="Agent preset">
+              <Select><option>claude</option></Select>
+            </Field>
+            <Field label="Working folder">
+              <Input className="mono" defaultValue="/srv/project" />
+            </Field>
+          </FieldRow>
+          <ToggleField label="Toggle field" hint="Disabled watchers stay saved but do not run." checked onChange={noop} />
+          <ToggleField label="Disabled toggle field" hint="A pull request always gets its own worktree." checked disabled onChange={noop} />
+        </FormSection>
+        <Disclosure title="Disclosure (closed)" summary="1 at a time · 60 min per run · 3 sub-agents">
+          <Field label="Concurrent runs"><NumberInput value={1} onValue={noop} /></Field>
+        </Disclosure>
+        <Disclosure title="Disclosure (open)" summary="hidden while open" defaultOpen>
+          <FieldRow>
+            <Field label="Concurrent runs"><NumberInput min={1} max={5} value={1} onValue={noop} /></Field>
+            <Field label="Minutes per run"><NumberInput min={1} max={1440} unit="min" value={60} onValue={noop} /></Field>
+          </FieldRow>
+        </Disclosure>
         <div className="set-opts">
           <RadioCard name={`${id}-radio`} title="Selected" checked onSelect={noop}>One sentence about this choice.</RadioCard>
           <RadioCard name={`${id}-radio`} title="Not selected" checked={false} onSelect={noop}>One sentence about this one.</RadioCard>
@@ -212,6 +239,20 @@ function Components({ id }: { id: string }) {
               </div>
             </div>
           </Dialog>
+        </div>
+        <div className="kit-stage is-form">
+          <FormDialog label={`New schedule ${id}`} title="New schedule" description="Start an agent with the same prompt at a set time."
+            submit="Create schedule" onSubmit={noop} onCancel={noop} error="Pick a folder that exists.">
+            <Field label="Name"><Input placeholder="e.g. Morning dependency check" /></Field>
+            <FormSection title="When it runs">
+              <Field group label="Repeats">
+                <Segmented label="Repeats" value="daily" onChange={noop}
+                  options={[{ value: "daily", label: "Daily" }, { value: "weekdays", label: "Weekdays" }, { value: "hourly", label: "Hourly" }, { value: "cron", label: "Cron" }]} />
+              </Field>
+            </FormSection>
+            <Disclosure title="Limits" summary="1 at a time · 60 min per run"><span /></Disclosure>
+            <ToggleField label="Enabled" hint="Disabled schedules stay saved but do not run." checked onChange={noop} />
+          </FormDialog>
         </div>
         <div className="kit-toasts">
           <Toast tone="ok">Saved</Toast>
@@ -395,6 +436,7 @@ body { margin: 0; }
 .kit-float > .pop { position: static; min-width: 12rem; animation: none; }
 .kit-stage { position: relative; height: 9rem; transform: translateZ(0); overflow: hidden; border-radius: var(--r-lg); }
 .kit-stage.is-tall { height: 13rem; }
+.kit-stage.is-form { height: 34rem; }
 .kit-stage .backdrop { position: absolute; padding-top: var(--s-6); }
 .kit-toasts { position: relative; height: 3rem; }
 `;

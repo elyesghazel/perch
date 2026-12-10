@@ -1,7 +1,7 @@
 // Things that sit above the page (#109): dialogs and sheets, popovers and
 // menus, toasts, tooltips and tabs. Menus are the base for context menus (#108).
 
-import { type ComponentPropsWithRef, type KeyboardEvent, type ReactNode, useEffect, useRef, useState } from "react";
+import { type ComponentPropsWithRef, type FormEvent, type KeyboardEvent, type ReactNode, useEffect, useRef, useState } from "react";
 import { Button, type ButtonVariant, type PressProps, Pressable } from "./button.tsx";
 import { cx } from "./cx.ts";
 
@@ -43,6 +43,52 @@ export function Dialog({ label, title, size = "medium", onClose, children, class
         )}
       </div>
     </div>
+  );
+}
+
+/** A dialog that is one form: a title and one line on what it is for, the
+ *  fields scrolling in between, and Cancel plus the primary action in a
+ *  footer that stays put. Esc cancels; a press on the scrim does not, so a
+ *  half-filled form is never lost by a stray click. */
+export function FormDialog({ label, title, description, submit, onSubmit, onCancel, disabled, busy, error, children, className }: {
+  label: string;
+  title: ReactNode;
+  description?: ReactNode;
+  /** The primary button's text: "Create watcher", "Save". */
+  submit: ReactNode;
+  onSubmit(event: FormEvent<HTMLFormElement>): void;
+  onCancel(): void;
+  /** The primary button can't be pressed. */
+  disabled?: boolean;
+  busy?: boolean;
+  /** Why the last save failed, said next to the buttons. */
+  error?: ReactNode;
+  children: ReactNode;
+  className?: string;
+}) {
+  return (
+    <Dialog label={label} onClose={() => undefined} className={cx("k-formdlg", className)}>
+      <form
+        className="k-formdlg-form"
+        onSubmit={onSubmit}
+        onKeyDown={(event) => {
+          if (event.key !== "Escape" || event.defaultPrevented) return;
+          event.preventDefault();
+          onCancel();
+        }}
+      >
+        <header className="k-formdlg-head">
+          <h2 className="dialog-h">{title}</h2>
+          {description && <p className="k-formdlg-desc">{description}</p>}
+        </header>
+        <div className="k-formdlg-body">{children}</div>
+        <footer className="k-formdlg-foot">
+          {error && <p className="k-formdlg-err" role="alert">{error}</p>}
+          <Button disabled={busy} onClick={onCancel}>Cancel</Button>
+          <Button type="submit" variant="primary" disabled={disabled} loading={busy}>{submit}</Button>
+        </footer>
+      </form>
+    </Dialog>
   );
 }
 

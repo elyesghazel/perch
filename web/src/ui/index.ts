@@ -1,9 +1,9 @@
 export { Button, ButtonLink, type ButtonProps, type ButtonVariant, Chip, IconButton, Pressable, type PressProps } from "./button.tsx";
 export { cx } from "./cx.ts";
 export { Badge, Card, Count, EmptyState, Kbd, ListRow, RingAvatar, type RingState, Skeleton, Tag } from "./display.tsx";
-export { Checkbox, Field, Input, RadioCard, Segmented, Select, Textarea, Toggle } from "./form.tsx";
+export { Checkbox, Disclosure, Field, FieldRow, FormSection, Input, NumberInput, RadioCard, Segmented, Select, Textarea, Toggle, ToggleField } from "./form.tsx";
 export { ActivityRow, type ActivityRowProps, type ActivityState } from "./activity.tsx";
-export { Dialog, Menu, MenuButton, MenuItem, MenuSeparator, Popover, Tabs, Toast, Tooltip } from "./overlay.tsx";
+export { Dialog, FormDialog, Menu, MenuButton, MenuItem, MenuSeparator, Popover, Tabs, Toast, Tooltip } from "./overlay.tsx";
 export { RowStatus, SettingRow, SettingsGroup, SwitchRow } from "./settings.tsx";
 export { SavedContext, useSaved } from "./saved.ts";
 export {
