@@ -231,10 +231,15 @@ export class PaneTerminal {
       event.clipboardData.setData("text/plain", text);
       this.events.clipboardNotice("Copied");
     }, capture);
+    // A drag changes the selection on every move: copy once it settles.
+    let selectTimer: number | undefined;
+    this.clipboardListeners.signal.addEventListener("abort", () => window.clearTimeout(selectTimer));
     this.term.onSelectionChange(() => {
-      if (this.clipboardState().clipboard.copyOnSelect && this.term.hasSelection()) {
-        this.copyWithFeedback(false);
-      }
+      window.clearTimeout(selectTimer);
+      if (!this.clipboardState().clipboard.copyOnSelect) return;
+      selectTimer = window.setTimeout(() => {
+        if (this.term.hasSelection()) this.copyWithFeedback(false);
+      }, 250);
     });
     element.addEventListener("mousedown", (event) => {
       if (event.button !== 0 || !event.detail) return;
