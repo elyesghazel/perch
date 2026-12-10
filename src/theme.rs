@@ -1,4 +1,4 @@
-//! The web client's colour tokens (web/src/styles.css) for the terminal, in
+//! The web client's colour tokens (web/src/ui/tokens.css) for the terminal, in
 //! truecolor, the 256-colour palette, the 16 ANSI colours or no colour at all
 //! (`NO_COLOR`). Surfaces are neutral; colour is for state only.
 
@@ -60,6 +60,8 @@ pub struct Tokens {
     pub chrome: Rgb,
     pub raised: Rgb,
     pub selected: Rgb,
+    /// Menus and dialogs.
+    pub float: Rgb,
     pub inset: Rgb,
     pub line: Rgb,
     pub text: Rgb,
@@ -71,34 +73,38 @@ pub struct Tokens {
     pub bad: Rgb,
 }
 
-/// `:root` in web/src/styles.css. Translucent lines are mixed onto the canvas.
+/// `:root` in web/src/ui/tokens.css. Translucent lines are mixed onto the canvas.
 pub const DARK: Tokens = Tokens {
-    canvas: (0x0f, 0x0f, 0x10),
-    chrome: (0x14, 0x14, 0x15),
+    canvas: (0x0e, 0x0e, 0x0f),
+    chrome: (0x15, 0x15, 0x17),
     raised: (0x19, 0x19, 0x1b),
     selected: (0x23, 0x23, 0x25),
+    float: (0x1c, 0x1c, 0x1e),
     inset: (0x0b, 0x0b, 0x0c),
     line: (0x2c, 0x2c, 0x2d),
     text: (0xed, 0xed, 0xed),
-    text2: (0xa1, 0xa1, 0xa6),
-    text3: (0x7d, 0x7d, 0x84),
+    text2: (0xc4, 0xc4, 0xc9),
+    text3: (0x9d, 0x9d, 0xa4),
     need: (0xe0, 0xb0, 0x56),
     work: (0x7f, 0xa6, 0xe0),
     ok: (0x6f, 0xbf, 0x8e),
     bad: (0xef, 0x6b, 0x63),
 };
 
-/// The light theme block of web/src/styles.css.
+/// The light theme block of web/src/ui/tokens.css. A white dialog on the
+/// white canvas needs the web's shadow, which a terminal has not: it takes
+/// the card tone instead.
 pub const LIGHT: Tokens = Tokens {
     canvas: (0xff, 0xff, 0xff),
-    chrome: (0xfa, 0xfa, 0xfa),
+    chrome: (0xf5, 0xf5, 0xf6),
     raised: (0xf5, 0xf5, 0xf6),
     selected: (0xeb, 0xeb, 0xed),
+    float: (0xf4, 0xf4, 0xf5),
     inset: (0xf7, 0xf7, 0xf8),
     line: (0xde, 0xde, 0xde),
     text: (0x17, 0x17, 0x17),
     text2: (0x52, 0x52, 0x52),
-    text3: (0x73, 0x73, 0x73),
+    text3: (0x5e, 0x5e, 0x63),
     need: (0xa4, 0x6a, 0x00),
     work: (0x2f, 0x62, 0xb8),
     ok: (0x1e, 0x7a, 0x44),
@@ -122,6 +128,27 @@ const LIGHT_CONTRAST: Tokens = Tokens {
     line: (0x7a, 0x7a, 0x7a),
     ..LIGHT
 };
+
+/// `top` at `alpha` over `base`, like a translucent web colour on its surface.
+fn mix(base: Rgb, top: Rgb, alpha: f32) -> Rgb {
+    let m = |b: u8, t: u8| (b as f32 + (t as f32 - b as f32) * alpha).round() as u8;
+    (m(base.0, top.0), m(base.1, top.1), m(base.2, top.2))
+}
+
+/// `c` one step of the grey ramp away from `from` (darker in a light theme,
+/// lighter in a dark one) when the 256-colour palette gave both one index.
+fn apart(c: Color, from: Color, light: bool) -> Color {
+    match (c, from) {
+        (Color::Indexed(i), Color::Indexed(j)) if i == j && (232..=255).contains(&i) => {
+            Color::Indexed(if light {
+                i.max(233) - 1
+            } else {
+                i.min(254) + 1
+            })
+        }
+        _ => c,
+    }
+}
 
 fn terminal_uses_light_colors() -> bool {
     // When the emulator reports a background through COLORFGBG, use its
@@ -229,6 +256,10 @@ pub struct Palette {
     pub status_bg: Color,
     pub canvas: Color,
     pub raised: Color,
+    /// Dialogs, the palette and other floats over the panes.
+    pub float: Color,
+    /// Behind a card that waits on you: amber, faint (--need-soft).
+    pub need_soft: Color,
     /// Behind a selected row.
     pub highlight: Color,
     pub inset: Color,
@@ -260,7 +291,7 @@ impl Palette {
             (true, true) => &LIGHT_CONTRAST,
         };
         let tok = |c: Rgb| at(Color::Rgb(c.0, c.1, c.2), depth);
-        let p = Palette {
+        let mut p = Palette {
             depth,
             accent: pick(&t.accent, k.text, depth),
             attention: pick(&t.attention, k.need, depth),
@@ -273,11 +304,15 @@ impl Palette {
             status_bg: pick(&t.status_bg, k.chrome, depth),
             canvas: tok(k.canvas),
             raised: tok(k.raised),
+            float: tok(k.float),
+            need_soft: tok(mix(k.canvas, k.need, if light { 0.1 } else { 0.12 })),
             highlight: tok(k.selected),
             inset: tok(k.inset),
             text: tok(k.text),
             text2: tok(k.text2),
         };
+        // The grey ramp can give a dialog and a selected row one index.
+        p.highlight = apart(p.highlight, p.float, light);
         if depth == Depth::Ansi16 {
             p.basic(t)
         } else {
@@ -307,6 +342,8 @@ impl Palette {
             status_bg: own(&t.status_bg, Color::Reset),
             canvas: Color::Reset,
             raised: Color::Reset,
+            float: Color::Reset,
+            need_soft: Color::Reset,
             highlight: Color::Reset,
             inset: Color::Reset,
             text: Color::Reset,
@@ -317,6 +354,12 @@ impl Palette {
 
     pub fn colored(&self) -> bool {
         self.depth != Depth::None
+    }
+
+    /// Whether surfaces can be told apart by tone. With 16 colours or none
+    /// the terminal keeps one background, and lines take the place of tones.
+    pub fn tones(&self) -> bool {
+        matches!(self.depth, Depth::True | Depth::Ansi256)
     }
 
     /// A selected row: raised and bold, or reverse video where the terminal
@@ -397,6 +440,32 @@ mod tests {
             Palette::with_depth(&custom, Depth::Ansi16).attention,
             Color::LightMagenta
         );
+    }
+
+    #[test]
+    fn surfaces_keep_their_own_tone_in_both_themes_and_depths() {
+        for variant in ["dark", "light"] {
+            let t = Theme {
+                variant: variant.into(),
+                ..Theme::default()
+            };
+            for depth in [Depth::True, Depth::Ansi256] {
+                let p = Palette::with_depth(&t, depth);
+                let at = format!("{variant} {depth:?}");
+                assert!(p.tones(), "{at}");
+                // A dialog on the panes, a selected row in a dialog, the
+                // column beside the panes, a card that waits on you.
+                assert_ne!(p.float, p.canvas, "{at}");
+                assert_ne!(p.highlight, p.float, "{at}");
+                assert_ne!(p.highlight, p.raised, "{at}");
+                assert_ne!(p.raised, p.canvas, "{at}");
+                assert_ne!(p.sidebar_bg, p.canvas, "{at}");
+                assert_ne!(p.need_soft, p.canvas, "{at}");
+            }
+        }
+        for depth in [Depth::Ansi16, Depth::None] {
+            assert!(!Palette::with_depth(&Theme::default(), depth).tones());
+        }
     }
 
     #[test]
