@@ -216,7 +216,7 @@ fn main() {
         }));
     }
     if let Err(e) = real_main() {
-        if is_broken_pipe(&e) {
+        if quiet_exit(&e, fd_pipe_closed(1)) {
             return;
         }
         eprintln!("perch: {e:#}");
@@ -228,6 +228,26 @@ fn main() {
 #[cfg(unix)]
 fn is_stdout_pipe_panic(message: &str) -> bool {
     message.starts_with("failed printing to stdout") && message.contains("Broken pipe")
+}
+
+/// Whether the reader of the pipe behind `fd` is gone. A broken pipe on
+/// another stream (the daemon's socket) is a real error and is not this.
+#[cfg(unix)]
+fn fd_pipe_closed(fd: i32) -> bool {
+    let mut poll = libc::pollfd {
+        fd,
+        events: 0,
+        revents: 0,
+    };
+    // SAFETY: one valid pollfd, zero timeout.
+    let ready = unsafe { libc::poll(&mut poll, 1, 0) };
+    ready > 0 && poll.revents & libc::POLLERR != 0
+}
+
+/// Only stdout's own closed pipe ends a command quietly.
+#[cfg(unix)]
+fn quiet_exit(error: &anyhow::Error, stdout_closed: bool) -> bool {
+    stdout_closed && is_broken_pipe(error)
 }
 
 #[cfg(unix)]
@@ -252,6 +272,28 @@ mod pipe_tests {
         assert!(!is_stdout_pipe_panic(
             "failed printing to stderr: Broken pipe (os error 32)"
         ));
+    }
+
+    #[test]
+    fn only_a_pipe_with_a_closed_reader_counts_as_closed() {
+        let mut fds = [0i32; 2];
+        // SAFETY: fds holds the two descriptors pipe(2) fills in.
+        assert_eq!(unsafe { libc::pipe(fds.as_mut_ptr()) }, 0);
+        assert!(!fd_pipe_closed(fds[1]));
+        // SAFETY: closing the descriptors this test owns.
+        unsafe { libc::close(fds[0]) };
+        assert!(fd_pipe_closed(fds[1]));
+        unsafe { libc::close(fds[1]) };
+    }
+
+    #[test]
+    fn a_broken_pipe_from_another_stream_still_errors() {
+        let error = anyhow::Error::new(std::io::Error::from(std::io::ErrorKind::BrokenPipe))
+            .context("sending to the daemon");
+        // Stdout is fine: the socket's broken pipe is a real error (exit 1).
+        assert!(!quiet_exit(&error, false));
+        assert!(quiet_exit(&error, true));
+        assert!(!quiet_exit(&anyhow::anyhow!("other"), true));
     }
 
     #[test]
