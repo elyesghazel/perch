@@ -94,7 +94,7 @@ import type { PrInfo } from "./ship";
 import { safeUrl } from "./ship-parse";
 import { statusCounters } from "./status-counts";
 import { CHAT_FIELD_SELECTOR, FIELD_SELECTOR, keyboardInset, keyboardUp, PHONE_QUERY, viewportVars } from "./viewport";
-import { Button, Chip, Dialog, Field, IconButton, Input, Kbd, NavTabs, Pressable, RadioCard, StatusTag } from "./ui";
+import { Button, Chip, Dialog, Field, IconButton, Input, Kbd, NavTabs, Pressable, RadioCard, StatusTag, Toast } from "./ui";
 
 export function App() {
   const [pairLink, setPairLink] = useState(() => {
@@ -319,6 +319,12 @@ interface SessionProps {
 function Session({ name, openHome, systemLight, onRetry, onPaired }: SessionProps) {
   const phone = usePhone();
   const prefs = usePrefs();
+  const [clipboardNotice, setClipboardNotice] = useState<{ message: string; tone?: "bad" } | null>(null);
+  useEffect(() => {
+    if (!clipboardNotice) return;
+    const timer = window.setTimeout(() => setClipboardNotice(null), 1800);
+    return () => window.clearTimeout(timer);
+  }, [clipboardNotice]);
   const [appearance, setAppearance] = useState(DEFAULT_APPEARANCE);
   const light = appearance.mode === "system" ? systemLight : appearance.mode === "light";
   const terminalTheme = useMemo(() => termTheme(light, appearance.theme), [light, appearance.theme]);
@@ -585,6 +591,7 @@ function Session({ name, openHome, systemLight, onRetry, onPaired }: SessionProp
         conn.current?.sendBinary(inputFrame(id, data));
       },
       resync: (id) => conn.current?.send({ t: "subscribe", panes: [{ id }] }),
+      clipboardNotice: (message, tone) => setClipboardNotice({ message, tone }),
     }),
     [],
   );
@@ -1219,6 +1226,7 @@ function Session({ name, openHome, systemLight, onRetry, onPaired }: SessionProp
       live,
       fontSize: Math.round((appearance.terminal_size ?? (phone ? 12 : 13)) * prefs.zoom),
       terminalTheme,
+      clipboard: { smartCtrlC: prefs.smartCtrlC, copyOnSelect: prefs.copyOnSelect },
       subscribe: (id) => conn.current?.send({ t: "subscribe", panes: [{ id }] }),
       unsubscribe: (id) => conn.current?.send({ t: "unsubscribe", panes: [id] }),
       agents,
@@ -1235,7 +1243,7 @@ function Session({ name, openHome, systemLight, onRetry, onPaired }: SessionProp
         },
       },
     }),
-    [terms, events, live, phone, prefs.zoom, agents, inboxActions, appearance.terminal_size, terminalTheme],
+    [terms, events, live, phone, prefs.zoom, prefs.smartCtrlC, prefs.copyOnSelect, agents, inboxActions, appearance.terminal_size, terminalTheme],
   );
 
   function focusPane(pane: PaneId) {
@@ -2466,6 +2474,7 @@ function Session({ name, openHome, systemLight, onRetry, onPaired }: SessionProp
   };
   const search = <SearchView projects={projects} live={live} request={request} onJump={jump} titleOf={hitTitle} />;
 
+  const clipboardToast = <Toast tone={clipboardNotice?.tone}>{clipboardNotice?.message}</Toast>;
   const banners = (
     <>
       {status.kind !== "live" && (
@@ -2584,7 +2593,7 @@ function Session({ name, openHome, systemLight, onRetry, onPaired }: SessionProp
           onPalette={() => setDialog("palette")}
           onSettings={() => setDialog("settings")}
           banners={banners}
-          dialogs={<>{dialogs}{contextOverlay}</>}
+          dialogs={<>{dialogs}{contextOverlay}{clipboardToast}</>}
         />
         </DictationOffer.Provider>
       </DictationEnv.Provider>
@@ -2800,6 +2809,7 @@ function Session({ name, openHome, systemLight, onRetry, onPaired }: SessionProp
         </footer>
         {dialogs}
         {contextOverlay}
+        {clipboardToast}
       </div>
       </DictationOffer.Provider>
     </DictationEnv.Provider>

@@ -1,20 +1,21 @@
-// Per-browser view settings: UI zoom and row density. Kept in localStorage,
+// Per-browser interface and terminal settings. Kept in localStorage,
 // which can be missing or throw (private windows, blocked storage); the
 // defaults apply then.
 
 import { useCallback, useEffect, useState } from "react";
 import { type KeyOverrides, readOverrides } from "./keymap";
+import type { TerminalClipboardPrefs } from "./terminal-clipboard";
 
 export type Density = "comfortable" | "compact";
 
-export interface Prefs {
+export interface Prefs extends TerminalClipboardPrefs {
   zoom: number;
   density: Density;
 }
 
 const KEY = "perch.prefs";
 const SHORTCUTS_KEY = "perch.shortcuts";
-const defaults: Prefs = { zoom: 1, density: "comfortable" };
+const defaults: Prefs = { zoom: 1, density: "comfortable", smartCtrlC: true, copyOnSelect: false };
 
 export const ZOOM_MIN = 0.7;
 export const ZOOM_MAX = 1.6;
@@ -31,6 +32,8 @@ function load(): Prefs {
     return {
       zoom: clampZoom(Number(raw?.zoom ?? 1)),
       density: raw?.density === "compact" ? "compact" : "comfortable",
+      smartCtrlC: raw?.smartCtrlC !== false,
+      copyOnSelect: raw?.copyOnSelect === true,
     };
   } catch {
     return defaults;
@@ -59,6 +62,8 @@ export interface PrefsApi extends Prefs {
   zoomBy(steps: number): void;
   zoomReset(): void;
   setDensity(density: Density): void;
+  setSmartCtrlC(smartCtrlC: boolean): void;
+  setCopyOnSelect(copyOnSelect: boolean): void;
 }
 
 /** The app scales itself (rem sizes and the terminal font), so the browser's
@@ -97,5 +102,7 @@ export function usePrefs(): PrefsApi {
   );
   const zoomReset = useCallback(() => setPrefs((p) => ({ ...p, zoom: 1 })), []);
   const setDensity = useCallback((density: Density) => setPrefs((p) => ({ ...p, density })), []);
-  return { ...prefs, zoomBy, zoomReset, setDensity, shortcuts, setShortcuts };
+  const setSmartCtrlC = useCallback((smartCtrlC: boolean) => setPrefs((p) => ({ ...p, smartCtrlC })), []);
+  const setCopyOnSelect = useCallback((copyOnSelect: boolean) => setPrefs((p) => ({ ...p, copyOnSelect })), []);
+  return { ...prefs, zoomBy, zoomReset, setDensity, setSmartCtrlC, setCopyOnSelect, shortcuts, setShortcuts };
 }

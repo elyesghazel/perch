@@ -30,7 +30,7 @@ import { SmallModelSettings } from "./small-model";
 import { desktopTray } from "./tray";
 import { TraySection } from "./tray-settings";
 import {
-  Button, Dialog, EmptyState, IconButton, Input, Kbd, Pressable, SavedContext, Segmented, SettingRow, SettingsGroup, Toast,
+  Button, Dialog, EmptyState, IconButton, Input, Kbd, Pressable, SavedContext, Segmented, SettingRow, SettingsGroup, SwitchRow, Toast,
 } from "./ui";
 
 interface SettingsProps {
@@ -237,6 +237,8 @@ export function Settings({
     return {
       ...prefs,
       setDensity: then(prefs.setDensity),
+      setSmartCtrlC: then(prefs.setSmartCtrlC),
+      setCopyOnSelect: then(prefs.setCopyOnSelect),
       zoomBy: then(prefs.zoomBy),
       zoomReset: then(prefs.zoomReset),
       setShortcuts: then(prefs.setShortcuts),
@@ -362,6 +364,12 @@ export function Settings({
               </section>
               <section data-sec="general" data-title="General">
                 {head("general")}
+                <SettingsGroup title="Terminal clipboard" note="Applies to this client.">
+                  <SwitchRow label="Smart Ctrl+C" help="Copy selected text and clear the selection. With no selection, Ctrl+C interrupts."
+                    checked={local.smartCtrlC} onChange={local.setSmartCtrlC} />
+                  <SwitchRow label="Copy on select" help="Copy text as soon as you finish selecting it."
+                    checked={local.copyOnSelect} onChange={local.setCopyOnSelect} />
+                </SettingsGroup>
                 <DaemonGroups request={ask} live={live} groups={GENERAL_GROUPS} />
               </section>
               <section data-sec="providers" data-title="Providers">
