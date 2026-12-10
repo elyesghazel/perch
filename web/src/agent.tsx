@@ -49,6 +49,7 @@ import { offersContinue, pastContinueAt } from "./continuation";
 import { canPutAside } from "./threads";
 import type { PanePorts } from "./ports";
 import { visible } from "./visible";
+import { changedPaths, codexChanges, inputSummary, mainKey, mainText, quickAllow, showsAllInput } from "./request-view";
 import { elapsed, waitingLabel, workingSince } from "./working";
 import { ActivityRow, Badge, Button, Checkbox, IconButton, Pressable, RadioCard, Select, StatusTag } from "./ui";
 import { type Approval, PLAN_TOOL, decisionBadge, foldApprovals, otherFields, planOutcome, planParts } from "./approvals";
@@ -294,28 +295,9 @@ function useLog(logs: AgentLogs, pane: PaneId): Log | undefined {
 }
 
 const str = (v: unknown): string => (typeof v === "string" ? v : "");
+export { inputSummary, quickAllow, showsAllInput };
 
 export { visible };
-
-type Change = { path: string; kind: string; diff: string; movedTo: string };
-
-/** The changes of a Codex file change (`apply_patch`), or null for anything else. */
-function codexChanges(tool: string, input: unknown): Change[] | null {
-  if (tool !== "apply_patch" || !input || typeof input !== "object") return null;
-  const changes = (input as Record<string, unknown>).changes;
-  if (!Array.isArray(changes)) return null;
-  return changes.map((c) => {
-    const o = (c && typeof c === "object" ? c : {}) as Record<string, unknown>;
-    const k = (o.kind && typeof o.kind === "object" ? o.kind : {}) as Record<string, unknown>;
-    const kind = (str(k.type) || str(o.kind)) + (str(k.move_path) ? ` (move to ${str(k.move_path)})` : "");
-    return { path: str(o.path), kind, diff: str(o.diff), movedTo: str(k.move_path) };
-  });
-}
-
-/** The files a Codex file change touches, or null for other inputs. */
-function changedPaths(tool: string, input: unknown): string[] | null {
-  return codexChanges(tool, input)?.map((c) => c.path).filter(Boolean) ?? null;
-}
 
 /** Whether a tool call created its files: those are shown as output cards,
  * files it only read or edited as small links. */
@@ -334,69 +316,6 @@ function touchedFiles(tool: string, input: unknown, folder: string | null): stri
     ? changes.filter((c) => !c.kind.startsWith("delete")).map((c) => c.movedTo || c.path)
     : [str(o.file_path) || str(o.notebook_path)];
   return [...new Set(paths.flatMap((p) => (p ? (inFolder(p, folder) ?? []) : [])))];
-}
-
-const SUMMARY_KEYS = ["command", "file_path", "path", "pattern", "url", "description"];
-
-/** The field a summary shows, when the input has one. */
-function mainKey(input: unknown): string | null {
-  if (input && typeof input === "object") {
-    const o = input as Record<string, unknown>;
-    for (const key of SUMMARY_KEYS) {
-      if (typeof o[key] === "string") return key;
-    }
-  }
-  return null;
-}
-
-function mainText(input: unknown): string | null {
-  const key = mainKey(input);
-  return key === null ? null : ((input as Record<string, unknown>)[key] as string);
-}
-
-/** Whether `inputSummary` shows all of the input (the daemon's
- * `summary_whole`): besides the summarized field only a `description`, and a
- * Codex command's `cwd`, may be left out. */
-function summaryShowsAll(tool: string, input: unknown): boolean {
-  // Its summary is the first question only, and another agent may use the name.
-  if (tool === "AskUserQuestion" || codexChanges(tool, input) !== null) return false;
-  const key = mainKey(input);
-  if (key === null) return (JSON.stringify(input) ?? "").length <= 200;
-  const o = input as Record<string, unknown>;
-  const text = o[key] as string;
-  return (
-    text.length <= 200 &&
-    !/[\r\n]/.test(text) &&
-    Object.entries(o).every(([k, v]) => k === key || v === null || k === "description" || (tool === "shell" && k === "cwd"))
-  );
-}
-
-/** A one-line summary of a tool input, like the terminal view's. Lines it
- * leaves out are counted, never hidden. */
-export function inputSummary(input: unknown, tool = ""): string {
-  const changes = changedPaths(tool, input);
-  if (changes !== null) {
-    const first = changes[0] ?? "(no files)";
-    const more = changes.length - 1;
-    return visible(more > 0 ? `edit ${first} (+${more} more file${more === 1 ? "" : "s"})` : `edit ${first}`);
-  }
-  // Claude's questions: the first one, not their JSON.
-  const asked = tool === "AskUserQuestion" ? (input as { questions?: unknown } | null)?.questions : null;
-  if (Array.isArray(asked) && typeof asked[0]?.question === "string") {
-    const chars = Array.from(asked[0].question as string);
-    const first = chars.length > 200 ? chars.slice(0, 200).join("") + "..." : chars.join("");
-    const more = asked.length - 1;
-    return visible(more > 0 ? `${first} (+${more} more question${more === 1 ? "" : "s"})` : first);
-  }
-  const main = mainText(input);
-  if (main !== null) {
-    const lines = main.split(/\r\n|\r|\n/);
-    const first = lines[0].length > 200 ? lines[0].slice(0, 200) + "..." : lines[0];
-    const more = lines.length - 1;
-    return visible(more > 0 ? `${first} (+${more} more line${more === 1 ? "" : "s"})` : first);
-  }
-  const text = JSON.stringify(input) ?? "";
-  return visible(text.length > 200 ? text.slice(0, 200) + "..." : text);
 }
 
 export function prettyJson(value: unknown): string {
@@ -583,6 +502,11 @@ function toItems(events: AgentEvent[]): Item[] {
   return foldApprovals(items);
 }
 
+/** The `permission` event whose input a request item's card draws. */
+function shownEvent(item: Item): AgentEvent | undefined {
+  return item.type === "permission" ? item.event : item.type === "tool" ? item.approval?.event : undefined;
+}
+
 /** The id of the request an item shows: its own, or its tool's. */
 function requestOf(item: Item): number | undefined {
   return item.type === "permission" ? item.id : item.type === "tool" ? item.approval?.id : undefined;
@@ -621,7 +545,7 @@ function failure(result: ReplyResult): string | null {
 
 export interface PermissionActions {
   /** Renders the answer buttons for an open request; absent when the client can't answer. */
-  render?(pane: PaneMeta, event: number): React.ReactNode;
+  render?(pane: PaneMeta, event: number, shown?: AgentEvent): React.ReactNode;
 }
 
 export function ChatView({
@@ -1053,7 +977,7 @@ export function ChatView({
         open={isOpen(item)}
         answer={
           isOpen(item)
-            ? permissions?.render?.(meta, requestOf(item)!)
+            ? permissions?.render?.(meta, requestOf(item)!, shownEvent(item))
             : item.type === "limit" && agent.limit?.event === item.id
               ? [
                   ...((item.event.offer as unknown[] | undefined) ?? [])
@@ -2015,12 +1939,6 @@ function trustNote(provider: string): { long: string; short: string } {
 function planAlways(s: unknown): string {
   const o = (s && typeof s === "object" ? s : {}) as Record<string, unknown>;
   return o.type === "setMode" && o.mode === "acceptEdits" ? "Approve, accept edits" : "Approve and remember";
-}
-
-/** Whether a view that shows only a summary of the input may offer Allow:
- * only when that summary is all of it. */
-export function quickAllow(pending: PendingPermission): boolean {
-  return pending.needs_review !== true && pending.truncated !== true && summaryShowsAll(pending.tool_name, pending.input);
 }
 
 /** Allow once / Always allow (with the rule to remember) / Deny (with an

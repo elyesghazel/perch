@@ -13,7 +13,7 @@ import { useHelperFold } from "./use-helper-fold";
 import { ThreadTitles, useTitleOf } from "./thread-titles";
 import { searchHitTitle } from "./thread-title";
 import { type CSSProperties, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
-import { type AgentHost, AgentLogs, PermissionAnswer, QuestionAnswer, visible } from "./agent";
+import { type AgentHost, AgentLogs, PermissionAnswer, QuestionAnswer, showsAllInput, visible } from "./agent";
 import { Connection, type Status } from "./connection";
 import { ComposerDrafts } from "./composer-drafts";
 import { type ContinueDraft, continueDraft } from "./continuation";
@@ -65,6 +65,7 @@ import {
   type ScheduleMeta,
   type ScheduleSpec,
   type SearchHit,
+  type AgentEvent,
   type WorkspaceMeta,
   type WatcherMeta,
   type WorktreeInfo,
@@ -1231,14 +1232,14 @@ function Session({ name, openHome, systemLight, onRetry, onPaired }: SessionProp
       unsubscribe: (id) => conn.current?.send({ t: "unsubscribe", panes: [id] }),
       agents,
       permissions: {
-        render: (meta: PaneMeta, event: number) => {
+        render: (meta: PaneMeta, event: number, shown?: AgentEvent) => {
           const pending = meta.agent?.pending.find((p) => p.event === event);
           if (meta.agent && pending?.questions?.length) {
             return <QuestionAnswer key={pending.event} pending={pending} live={live} answer={inboxActions.answerQuestion(meta.id, meta.agent.id)} />;
           }
           return pending ? (
             // The chat card shows the whole input from the event.
-            <PermissionAnswer pending={pending} live={live} answer={inboxActions.answer(meta.id)} fullView />
+            <PermissionAnswer pending={pending} live={live} answer={inboxActions.answer(meta.id)} fullView={showsAllInput(shown)} />
           ) : null;
         },
       },
