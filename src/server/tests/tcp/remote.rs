@@ -110,40 +110,17 @@ fn proxy(serve: &Value, port: u16) -> Option<&str> {
     serve["Web"][format!("box.example.ts.net:{port}")]["Handlers"]["/"]["Proxy"].as_str()
 }
 
-/// Stop `daemon` the way `perch kill-server` does.
-fn stop(daemon: &mut TestDaemon) {
-    let thread = daemon.thread.take().unwrap();
-    ipc::request_at(&daemon.socket, &Request::KillServer).unwrap();
-    thread.join().unwrap().unwrap();
-}
-
 /// Start `perch serve` again in a stopped daemon's dir with its config.toml.
-fn start_again(daemon: TestDaemon) -> TestDaemon {
-    let socket = daemon.socket.clone();
-    // Keep the dir: the next daemon owns it now.
-    std::mem::forget(daemon);
-    let cfg = Config::load_from(&socket.with_file_name("config.toml"))
+fn start_again(mut daemon: TestDaemon) -> TestDaemon {
+    let cfg = Config::load_from(&daemon.socket.with_file_name("config.toml"))
         .unwrap()
         .0;
-    let path = socket.clone();
-    let daemon = TestDaemon {
-        socket,
-        thread: Some(thread::spawn(move || {
-            let devices = Some(path.with_file_name("devices.toml"));
-            let config = path.with_file_name("config.toml");
-            serve_at(cfg, "test".into(), path, devices, None, None, config)
-        })),
-    };
-    let deadline = Instant::now() + TIMEOUT;
-    while UnixStream::connect(&daemon.socket).is_err() {
-        assert!(Instant::now() < deadline, "daemon did not start again");
-        thread::sleep(Duration::from_millis(10));
-    }
+    daemon.spawn(cfg, true, (None, None));
     daemon
 }
 
 fn listening(addr: &str) -> bool {
-    TcpStream::connect(addr).is_ok()
+    try_tcp(addr).is_ok()
 }
 
 /// A WebSocket with a device token and extra request headers.
@@ -163,8 +140,7 @@ fn attach_with(
             value.parse().unwrap(),
         );
     }
-    let stream = TcpStream::connect(authority).unwrap();
-    stream.set_read_timeout(Some(TIMEOUT)).unwrap();
+    let stream = connect_tcp(authority);
     let (mut socket, _) = tungstenite::client(request, Stream::from(stream)).unwrap();
     socket
         .send(
@@ -498,14 +474,19 @@ fn remote_and_view_clients_may_not_change_it_or_pair() {
 const PANE_CLIENT: &str = r#"import base64, json, os, socket, struct, sys
 addr, token, out = sys.argv[1], sys.argv[2], sys.argv[3]
 host, port = addr.rsplit(":", 1)
-s = socket.create_connection((host, int(port)))
+s = socket.create_connection((host, int(port)), timeout=5)
 key = base64.b64encode(os.urandom(16)).decode()
 s.sendall(("GET / HTTP/1.1\r\nHost: %s\r\nUpgrade: websocket\r\nConnection: Upgrade\r\n"
            "Sec-WebSocket-Key: %s\r\nSec-WebSocket-Version: 13\r\n"
            "Authorization: Bearer %s\r\n\r\n" % (addr, key, token)).encode())
+def read():
+    chunk = s.recv(65536)
+    if not chunk:
+        raise EOFError("daemon closed the WebSocket")
+    return chunk
 buf = b""
 while b"\r\n\r\n" not in buf:
-    buf += s.recv(4096)
+    buf += read()
 buf = buf.split(b"\r\n\r\n", 1)[1]
 def send(obj):
     data = json.dumps(obj).encode()
@@ -516,7 +497,7 @@ def send(obj):
 def need(count):
     global buf
     while len(buf) < count:
-        buf += s.recv(65536)
+        buf += read()
 def recv():
     global buf
     while True:
@@ -561,6 +542,7 @@ fn panes_may_not_change_it_or_pair_over_the_socket_or_tcp() {
     std::fs::write(
         &legacy,
         r#"import socket, sys
+socket.setdefaulttimeout(5)
 with open(sys.argv[2], "w") as out:
     for line in ['{"op":"remote_set","enabled":false}', '{"op":"remote_status"}',
                  '{"op":"desktop_login","listen":"127.0.0.1:1"}']:
@@ -688,7 +670,7 @@ fn serve_is_off_while_the_daemon_is_down_and_back_after_a_restart() {
     assert_eq!(proxy(&serve_json(&daemon), 443), Some(target.as_str()));
 
     let mut daemon = daemon;
-    stop(&mut daemon);
+    daemon.stop().unwrap();
     // Between the stop and the next start nothing points at the port.
     assert_eq!(proxy(&serve_json(&daemon), 443), None);
     assert!(log(&daemon).contains(&"serve --https=443 off".to_owned()));

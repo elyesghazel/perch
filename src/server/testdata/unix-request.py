@@ -1,5 +1,6 @@
 import base64, json, os, socket, struct, sys
 s = socket.socket(socket.AF_UNIX)
+s.settimeout(5)
 s.connect(sys.argv[1])
 s.sendall(b"GET / HTTP/1.1\r\nHost: perch\r\nUpgrade: websocket\r\nConnection: Upgrade\r\n"
           b"Sec-WebSocket-Key: " + base64.b64encode(os.urandom(16)) + b"\r\nSec-WebSocket-Version: 13\r\n\r\n")

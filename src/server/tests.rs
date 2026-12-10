@@ -4,7 +4,6 @@ use std::os::unix::fs::PermissionsExt;
 use std::os::unix::net::UnixStream;
 use std::path::Path;
 use std::thread::{self, JoinHandle};
-use std::time::{SystemTime, UNIX_EPOCH};
 
 use tungstenite::{Message, WebSocket};
 
@@ -18,10 +17,33 @@ use crate::transport;
 use crate::view::PaneView;
 
 const TIMEOUT: Duration = Duration::from_secs(5);
+// The daemon can wait up to ten seconds for connection workers at shutdown.
+const STOP_TIMEOUT: Duration = Duration::from_secs(15);
+
+/// The flood tests hold hundreds of sockets each, and every test shares one
+/// process. With a soft limit of 1024 and many test threads the process runs
+/// out of descriptors and unrelated tests fail to connect or accept.
+fn raise_fd_limit() {
+    static ONCE: std::sync::Once = std::sync::Once::new();
+    ONCE.call_once(|| {
+        let mut limit = libc::rlimit {
+            rlim_cur: 0,
+            rlim_max: 0,
+        };
+        // SAFETY: plain syscalls on a local struct.
+        unsafe {
+            if libc::getrlimit(libc::RLIMIT_NOFILE, &mut limit) == 0 {
+                limit.rlim_cur = limit.rlim_max.min(1 << 20);
+                libc::setrlimit(libc::RLIMIT_NOFILE, &limit);
+            }
+        }
+    });
+}
 
 struct TestDaemon {
     socket: PathBuf,
     thread: Option<JoinHandle<Result<()>>>,
+    dir: tempfile::TempDir,
 }
 
 impl TestDaemon {
@@ -71,40 +93,64 @@ impl TestDaemon {
         tcp: bool,
         store: impl FnOnce(&Path) -> (Option<store::Store>, Option<String>),
     ) -> Self {
-        let stamp = SystemTime::now()
-            .duration_since(UNIX_EPOCH)
-            .unwrap()
-            .as_nanos();
-        let dir = PathBuf::from(format!("/tmp/perch-test-{}-{stamp}", std::process::id()));
-        let socket = dir.join("test.sock");
-        let path = socket.clone();
-        let mut cfg = configure(&dir);
+        raise_fd_limit();
+        let dir = tempfile::Builder::new()
+            .prefix("perch-test-")
+            .tempdir_in("/tmp")
+            .unwrap();
+        let mut cfg = configure(dir.path());
         // No test daemon asks a model for thread titles.
         cfg.agents.auto_title = false;
-        let (store, warning) = store(&dir);
-        let daemon = Self {
-            socket,
-            thread: Some(thread::spawn(move || {
-                let devices = tcp.then(|| path.with_file_name("devices.toml"));
-                let config = path.with_file_name("config.toml");
-                serve_at(cfg, "test".into(), path, devices, store, warning, config)
-            })),
+        let store = store(dir.path());
+        let mut daemon = Self {
+            socket: dir.path().join("test.sock"),
+            thread: None,
+            dir,
         };
-        let deadline = Instant::now() + TIMEOUT;
-        while UnixStream::connect(&daemon.socket).is_err() {
-            assert!(Instant::now() < deadline, "test daemon did not start");
-            thread::sleep(Duration::from_millis(10));
-        }
+        daemon.spawn(cfg, tcp, store);
         daemon
     }
 
-    fn legacy(&self, line: &str) -> Value {
-        let mut stream = UnixStream::connect(&self.socket).unwrap();
-        stream.set_read_timeout(Some(TIMEOUT)).unwrap();
-        writeln!(stream, "{line}").unwrap();
+    fn spawn(&mut self, cfg: Config, tcp: bool, store: (Option<store::Store>, Option<String>)) {
+        let path = self.socket.clone();
+        let state_dir = self.dir.path().to_owned();
+        self.thread = Some(thread::spawn(move || {
+            let devices = tcp.then(|| path.with_file_name("devices.toml"));
+            let config = path.with_file_name("config.toml");
+            serve_at(
+                cfg,
+                "test".into(),
+                path,
+                devices,
+                store,
+                config,
+                Ok(state_dir),
+            )
+        }));
+        let deadline = Instant::now() + TIMEOUT;
+        while UnixStream::connect(&self.socket).is_err() {
+            if self.thread.as_ref().unwrap().is_finished() {
+                self.finish(deadline).expect("test daemon failed to start");
+                panic!("test daemon exited during startup");
+            }
+            assert!(Instant::now() < deadline, "test daemon did not start");
+            thread::sleep(Duration::from_millis(10));
+        }
+    }
+
+    fn legacy_with_timeout(&self, line: &str, timeout: Duration) -> Result<Value> {
+        let mut stream = ipc::connect_verified(&self.socket)?;
+        stream.set_read_timeout(Some(timeout))?;
+        stream.set_write_timeout(Some(timeout))?;
+        writeln!(stream, "{line}")?;
         let mut reply = String::new();
-        BufReader::new(stream).read_line(&mut reply).unwrap();
-        serde_json::from_str(&reply).unwrap()
+        BufReader::new(stream).read_line(&mut reply)?;
+        serde_json::from_str(&reply).with_context(|| format!("bad test daemon reply: {reply:?}"))
+    }
+
+    fn legacy(&self, line: &str) -> Value {
+        self.legacy_with_timeout(line, TIMEOUT)
+            .unwrap_or_else(|error| panic!("test daemon request {line} failed: {error:#}"))
     }
 
     fn connect(&self) -> WebSocket<transport::Stream> {
@@ -137,13 +183,36 @@ impl TestDaemon {
     }
 
     fn wait(&mut self) {
-        let deadline = Instant::now() + TIMEOUT;
-        while !self.thread.as_ref().unwrap().is_finished() {
-            assert!(Instant::now() < deadline, "test daemon did not stop");
+        self.finish(Instant::now() + STOP_TIMEOUT).unwrap();
+    }
+
+    fn finish(&mut self, deadline: Instant) -> Result<()> {
+        let thread = self.thread.take().unwrap();
+        while !thread.is_finished() {
+            // Dropping the handle after a timeout detaches the stuck thread.
+            anyhow::ensure!(Instant::now() < deadline, "test daemon did not stop");
             thread::sleep(Duration::from_millis(10));
         }
-        self.thread.take().unwrap().join().unwrap().unwrap();
-        assert!(!self.socket.exists());
+        thread
+            .join()
+            .map_err(|_| anyhow::anyhow!("test daemon panicked"))??;
+        anyhow::ensure!(!self.socket.exists(), "test daemon left its socket");
+        Ok(())
+    }
+
+    fn stop(&mut self) -> Result<()> {
+        let deadline = Instant::now() + STOP_TIMEOUT;
+        let reply = if self.socket.exists() && !self.thread.as_ref().unwrap().is_finished() {
+            self.legacy_with_timeout(r#"{"op":"kill_server"}"#, STOP_TIMEOUT)
+                .and_then(|reply| {
+                    anyhow::ensure!(reply["ok"] == true, "{reply}");
+                    Ok(())
+                })
+        } else {
+            Ok(())
+        };
+        self.finish(deadline)?;
+        reply.context("test daemon did not acknowledge shutdown")
     }
 }
 
@@ -157,8 +226,13 @@ fn subscribe(socket: &mut WebSocket<impl Read + Write>, pane: PaneId, resume: Op
 }
 
 fn receive(socket: &mut WebSocket<impl Read + Write>) -> ServerMsg {
+    let deadline = Instant::now() + TIMEOUT;
     loop {
-        let frame = socket.read().unwrap();
+        assert!(
+            Instant::now() < deadline,
+            "no application frame from the test daemon"
+        );
+        let frame = socket.read().expect("reading a test daemon frame");
         if matches!(frame, Message::Binary(_) | Message::Text(_)) {
             return transport::decode_server(frame).unwrap();
         }
@@ -191,12 +265,53 @@ fn receive_snapshot(socket: &mut WebSocket<impl Read + Write>, pane: PaneId) -> 
 
 impl Drop for TestDaemon {
     fn drop(&mut self) {
-        if let Some(thread) = self.thread.take() {
-            let _ = ipc::request_at(&self.socket, &Request::KillServer);
-            let _ = thread.join();
+        if self.thread.is_some()
+            && let Err(error) = self.stop()
+            && !thread::panicking()
+        {
+            panic!("test daemon cleanup failed: {error:#}");
         }
-        let _ = std::fs::remove_dir_all(self.socket.parent().unwrap());
     }
+}
+
+#[test]
+fn test_daemons_keep_their_state_in_their_own_dirs() {
+    let first = TestDaemon::start_tcp();
+    let set_theme = r#"{"op":"appearance_set","edit":{"field":"theme","value":"high_contrast"}}"#;
+    let reply = first.legacy(set_theme);
+    assert_eq!(reply["ok"], true, "{reply}");
+    let prefs = first.dir.path().join("appearance-test.json");
+    assert!(prefs.is_file());
+
+    let second = TestDaemon::start_tcp();
+    let reply = second.legacy(r#"{"op":"appearance_set","edit":{"field":"mode","value":"dark"}}"#);
+    assert_eq!(reply["ok"], true, "{reply}");
+    let saved: Value = serde_json::from_slice(
+        &std::fs::read(second.dir.path().join("appearance-test.json")).unwrap(),
+    )
+    .unwrap();
+    assert_eq!(saved["theme"], "perch", "{saved}");
+}
+
+#[test]
+fn test_daemon_shutdown_does_not_join_a_stuck_thread() {
+    let dir = tempfile::Builder::new()
+        .prefix("perch-test-")
+        .tempdir_in("/tmp")
+        .unwrap();
+    let (release, blocked) = mpsc::channel();
+    let mut daemon = TestDaemon {
+        socket: dir.path().join("test.sock"),
+        thread: Some(thread::spawn(move || {
+            blocked.recv_timeout(TIMEOUT)?;
+            Ok(())
+        })),
+        dir,
+    };
+    let error = daemon.finish(Instant::now()).unwrap_err();
+    assert_eq!(error.to_string(), "test daemon did not stop");
+    assert!(daemon.thread.is_none());
+    release.send(()).unwrap();
 }
 
 fn notification_daemon(sound: bool) -> TestDaemon {
@@ -302,9 +417,9 @@ fn websocket_hello_output_and_legacy_requests_share_socket() {
             "test".into(),
             daemon.socket.clone(),
             None,
-            None,
-            None,
+            (None, None),
             daemon.socket.with_file_name("config.toml"),
+            Ok(dir.to_owned()),
         )
         .is_err()
     );
@@ -798,8 +913,11 @@ fn tui_reconnects_and_resumes_the_existing_parser() {
     };
     assert_eq!(checkpoint.offset, 5);
     initial_socket.shutdown(Shutdown::Both).unwrap();
+    let deadline = Instant::now() + TIMEOUT;
     loop {
-        let event = events.recv_timeout(TIMEOUT).unwrap();
+        let event = events
+            .recv_timeout(deadline.saturating_duration_since(Instant::now()))
+            .expect("TUI did not start reconnecting");
         let reconnecting = matches!(&event, AppEvent::ServerReconnecting);
         app.handle(event);
         if reconnecting {
@@ -1126,17 +1244,32 @@ mod tcp {
         (code, authority)
     }
 
+    fn try_tcp(authority: &str) -> std::io::Result<TcpStream> {
+        let address = authority.parse().expect("a numeric test listener address");
+        let stream = TcpStream::connect_timeout(&address, TIMEOUT)?;
+        stream.set_read_timeout(Some(TIMEOUT))?;
+        stream.set_write_timeout(Some(TIMEOUT))?;
+        Ok(stream)
+    }
+
+    fn connect_tcp(authority: &str) -> TcpStream {
+        try_tcp(authority)
+            .unwrap_or_else(|error| panic!("connecting to test listener {authority}: {error}"))
+    }
+
     /// Raw HTTP exchange; returns the status and the response read so far.
     fn http(authority: &str, request: &str) -> (u16, String) {
-        let mut stream = TcpStream::connect(authority).unwrap();
-        stream.set_read_timeout(Some(TIMEOUT)).unwrap();
+        let mut stream = connect_tcp(authority);
         stream.write_all(request.as_bytes()).unwrap();
         let mut response = Vec::new();
         let mut buf = [0u8; 4096];
         loop {
             match stream.read(&mut buf) {
-                Ok(0) | Err(_) => break,
+                Ok(0) => break,
                 Ok(n) => response.extend_from_slice(&buf[..n]),
+                // An early HTTP rejection may close with an unread request body.
+                Err(error) if error.kind() == std::io::ErrorKind::ConnectionReset => break,
+                Err(error) => panic!("reading HTTP reply from {authority}: {error}"),
             }
             // A 101 keeps the socket open: stop at the end of the head.
             let text = String::from_utf8_lossy(&response);
@@ -1211,9 +1344,9 @@ mod tcp {
                 "test".into(),
                 socket.clone(),
                 Some(dir.path().join("devices.toml")),
-                None,
-                None,
+                (None, None),
                 dir.path().join("config.toml"),
+                Ok(dir.path().to_owned()),
             )
             .unwrap_err();
             assert!(error.to_string().contains("loopback"), "{listen}: {error}");
@@ -1479,8 +1612,7 @@ mod tcp {
             request
                 .headers_mut()
                 .insert("origin", format!("http://{authority}").parse().unwrap());
-            let stream = TcpStream::connect(&authority).unwrap();
-            stream.set_read_timeout(Some(TIMEOUT)).unwrap();
+            let stream = connect_tcp(&authority);
             let (mut socket, _) = tungstenite::client(request, stream).unwrap();
             socket
                 .send(
@@ -2096,6 +2228,7 @@ with open(sys.argv[2], "w") as out:
         std::fs::write(
             &script,
             r#"import json, socket, sys
+socket.setdefaulttimeout(5)
 with open(sys.argv[2], "w") as out:
     for request in [{"op": "send", "pane": int(sys.argv[3]), "text": "from a pane"}]:
         s = socket.socket(socket.AF_UNIX)
@@ -2354,7 +2487,7 @@ with open(sys.argv[2], "w") as out:
                     if !accept_up.load(Ordering::SeqCst) {
                         continue; // dropped: the client sees the link fail
                     }
-                    let Ok(outbound) = TcpStream::connect(&target) else {
+                    let Ok(outbound) = try_tcp(&target) else {
                         continue;
                     };
                     let mut open = accept_open.lock().unwrap();
@@ -2502,8 +2635,7 @@ with open(sys.argv[2], "w") as out:
                 .headers_mut()
                 .insert("cookie", cookie.parse().unwrap());
         }
-        let stream = TcpStream::connect(authority).unwrap();
-        stream.set_read_timeout(Some(TIMEOUT)).unwrap();
+        let stream = connect_tcp(authority);
         tungstenite::client(request, Stream::from(stream))
             .unwrap()
             .0
@@ -2521,8 +2653,7 @@ with open(sys.argv[2], "w") as out:
              Sec-WebSocket-Version: 13\r\n\r\n"
         );
         let (first, rest) = head.as_bytes().split_at(24);
-        let mut stream = TcpStream::connect(&authority).unwrap();
-        stream.set_read_timeout(Some(TIMEOUT)).unwrap();
+        let mut stream = connect_tcp(&authority);
         stream.write_all(first).unwrap();
         thread::sleep(Duration::from_millis(150));
         stream.write_all(rest).unwrap();
@@ -2656,7 +2787,7 @@ with open(sys.argv[2], "w") as out:
         let drips = ["GET / HTTP/1.1\r\n", "POST /pair HTTP/1.1\r\n", "G"].map(|prefix| {
             let authority = authority.clone();
             thread::spawn(move || {
-                let mut stream = TcpStream::connect(&authority).unwrap();
+                let mut stream = connect_tcp(&authority);
                 let start = Instant::now();
                 stream.write_all(prefix.as_bytes()).unwrap();
                 // One byte every 200 ms keeps each read under its 2 s timeout.
@@ -2701,7 +2832,7 @@ with open(sys.argv[2], "w") as out:
         let mut live = attach(&authority, &token);
         let slow: Vec<TcpStream> = (0..MAX_PRE_AUTH + 20)
             .map(|_| {
-                let mut stream = TcpStream::connect(&authority).unwrap();
+                let mut stream = connect_tcp(&authority);
                 stream.write_all(b"GET / HTTP/1.1\r\n").unwrap();
                 stream
             })
@@ -2733,7 +2864,7 @@ with open(sys.argv[2], "w") as out:
         thread::sleep(Duration::from_millis(100));
         let idle: Vec<TcpStream> = (0..MAX_PRE_AUTH * 2)
             .map(|_| {
-                let mut stream = TcpStream::connect(&authority).unwrap();
+                let mut stream = connect_tcp(&authority);
                 stream.write_all(b"GET / HTTP/1.1\r\n").unwrap();
                 stream
             })
@@ -2776,8 +2907,9 @@ with open(sys.argv[2], "w") as out:
                 // About 400 connections per second, each sending nothing.
                 let mut open = std::collections::VecDeque::new();
                 let mut count = 0;
-                while !stop.load(Ordering::Relaxed) {
-                    if let Ok(stream) = TcpStream::connect(&authority) {
+                let deadline = Instant::now() + STOP_TIMEOUT;
+                while !stop.load(Ordering::Relaxed) && Instant::now() < deadline {
+                    if let Ok(stream) = try_tcp(&authority) {
                         open.push_back(stream);
                         count += 1;
                     }

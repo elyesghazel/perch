@@ -174,16 +174,19 @@ pub fn serve(env: String, local: bool, keep: bool) -> Result<()> {
     };
     // Agent panes keep their events here and come back after a restart. A
     // store that can't be opened leaves agents working, in memory only.
-    let (store, warning) =
-        open_store(ipc::private_state_dir().map(|dir| store::Store::path(&dir, &env)));
+    let state_dir = ipc::private_state_dir();
+    let store = open_store(match &state_dir {
+        Ok(dir) => Ok(store::Store::path(dir, &env)),
+        Err(error) => Err(anyhow::anyhow!("{error:#}")),
+    });
     serve_at(
         cfg,
         env,
         socket,
         devices,
         store,
-        warning,
         crate::config::config_path(),
+        state_dir,
     )
 }
 
@@ -219,9 +222,9 @@ fn serve_at(
     env: String,
     socket: PathBuf,
     devices: Option<PathBuf>,
-    store: Option<store::Store>,
-    warning: Option<String>,
+    (store, warning): (Option<store::Store>, Option<String>),
     config: PathBuf,
+    state_dir: Result<PathBuf>,
 ) -> Result<()> {
     let tcp = match (&cfg.server.listen, &devices) {
         (Some(listen), Some(_)) => Some(remote::parse_listen_with(
@@ -304,11 +307,7 @@ fn serve_at(
     let files = Arc::new(
         files::Files::new(&cfg.server)
             .with_staging(Arc::clone(&staging))
-            .with_dictation(dictation::Dictation::open(
-                &cfg.dictation,
-                scratch,
-                &crate::config::config_path(),
-            )),
+            .with_dictation(dictation::Dictation::open(&cfg.dictation, scratch, &config)),
     );
     let mut shared = listen::Shared {
         files: Arc::clone(&files),
@@ -379,7 +378,7 @@ fn serve_at(
     server.staging = staging;
     server.config_file = config;
     server.warning = warning;
-    match ipc::private_state_dir() {
+    match state_dir {
         Ok(dir) => {
             server.trust = trust::TrustedFolders::open(trust::TrustedFolders::path(&dir));
             server.usage = usage::UsageBook::open(dir.join(format!("usage-{}.json", server.env)));
