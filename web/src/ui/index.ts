@@ -3,7 +3,8 @@ export { cx } from "./cx.ts";
 export { Badge, Card, Count, EmptyState, Kbd, ListRow, RingAvatar, type RingState, Skeleton, Tag } from "./display.tsx";
 export { Checkbox, Disclosure, Field, FieldRow, FormSection, Input, NumberInput, RadioCard, Segmented, Select, Textarea, Toggle, ToggleField } from "./form.tsx";
 export { ActivityRow, type ActivityRowProps, type ActivityState } from "./activity.tsx";
-export { Dialog, FormDialog, Menu, MenuButton, MenuItem, MenuSeparator, Popover, Tabs, Toast, Tooltip } from "./overlay.tsx";
+export { Dialog, FormDialog, Menu, MenuButton, MenuCheck, MenuItem, MenuLabel, MenuSeparator, Popover, Tabs, Toast, Tooltip } from "./overlay.tsx";
+export { PaneStrip } from "./strip.tsx";
 export { RowStatus, SettingRow, SettingsGroup, SwitchRow } from "./settings.tsx";
 export { SavedContext, useSaved } from "./saved.ts";
 export {

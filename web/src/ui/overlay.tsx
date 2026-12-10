@@ -2,7 +2,7 @@
 // menus, toasts, tooltips and tabs. Menus are the base for context menus (#108).
 
 import { type ComponentPropsWithRef, type FormEvent, type KeyboardEvent, type ReactNode, useEffect, useRef, useState } from "react";
-import { Button, type ButtonVariant, type PressProps, Pressable } from "./button.tsx";
+import { Button, type ButtonVariant, Chip, type PressProps, Pressable } from "./button.tsx";
 import { cx } from "./cx.ts";
 
 /** A modal panel over a scrim; on a phone the same panel is a sheet. With a
@@ -99,7 +99,7 @@ export function Popover({ className, ...rest }: ComponentPropsWithRef<"div">) {
 
 /** Arrow keys, Home and End move through the items of a menu. */
 function moveInMenu(event: KeyboardEvent<HTMLDivElement>) {
-  const items = [...event.currentTarget.querySelectorAll<HTMLElement>('[role="menuitem"]:not(:disabled)')];
+  const items = [...event.currentTarget.querySelectorAll<HTMLElement>('[role^="menuitem"]:not(:disabled)')];
   if (!items.length) return;
   const at = items.indexOf(document.activeElement as HTMLElement);
   const to = { ArrowDown: at + 1, ArrowUp: at < 0 ? -1 : at - 1, Home: 0, End: -1 }[event.key];
@@ -133,14 +133,31 @@ export function MenuItem({ danger, hint, className, children, ...rest }: PressPr
   );
 }
 
+/** A menu item that is on or off, with a check while on. */
+export function MenuCheck({ checked, className, children, ...rest }: PressProps & { checked: boolean }) {
+  return (
+    <Pressable role="menuitemcheckbox" aria-checked={checked} {...rest} className={cx("pop-o", "k-menu-check", className)}>
+      <span className={cx("k-menu-tick", checked && "is-on")} aria-hidden="true" />
+      {children}
+    </Pressable>
+  );
+}
+
+/** A quiet heading over a group of menu items. */
+export function MenuLabel({ children }: { children: ReactNode }) {
+  return <div className="pop-h" role="presentation">{children}</div>;
+}
+
 /** A button that opens a menu under it; a press outside or Esc closes it.
  * `children` gets `close` to call once an item ran. */
-export function MenuButton({ label, content, variant, align = "end", className, disabled, children }: {
+export function MenuButton({ label, content, variant, chip, align = "end", className, disabled, children }: {
   /** Names the button and its menu. */
   label: string;
   /** What the button shows. */
   content: ReactNode;
   variant?: ButtonVariant;
+  /** A small chip opens it instead of a button: a pane header's summary. */
+  chip?: boolean;
   /** Which edge of the button the menu lines up with. */
   align?: "start" | "end";
   className?: string;
@@ -166,9 +183,15 @@ export function MenuButton({ label, content, variant, align = "end", className, 
   }, [open]);
   return (
     <span className={cx("k-menubtn", className)} ref={box}>
-      <Button variant={variant} aria-haspopup="menu" aria-expanded={open} aria-label={label} disabled={disabled} onClick={() => setOpen(!open)}>
-        {content}
-      </Button>
+      {chip ? (
+        <Chip size="small" aria-haspopup="menu" aria-expanded={open} aria-label={label} title={label} disabled={disabled} onClick={() => setOpen(!open)}>
+          {content}
+        </Chip>
+      ) : (
+        <Button variant={variant} aria-haspopup="menu" aria-expanded={open} aria-label={label} disabled={disabled} onClick={() => setOpen(!open)}>
+          {content}
+        </Button>
+      )}
       {open && (
         <Menu label={label} className={cx("k-menubtn-pop", align === "start" && "is-start")}>
           {children(() => setOpen(false))}
