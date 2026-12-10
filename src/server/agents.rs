@@ -18,7 +18,8 @@ impl Server {
     pub fn request(&mut self, req: Request) -> Value {
         let (from, token) = match &req {
             Request::Spawn(s) => (s.from, s.token.as_ref()),
-            Request::DelegateUpdates { from, token, .. } => (Some(*from), Some(token)),
+            Request::DelegateUpdates { from, token, .. }
+            | Request::WatchAgents { from, token, .. } => (Some(*from), Some(token)),
             Request::ListAgents { from, token }
             | Request::ListDelegateProviders { from, token }
             | Request::Read { from, token, .. }
@@ -207,6 +208,9 @@ impl Server {
             Request::Worktrees => self.worktrees_json(),
             Request::WorktreeInfo { pane } => self.worktree_info(pane),
             Request::DelegateUpdates { from, after, .. } => self.delegate_updates(from, after),
+            Request::WatchAgents {
+                from, panes, any, ..
+            } => self.watch_agents(from, panes, any),
             Request::List | Request::ListAgents { .. } => {
                 let panes: Vec<Value> = self
                     .all_panes()
@@ -548,7 +552,7 @@ impl Server {
 
     /// Agents may only touch panes they (or their sub-agents) spawned, unless
     /// agents.control_any is on. Requests from outside any pane are yours.
-    fn may_control(&self, from: Option<u32>, target: PaneId) -> Result<(), String> {
+    pub(super) fn may_control(&self, from: Option<u32>, target: PaneId) -> Result<(), String> {
         if !self.panes.contains_key(&target) {
             return Err(format!("no pane {target}"));
         }

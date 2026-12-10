@@ -13,7 +13,7 @@ Inside perch, Claude Code starts with an extra MCP server, `perch mcp`. It gives
 | tool | what it does |
 |---|---|
 | `spawn_agent` | start a sub-agent with a task in a new pane next to it (or in its own workspace) |
-| `wait_for_agents` | block until the agents are done or need input, then return each one's final answer |
+| `wait_for_agents` | with `background: true` (the default choice): the thread ends its turn, stays free to chat, shows "Waiting for N helpers" and is woken with each agent's state and final answer once they settle. Without it: block until the agents are done or need input |
 | `list_agents` | the agents it started, with state: running, working, done, needs input, exited |
 | `read_agent` | an agent's last answer and the text on its screen |
 | `send_to_agent` | type into an agent: a follow-up task, or the answer to its question |

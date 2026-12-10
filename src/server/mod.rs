@@ -20,6 +20,7 @@ mod files;
 mod folder_commands;
 mod fork_history;
 mod handoff;
+mod helper_wait;
 mod history;
 mod install;
 mod listen;

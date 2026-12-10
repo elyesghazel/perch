@@ -782,6 +782,19 @@ pub struct AgentMeta {
     /// Pull requests this thread watches (#182).
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub pull_requests: Vec<PrLinkMeta>,
+    /// The thread waits for its helpers in the background (#240) and is
+    /// woken when they settle.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub waiting_for: Option<HelperWaitMeta>,
+}
+
+/// A background wait for helpers (#240): how many still work, and their
+/// names (the helpers' own titles, plain text).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct HelperWaitMeta {
+    pub count: usize,
+    #[serde(default)]
+    pub names: Vec<String>,
 }
 
 /// A provider's own sub-agent (#121). The title is the agent's text, shown
@@ -1345,6 +1358,18 @@ pub enum Request {
         token: PaneToken,
         #[serde(default)]
         after: u64,
+    },
+    /// Wait for helpers without holding the turn (#240): the authenticated
+    /// parent ends its turn and perch wakes it with their results. Empty
+    /// `panes`: all of its helpers. Replaces an older wait of the parent.
+    WatchAgents {
+        from: u32,
+        token: PaneToken,
+        #[serde(default)]
+        panes: Vec<u32>,
+        /// Wake as soon as one settles instead of when all have.
+        #[serde(default)]
+        any: bool,
     },
     /// The configured presets and the default one, for a client's
     /// new-workspace menu.

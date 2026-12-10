@@ -1941,6 +1941,8 @@ impl Server {
         } else if events.iter().any(|e| e["kind"] == "turn_end") {
             self.queue_next(pane);
         }
+        // After the queue: a person's prompts go before a helper wake (#240).
+        self.helpers_due(pane);
         // Last: a used reset resumes parked agents, this one among them.
         self.usage_take(pane);
     }
