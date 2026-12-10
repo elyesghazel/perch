@@ -319,7 +319,7 @@ function PromptMenu({ text, close, fill }: { text: string; close: () => void; fi
           const taken = draftStash.take(index, text);
           if (taken !== null) fill(taken);
           close();
-        }}>{visible(oneLine(draft))}</MenuItem>
+        }}><span className="menu-text">{visible(oneLine(draft))}</span></MenuItem>
       ))}
       <MenuSeparator />
       <MenuLabel>Earlier prompts</MenuLabel>
@@ -328,7 +328,7 @@ function PromptMenu({ text, close, fill }: { text: string; close: () => void; fi
         <MenuItem key={`h${i}`} title={visible(prompt)} onClick={() => {
           fill(prompt);
           close();
-        }}>{visible(oneLine(prompt))}</MenuItem>
+        }}><span className="menu-text">{visible(oneLine(prompt))}</span></MenuItem>
       ))}
     </>
   );
