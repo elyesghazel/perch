@@ -408,7 +408,7 @@ function Defaults({
     <div className="wzd-m">
       <h2>Defaults</h2>
       <p className="muted">
-        What a new workspace starts with. perch writes this to config.toml; edit it there for anything more.
+        What a new workspace starts with. perch writes this to config.toml. Change it and everything else later in Settings.
       </p>
       {!presets ? (
         <p className="muted small">Loading presets...</p>

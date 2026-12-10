@@ -18,6 +18,18 @@ export type Field = { key: string; label: string; help?: string } & (
   | { kind: "preset"; agent?: boolean }
 );
 
+/** Keys the daemon reads once at start: a change waits for a restart. Mirrors the
+ * `live: false` keys of the daemon's list, so the row says so before it is changed. */
+export const RESTART_KEYS: readonly string[] = [
+  "agents.enabled",
+  "agents.ask_before_spawn",
+  "server.max_upload_mb",
+  "server.max_download_mb",
+  "server.exit_when_empty",
+  "dictation.enabled",
+  "dictation.max_seconds",
+];
+
 export interface DaemonSettings {
   values: Record<string, SettingValue>;
   /** Keys changed on disk that wait for a restart of the daemon. */

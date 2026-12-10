@@ -764,6 +764,108 @@ mod tests {
     }
 
     #[test]
+    fn every_key_takes_its_range_and_refuses_outside_it() {
+        let mut h = harness("settings-every-key");
+        for spec in SPECS {
+            let key = spec.key;
+            match spec.kind {
+                Kind::Int(min, max) => {
+                    for ok in [min, max] {
+                        let reply = set(&mut h, json!({ key: ok }));
+                        assert_eq!(reply["ok"], true, "{key}={ok}: {reply}");
+                        assert_eq!(reply["values"][key], ok, "{key}");
+                    }
+                    let before = fs::read_to_string(&h.server.config_file).unwrap();
+                    for bad in [
+                        json!(max + 1),
+                        json!("5"),
+                        json!(-1),
+                        json!(1.5),
+                        json!(true),
+                    ] {
+                        let reply = set(&mut h, json!({ key: bad.clone() }));
+                        assert_eq!(reply["ok"], false, "{key}={bad} was taken");
+                    }
+                    if min > 0 {
+                        let reply = set(&mut h, json!({ key: min - 1 }));
+                        assert_eq!(reply["ok"], false, "{key} below {min} was taken");
+                    }
+                    assert_eq!(fs::read_to_string(&h.server.config_file).unwrap(), before);
+                }
+                Kind::Bool => {
+                    for on in [true, false] {
+                        let reply = set(&mut h, json!({ key: on }));
+                        assert_eq!(reply["ok"], true, "{key}: {reply}");
+                        assert_eq!(reply["values"][key], on, "{key}");
+                    }
+                    for bad in [json!("yes"), json!(1), json!(["a"])] {
+                        assert_eq!(
+                            set(&mut h, json!({ key: bad.clone() }))["ok"],
+                            false,
+                            "{key}={bad}"
+                        );
+                    }
+                }
+                Kind::Choice(options) => {
+                    for ok in options {
+                        assert_eq!(set(&mut h, json!({ key: ok }))["ok"], true, "{key}={ok}");
+                    }
+                    assert_eq!(set(&mut h, json!({ key: "nope" }))["ok"], false, "{key}");
+                    assert_eq!(set(&mut h, json!({ key: 3 }))["ok"], false, "{key}");
+                }
+                Kind::Text(_) | Kind::List(..) | Kind::Preset(_) => {
+                    for bad in [json!(5), json!(true), json!({"a": 1})] {
+                        assert_eq!(
+                            set(&mut h, json!({ key: bad.clone() }))["ok"],
+                            false,
+                            "{key}={bad}"
+                        );
+                    }
+                    if let Kind::List(_, most) = spec.kind {
+                        let many: Vec<String> = (0..=most).map(|i| format!("a{i}")).collect();
+                        assert_eq!(
+                            set(&mut h, json!({ key: many }))["ok"],
+                            false,
+                            "{key} too long"
+                        );
+                    }
+                    if let Kind::Text(_) = spec.kind {
+                        let long = "a".repeat(MAX_TEXT + 1);
+                        assert_eq!(set(&mut h, json!({ key: long }))["ok"], false, "{key} long");
+                        assert_eq!(
+                            set(&mut h, json!({ key: "a\tb" }))["ok"],
+                            false,
+                            "{key} control"
+                        );
+                    }
+                }
+            }
+            assert_eq!(set(&mut h, json!({ key: null }))["ok"], true, "{key} null");
+        }
+    }
+
+    #[test]
+    fn keys_read_once_at_start_match_the_apps_restart_list() {
+        let mut waits: Vec<&str> = SPECS.iter().filter(|s| !s.live).map(|s| s.key).collect();
+        waits.sort_unstable();
+        let ts = fs::read_to_string(concat!(
+            env!("CARGO_MANIFEST_DIR"),
+            "/web/src/daemon-settings.ts"
+        ))
+        .unwrap();
+        let list = ts
+            .split("RESTART_KEYS")
+            .nth(1)
+            .unwrap()
+            .split("];")
+            .next()
+            .unwrap();
+        let mut app: Vec<&str> = list.split('"').skip(1).step_by(2).collect();
+        app.sort_unstable();
+        assert_eq!(waits, app);
+    }
+
+    #[test]
     fn a_tui_change_from_a_stale_copy_does_not_undo_the_app() {
         let mut h = harness("settings-stale-tui");
         let stale = h.server.cfg.clone();

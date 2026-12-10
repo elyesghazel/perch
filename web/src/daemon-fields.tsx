@@ -3,7 +3,7 @@
 // and says which ones wait for a restart.
 
 import { Fragment, type ReactNode, useEffect, useId, useState } from "react";
-import { type DaemonSettings, type Field, type SettingValue, parsed, shown, textChange } from "./daemon-settings";
+import { type DaemonSettings, type Field, RESTART_KEYS, type SettingValue, parsed, shown, textChange } from "./daemon-settings";
 import { Input, RowStatus, Select, SettingRow, SwitchRow } from "./ui";
 
 /** One line of text that saves when it is left or on Enter. */
@@ -42,6 +42,12 @@ export function TextSetting({ id, value, saved, placeholder, disabled, mono, typ
   );
 }
 
+/** The row's help, with the restart note for keys read once at start. */
+function helpFor(field: Field): string | undefined {
+  if (!RESTART_KEYS.includes(field.key)) return field.help;
+  return field.help ? `${field.help}. Applies after perch restarts.` : "Applies after perch restarts.";
+}
+
 function TypedRow({ field, settings, disabled, save, status }: {
   field: Exclude<Field, { kind: "bool" | "preset" }>;
   settings: DaemonSettings;
@@ -58,7 +64,7 @@ function TypedRow({ field, settings, disabled, save, status }: {
   return (
     <SettingRow
       label={field.label}
-      help={field.help}
+      help={helpFor(field)}
       htmlFor={id}
       status={bad ? <RowStatus tone="bad">{bad}</RowStatus> : status}
     >
@@ -102,13 +108,13 @@ export function DaemonFields({ fields, settings, live, busy, save }: {
     <>
       {fields.map((field) => {
         const status = settings.restart.includes(field.key)
-          ? <RowStatus tone="info">Applies after perch restarts.</RowStatus>
+          ? <RowStatus tone="info">Saved. Waiting for perch to restart.</RowStatus>
           : undefined;
         const value = settings.values[field.key];
         if (field.kind === "bool") {
           return (
             <Fragment key={field.key}>
-              <SwitchRow label={field.label} help={field.help} checked={value === true} disabled={disabled}
+              <SwitchRow label={field.label} help={helpFor(field)} checked={value === true} disabled={disabled}
                 onChange={(on) => void save({ [field.key]: on })} />
               {status}
             </Fragment>
@@ -119,7 +125,7 @@ export function DaemonFields({ fields, settings, live, busy, save }: {
           const current = typeof value === "string" ? value : "";
           const id = `${presetId}-${field.key}`;
           return (
-            <SettingRow key={field.key} label={field.label} help={field.help} htmlFor={id} status={status}>
+            <SettingRow key={field.key} label={field.label} help={helpFor(field)} htmlFor={id} status={status}>
               <Select id={id} value={current} disabled={disabled}
                 onChange={(e) => void save({ [field.key]: e.target.value })}>
                 {!names.includes(current) && <option value={current}>{current || "None"}</option>}
