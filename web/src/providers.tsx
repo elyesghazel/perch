@@ -97,7 +97,12 @@ export function ProvidersSettings({
 
   return (
     <div className="prov">
-      <h4 className="k-group-t">Agents</h4>
+      <div className="prov-head-row">
+        <h4 className="k-group-t">Agents</h4>
+        <Button variant="quiet" size="small" disabled={checking || !live} onClick={() => void check()}>
+          {checking ? "Checking..." : "Check again"}
+        </Button>
+      </div>
       {!cards && (error ? <RowStatus tone="bad">{error}</RowStatus> : <Skeleton label="Checking this machine" />)}
       {cards && <ProviderOverview cards={cards} request={request} onChanged={() => void check()} onManage={() => setMore(true)} />}
       {cards && (
@@ -114,11 +119,6 @@ export function ProvidersSettings({
           </div>
         </Disclosure>
       )}
-      <div>
-        <Button variant="quiet" disabled={checking || !live} onClick={() => void check()}>
-          {checking ? "Checking..." : "Check again"}
-        </Button>
-      </div>
     </div>
   );
 }
