@@ -1,6 +1,6 @@
 [package]
 name = "perch-cli"
-version = "0.3.0-rc.6"
+version = "0.3.0-rc.7"
 edition = "2024"
 description = "A terminal multiplexer for coding agents, with notification rings and agents that spawn sub-agents"
 license = "MIT"
