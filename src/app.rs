@@ -986,6 +986,7 @@ impl App {
             ServerMsg::Schedules { schedules } => self.schedules = schedules,
             ServerMsg::Watchers { watchers } => self.watchers = watchers,
             ServerMsg::Proposals { .. } => {}
+            ServerMsg::Secrets { .. } => {}
             ServerMsg::Error { message } => self.flash(message, true),
             ServerMsg::Ring {
                 pane,

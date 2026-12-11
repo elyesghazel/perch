@@ -25,6 +25,8 @@ import { parsePlace, placeHash, placeOf, viewsOf } from "./place";
 import { ProposalCard } from "./proposals";
 import { waitingProposals } from "./proposal-view.ts";
 import { WatcherApproval, type WatcherCreate, waitingWatcherItems } from "./watchers";
+import { SecretCard } from "./secrets";
+import { secretPanes, secretsOf, waitingSecrets } from "./secret-view.ts";
 import { Usage, resetTime, useNow, useSharedUsage } from "./usage-view";
 import { usageRows, withEnvironments } from "./usage";
 import { desktopNotify } from "./tray";
@@ -74,6 +76,7 @@ import {
   type WorkspaceMeta,
   type ProposalMeta,
   type WatcherMeta,
+  type SecretRequestMeta,
   type WorktreeInfo,
   type WorktreeSpec,
   inputFrame,
@@ -373,6 +376,7 @@ function Session({ name, openHome, systemLight, onRetry, onPaired }: SessionProp
   const [clients, setClients] = useState<number | null>(null);
   const [watchers, setWatchers] = useState<WatcherMeta[] | null>(null);
   const [proposals, setProposals] = useState<ProposalMeta[] | null>(null);
+  const [secrets, setSecrets] = useState<SecretRequestMeta[] | null>(null);
   const [dialog, setDialog] = useState<
     "palette" | "settings" | "setup" | "worktree" | "close-ws" | "pause-all" | "dictation" | "shortcuts" | null
   >(null);
@@ -646,6 +650,7 @@ function Session({ name, openHome, systemLight, onRetry, onPaired }: SessionProp
             else {
               setWatchers(null);
               setProposals(null);
+              setSecrets(null);
             }
             break;
           case "schedules":
@@ -656,6 +661,9 @@ function Session({ name, openHome, systemLight, onRetry, onPaired }: SessionProp
             break;
           case "proposals":
             setProposals(message.proposals);
+            break;
+          case "secrets":
+            setSecrets(message.secrets);
             break;
           case "state":
             setStateIn(true);
@@ -1061,9 +1069,25 @@ function Session({ name, openHome, systemLight, onRetry, onPaired }: SessionProp
   const memories = useMemoryCount(request, live && features.includes("rooms"), `${memoryNotices} ${dialog === "settings"}`);
   const waiting = useMemo(() => waitingProposals(proposals), [proposals]);
   const agentPreset = (presets?.presets ?? []).find((p) => p.agent)?.name ?? "";
-  const inboxCount = items.length + approvals.length + waiting.length;
+  // A thread asking for a secret shows its card instead of a plain item (#184).
+  const asking = useMemo(() => waitingSecrets(secrets), [secrets]);
+  const askItems = useMemo(() => {
+    const carded = secretPanes(secrets);
+    return items.filter((i) => !carded.has(i.pane.id));
+  }, [items, secrets]);
+  const inboxCount = askItems.length + approvals.length + waiting.length + asking.length;
   const inbox = (
-    <Inbox items={items} live={live} actions={inboxActions} accounts={accounts}>
+    <Inbox items={askItems} live={live} actions={inboxActions} accounts={accounts}>
+      {asking.map((secret) => (
+        <SecretCard
+          key={secret.id}
+          request={secret}
+          thread={(secret.pane !== undefined ? panes.get(secret.pane)?.title : undefined) || "A thread"}
+          live={live}
+          send={request}
+          open={inboxActions.open}
+        />
+      ))}
       {waiting.map((proposal) => (
         <ProposalCard
           key={proposal.id}
@@ -1239,6 +1263,7 @@ function Session({ name, openHome, systemLight, onRetry, onPaired }: SessionProp
         : undefined,
       chatMove: features.includes("chats") && chatsDir ? (meta) => setMovingChat(meta.id) : undefined,
       chatsDir,
+      secrets: features.includes("secrets") ? { of: (agent) => secretsOf(secrets, agent), send: request } : undefined,
       room: features.includes("rooms")
         ? {
             profiles: async () => {
@@ -1279,7 +1304,7 @@ function Session({ name, openHome, systemLight, onRetry, onPaired }: SessionProp
         : undefined,
       machine,
     }),
-    [agentLogs, composerDrafts, live, files, prefs.toolSteps, command, request, continueIn, openPane, threads, restore, features, machine, accounts, refreshModels],
+    [agentLogs, composerDrafts, live, files, prefs.toolSteps, command, request, continueIn, openPane, threads, restore, features, machine, accounts, refreshModels, secrets],
   );
 
   const host: PaneHost = useMemo(

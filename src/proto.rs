@@ -628,6 +628,12 @@ pub enum ServerMsg {
     Proposals {
         proposals: Vec<ProposalMeta>,
     },
+    /// The secret requests waiting for a person (#184): labels and reasons,
+    /// never a value. Only to clients that sent `watcher_subscribe` (full
+    /// devices outside every pane).
+    Secrets {
+        secrets: Vec<SecretRequestMeta>,
+    },
     /// Events of an agent pane, in id order, only to clients that sent
     /// `agent_subscribe`. `reset`: drop what you have, this starts over.
     AgentEvents {
@@ -1546,6 +1552,43 @@ pub enum Request {
         enabled: bool,
         rev: u64,
     },
+    /// An agent asks the person for one or more secret values (#184), for its
+    /// own thread: the thread is the authenticated calling pane's. It returns
+    /// at once with an id; `secret_status` says when it is answered. From a
+    /// pane only.
+    SecretAsk {
+        #[serde(default)]
+        from: Option<u32>,
+        #[serde(default)]
+        token: Option<PaneToken>,
+        fields: Vec<SecretField>,
+        #[serde(default)]
+        reason: String,
+        /// How long the person has, in seconds (default 600, at most 1800).
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        timeout_secs: Option<u64>,
+    },
+    /// The requesting pane asks where its secret request stands: waiting,
+    /// answered (with a file path per field, never a value), declined or
+    /// expired. Only the pane that asked, with its token.
+    SecretStatus {
+        #[serde(default)]
+        from: Option<u32>,
+        #[serde(default)]
+        token: Option<PaneToken>,
+        id: u64,
+    },
+    /// A person answers a secret request: one value per field, written to
+    /// private files at once. Refused from inside a pane and from a
+    /// view-only device.
+    SecretAnswer {
+        id: u64,
+        values: BTreeMap<String, SecretValue>,
+    },
+    /// A person declines a secret request. Refused from inside a pane.
+    SecretDecline {
+        id: u64,
+    },
     /// Watcher summaries, with the same scope as the watcher subscription.
     WatcherList,
     /// One watcher configuration, or the prompt and result of one item.
@@ -2130,6 +2173,8 @@ impl Request {
                 | Request::ScheduleEnable { .. }
                 | Request::ProposalAccept { .. }
                 | Request::ProposalReject { .. }
+                | Request::SecretAnswer { .. }
+                | Request::SecretDecline { .. }
                 | Request::WatcherList
                 | Request::WatcherGet { .. }
                 | Request::WatcherItemGet { .. }
@@ -2244,6 +2289,85 @@ pub struct PrPendingMeta {
     /// Past the message's size limit: not sent, the thread is told to look.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub left_out: bool,
+}
+
+/// One value an agent asks for (#184): `name` (`[a-z0-9_]`, the file name)
+/// and a `label` shown to the person.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct SecretField {
+    pub name: String,
+    pub label: String,
+}
+
+/// A secret request waiting for a person (#184). Labels and the reason are
+/// shown as plain text; there is no value in it.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct SecretRequestMeta {
+    pub id: u64,
+    /// The asking thread (agent id) and its pane.
+    pub agent: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub pane: Option<PaneId>,
+    pub fields: Vec<SecretField>,
+    pub reason: String,
+    pub created_ms: u64,
+    /// Unanswered at this time, it expires and the agent is told.
+    pub expires_ms: u64,
+}
+
+/// A secret value a person typed (#184). It is only ever read from a client
+/// and written to a private file: `Debug` and `Serialize` never print it, it
+/// has no `Display`, and its memory is zeroed when it is dropped.
+#[derive(Clone, PartialEq, Eq)]
+pub struct SecretValue(String);
+
+impl SecretValue {
+    #[cfg(test)]
+    pub fn new(value: &str) -> Self {
+        Self(value.to_string())
+    }
+
+    /// The bytes, for the private file only.
+    pub fn expose(&self) -> &[u8] {
+        self.0.as_bytes()
+    }
+}
+
+impl Drop for SecretValue {
+    fn drop(&mut self) {
+        zeroize::Zeroize::zeroize(&mut self.0);
+    }
+}
+
+impl fmt::Debug for SecretValue {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str("SecretValue(<redacted>)")
+    }
+}
+
+impl Serialize for SecretValue {
+    fn serialize<S: serde::Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+        serializer.serialize_str("<redacted>")
+    }
+}
+
+impl<'de> Deserialize<'de> for SecretValue {
+    fn deserialize<D: serde::Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
+        struct Visit;
+        impl serde::de::Visitor<'_> for Visit {
+            type Value = SecretValue;
+            fn expecting(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+                f.write_str("a secret value as a string")
+            }
+            fn visit_str<E: serde::de::Error>(self, v: &str) -> Result<SecretValue, E> {
+                Ok(SecretValue(v.to_string()))
+            }
+            fn visit_string<E: serde::de::Error>(self, v: String) -> Result<SecretValue, E> {
+                Ok(SecretValue(v))
+            }
+        }
+        deserializer.deserialize_str(Visit)
+    }
 }
 
 /// A schedule as a client creates or edits it (#26): an agent preset, a

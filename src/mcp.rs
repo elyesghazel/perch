@@ -33,6 +33,9 @@ read_agent shows its screen, send_to_agent answers it, or ask the user to look a
 that pane.
 - send_to_agent also gives a finished agent a follow-up task.
 - propose_schedule: a timer or schedule for your own thread; the person confirms it in the inbox first.
+- request_secret: when you need a password, 2FA code or API key, ask for it \
+here, never in chat. You get file paths; use them only as \"$(cat <path>)\" \
+inside a command, never print or read them.
 - close_agent when you no longer need a pane. Don't spawn agents for small work \
 you can do yourself.";
 
@@ -148,6 +151,32 @@ fn tools() -> Value {
                     "reason": { "type": "string", "description": "Optional, one short sentence on why, shown to the person." }
                 },
                 "required": ["prompt"]
+            }
+        },
+        {
+            "name": "request_secret",
+            "description": "Ask the person for a secret you need to continue (a password, a 2FA code, an API key) in a private input card, instead of asking in chat. It waits until they answer, decline or the time runs out (default 10 minutes, at most 30). On an answer you get one file path per field, never the value: use it only inside a command as \"$(cat <path>)\", for example curl -H \"Authorization: Bearer $(cat <path>)\". Never cat, echo, print or read the file on its own: its content would land in this conversation. The files are deleted 10 minutes after the answer. Only one request can wait at a time, and it is always for this thread.",
+            "inputSchema": {
+                "type": "object",
+                "properties": {
+                    "fields": {
+                        "type": "array",
+                        "minItems": 1,
+                        "maxItems": 4,
+                        "description": "The values to ask for, 1 to 4.",
+                        "items": {
+                            "type": "object",
+                            "properties": {
+                                "name": { "type": "string", "pattern": "^[a-z0-9_]{1,32}$", "description": "File name for the value: a-z, 0-9 and _, e.g. api_key." },
+                                "label": { "type": "string", "description": "What the person sees above the input, e.g. 'GitHub token'." }
+                            },
+                            "required": ["name", "label"]
+                        }
+                    },
+                    "reason": { "type": "string", "description": "One sentence on what you need it for, shown to the person." },
+                    "timeout_secs": { "type": "integer", "minimum": 10, "maximum": 1800, "description": "How long the person has to answer (default 600)." }
+                },
+                "required": ["fields", "reason"]
             }
         },
         {
@@ -302,6 +331,11 @@ fn call(name: &str, a: &Value) -> Result<Value> {
                 serde_json::from_value(a.clone()).context("invalid history export arguments")?;
             ipc::request(&Request::HistoryExport(req))?
         }
+        "request_secret" => request_secret(
+            from.context("a secret request must come from an agent thread")?,
+            token.context("a secret request requires a pane token")?,
+            a,
+        )?,
         "close_agent" => {
             ipc::request(&Request::Close {
                 from,
@@ -311,6 +345,73 @@ fn call(name: &str, a: &Value) -> Result<Value> {
             json!({ "closed": true })
         }
         other => anyhow::bail!("unknown tool {other}"),
+    })
+}
+
+/// `request_secret`: ask, then wait for the person's answer. The daemon
+/// holds the request; this asks where it stands until it is settled.
+fn request_secret(from: u32, token: crate::proto::PaneToken, a: &Value) -> Result<Value> {
+    let fields: Vec<crate::proto::SecretField> =
+        serde_json::from_value(a.get("fields").cloned().unwrap_or(json!([])))
+            .context("fields must be a list of {name, label}")?;
+    let v = ipc::request(&Request::SecretAsk {
+        from: Some(from),
+        token: Some(token.clone()),
+        fields,
+        reason: arg_str(a, "reason").unwrap_or_default(),
+        timeout_secs: a.get("timeout_secs").and_then(Value::as_u64),
+    })?;
+    let id = v["id"].as_u64().context("perch gave no request id")?;
+    let timeout = v["timeout_secs"].as_u64().unwrap_or(600);
+    // The daemon expires it; this is only a backstop if it stops answering.
+    let deadline = std::time::Instant::now() + Duration::from_secs(timeout + 60);
+    let mut failures = 0;
+    loop {
+        std::thread::sleep(Duration::from_millis(500));
+        let status = ipc::request(&Request::SecretStatus {
+            from: Some(from),
+            token: Some(token.clone()),
+            id,
+        });
+        match status {
+            Ok(status) => {
+                failures = 0;
+                if let Some(done) = secret_outcome(&status, timeout) {
+                    return Ok(done);
+                }
+            }
+            Err(e) => {
+                failures += 1;
+                if failures >= 5 {
+                    return Err(e.context("lost the secret request"));
+                }
+            }
+        }
+        if std::time::Instant::now() >= deadline {
+            return Ok(secret_outcome(&json!({"state": "expired"}), timeout).unwrap());
+        }
+    }
+}
+
+/// What the tool answers for a settled request; `None` while it waits.
+fn secret_outcome(status: &Value, timeout: u64) -> Option<Value> {
+    Some(match status["state"].as_str()? {
+        "answered" => json!({
+            "files": status["files"],
+            "use": "Use each path only inside a command as \"$(cat <path>)\". Do not print, echo or read the file: its content would land in this conversation.",
+            "deleted_in_secs": status["deleted_in_secs"],
+        }),
+        "declined" => json!({
+            "answered": false,
+            "outcome": "declined",
+            "message": "The person declined to give this secret. Do not ask for it again unless they tell you to; continue without it or stop and say what you needed it for.",
+        }),
+        "expired" => json!({
+            "answered": false,
+            "outcome": "timed_out",
+            "message": format!("Nobody answered the secret request within {} minutes. Ask again only if the person is around, or tell them what you need.", timeout.div_ceil(60)),
+        }),
+        _ => return None,
     })
 }
 
@@ -461,6 +562,7 @@ mod tests {
                 "send_to_agent",
                 "history_export",
                 "propose_schedule",
+                "request_secret",
                 "close_agent"
             ]
         );
@@ -510,6 +612,52 @@ mod tests {
                 .contains("Prefer background: true")
         );
         assert!(INSTRUCTIONS.contains("background: true"));
+    }
+
+    #[test]
+    fn request_secret_is_for_this_thread_only_and_returns_paths() {
+        let tool = tools()
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|t| t["name"] == "request_secret")
+            .cloned()
+            .unwrap();
+        let mut props: Vec<&str> = tool["inputSchema"]["properties"]
+            .as_object()
+            .unwrap()
+            .keys()
+            .map(String::as_str)
+            .collect();
+        props.sort_unstable();
+        assert_eq!(props, ["fields", "reason", "timeout_secs"]);
+        assert_eq!(tool["inputSchema"]["required"], json!(["fields", "reason"]));
+        let field = &tool["inputSchema"]["properties"]["fields"];
+        assert_eq!(field["maxItems"], 4);
+        assert_eq!(field["items"]["required"], json!(["name", "label"]));
+        let text = tool["description"].as_str().unwrap();
+        assert!(text.contains("$(cat <path>)"), "{text}");
+        assert!(text.contains("never the value"), "{text}");
+    }
+
+    #[test]
+    fn a_settled_secret_request_tells_the_agent_what_happened() {
+        assert!(secret_outcome(&json!({"ok": true, "state": "waiting"}), 600).is_none());
+        let files = json!({"api_key": "/state/secrets/test/1/api_key"});
+        let done = secret_outcome(
+            &json!({"ok": true, "state": "answered", "files": files, "deleted_in_secs": 600}),
+            600,
+        )
+        .unwrap();
+        assert_eq!(done["files"], files);
+        assert!(done["use"].as_str().unwrap().contains("$(cat <path>)"));
+        let declined = secret_outcome(&json!({"state": "declined"}), 600).unwrap();
+        assert_eq!(declined["outcome"], "declined");
+        assert_eq!(declined["answered"], false);
+        assert!(declined["message"].as_str().unwrap().contains("declined"));
+        let late = secret_outcome(&json!({"state": "expired"}), 600).unwrap();
+        assert_eq!(late["outcome"], "timed_out");
+        assert!(late["message"].as_str().unwrap().contains("10 minutes"));
     }
 
     #[test]

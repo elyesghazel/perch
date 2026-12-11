@@ -636,8 +636,9 @@ mod tests {
         h.pump("reply", |s| s.panes[&pane].state == AgentState::Done);
         let argv = log(&h, "argv")[0]["argv"].clone();
         let text = argv.to_string();
+        // The values, not the word: the checkout's path may hold it.
         assert!(
-            !text.contains("secret"),
+            !text.contains("hdr-secret-2") && !text.contains("env-secret-3"),
             "secret on the command line: {text}"
         );
         let args: Vec<&str> = argv

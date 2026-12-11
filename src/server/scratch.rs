@@ -51,6 +51,11 @@ const SWEEP_EVERY: Duration = Duration::from_secs(if cfg!(test) { 1 } else { 300
 /// environment name is a path component, so anything else than a plain name
 /// is replaced.
 pub fn root_for(state_dir: &Path, env: &str) -> PathBuf {
+    state_dir.join("scratch").join(env_component(env))
+}
+
+/// The environment name as one plain path component.
+pub fn env_component(env: &str) -> String {
     let name: String = env
         .chars()
         .map(|c| {
@@ -61,12 +66,11 @@ pub fn root_for(state_dir: &Path, env: &str) -> PathBuf {
             }
         })
         .collect();
-    let name = if name.is_empty() {
+    if name.is_empty() {
         "default".into()
     } else {
         name
-    };
-    state_dir.join("scratch").join(name)
+    }
 }
 
 /// A thread's folder under `root`. Only an id of letters and digits names
@@ -95,7 +99,8 @@ pub fn ensure(root: &Path, dir: &Path) -> io::Result<()> {
     private(dir)
 }
 
-fn private(dir: &Path) -> io::Result<()> {
+/// `dir` is a real folder (not a link) of this user, mode 0700.
+pub(super) fn private(dir: &Path) -> io::Result<()> {
     let meta = fs::symlink_metadata(dir)?;
     if !meta.is_dir() {
         return Err(io::Error::other(format!(

@@ -2225,6 +2225,8 @@ impl Server {
             pane.map(|pane| vec![self.panes[&pane].agent.as_ref().unwrap().id.clone()]);
         self.watch_forget(purged.as_deref());
         self.proposals_forget_all(purged.as_deref());
+        // Secret requests and answer files (#184).
+        self.secrets_forget_all(purged.as_deref());
         // Scratch files are agent output too (#113).
         self.scratch_purge(&panes, pane.is_none());
         for &pane in &panes {

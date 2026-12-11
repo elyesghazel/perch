@@ -51,6 +51,7 @@ mod route_model;
 mod schedules;
 mod scratch;
 mod search;
+mod secrets;
 mod session;
 mod setup;
 mod side_chat;

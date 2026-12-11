@@ -143,7 +143,7 @@ impl Push {
     }
 
     #[cfg(test)]
-    fn with_poster(mut self, post: Poster) -> Self {
+    pub(super) fn with_poster(mut self, post: Poster) -> Self {
         self.post = post;
         self
     }
@@ -897,7 +897,7 @@ impl Server {
 }
 
 #[cfg(test)]
-mod tests {
+pub(super) mod tests {
     use std::os::unix::fs::MetadataExt;
 
     use super::*;
@@ -1033,7 +1033,7 @@ mod tests {
     }
 
     /// A poster that records what would be sent and answers `status`.
-    fn recorder(status: u16) -> (Poster, Arc<Mutex<Vec<Outgoing>>>) {
+    pub(in crate::server) fn recorder(status: u16) -> (Poster, Arc<Mutex<Vec<Outgoing>>>) {
         let sent = Arc::new(Mutex::new(Vec::new()));
         let log = Arc::clone(&sent);
         let post: Poster = Arc::new(move |out: &Outgoing| {
@@ -1043,7 +1043,7 @@ mod tests {
         (post, sent)
     }
 
-    fn wait_for(what: &str, done: impl Fn() -> bool) {
+    pub(in crate::server) fn wait_for(what: &str, done: impl Fn() -> bool) {
         let start = Instant::now();
         while !done() {
             assert!(start.elapsed() < Duration::from_secs(10), "{what}");
@@ -1051,7 +1051,7 @@ mod tests {
         }
     }
 
-    fn subscribe(endpoint: &str) -> Request {
+    pub(in crate::server) fn subscribe(endpoint: &str) -> Request {
         Request::PushSubscribe {
             endpoint: endpoint.into(),
             p256dh: UA_PUBLIC.into(),
@@ -1122,7 +1122,7 @@ mod tests {
     /// Open a push sent to the RFC 8291 example's user agent (its private
     /// key is public), the way the phone would.
     #[allow(deprecated)]
-    fn open_push(body: &[u8]) -> Value {
+    pub(in crate::server) fn open_push(body: &[u8]) -> Value {
         let private = b64("q1dXpw3UpT5VOmu_cf_v6ih07Aems3njxI-JWgLcM94");
         let rng = ring::test::rand::FixedSliceRandom { bytes: &private };
         let ua_key = agreement::EphemeralPrivateKey::generate(&agreement::ECDH_P256, &rng).unwrap();
