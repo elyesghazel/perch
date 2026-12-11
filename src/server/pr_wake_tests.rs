@@ -360,6 +360,7 @@ fn only_people_who_can_push_wake_it_and_its_own_comments_never_do() {
 #[test]
 fn ci_wakes_once_per_head_and_the_merge_ends_the_watch() {
     let (mut h, pane) = opened("prw-ci");
+    h.server.cfg.agents.home_wakes = true;
     let runs = |status: &str| {
         json!({"check_runs": [
             {"name": "test", "status": status, "conclusion": if status == "completed" { "failure" } else { "" }},
@@ -370,8 +371,10 @@ fn ci_wakes_once_per_head_and_the_merge_ends_the_watch() {
     github(&h, json!({ checks.clone(): runs("in_progress") }));
     poll_at(&mut h, pane, "10:02:00");
     assert!(links(&h, pane)[0].pending.is_empty(), "still running");
+    assert!(!h.server.queued_ci(pane));
     github(&h, json!({ checks.clone(): runs("completed") }));
     poll_at(&mut h, pane, "10:04:00");
+    assert!(h.server.queued_ci(pane));
     deliver_at(&mut h, pane, "10:05:00");
     let sent = wakes(&h);
     assert_eq!(sent.len(), 1);

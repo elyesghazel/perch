@@ -423,6 +423,9 @@ impl Server {
     ) -> Result<(), String> {
         let agent = self.active_agent_mut(pane)?;
         let provider = agent.spec.provider.clone();
+        if agent.links.home && mode != "default" {
+            return Err("Home uses default permissions.".into());
+        }
         let from = agent.spec.permission_mode.clone();
         if from == mode {
             return Ok(());
@@ -696,7 +699,7 @@ impl Server {
         Ok((id, mode_note))
     }
 
-    fn spawn_and_prompt(
+    pub(super) fn spawn_and_prompt(
         &mut self,
         label: &str,
         mut agent: AgentPane,
@@ -790,7 +793,10 @@ impl Server {
                         return Err("the fork history could not be saved".into());
                     }
                 }
-                None if agent.links.delegation.is_some() || agent.links.watcher_managed => {
+                None if agent.links.home
+                    || agent.links.delegation.is_some()
+                    || agent.links.watcher_managed =>
+                {
                     let saved = serde_json::to_string(&agent.links).is_ok_and(|links| {
                         store.add_scoped_agent(&agent.id, label, &agent.spec, &links, created_ms)
                     });
@@ -1014,6 +1020,10 @@ impl Server {
         }
         spec.validate()?;
         self.decide_folder_trust(&mut spec);
+        if links.home {
+            spec.project_settings = false;
+            spec.permission_mode = "default".into();
+        }
         let untrusted = spec.untrusted().then(|| Self::untrusted_notice(&spec));
         let id = self.next_pane();
         let token = PaneToken::generate().map_err(|e| format!("pane token: {e}"))?;
@@ -1449,6 +1459,9 @@ impl Server {
         p.state = AgentState::Working;
         p.working = true;
         self.agent_emit(pane, vec![event]);
+        if self.is_home(pane) && person == Some(true) {
+            self.home.directed(pane);
+        }
         self.publish_state();
         Ok(())
     }
@@ -1708,6 +1721,7 @@ impl Server {
 
     /// Number, keep and render events, then redraw the prompt line.
     pub(super) fn agent_emit(&mut self, pane: PaneId, events: Vec<Value>) {
+        self.home_events(pane, &events);
         self.render_agent_events(pane, events, true);
     }
 
@@ -1773,6 +1787,8 @@ impl Server {
                 Some("user" | "room_user" | "delegate_prompt")
                     if event["steer"] != true && !brief =>
                 {
+                    agent.links.changed_lines = None;
+                    agent.links.finished_ms = None;
                     agent.turn_text = None;
                     p.reply = None;
                 }
@@ -1782,6 +1798,9 @@ impl Server {
                     }
                 }
                 Some("turn_end") => {
+                    if event["fork_history"] != true {
+                        agent.links.finished_ms = Some(ts);
+                    }
                     agent.meters.end_turn(ts);
                     activity = true;
                     let text = agent.turn_text.take();

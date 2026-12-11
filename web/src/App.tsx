@@ -85,6 +85,7 @@ import {
 } from "./protocol";
 import { usePrefs } from "./prefs";
 import { DEFAULT_APPEARANCE, readAppearance } from "./appearance";
+import { AssistantHome } from "./assistant-home";
 import { Home, type HomeStart } from "./home";
 import { type BrowseFn, listingOf } from "./folder-browse";
 import { sameModes } from "./home-send";
@@ -358,10 +359,10 @@ function Session({ name, openHome, systemLight, onRetry, onPaired }: SessionProp
   const [startPlace] = useState(() => (openHome ? null : parsePlace(location.hash)));
   const [phoneView, setPhoneView] = useState<PhoneView>(() => {
     if (openHome) return "home";
-    const view = startPlace ? viewsOf(startPlace).phone : "overview";
+    const view = startPlace ? viewsOf(startPlace).phone : "home";
     return view === "term" ? "agents" : view;
   });
-  const [deskView, setDeskView] = useState<DeskView>(() => (openHome ? "home" : startPlace ? viewsOf(startPlace).desk : "panes"));
+  const [deskView, setDeskView] = useState<DeskView>(() => (openHome ? "home" : startPlace ? viewsOf(startPlace).desk : "home"));
   // A thread from the address bar, opened once the daemon's state is in.
   const restorePane = useRef<PaneId | null>(startPlace?.pane ?? null);
   // How the next place change goes into the history: a new entry, or in
@@ -1151,8 +1152,8 @@ function Session({ name, openHome, systemLight, onRetry, onPaired }: SessionProp
         return;
       }
       setDraft(next);
-      setDeskView("home");
-      setPhoneView("home");
+      setDeskView("newtask");
+      setPhoneView("newtask");
     },
     [],
   );
@@ -1489,7 +1490,7 @@ function Session({ name, openHome, systemLight, onRetry, onPaired }: SessionProp
     const meta = focused === null ? undefined : panesRef.current.get(focused);
     const thread = meta?.agent && !meta.agent.profile && !meta.agent.settled ? meta : undefined;
     if (!thread) {
-      show("home");
+      show("newtask");
       setNotice("A room starts in a thread: open or start one, then press + on Rooms or type @name on a new line");
       return;
     }
@@ -1626,7 +1627,7 @@ function Session({ name, openHome, systemLight, onRetry, onPaired }: SessionProp
         if ((phone ? phoneView === "term" : deskView === "panes") && focused !== null) {
           setClosed((list) => [...list.filter((id) => id !== focused), focused].slice(-20));
         }
-        show("home");
+        show("newtask");
         setHomeKey({ chat: hit.action === "new-chat" });
         return;
       case "toggle-sidebar":
@@ -1701,7 +1702,7 @@ function Session({ name, openHome, systemLight, onRetry, onPaired }: SessionProp
       if (event.repeat || dialog || usageOpen || !live || document.querySelector('[aria-modal="true"]')) {
         return true;
       }
-      if (key === "t") show("home");
+      if (key === "t") show("newtask");
       else if (workspaces.length) {
         const direction = event.shiftKey ? -1 : 1;
         const index = workspaces.findIndex((ws) => ws.id === wsId);
@@ -1745,7 +1746,7 @@ function Session({ name, openHome, systemLight, onRetry, onPaired }: SessionProp
           show("inbox");
           break;
         case "new-task":
-          show("home");
+          show("newtask");
           break;
         case "pause-all":
           // A misclick in a menu must not cost every running turn.
@@ -2299,7 +2300,7 @@ function Session({ name, openHome, systemLight, onRetry, onPaired }: SessionProp
       commands: contextCommands, instance,
       newAgent: (folder) => {
         setDraft(null);
-        show("home");
+        show("newtask");
         setHomeKey({ chat: false, path: folder });
       },
       newTerminal: (folder) => newWorkspace("shell", folder),
@@ -2449,6 +2450,9 @@ function Session({ name, openHome, systemLight, onRetry, onPaired }: SessionProp
     });
   }
 
+  const assistantHome = <AssistantHome projects={projects} actions={inboxActions} live={live}
+    automations={schedules && watchers ? schedules.filter(s => s.enabled).length + watchers.filter(w => w.enabled).length : null}
+    supported={features.includes("home_assistant")} onNewTask={() => show("newtask")} />;
   const overview = (
     <Overview
       projects={projects}
@@ -2610,7 +2614,7 @@ function Session({ name, openHome, systemLight, onRetry, onPaired }: SessionProp
     onRestore: restore,
     onView: (view) => (view === "watchers" ? showWatchers(null) : show(view)),
     onSearch: () => setDialog("palette"),
-    onNewTask: () => show("home"),
+    onNewTask: () => show("newtask"),
     rooms: features.includes("rooms") ? roomRows(projects, activity, moreUrgent) : null,
     onNewRoom: () => void newRoom(),
     keys: { newTask: kb("new-task"), search: kb("palette") },
@@ -2658,7 +2662,8 @@ function Session({ name, openHome, systemLight, onRetry, onPaired }: SessionProp
           onCtrl={setCtrl}
           onKey={pressKey}
           onOpen={openPane}
-          home={
+          home={assistantHome}
+          newTask={
             <Home
               key={draft?.from ?? "new"}
               projects={projects}
@@ -2860,12 +2865,13 @@ function Session({ name, openHome, systemLight, onRetry, onPaired }: SessionProp
               {canDiff && diffOpen && workspace && diffPanel(workspace.id)}
               {canScratch && scratchOpen && current && scratchPanel(current.id)}
             </div>
-            {(deskView === "home" || (deskView === "panes" && (!workspace || shownIds.length === 0) && live)) && (
+            {(deskView === "home" || (deskView === "panes" && (!workspace || shownIds.length === 0) && live)) && assistantHome}
+            {deskView === "newtask" && (
               <Home
-                key={deskView === "home" && draft ? draft.from : "new"}
+                key={draft?.from ?? "new"}
                 projects={projects}
                 env={env}
-                draft={deskView === "home" ? draft : null}
+                draft={draft}
                 onDiscard={() => setDraft(null)}
                 onStart={startFromHome}
                 onOpen={(_, pane) => openPane(pane)}

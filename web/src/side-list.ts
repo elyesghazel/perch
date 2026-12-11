@@ -173,7 +173,7 @@ export function threadList(projects: ProjectView[], opts: ListOptions): ListGrou
   const settledByWs = new Map<WorkspaceView, PaneMeta[]>();
   for (const project of projects) {
     for (const w of project.workspaces) {
-      const { shown, settled } = splitSettled(w.agents);
+      const { shown, settled } = splitSettled(w.agents.filter(({ pane }) => !pane.agent?.home));
       shownByWs.set(w, shown.map((n) => n.pane));
       settledByWs.set(w, settled.map((n) => n.pane));
       for (const { pane } of shown) {

@@ -6,7 +6,7 @@
 import { type DragEvent, type ReactNode, useEffect, useRef, useState } from "react";
 import { visible } from "./agent";
 import { type ContextAction, contextTarget } from "./context-menu";
-import { Icon, type IconName, ProviderMark } from "./icons";
+import { Icon, type IconName, Logo, ProviderMark } from "./icons";
 import { providerHint } from "./provider-hint";
 import { ContextHint } from "./meters";
 import { type Activity, type ProjectView, type WorkspaceView, activity, activityLabel, shortTime } from "./model";
@@ -55,7 +55,7 @@ export function shortPath(path: string): string {
   return parts.length > 3 ? `…/${parts.slice(-2).join("/")}` : path;
 }
 
-export type DeskView = "home" | "panes" | "inbox" | "overview" | "watchers" | "search" | "usage";
+export type DeskView = "newtask" | "home" | "panes" | "inbox" | "overview" | "watchers" | "search" | "usage";
 
 /** A round avatar whose ring shows the state: amber needs you, a turning
  * warm arc while working, a closed green ring when done, red after a failed
@@ -117,6 +117,9 @@ export interface SidebarProps {
 }
 
 export function Sidebar(props: SidebarProps) {
+  // Requests waiting on you across threads: the count beside Home (#258).
+  const waiting = props.projects.reduce((n, p) => n + p.workspaces.reduce((m, w) =>
+    m + w.agents.reduce((k, { pane }) => k + (pane.agent && !pane.agent.home ? pane.agent.pending.length : 0), 0), 0), 0);
   const { view } = props;
   return (
     <aside className="sidebar">
@@ -130,13 +133,15 @@ export function Sidebar(props: SidebarProps) {
           />
         </div>
       )}
+      <SideAction icon={<Logo />} label="Home" current={view === "home"} data-view="home"
+        count={waiting} countLabel={`${waiting} waiting on you`} onClick={() => props.onView("home")} />
       <SideAction
         strong
         icon={<Icon name="plus" />}
         label="New task"
         keys={props.keys?.newTask}
-        data-view="home"
-        current={view === "home"}
+        data-view="newtask"
+        current={view === "newtask"}
         onClick={props.onNewTask}
       />
       <SideAction icon={<Icon name="search" />} label="Search" keys={props.keys?.search} onClick={props.onSearch} />

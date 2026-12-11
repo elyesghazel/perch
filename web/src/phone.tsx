@@ -14,7 +14,7 @@ import { useThreadTitle } from "./thread-titles";
 import { emptyTerminalActions, showBackArrow, showTabBar } from "./phone-chrome";
 import { Button, EmptyState, IconButton, Pressable } from "./ui";
 
-export type PhoneView = "home" | "inbox" | "overview" | "watchers" | "usage" | "agents" | "search" | "term";
+export type PhoneView = "newtask" | "home" | "inbox" | "overview" | "watchers" | "usage" | "agents" | "search" | "term";
 
 interface PhoneProps {
   view: PhoneView;
@@ -38,6 +38,7 @@ interface PhoneProps {
   onKey(key: Key): void;
   onOpen(pane: PaneId): void;
   home: ReactNode;
+  newTask: ReactNode;
   inbox: ReactNode;
   /** The usage pill (#65), with its popover. */
   usage?: ReactNode;
@@ -77,7 +78,7 @@ export function Phone(props: PhoneProps) {
   // The redesign's tabs (#162), and Usage (#220). New task and History open from the
   // Threads header, a thread from its row.
   const tabs: { id: PhoneView; label: string; icon: IconName; count?: number }[] = [
-    { id: "overview", label: "Overview", icon: "grid" },
+    { id: "home", label: "Home", icon: "grid" },
     { id: "agents", label: "Threads", icon: "chat" },
     { id: "inbox", label: "Inbox", icon: "inbox", count: props.inboxCount },
     { id: "watchers", label: "Automations", icon: "bolt" },
@@ -85,7 +86,8 @@ export function Phone(props: PhoneProps) {
   ];
   const state = current ? activity(current) : "idle";
   const titles: Record<PhoneView, string> = {
-    home: "New task",
+    home: "Home",
+    newtask: "New task",
     inbox: "Inbox",
     overview: "Overview",
     watchers: "Automations",
@@ -158,7 +160,7 @@ export function Phone(props: PhoneProps) {
                 <Icon name="clock" />
               </IconButton>
               {menu}
-              <Button variant="primary" className="ph-new" onClick={() => props.onView("home")}>
+              <Button variant="primary" className="ph-new" onClick={() => props.onView("newtask")}>
                 <Icon name="plus" />
                 New
               </Button>
@@ -177,6 +179,7 @@ export function Phone(props: PhoneProps) {
       {props.banners}
 
       {view === "home" && props.home}
+      {view === "newtask" && props.newTask}
       {view === "inbox" && props.inbox}
       {view === "overview" && props.overview}
       {view === "watchers" && props.watchers}

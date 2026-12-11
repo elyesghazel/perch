@@ -784,7 +784,10 @@ impl AgentPane {
                 argv.push("--fork-session".into());
             }
             argv.extend(self.run_args.iter().cloned());
-            if perch_mcp {
+            if self.links.home {
+                argv.extend(["--tools".into(), String::new()]);
+                argv.push("--allowedTools=mcp__perch__note_approval,mcp__perch__list_threads,mcp__perch__read_thread,mcp__perch__search_threads,mcp__perch__propose_schedule".into());
+            } else if perch_mcp {
                 let ask = !env
                     .iter()
                     .any(|(key, value)| key == "PERCH_MCP_ASK" && value == "0");
@@ -810,7 +813,16 @@ impl AgentPane {
         } else {
             None
         };
-        if profile.is_none() {
+        if self.links.home {
+            argv.extend([
+                "--append-system-prompt".into(),
+                format!(
+                    "{}\n{}",
+                    include_str!("default_prompt.md").trim(),
+                    super::home::INSTRUCTIONS
+                ),
+            ]);
+        } else if profile.is_none() {
             argv.extend(super::default_prompt::args(&self.spec));
         }
         let profile_prompt = profile
@@ -1520,6 +1532,13 @@ impl AgentPane {
                 for block in content_blocks(&message) {
                     if str_at(block, "type") == Some("tool_result") {
                         self.subagents.claude_tool_result(&message, block);
+                        if block["is_error"] != true && let Some(hunks) = message["tool_use_result"]["structuredPatch"].as_array() {
+                            let counts=self.links.changed_lines.get_or_insert([0,0]);
+                            for line in hunks.iter().filter_map(|h| h["lines"].as_array()).flatten().filter_map(Value::as_str) {
+                                counts[0] += u64::from(line.starts_with('+'));
+                                counts[1] += u64::from(line.starts_with('-'));
+                            }
+                        }
                         out.push(json!({
                             "kind": "tool_result",
                             "tool_use_id": str_at(block, "tool_use_id").map(|s| clip(s, 200)),
@@ -1721,6 +1740,7 @@ impl AgentPane {
         let number = self.next_number;
         self.next_number += 1;
         let meta = PendingPermission {
+            home_note: None,
             request_id: request_id.clone(),
             tool_use_id: str_at(request, "tool_use_id").map(|s| clip(s, 200)),
             tool_name,
@@ -1867,6 +1887,9 @@ impl AgentPane {
 
     pub fn meta(&self) -> AgentMeta {
         AgentMeta {
+            home: self.links.home,
+            finished_ms: self.links.finished_ms,
+            changed_lines: self.links.changed_lines,
             profile: self.profile_meta.clone(),
             generated_title: self.links.title.clone(),
             id: self.id.clone(),

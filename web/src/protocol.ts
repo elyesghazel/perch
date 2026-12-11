@@ -61,6 +61,7 @@ export interface AgentQuestion {
 /** A tool call an agent waits on you for. Every string is the agent's:
  * untrusted, render as text only. */
 export interface PendingPermission {
+  home_note?: string;
   request_id: string;
   tool_use_id: string | null;
   tool_name: string;
@@ -80,6 +81,9 @@ export interface PendingPermission {
 }
 
 export interface AgentMeta {
+  home?: boolean;
+  finished_ms?: number;
+  changed_lines?: [number, number];
   generated_title?: string;
   /** Set on a mentioned profile's session (#34). */
   profile?: { handle: string; name: string; avatar?: string | null } | null;
@@ -540,6 +544,7 @@ export type AgentDecision = "allow" | "deny" | "always";
 export type SmallModelTask = "test" | "title" | "branch" | "commit" | "pull_request";
 
 export type Request =
+  | { op: "home_prompt"; text: string }
   | { op: "chat_to_workspace"; path: string; dest: string; check?: boolean }
   | { op: "read"; pane: PaneId; lines?: number }
   | { op: "send"; pane: PaneId; text: string; enter: boolean }

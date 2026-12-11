@@ -3259,15 +3259,15 @@ code {
   }
   /* On New the hero folds away and the composer, with its folder, agent and
      mode row, moves down onto the keyboard. */
-  :root[data-kb] .phone.view-home:has(.home-cmp :focus) .home {
+  :root[data-kb] .phone.view-newtask:has(.home-cmp :focus) .home {
     display: flex;
     flex-direction: column;
     padding-top: 0.75rem;
   }
-  :root[data-kb] .phone.view-home:has(.home-cmp :focus) .home-in {
+  :root[data-kb] .phone.view-newtask:has(.home-cmp :focus) .home-in {
     margin-top: auto;
   }
-  :root[data-kb] .phone.view-home:has(.home-cmp :focus) :is(.home-mark, .home-h span, .home-rec) {
+  :root[data-kb] .phone.view-newtask:has(.home-cmp :focus) :is(.home-mark, .home-h span, .home-rec) {
     display: none;
   }
 }
@@ -8546,3 +8546,40 @@ input[type="radio"] {
   display: grid;
   gap: 2px;
 }
+
+/* Home briefing (#258) */
+.assistant-home { padding-block-start: clamp(1.5rem, calc(5 * var(--vh1)), 4rem); }
+.assistant-home .home-in { max-width: 52rem; }
+.assistant-home .home-h { margin-bottom: 0.35rem; }
+.home-watching { display: flex; flex-wrap: wrap; align-items: center; gap: 0.3em; margin: 0 0 1.4rem; color: var(--text-2); }
+.home-watching .logo { width: 1.25rem; height: 1.25rem; }
+@media (prefers-reduced-motion: no-preference) {
+  .home-watching .logo { animation: home-pulse 3s ease-in-out infinite; }
+  @keyframes home-pulse { 50% { opacity: 0.55; } }
+}
+.assistant-home .k-suggest { margin: 0.65rem 0 1.5rem; }
+.assistant-home .cmp-t { resize: vertical; background: transparent; box-shadow: none; border: 0; }
+.home-sections { display: grid; gap: 1.5rem; }
+.home-sections .k-lhead { margin-top: 0; }
+.home-briefing { display: grid; grid-template-columns: minmax(0, 3fr) minmax(0, 2fr); gap: 1rem; align-items: start; }
+.home-briefing section, .home-ask { min-width: 0; }
+.home-needs { display: grid; gap: 0.5rem; }
+.home-overnight, .home-ask { background: var(--card); padding: 0.5rem 0.8rem 0.8rem; border-radius: var(--r-lg); }
+.home-ask .k-task { margin: 0 -0.4rem; }
+.home-ask .permission { margin: 0.25rem 0 0; }
+.home-ask pre { white-space: pre-wrap; overflow-wrap: anywhere; }
+.home-overnight .k-lhead { margin: 0.3rem 0 0.2rem; }
+.home-lines .ok { color: var(--ok); }
+.home-lines .bad { color: var(--bad); }
+.home-note, .home-empty { font-size: var(--fs); color: var(--text-2); }
+.home-note b { margin-right: 0.4rem; color: var(--text); font-weight: var(--w-m); }
+.home-empty { margin: 0.65rem 0.75rem; }
+.home-err { color: var(--bad); }
+.home-old { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem; color: var(--text-2); }
+@media (max-width: 920px) { .home-briefing { grid-template-columns: minmax(0, 1fr); } }
+/* The phone puts what waits on you first. */
+.phone .assistant-home { padding: 1.2rem 0.85rem 2rem; }
+.phone .home-briefing { display: contents; }
+.phone .home-needs { order: 1; }
+.phone .home-now { order: 2; }
+.phone .home-overnight { order: 3; }

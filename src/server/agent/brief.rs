@@ -54,6 +54,14 @@ pub struct Brief {
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct Links {
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub home: bool,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub finished_ms: Option<u64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub changed_lines: Option<[u64; 2]>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub home_morning: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub delegation: Option<crate::server::delegation::Delegation>,
     #[serde(skip_serializing_if = "std::ops::Not::not")]

@@ -395,6 +395,9 @@ impl Server {
             ));
         }
         let agent = self.active_agent_mut(pane)?;
+        if agent.links.home {
+            return Err("Home uses its own coordinator tools.".into());
+        }
         if agent.codex_fork.is_some() {
             return Err("wait for Codex to confirm the fork before switching providers".into());
         }

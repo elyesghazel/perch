@@ -105,6 +105,7 @@ pub(super) struct Server {
     pub(super) trust: super::trust::TrustedFolders,
     /// Scheduled agents and their runs (#26).
     pub(super) schedules: super::schedules::Schedules,
+    pub(super) home: super::home::Home,
     pub(super) proposals: super::proposals::Proposals,
     /// Watchers and their items (#30).
     pub(super) watchers: super::watchers::Watchers,
@@ -167,6 +168,7 @@ pub(super) struct Server {
 fn features() -> Vec<String> {
     let mut features: Vec<String> = [
         "agents",
+        "home_assistant",
         "schedules",
         "watchers",
         "files",
@@ -259,6 +261,7 @@ impl Server {
             warning: None,
             trust: Default::default(),
             schedules: Default::default(),
+            home: Default::default(),
             proposals: Default::default(),
             watchers: Default::default(),
             repo_limiter: Default::default(),
@@ -1942,6 +1945,9 @@ impl Server {
         let Some(ring) = self.panes.get(&id).and_then(|p| p.ring.as_ref()) else {
             return;
         };
+        if self.is_home(id) && ring.kind != RingKind::Attention {
+            return;
+        }
         let workspace = self.ws_name(wi);
         let title = format!("perch · {workspace}");
         let message = ring.message.clone();
@@ -2010,6 +2016,7 @@ impl Server {
             self.secrets_prune();
             self.scratch_due();
             self.helpers_tick();
+            self.home_due();
             for p in self.panes.values_mut() {
                 p.refresh_info();
             }

@@ -459,6 +459,9 @@ pub struct AgentsConfig {
     /// other threads and to propose a new thread or settling or archiving
     /// one, each confirmed in the inbox (#186). Off by default.
     pub thread_access: bool,
+    pub home_wakes: bool,
+    pub home_approval_minutes: u32,
+    pub home_morning: String,
     /// With `thread_access`: archived threads can be searched and read too.
     pub thread_access_archived: bool,
 }
@@ -489,6 +492,9 @@ impl Default for AgentsConfig {
             room_turns: 4,
             auto_title: true,
             thread_access: false,
+            home_wakes: false,
+            home_approval_minutes: 15,
+            home_morning: "08:00".into(),
             thread_access_archived: false,
         }
     }

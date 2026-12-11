@@ -24,6 +24,14 @@ export const AGENT_GROUPS: { title: string; note?: string; fields: Field[] }[] =
     ],
   },
   {
+    title: "Home assistant",
+    fields: [
+      { key: "agents.home_wakes", kind: "bool", label: "Wake Home on events", help: "one short update for a finished thread, failed checks, a waiting approval or your morning slot" },
+      { key: "agents.home_approval_minutes", kind: "int", min: 1, max: 1440, label: "Approval wait", help: "minutes before Home checks a pending request" },
+      { key: "agents.home_morning", kind: "text", label: "Morning slot", placeholder: "08:00", help: "daemon local time, HH:MM. Enter off to skip" },
+    ],
+  },
+  {
     title: "Threads",
     fields: [
       { key: "agents.auto_title", kind: "bool", label: "Name new threads", help: "from the first message" },

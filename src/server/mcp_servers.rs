@@ -536,6 +536,14 @@ impl Server {
         if agent.profile.is_some() || agent.links.watcher_managed || self.watcher_agent(&agent.id) {
             return Ok(McpLaunch::default());
         }
+        if agent.links.home {
+            return launch(
+                &Config::default(),
+                spec,
+                &self.prompt_dir(),
+                self.cfg.agents.enabled,
+            );
+        }
         launch(&self.cfg, spec, &self.prompt_dir(), self.cfg.agents.enabled)
     }
 

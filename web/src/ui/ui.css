@@ -1760,6 +1760,14 @@ summary.act-head:focus-visible > .act-chev,
   height: var(--i);
   color: var(--text-3);
 }
+.k-sact > .logo {
+  flex: none;
+  width: var(--i);
+  height: var(--i);
+}
+.k-sact > .count {
+  flex: none;
+}
 .k-sact.is-strong {
   color: var(--text);
   font-weight: var(--w-m);

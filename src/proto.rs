@@ -720,6 +720,12 @@ pub enum ThreadAction {
 /// What a structured agent pane is and what it waits for.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct AgentMeta {
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub home: bool,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub finished_ms: Option<u64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub changed_lines: Option<[u64; 2]>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub profile: Option<AgentProfileMeta>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -1112,6 +1118,8 @@ pub struct AgentQuestionOption {
 /// agent's, untrusted, and clipped.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct PendingPermission {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub home_note: Option<String>,
     pub request_id: String,
     #[serde(default)]
     pub tool_use_id: Option<String>,
@@ -1583,6 +1591,35 @@ pub enum Request {
         #[serde(default)]
         token: Option<PaneToken>,
         id: u64,
+    },
+    /// The person sends a message to the daemon owner's Home thread.
+    HomePrompt {
+        text: String,
+    },
+    HomeList {
+        from: Option<u32>,
+        token: Option<PaneToken>,
+    },
+    HomeStart {
+        from: Option<u32>,
+        token: Option<PaneToken>,
+        folder: String,
+        prompt: String,
+    },
+    HomeNote {
+        from: Option<u32>,
+        token: Option<PaneToken>,
+        thread: String,
+        event: u64,
+        note: String,
+    },
+    HomeAnswer {
+        from: Option<u32>,
+        token: Option<PaneToken>,
+        thread: String,
+        request: String,
+        event: u64,
+        allow: bool,
     },
     /// Whether the calling pane gets the thread tools (#186): thread access
     /// is on and the pane is a top-level thread a person started. The MCP
@@ -2188,6 +2225,7 @@ impl Request {
         matches!(
             self,
             Request::AgentsPurge { .. }
+                | Request::HomePrompt { .. }
                 | Request::Search(_)
                 | Request::AgentReply { .. }
                 | Request::PaneFolderTrustInfo { .. }

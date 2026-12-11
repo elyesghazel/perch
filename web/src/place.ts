@@ -7,7 +7,7 @@ import type { PaneId } from "./protocol";
 import type { PhoneView } from "./phone";
 import type { DeskView } from "./sidebar";
 
-export type PlaceView = "home" | "inbox" | "overview" | "watchers" | "usage" | "search" | "threads" | "thread";
+export type PlaceView = "newtask" | "home" | "inbox" | "overview" | "watchers" | "usage" | "search" | "threads" | "thread";
 
 export interface Place {
   view: PlaceView;
@@ -15,7 +15,7 @@ export interface Place {
   pane?: PaneId;
 }
 
-const VIEWS: readonly PlaceView[] = ["home", "inbox", "overview", "watchers", "usage", "search", "threads", "thread"];
+const VIEWS: readonly PlaceView[] = ["newtask", "home", "inbox", "overview", "watchers", "usage", "search", "threads", "thread"];
 
 /** Read `#/<view>` or `#/thread/<pane>`; anything else is no place. */
 export function parsePlace(hash: string): Place | null {
