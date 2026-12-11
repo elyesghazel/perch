@@ -448,7 +448,7 @@ function ThreadList(props: SidebarProps) {
                 end={<span className="k-thread-time">{ago(lastActive(pane), now)}</span>}
               />
             ))}
-            <ThreadRow sub className="side-history" title="Search history" onClick={() => props.onView("search")} />
+            <ThreadRow sub className="side-history" title="History" onClick={() => props.onView("search")} />
           </div>
         )}
       </>

@@ -79,12 +79,15 @@ function when(ts: number): string {
 }
 
 export function SearchView({
+  initial = "",
   projects,
   live,
   request,
   onJump,
   titleOf,
 }: {
+  /** The words to search for at once, from Search's last row (#320). */
+  initial?: string;
   projects: ProjectView[];
   live: boolean;
   request(req: Request): Promise<ReplyResult>;
@@ -92,7 +95,7 @@ export function SearchView({
   /** The thread's title, when its pane is still known; else its label. */
   titleOf(hit: SearchHit): string;
 }) {
-  const [text, setText] = useState("");
+  const [text, setText] = useState(initial);
   const [filters, setFilters] = useState<Filters>(none);
   const [hits, setHits] = useState<SearchHit[]>([]);
   const [next, setNext] = useState<string | null>(null);
@@ -155,7 +158,7 @@ export function SearchView({
   return (
     <div className="search-view">
       <div className="view-head">
-        <span className="view-title">Search</span>
+        <span className="view-title">History</span>
         <span className="faint">Prompts, replies and tool calls of every agent, closed ones too</span>
       </div>
       <form className="search-form" role="search" onSubmit={submit}>

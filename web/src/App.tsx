@@ -40,7 +40,7 @@ import { threadChoices as scheduleThreads } from "./schedule-form";
 import { Automations } from "./automations";
 import { automationLine } from "./overview-groups";
 import { useActivityFeed } from "./activity-feed";
-import { Palette, type PaletteItem, PauseAll } from "./palette";
+import { type HistoryRow, Palette, type PaletteItem, PauseAll } from "./palette";
 import { Settings } from "./settings-dialog";
 import { canOpenSettings, isRecordingShortcut } from "./shortcuts";
 import { type Action, type Binding, type Hit, detectHost, detectMac, hitFor, keymapFor, matchKey, shortcutLabel, stepThread } from "./keymap";
@@ -378,6 +378,8 @@ function Session({ name, openHome, systemLight, onRetry, onPaired }: SessionProp
   const [watchers, setWatchers] = useState<WatcherMeta[] | null>(null);
   const [proposals, setProposals] = useState<ProposalMeta[] | null>(null);
   const [secrets, setSecrets] = useState<SecretRequestMeta[] | null>(null);
+  // What Search handed to the History page, and how often (#320).
+  const [historyAsk, setHistoryAsk] = useState({ text: "", n: 0 });
   const [dialog, setDialog] = useState<
     "palette" | "settings" | "setup" | "worktree" | "close-ws" | "pause-all" | "dictation" | "shortcuts" | null
   >(null);
@@ -1976,7 +1978,7 @@ function Session({ name, openHome, systemLight, onRetry, onPaired }: SessionProp
       project.workspaces.flatMap((w) =>
         w.agents.filter(({ pane }) => !pane.agent?.home).map(({ pane }) => ({
           id: `pane-${pane.id}`,
-          group: "Agents",
+          group: "Threads",
           pane,
           label: titleOf(pane),
           hint: `${visible(w.label)} · ${activityLabel[activity(pane)]}`,
@@ -2016,14 +2018,6 @@ function Session({ name, openHome, systemLight, onRetry, onPaired }: SessionProp
         ]
       : []),
     { id: "inbox", icon: "inbox" as const, group: "View", label: "Inbox", hint: `${inboxCount} waiting`, keys: kb("inbox"), run: () => show("inbox") },
-    {
-      id: "search", icon: "search" as const,
-      group: "View",
-      label: "Search history",
-      hint: "prompts, replies, tool calls",
-      keys: kb("search"),
-      run: () => show("search"),
-    },
     ...(features.includes("rooms")
       ? [{ id: "new-room", icon: "users" as const, group: "New", label: "New room", hint: "bring a profile into a thread", opens: true, run: () => void newRoom() }]
       : []),
@@ -2066,9 +2060,18 @@ function Session({ name, openHome, systemLight, onRetry, onPaired }: SessionProp
     ...keyItems,
   ];
 
+  /** Search's last row: the History page with the query filled in (#320). */
+  const historyRow: HistoryRow = {
+    keys: kb("search"),
+    run: (text) => {
+      setHistoryAsk((ask) => ({ text, n: ask.n + 1 }));
+      show("search");
+    },
+  };
+
   const dialogs = (
     <>
-      {dialog === "palette" && <Palette items={paletteItems} onClose={() => setDialog(null)} />}
+      {dialog === "palette" && <Palette items={paletteItems} history={historyRow} onClose={() => setDialog(null)} />}
       {dialog === "shortcuts" && (
         <KeysOverlay
           host={keyHost}
@@ -2573,7 +2576,8 @@ function Session({ name, openHome, systemLight, onRetry, onPaired }: SessionProp
     const meta = hit.pane !== null ? panes.get(hit.pane) : undefined;
     return searchHitTitle(hit, meta?.agent?.id === hit.agent ? meta : undefined, titleOf, presetNames);
   };
-  const search = <SearchView projects={projects} live={live} request={request} onJump={jump} titleOf={hitTitle} />;
+  // Remounted with what Search's last row carried in (#320).
+  const search = <SearchView key={historyAsk.n} initial={historyAsk.text} projects={projects} live={live} request={request} onJump={jump} titleOf={hitTitle} />;
 
   const clipboardToast = <Toast tone={clipboardNotice?.tone}>{clipboardNotice?.message}</Toast>;
   const banners = (
