@@ -8471,7 +8471,19 @@ input[type="radio"] {
   overflow-y: auto;
   overscroll-behavior: contain;
 }
-/* An agent's schedule proposal in the inbox (#183). */
+/* An agent's proposal in the inbox: a schedule (#183) or a thread (#186). */
+/* Its head wraps instead of cutting what the proposal is: on a phone the
+   thread's name takes one line and "Proposes to archive a thread" the next. */
+.proposal-card .ask-head {
+  flex-wrap: wrap;
+  row-gap: 0;
+}
+.proposal-card .ask-head .where {
+  flex: 0 1 auto;
+  max-width: none;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
 .proposal-card .actions {
   display: flex;
   flex-wrap: wrap;
@@ -8487,6 +8499,7 @@ input[type="radio"] {
   background: var(--inset);
 }
 .proposal-card .proposal-reason,
+.proposal-card .proposal-folder,
 .proposal-card .proposal-note {
   margin: var(--s-1) 0 0;
   font-size: var(--t-s);

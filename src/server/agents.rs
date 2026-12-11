@@ -22,6 +22,11 @@ impl Server {
             Request::SecretAsk { from, token, .. } | Request::SecretStatus { from, token, .. } => {
                 (*from, token.as_ref())
             }
+            Request::ThreadTools { from, token }
+            | Request::ThreadSearch { from, token, .. }
+            | Request::ThreadRead { from, token, .. }
+            | Request::ThreadPropose { from, token, .. }
+            | Request::ThreadActionPropose { from, token, .. } => (*from, token.as_ref()),
             Request::DelegateUpdates { from, token, .. }
             | Request::WatchAgents { from, token, .. } => (Some(*from), Some(token)),
             Request::ListAgents { from, token }
@@ -206,10 +211,54 @@ impl Server {
                 Ok(v) => v,
                 Err(e) => err(e),
             },
-            Request::ProposalAccept { id, schedule } => match self.proposal_accept(id, schedule) {
-                Ok(schedule) => json!({ "ok": true, "schedule": schedule }),
-                Err(e) => err(e),
-            },
+            Request::ProposalAccept { id, schedule } => {
+                let thread = self
+                    .proposals
+                    .list
+                    .iter()
+                    .any(|p| p.id == id && !p.kind.is_schedule());
+                if thread {
+                    self.thread_proposal_accept(id).unwrap_or_else(err)
+                } else {
+                    match self.proposal_accept(id, schedule) {
+                        Ok(schedule) => json!({ "ok": true, "schedule": schedule }),
+                        Err(e) => err(e),
+                    }
+                }
+            }
+            Request::ThreadTools { from, token } => self.thread_tools(from, token.as_ref()),
+            Request::ThreadSearch {
+                from,
+                token,
+                query,
+                limit,
+            } => self.thread_search(from, token.as_ref(), &query, limit),
+            Request::ThreadRead {
+                from,
+                token,
+                id,
+                start,
+                limit,
+            } => self
+                .thread_read(from, token.as_ref(), &id, start, limit)
+                .unwrap_or_else(err),
+            Request::ThreadPropose {
+                from,
+                token,
+                prompt,
+                folder,
+                title,
+            } => self
+                .propose_thread(from, token.as_ref(), prompt, folder, title)
+                .unwrap_or_else(err),
+            Request::ThreadActionPropose {
+                from,
+                token,
+                id,
+                action,
+            } => self
+                .propose_thread_action(from, token.as_ref(), id, &action)
+                .unwrap_or_else(err),
             Request::ProposalReject { id } => match self.proposal_reject(id) {
                 Ok(()) => json!({ "ok": true }),
                 Err(e) => err(e),

@@ -4,7 +4,10 @@ import test from "node:test";
 
 import type { ProposalMeta } from "../src/protocol.ts";
 import { buildSpec, initialForm } from "../src/schedule-form.ts";
-import { editedSpec, proposalName, proposalOutcome, proposalSpec, proposalTiming, waitingProposals } from "../src/proposal-view.ts";
+import {
+  editedSpec, isScheduleProposal, proposalHeading, proposalName, proposalNote, proposalOutcome, proposalQuestion, proposalSpec, proposalTiming,
+  waitingProposals,
+} from "../src/proposal-view.ts";
 
 const once: ProposalMeta = { id: 1, agent: "a-1", pane: 4, prompt: "look at CI\nthen report", once: "2027-01-15T08:00", reason: "build is flaky", created_ms: 10 };
 const daily: ProposalMeta = { id: 2, agent: "a-2", prompt: "standup notes", cron: "30 7 * * 1-5", created_ms: 20 };
@@ -68,4 +71,71 @@ test("the editor locks the thread when it opens a proposal", () => {
   const src = readFileSync(new URL("../src/schedules.tsx", import.meta.url), "utf8");
   assert.match(src, /lock \? \(/);
   assert.match(src, /readOnly disabled/);
+});
+
+const newThread: ProposalMeta = {
+  id: 3, agent: "a-3", pane: 7, kind: "thread", prompt: "write the release notes", folder: "/work/app", title: "Release\u001b notes\nsecond line", created_ms: 30,
+};
+const settle: ProposalMeta = { id: 4, agent: "a-3", pane: 7, kind: "settle", prompt: "", target: "a-9", target_title: "Old bug hunt", target_pane: 9, created_ms: 40 };
+const archive: ProposalMeta = { id: 5, agent: "a-3", kind: "archive", prompt: "", target: "a-8", created_ms: 50 };
+
+test("a proposal without a kind is a schedule, and only a schedule has an editor", () => {
+  assert.equal(isScheduleProposal(once), true);
+  assert.equal(isScheduleProposal({ kind: "schedule" }), true);
+  for (const p of [newThread, settle, archive]) assert.equal(isScheduleProposal(p), false);
+});
+
+test("each kind reads as what accepting it does", () => {
+  assert.equal(proposalHeading(once), "Proposes a schedule");
+  assert.equal(proposalHeading(newThread), "Proposes a new thread");
+  assert.equal(proposalHeading(settle), "Proposes to settle a thread");
+  assert.equal(proposalHeading(archive), "Proposes to archive a thread");
+  assert.equal(proposalQuestion(once), "Once 2027-01-15 08:00");
+  // One plain line of the suggested title.
+  assert.equal(proposalQuestion(newThread), "Release notes");
+  assert.equal(proposalQuestion({ ...newThread, title: undefined }), "A new thread");
+  // perch's own title for the target, else its id.
+  assert.equal(proposalQuestion(settle), "Settle: Old bug hunt");
+  assert.equal(proposalQuestion(archive), "Archive: a-8");
+  assert.match(proposalNote(newThread), /default agent, in the default mode/);
+  assert.match(proposalNote(newThread), /Nothing starts until you accept/);
+  assert.match(proposalNote(settle), /Nothing changes until you accept/);
+  assert.match(proposalNote(archive), /restore/);
+  assert.match(proposalNote(once), /Nothing is scheduled until you accept/);
+});
+
+test("thread proposals are listed with schedules, newest first", () => {
+  assert.deepEqual(waitingProposals([once, settle, newThread, daily]).map((p) => p.id), [4, 3, 2, 1]);
+});
+
+test("the card shows a thread proposal as text, with Edit only for schedules", () => {
+  const src = readFileSync(new URL("../src/proposals.tsx", import.meta.url), "utf8");
+  assert.match(src, /visible\(proposal\.folder\)/);
+  assert.match(src, /visible\(proposalQuestion\(proposal\)\)/);
+  assert.match(src, /\{schedule && \(\s*<Button disabled=\{!live \|\| busy\} onClick=\{\(\) => setEditing\(true\)\}>\s*Edit/);
+  assert.match(src, /\{schedule && editing && \(/);
+  assert.match(src, /Open target/);
+  // Accept is the same request for every kind: the daemon tells them apart.
+  assert.equal(src.match(/op: "proposal_accept", id: proposal\.id \}/g)?.length, 1);
+});
+
+test("thread access has its own settings group, both off unless turned on", () => {
+  const src = readFileSync(new URL("../src/daemon-sections.tsx", import.meta.url), "utf8");
+  assert.match(src, /title: "Thread access"/);
+  assert.match(src, /key: "agents\.thread_access", kind: "bool"/);
+  assert.match(src, /key: "agents\.thread_access_archived", kind: "bool"/);
+});
+
+test("the settings say a closed thread stays readable", () => {
+  const src = readFileSync(new URL("../src/daemon-sections.tsx", import.meta.url), "utf8");
+  assert.match(src, /closed ones included/);
+  assert.match(src, /A closed thread is not archived and stays readable/);
+});
+
+test("a proposal card's heading wraps instead of being cut on a phone", () => {
+  const css = readFileSync(new URL("../src/styles.css", import.meta.url), "utf8");
+  const rule = css.match(/\.proposal-card \.ask-head \.where \{([^}]*)\}/)?.[1] ?? "";
+  assert.match(rule, /white-space: normal/);
+  assert.match(rule, /max-width: none/);
+  assert.match(css, /\.proposal-card \.ask-head \{[^}]*flex-wrap: wrap/);
 });

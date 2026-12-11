@@ -324,8 +324,7 @@ impl Server {
             .unwrap_or(DEFAULT_TIMEOUT_SECS)
             .clamp(MIN_TIMEOUT_SECS, MAX_TIMEOUT_SECS);
         let now = self.wall_ms();
-        self.secrets.next_id += 1;
-        let id = self.secrets.next_id;
+        let id = super::proposals::next_request_id(&mut self.secrets.next_id, now);
         let labels = Self::labels(&fields);
         let ring = format!("Asks for a secret: {labels}");
         self.secrets.list.push(Entry {

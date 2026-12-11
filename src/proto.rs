@@ -1578,6 +1578,66 @@ pub enum Request {
         token: Option<PaneToken>,
         id: u64,
     },
+    /// Whether the calling pane gets the thread tools (#186): thread access
+    /// is on and the pane is a top-level thread a person started. The MCP
+    /// server asks before it lists its tools. From a pane only.
+    ThreadTools {
+        #[serde(default)]
+        from: Option<u32>,
+        #[serde(default)]
+        token: Option<PaneToken>,
+    },
+    /// Search the messages of other threads in this daemon's history (#186).
+    /// The answer is wrapped as untrusted data. From a pane only.
+    ThreadSearch {
+        #[serde(default)]
+        from: Option<u32>,
+        #[serde(default)]
+        token: Option<PaneToken>,
+        query: String,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        limit: Option<usize>,
+    },
+    /// Read one thread's messages after event `start` (#186), wrapped as
+    /// untrusted data. From a pane only.
+    ThreadRead {
+        #[serde(default)]
+        from: Option<u32>,
+        #[serde(default)]
+        token: Option<PaneToken>,
+        /// The thread (agent id).
+        id: String,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        start: Option<u64>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        limit: Option<usize>,
+    },
+    /// An agent proposes a new top-level thread (#186). Only an inbox item:
+    /// nothing starts until a person accepts it. From a pane only.
+    ThreadPropose {
+        #[serde(default)]
+        from: Option<u32>,
+        #[serde(default)]
+        token: Option<PaneToken>,
+        prompt: String,
+        /// A folder perch already knows; default: the caller's own.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        folder: Option<String>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        title: Option<String>,
+    },
+    /// An agent proposes to settle or archive a thread (#186). Only an inbox
+    /// item. From a pane only.
+    ThreadActionPropose {
+        #[serde(default)]
+        from: Option<u32>,
+        #[serde(default)]
+        token: Option<PaneToken>,
+        /// The thread (agent id).
+        id: String,
+        /// `settle` or `archive`.
+        action: String,
+    },
     /// A person answers a secret request: one value per field, written to
     /// private files at once. Refused from inside a pane and from a
     /// view-only device.
@@ -2403,9 +2463,28 @@ pub struct ScheduleSpec {
     pub rev: u64,
 }
 
-/// A schedule an agent proposed for its own thread, waiting in the inbox
-/// (#183). Rendered as plain text.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+/// What a proposal asks for: a schedule for the proposing thread (#183), a
+/// new thread, or settling or archiving one (#186).
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum ProposalKind {
+    #[default]
+    Schedule,
+    Thread,
+    Settle,
+    Archive,
+}
+
+impl ProposalKind {
+    pub fn is_schedule(&self) -> bool {
+        *self == ProposalKind::Schedule
+    }
+}
+
+/// A proposal an agent made, waiting in the inbox: a schedule for its own
+/// thread (#183), a new thread or settling or archiving one (#186).
+/// Rendered as plain text.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct ProposalMeta {
     pub id: u64,
     /// The proposing thread (agent id) and its pane.
@@ -2420,6 +2499,21 @@ pub struct ProposalMeta {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub reason: Option<String>,
     pub created_ms: u64,
+    #[serde(default, skip_serializing_if = "ProposalKind::is_schedule")]
+    pub kind: ProposalKind,
+    /// A new thread: the folder it starts in, resolved, and its title.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub folder: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub title: Option<String>,
+    /// Settle or archive: the thread (agent id), its title as perch has it
+    /// (never the agent's words) and its pane.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub target: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub target_title: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub target_pane: Option<PaneId>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]

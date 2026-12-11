@@ -12,12 +12,16 @@
 //! - At most `MAX_PENDING` per thread wait at once.
 //! - They live in memory only: a restart, a closed, archived or purged thread
 //!   and `TTL_MS` all drop them, and a dropped proposal leaves no schedule.
+//! - Ids don't repeat across restarts (`next_request_id`), so a card a
+//!   client still shows from before one can't answer a newer proposal.
 
 use super::ClientId;
 use super::cron;
 use super::state::Server;
 use crate::layout::PaneId;
-use crate::proto::{ProposalMeta, QueueAction, ScheduleMeta, ScheduleSpec, ServerMsg};
+use crate::proto::{
+    ProposalKind, ProposalMeta, QueueAction, ScheduleMeta, ScheduleSpec, ServerMsg,
+};
 use serde_json::{Value, json};
 
 /// Proposals one thread may have waiting.
@@ -28,22 +32,41 @@ const TTL_MS: u64 = 24 * 60 * 60 * 1000;
 
 #[derive(Default)]
 pub struct Proposals {
-    list: Vec<ProposalMeta>,
-    next_id: u64,
+    pub(super) list: Vec<ProposalMeta>,
+    pub(super) next_id: u64,
 }
 
-fn plain(text: &str) -> String {
+/// The next id of an in-memory request a person answers by id (proposals,
+/// secret requests). The first one a daemon hands out is the wall clock in
+/// milliseconds shifted left 10 bits, and they count up from there: the
+/// daemon after a restart never hands out an id the one before used unless
+/// that one handed out 1024 ids for each millisecond between their first
+/// ones, so a card a client still shows from before a restart can't answer
+/// a newer request. (A wall clock set back across a restart could still
+/// meet old ids.)
+/// The ids stay below 2^53, so a browser reads them exactly, until the year
+/// 2248, and are digits only, so they are safe as a folder name.
+pub(super) fn next_request_id(next: &mut u64, now_ms: u64) -> u64 {
+    if *next == 0 {
+        *next = (now_ms << 10) & ((1 << 53) - 1);
+    }
+    *next += 1;
+    *next
+}
+
+pub(super) fn plain(text: &str) -> String {
     text.chars().filter(|c| !c.is_control()).collect()
 }
 
 impl Server {
-    fn proposal_metas(&self) -> Vec<ProposalMeta> {
+    pub(super) fn proposal_metas(&self) -> Vec<ProposalMeta> {
         self.proposals
             .list
             .iter()
             .map(|p| {
                 let mut p = p.clone();
                 p.pane = self.pane_of(&p.agent);
+                p.target_pane = p.target.as_deref().and_then(|t| self.pane_of(t));
                 p
             })
             .collect()
@@ -54,7 +77,7 @@ impl Server {
         self.send_to(client, ServerMsg::Proposals { proposals });
     }
 
-    fn publish_proposals(&mut self) {
+    pub(super) fn publish_proposals(&mut self) {
         let clients: Vec<ClientId> = self.watchers.subscribers.iter().copied().collect();
         for client in clients {
             if self.has_client(client) {
@@ -64,7 +87,9 @@ impl Server {
     }
 
     /// Drop proposals whose thread is gone or archived, and old ones
-    /// (`all`: whatever the age).
+    /// (`all`: whatever the age). Thread proposals (#186) also go when
+    /// thread access is turned off, or when the thread they would settle or
+    /// archive is gone or archived.
     pub(super) fn proposals_prune(&mut self, all: bool) {
         if self.proposals.list.is_empty() {
             return;
@@ -79,9 +104,21 @@ impl Server {
                 let ahead = p.once.as_deref().is_none_or(|once| {
                     cron::parse_local(self.zone, once).is_ok_and(|at| at * 1000 > now as i64)
                 });
+                let thread_ok = match p.kind {
+                    ProposalKind::Schedule => true,
+                    ProposalKind::Thread => self.cfg.agents.thread_access,
+                    ProposalKind::Settle | ProposalKind::Archive => {
+                        self.cfg.agents.thread_access
+                            && p.target
+                                .as_deref()
+                                .and_then(|t| self.pane_of(t))
+                                .is_some_and(|pane| !self.archived(pane))
+                    }
+                };
                 self.pane_of(&p.agent)
                     .is_some_and(|pane| !self.archived(pane))
                     && ahead
+                    && thread_ok
                     && (all || now.saturating_sub(p.created_ms) < TTL_MS)
             })
             .collect();
@@ -191,7 +228,7 @@ impl Server {
             .proposals
             .list
             .iter()
-            .filter(|p| p.agent == agent)
+            .filter(|p| p.agent == agent && p.kind.is_schedule())
             .count();
         if pending >= MAX_PENDING {
             return Err(format!(
@@ -199,8 +236,8 @@ impl Server {
                  wait for them to accept or decline one before proposing another"
             ));
         }
-        self.proposals.next_id += 1;
-        let id = self.proposals.next_id;
+        let now = self.wall_ms();
+        let id = next_request_id(&mut self.proposals.next_id, now);
         self.proposals.list.push(ProposalMeta {
             id,
             agent,
@@ -209,7 +246,8 @@ impl Server {
             once,
             cron: cron_text,
             reason,
-            created_ms: self.wall_ms(),
+            created_ms: now,
+            ..Default::default()
         });
         self.agent_emit(
             pane,
@@ -226,16 +264,16 @@ impl Server {
         }))
     }
 
-    fn proposal_index(&self, id: u64) -> Result<usize, String> {
+    pub(super) fn proposal_index(&self, id: u64) -> Result<usize, String> {
         self.proposals
             .list
             .iter()
             .position(|p| p.id == id)
-            .ok_or_else(|| format!("no schedule proposal {id} (answered or expired)"))
+            .ok_or_else(|| format!("no proposal {id} (answered or expired)"))
     }
 
     /// Tell a thread the answer, as a short turn after what it is doing.
-    fn proposal_notice(&mut self, agent: &str, text: String) {
+    pub(super) fn proposal_notice(&mut self, agent: &str, text: String) {
         if let Some(pane) = self.pane_of(agent) {
             let _ = self.agent_queue(pane, QueueAction::Add, None, Some(text), None);
         }
@@ -251,6 +289,9 @@ impl Server {
         self.proposals_prune(false);
         let at = self.proposal_index(id)?;
         let proposal = self.proposals.list[at].clone();
+        if !proposal.kind.is_schedule() {
+            return Err("that proposal is not a schedule".into());
+        }
         let pane = self.pane_of(&proposal.agent).ok_or("that thread is gone")?;
         let (prompt, once, cron_text) = match edited {
             Some(e) => (e.prompt, e.once, e.cron),
@@ -319,10 +360,13 @@ impl Server {
     pub fn proposal_reject(&mut self, id: u64) -> Result<(), String> {
         let at = self.proposal_index(id)?;
         let proposal = self.proposals.list.remove(at);
-        self.proposal_notice(
-            &proposal.agent,
-            "Your schedule proposal was declined.".into(),
-        );
+        let what = match proposal.kind {
+            ProposalKind::Schedule => "schedule proposal",
+            ProposalKind::Thread => "proposal of a new thread",
+            ProposalKind::Settle => "proposal to settle a thread",
+            ProposalKind::Archive => "proposal to archive a thread",
+        };
+        self.proposal_notice(&proposal.agent, format!("Your {what} was declined."));
         self.publish_proposals();
         Ok(())
     }
@@ -368,6 +412,53 @@ mod tests {
     fn proposal_id(reply: &Value) -> u64 {
         assert_eq!(reply["ok"], true, "{reply}");
         reply["proposal"].as_u64().unwrap()
+    }
+
+    #[test]
+    fn request_ids_never_repeat_across_restarts() {
+        // A later daemon's first id is above anything an earlier one handed
+        // out, with up to 1024 ids per millisecond between their starts.
+        let mut ids = std::collections::HashSet::new();
+        for (start, count) in [
+            (T0 * 1000, 1023u64),
+            (T0 * 1000 + 1, 1023),
+            (T0 * 1000 + 2, 1),
+        ] {
+            let mut next = 0;
+            for _ in 0..count {
+                let id = next_request_id(&mut next, start);
+                assert!(id > start << 10 && id < 1 << 53, "{id}");
+                assert!(ids.insert(id), "{id} repeated");
+            }
+        }
+        // A browser reads them exactly for a long time to come.
+        let mut next = 0;
+        let year_2200_ms = 7_258_118_400_000;
+        assert!(next_request_id(&mut next, year_2200_ms) < 1 << 53);
+    }
+
+    #[test]
+    fn a_card_from_before_a_restart_cannot_answer_a_new_proposal() {
+        let mut h = harness("prop-restart", true);
+        let pane = h.new_agent();
+        let old = proposal_id(&propose(&mut h, pane, "look at CI", AT));
+        assert!(old > 1, "seeded, not counted from 1");
+        let mut h = h.restart();
+        h.server.zone = cron::utc;
+        h.server.clock = Some((T0 - 3600) * 1000 + 1);
+        assert!(h.server.proposal_metas().is_empty(), "in memory only");
+        let pane = *h.server.panes.keys().next().unwrap();
+        let new = proposal_id(&propose(&mut h, pane, "look at CI", AT));
+        assert_ne!(new, old);
+        assert!(new > old);
+        // The stale card's Accept finds nothing and leaves the new one.
+        let stale = h.server.request(Request::ProposalAccept {
+            id: old,
+            schedule: None,
+        });
+        assert_eq!(stale["ok"], false, "{stale}");
+        assert!(h.server.schedules.list.is_empty());
+        assert_eq!(h.server.proposal_metas().len(), 1);
     }
 
     #[test]

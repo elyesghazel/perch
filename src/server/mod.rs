@@ -59,6 +59,7 @@ mod small_model;
 mod state;
 mod store;
 mod tailscale;
+mod thread_access;
 mod threads;
 mod titles;
 mod trust;
@@ -692,6 +693,15 @@ fn run(
                 };
                 let _ = reply.send(result);
             }
+            Ok(ServerEvent::Request(
+                Request::ThreadSearch {
+                    from,
+                    token,
+                    query,
+                    limit,
+                },
+                reply,
+            )) => server.thread_search_async(from, token.as_ref(), &query, limit, reply),
             Ok(ServerEvent::Request(Request::Search(search), reply)) => {
                 if let Some(response) =
                     server.search_async(search, search::Reply::Line(reply.clone()))

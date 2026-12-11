@@ -787,6 +787,10 @@ impl Server {
             None,
             Some(&spec.prompt),
         )?;
+        if let Ok(agent) = self.agent_mut(pane) {
+            agent.links.scheduled = true;
+        }
+        self.save_links(pane);
         self.set_thread_title(pane, spec.name.clone());
         let wi = self.add_workspace(pane, Some(spec.name.clone()), area);
         self.spawned(pane, wi, false, false);
@@ -1230,6 +1234,32 @@ mod tests {
         let agent = h.server.panes[&pane].agent.as_deref().unwrap();
         assert_eq!(agent.spec.permission_mode, "default");
         assert!(!agent.spec.chosen_mode);
+    }
+
+    #[test]
+    fn a_thread_a_schedule_started_never_gets_thread_access() {
+        let mut h = harness("sched-thread-access", true);
+        h.server.cfg.agents.thread_access = true;
+        let id = add(&mut h, "nightly", "0 8 * * *", "summarise");
+        at(&mut h, T0);
+        let pane = runs(&h, id).pop().unwrap().pane.unwrap();
+        let agent = h.server.panes[&pane].agent.as_deref().unwrap();
+        assert!(agent.links.scheduled, "marked as started by a schedule");
+        let token = h.server.panes[&pane].token.clone();
+        assert!(h.server.thread_caller(Some(pane), Some(&token)).is_err());
+        wait_status(&mut h, id, RunStatus::Done);
+        // The mark outlives the run list and the daemon.
+        let mut h = h.restart_with(|cfg| cfg.agents.thread_access = true);
+        h.server.schedules.runs.clear();
+        let (&pane, session) = h
+            .server
+            .panes
+            .iter()
+            .find(|(_, p)| p.agent.is_some())
+            .unwrap();
+        assert!(session.agent.as_deref().unwrap().links.scheduled);
+        let token = session.token.clone();
+        assert!(h.server.thread_caller(Some(pane), Some(&token)).is_err());
     }
 
     #[test]

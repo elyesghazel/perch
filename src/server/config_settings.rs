@@ -115,6 +115,8 @@ settings! {
     "agents.archive_after_days" => agents.archive_after_days: Kind::Int(0, 3650), true;
     "agents.room_turns" => agents.room_turns: Kind::Int(0, 20), true;
     "agents.auto_title" => agents.auto_title: Kind::Bool, true;
+    "agents.thread_access" => agents.thread_access: Kind::Bool, true;
+    "agents.thread_access_archived" => agents.thread_access_archived: Kind::Bool, true;
 
     "rings.on_idle" => rings.on_idle: Kind::Bool, true;
     "rings.idle_secs" => rings.idle_secs: Kind::Int(1, 3600), true;
