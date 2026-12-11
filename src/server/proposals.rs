@@ -260,12 +260,22 @@ impl Server {
                 proposal.cron.clone(),
             ),
         };
-        let preset = self
-            .cfg
-            .presets
-            .iter()
-            .find(|p| self.schedule_preset(&p.name).is_ok())
-            .map(|p| p.name.clone())
+        // Unused for a thread target, but shown in the list: the thread's own
+        // preset, or the first one a schedule may use when the thread's runs
+        // in Auto or Bypass.
+        let own = self.panes[&pane]
+            .agent
+            .as_deref()
+            .map(|a| a.preset.clone())
+            .filter(|p| self.schedule_preset(p).is_ok());
+        let preset = own
+            .or_else(|| {
+                self.cfg
+                    .presets
+                    .iter()
+                    .find(|p| self.schedule_preset(&p.name).is_ok())
+                    .map(|p| p.name.clone())
+            })
             .ok_or("no agent preset to schedule with")?;
         let cwd = self.panes[&pane]
             .agent
@@ -388,6 +398,7 @@ mod tests {
         assert_eq!(meta.spec.once.as_deref(), Some(AT));
         assert_eq!(meta.spec.prompt, "look at CI");
         assert_eq!(meta.permission_mode, None, "no automation_mode");
+        assert_eq!(meta.spec.preset, "fake-agent", "the thread's own preset");
         assert!(h.server.schedules.list[0].mode_print.is_none());
         assert!(h.server.proposal_metas().is_empty(), "the item is gone");
         // The proposing thread is told, as a turn of its own.
@@ -401,6 +412,29 @@ mod tests {
         // Accepting twice finds nothing.
         assert!(h.server.proposal_accept(id, None).is_err());
         assert_eq!(h.server.schedules.list.len(), 1);
+    }
+
+    #[test]
+    fn the_accepted_schedule_shows_the_threads_own_preset() {
+        let mut h = harness("prop-preset", false);
+        let pane = h.new_codex(None);
+        assert_eq!(
+            h.server.panes[&pane].agent.as_deref().unwrap().preset,
+            "fake-codex"
+        );
+        let first = h
+            .server
+            .cfg
+            .presets
+            .iter()
+            .find(|p| p.agent.is_some())
+            .unwrap()
+            .name
+            .clone();
+        assert_ne!(first, "fake-codex", "the first preset is another one");
+        let id = proposal_id(&propose(&mut h, pane, "look", AT));
+        let meta = h.server.proposal_accept(id, None).unwrap();
+        assert_eq!(meta.spec.preset, "fake-codex");
     }
 
     #[test]
