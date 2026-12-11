@@ -16,5 +16,5 @@ export function showBackArrow(view: PhoneView, hasPane: boolean): boolean {
 /** The ways out of an empty Terminal view, most likely first. */
 export const emptyTerminalActions: { view: PhoneView; label: string; primary?: boolean }[] = [
   { view: "agents", label: "Open a thread", primary: true },
-  { view: "home", label: "New task" },
+  { view: "home", label: "Home" },
 ];

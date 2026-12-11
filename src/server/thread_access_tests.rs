@@ -252,6 +252,12 @@ fn a_profile_session_is_refused() {
     assert_ne!(profile, thread);
     assert!(caller(&h, thread).is_ok());
     assert!(caller(&h, profile).is_err());
+    h.server.agent_mut(profile).unwrap().links.home = true;
+    assert!(
+        h.server
+            .home_list(Some(profile), Some(&token(&h, profile)))
+            .is_err()
+    );
 }
 
 #[test]

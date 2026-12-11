@@ -1234,6 +1234,26 @@ impl AgentPane {
             }
             "thread/tokenUsage/updated" => self.codex_token_usage(params),
             // The agent's todo list (#46), of this thread only.
+            "turn/diff/updated"
+                if str_at(params, "threadId") == self.session_id.as_deref()
+                    && self.codex_running_turn() == str_at(params, "turnId") =>
+            {
+                if let Some(diff) = str_at(params, "diff") {
+                    let mut counts = [0, 0];
+                    let mut hunk = false;
+                    for line in diff.lines() {
+                        if line.starts_with("diff --git ") {
+                            hunk = false;
+                        } else if line.starts_with("@@ ") {
+                            hunk = true;
+                        } else if hunk {
+                            counts[0] += u64::from(line.starts_with('+'));
+                            counts[1] += u64::from(line.starts_with('-'));
+                        }
+                    }
+                    self.links.changed_lines = Some(counts);
+                }
+            }
             "turn/plan/updated" if str_at(params, "threadId") == self.session_id.as_deref() => {
                 if let Some(plan) =
                     super::plan::from_codex(params, crate::server::agent_panes::now_ms())

@@ -115,6 +115,9 @@ settings! {
     "agents.archive_after_days" => agents.archive_after_days: Kind::Int(0, 3650), true;
     "agents.room_turns" => agents.room_turns: Kind::Int(0, 20), true;
     "agents.auto_title" => agents.auto_title: Kind::Bool, true;
+    "agents.home_wakes" => agents.home_wakes: Kind::Bool, true;
+    "agents.home_approval_minutes" => agents.home_approval_minutes: Kind::Int(1, 1440), true;
+    "agents.home_morning" => agents.home_morning: Kind::Text(home_time), true;
     "agents.thread_access" => agents.thread_access: Kind::Bool, true;
     "agents.thread_access_archived" => agents.thread_access_archived: Kind::Bool, true;
 
@@ -393,6 +396,20 @@ fn api_key_change(value: Value) -> Result<Option<String>> {
 /// A setting key or value echoed in an error, without control characters.
 fn clean(text: &str) -> String {
     text.chars().filter(|c| !c.is_control()).take(80).collect()
+}
+
+fn home_time(value: &str) -> Result<(), String> {
+    if value == "off"
+        || (value.len() == 5
+            && value.as_bytes()[2] == b':'
+            && value.split_once(':').is_some_and(|(h, m)| {
+                [h, m].iter().all(|v| v.bytes().all(|c| c.is_ascii_digit())) && h < "24" && m < "60"
+            }))
+    {
+        Ok(())
+    } else {
+        Err("Use HH:MM for the morning slot, or enter off.".into())
+    }
 }
 
 fn model_name(model: &str) -> Result<(), String> {

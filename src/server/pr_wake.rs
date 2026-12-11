@@ -929,6 +929,7 @@ impl Server {
                 ..Default::default()
             });
         }
+        let failed_ci = new.iter().any(|e| e.kind == "ci" && e.state == "failed");
         if !new.is_empty() {
             link.pending.extend(new);
             if link.pending.len() > MAX_PENDING {
@@ -937,6 +938,9 @@ impl Server {
                 link.dropped += extra as u32;
             }
             link.last_event_ms = now;
+        }
+        if failed_ci {
+            self.home_signal(pane, super::home::Wake::Ci);
         }
         self.save_links(pane);
         self.publish_state();

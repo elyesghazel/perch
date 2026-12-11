@@ -6,7 +6,7 @@
 import type { ComponentPropsWithRef, CSSProperties, ReactNode } from "react";
 import { type PressProps, Pressable } from "./button.tsx";
 import { cx } from "./cx.ts";
-import { Kbd } from "./display.tsx";
+import { Count, Kbd } from "./display.tsx";
 
 /** A provider's mark on a soft tile; `color` is the account's own colour
  * (Settings > Providers), drawn as a dot at the corner. */
@@ -94,12 +94,15 @@ export function NavTabs<T extends string>({ label, value, tabs, onChange }: {
 /** A one-line action heading the sidebar (New task, Search): a ghost row as
  * tall as a thread row, its shortcut faint until hovered or focused.
  * `strong` is the main one; `current` marks the view it opens as on. */
-export function SideAction({ icon, label, keys, strong, current, className, ...rest }: Omit<PressProps, "children"> & {
+export function SideAction({ icon, label, keys, strong, current, count, countLabel, className, ...rest }: Omit<PressProps, "children"> & {
   icon: ReactNode;
   label: ReactNode;
   keys?: string;
   strong?: boolean;
   current?: boolean;
+  /** Something waiting there, as a small count; nothing at 0. */
+  count?: number;
+  countLabel?: string;
 }) {
   return (
     <Pressable
@@ -109,6 +112,7 @@ export function SideAction({ icon, label, keys, strong, current, className, ...r
     >
       {icon}
       <span className="k-sact-l">{label}</span>
+      {count ? <Count value={count} label={countLabel} /> : null}
       {keys && <Kbd>{keys}</Kbd>}
     </Pressable>
   );

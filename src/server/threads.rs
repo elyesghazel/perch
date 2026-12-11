@@ -103,6 +103,9 @@ impl Server {
         let now = self.wall_ms();
         let workspace = self.ws_of(pane);
         let agent = self.agent_mut(pane)?;
+        if agent.links.home {
+            return Err("Home stays available in the sidebar.".into());
+        }
         let mut next = agent.links.clone();
         let mut archiving = false;
         let mut restoring = false;

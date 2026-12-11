@@ -3,7 +3,7 @@
 // docs/design/kit.html. Phone sizes apply to the whole page when it is narrow.
 
 import type { ReactNode } from "react";
-import { Icon, ProviderMark } from "../icons.tsx";
+import { Icon, Logo, ProviderMark } from "../icons.tsx";
 import {
   AccountDot, ActivityRow, CardHead, FeedRow, GroupRow, ListCard, ListHead, MeterGroup, MeterRow, NavTabs, ProgressBar, ProviderAvatar,
   MachinePill, ProviderCard, CopyField, SectionLabel, SideAction, StatusTag, TaskRow, ThreadRow,
@@ -414,6 +414,7 @@ function Components({ id }: { id: string }) {
             <MachinePill dot={<span className="sd idle" />} name="laptop" note="idle" onClick={noop} />
             <MachinePill off disabled dot={<span className="sd idle" />} name="pc" onClick={noop} />
           </Line>
+          <SideAction icon={<Logo />} label="Home" count={1} countLabel="1 waiting on you" onClick={noop} />
           <SideAction strong icon={<Icon name="plus" />} label="New task" keys="Alt N" onClick={noop} />
           <SideAction icon={<Icon name="search" />} label="Search" keys="Ctrl K" onClick={noop} />
           <SideAction strong current icon={<Icon name="plus" />} label="New task (open)" keys="Alt N" onClick={noop} />

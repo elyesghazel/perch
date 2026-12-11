@@ -251,21 +251,69 @@ fn thread_tools() -> Value {
 }
 
 /// Whether the daemon offers this pane the thread tools now.
-fn thread_tools_offered() -> bool {
+fn thread_tools_offered() -> u8 {
     let (Some(from), Some(token)) = (ipc::own_pane(), ipc::own_token()) else {
-        return false;
+        return 1;
     };
     ipc::request(&Request::ThreadTools {
         from: Some(from),
         token: Some(token),
     })
-    .is_ok_and(|v| v["tools"] == true)
+    .map_or(1, |v| {
+        if v["home"] == true {
+            3
+        } else if v["tools"] == true {
+            2
+        } else {
+            1
+        }
+    })
 }
 
-fn listed_tools(threads: bool) -> Value {
+fn listed_tools(level: u8) -> Value {
     let mut list = tools();
-    if threads && let (Some(all), Value::Array(more)) = (list.as_array_mut(), thread_tools()) {
+    if level >= 2
+        && let (Some(all), Value::Array(more)) = (list.as_array_mut(), thread_tools())
+    {
         all.extend(more);
+    }
+    if level == 3
+        && let Some(all) = list.as_array_mut()
+    {
+        all.retain(|t| {
+            matches!(
+                t["name"].as_str(),
+                Some("read_thread" | "search_threads" | "propose_schedule")
+            )
+        });
+        for (name, description, props, required) in [
+            (
+                "list_threads",
+                "List live threads, their folders, status, plan, usage and pending requests.",
+                json!({}),
+                json!([]),
+            ),
+            (
+                "start_thread",
+                "Start a new thread in a known folder for the person.",
+                json!({"folder":{"type":"string"},"prompt":{"type":"string"}}),
+                json!(["folder", "prompt"]),
+            ),
+            (
+                "note_approval",
+                "Leave a short factual note on an open approval without answering it.",
+                json!({"thread":{"type":"string"},"event":{"type":"integer"},"note":{"type":"string"}}),
+                json!(["thread", "event", "note"]),
+            ),
+            (
+                "answer_approval",
+                "Answer a specific pending approval once, when the person explicitly asks.",
+                json!({"thread":{"type":"string"},"request":{"type":"string"},"event":{"type":"integer"},"allow":{"type":"boolean"}}),
+                json!(["thread", "request", "event", "allow"]),
+            ),
+        ] {
+            all.push(json!({"name":name,"description":description,"inputSchema":{"type":"object","properties":props,"required":required}}));
+        }
     }
     list
 }
@@ -418,6 +466,28 @@ fn call(name: &str, a: &Value) -> Result<Value> {
                 serde_json::from_value(a.clone()).context("invalid history export arguments")?;
             ipc::request(&Request::HistoryExport(req))?
         }
+        "list_threads" => text_of(ipc::request(&Request::HomeList { from, token })?),
+        "start_thread" => ipc::request(&Request::HomeStart {
+            from,
+            token,
+            folder: arg_str(a, "folder").context("folder is required")?,
+            prompt: arg_str(a, "prompt").context("prompt is required")?,
+        })?,
+        "note_approval" => ipc::request(&Request::HomeNote {
+            from,
+            token,
+            thread: arg_str(a, "thread").context("thread is required")?,
+            event: a["event"].as_u64().context("event is required")?,
+            note: arg_str(a, "note").context("note is required")?,
+        })?,
+        "answer_approval" => ipc::request(&Request::HomeAnswer {
+            from,
+            token,
+            thread: arg_str(a, "thread").context("thread is required")?,
+            request: arg_str(a, "request").context("request is required")?,
+            event: a["event"].as_u64().context("event is required")?,
+            allow: a["allow"].as_bool().context("allow is required")?,
+        })?,
         "search_threads" => text_of(ipc::request(&Request::ThreadSearch {
             from,
             token,
@@ -587,10 +657,7 @@ fn handle(msg: &Value) -> Option<Value> {
         "ping" => json!({}),
         "tools/list" => {
             let threads = thread_tools_offered();
-            LISTED.store(
-                if threads { 2 } else { 1 },
-                std::sync::atomic::Ordering::Relaxed,
-            );
+            LISTED.store(threads, std::sync::atomic::Ordering::Relaxed);
             json!({ "tools": listed_tools(threads) })
         }
         "tools/call" => {
@@ -625,7 +692,7 @@ fn watch_thread_tools(out: Arc<Mutex<std::io::Stdout>>) {
             if listed == 0 {
                 continue;
             }
-            let now = if thread_tools_offered() { 2 } else { 1 };
+            let now = thread_tools_offered();
             if now != listed {
                 LISTED.store(now, std::sync::atomic::Ordering::Relaxed);
                 let note =
@@ -770,9 +837,9 @@ mod tests {
             "propose_thread",
             "propose_thread_action",
         ];
-        let off = names(listed_tools(false));
+        let off = names(listed_tools(1));
         assert!(threads.iter().all(|t| !off.contains(&t.to_string())));
-        let on = names(listed_tools(true));
+        let on = names(listed_tools(2));
         assert!(threads.iter().all(|t| on.contains(&t.to_string())));
         assert_eq!(on.len(), off.len() + threads.len());
         let schema = |name: &str| -> Vec<String> {

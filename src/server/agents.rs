@@ -22,7 +22,11 @@ impl Server {
             Request::SecretAsk { from, token, .. } | Request::SecretStatus { from, token, .. } => {
                 (*from, token.as_ref())
             }
-            Request::ThreadTools { from, token }
+            Request::HomeList { from, token }
+            | Request::HomeStart { from, token, .. }
+            | Request::HomeNote { from, token, .. }
+            | Request::HomeAnswer { from, token, .. }
+            | Request::ThreadTools { from, token }
             | Request::ThreadSearch { from, token, .. }
             | Request::ThreadRead { from, token, .. }
             | Request::ThreadPropose { from, token, .. }
@@ -34,7 +38,8 @@ impl Server {
             | Request::Read { from, token, .. }
             | Request::Send { from, token, .. }
             | Request::Close { from, token, .. } => (*from, token.as_ref()),
-            Request::KillServer
+            Request::HomePrompt { .. }
+            | Request::KillServer
             | Request::Notify(_)
             | Request::List
             | Request::AppearanceSet { .. }
@@ -226,6 +231,40 @@ impl Server {
                     }
                 }
             }
+            Request::HomePrompt { text } => self
+                .home_prompt(&text)
+                .map(|p| json!({"ok":true,"pane":p}))
+                .unwrap_or_else(err),
+            Request::HomeList { from, token } => {
+                self.home_list(from, token.as_ref()).unwrap_or_else(err)
+            }
+            Request::HomeStart {
+                from,
+                token,
+                folder,
+                prompt,
+            } => self
+                .home_start(from, token.as_ref(), folder, prompt)
+                .unwrap_or_else(err),
+            Request::HomeNote {
+                from,
+                token,
+                thread,
+                event,
+                note,
+            } => self
+                .home_note(from, token.as_ref(), &thread, event, &note)
+                .unwrap_or_else(err),
+            Request::HomeAnswer {
+                from,
+                token,
+                thread,
+                request,
+                event,
+                allow,
+            } => self
+                .home_answer(from, token.as_ref(), &thread, &request, event, allow)
+                .unwrap_or_else(err),
             Request::ThreadTools { from, token } => self.thread_tools(from, token.as_ref()),
             Request::ThreadSearch {
                 from,
@@ -671,6 +710,9 @@ impl Server {
             return Err(format!("no pane {target}"));
         }
         let Some(from) = from else { return Ok(()) };
+        if self.is_home(target) && from != target {
+            return Err("only the person may direct Home".into());
+        }
         if self.cfg.agents.control_any || from == target {
             return Ok(());
         }

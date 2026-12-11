@@ -157,7 +157,7 @@ impl Server {
         token: Option<&PaneToken>,
     ) -> Result<(PaneId, String), String> {
         const ONLY: &str = "only a top-level agent thread a person started can use thread access";
-        if !self.cfg.agents.thread_access {
+        if !self.cfg.agents.thread_access && !from.is_some_and(|p| self.is_home(p)) {
             return Err(OFF.into());
         }
         let (Some(pane), Some(_)) = (from, token) else {
@@ -208,7 +208,7 @@ impl Server {
     /// why.
     pub(super) fn thread_tools(&self, from: Option<PaneId>, token: Option<&PaneToken>) -> Value {
         match self.thread_caller(from, token) {
-            Ok(_) => json!({ "ok": true, "tools": true }),
+            Ok((pane, _)) => json!({ "ok": true, "tools": true, "home": self.is_home(pane) }),
             Err(reason) => json!({ "ok": true, "tools": false, "reason": reason }),
         }
     }
@@ -475,7 +475,7 @@ impl Server {
 
     /// Thread `pane`'s title as the sidebar shows it: a rename, the
     /// generated title, a delegate's or profile's name, its label.
-    fn thread_title(&self, pane: PaneId) -> String {
+    pub(super) fn thread_title(&self, pane: PaneId) -> String {
         let Some(session) = self.panes.get(&pane) else {
             return "a thread".into();
         };
@@ -694,7 +694,10 @@ impl Server {
     /// The new top-level thread of an accepted proposal: the agent a new
     /// task starts with, in its mode or `default`, whichever is stricter, in
     /// a folder perch still knows.
-    fn start_proposed_thread(&mut self, proposal: &ProposalMeta) -> Result<PaneId, String> {
+    pub(super) fn start_proposed_thread(
+        &mut self,
+        proposal: &ProposalMeta,
+    ) -> Result<PaneId, String> {
         let folder = self.known_folder(Path::new(proposal.folder.as_deref().unwrap_or("")))?;
         let (name, mut spec) = self.new_task_agent(folder)?;
         spec.permission_mode = super::agent::stricter_mode(&spec.provider, &spec.permission_mode);

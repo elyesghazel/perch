@@ -25,6 +25,7 @@ mod fork_history;
 mod handoff;
 mod helper_wait;
 mod history;
+mod home;
 mod install;
 mod listen;
 mod mcp_servers;
