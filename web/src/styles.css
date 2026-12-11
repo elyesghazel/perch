@@ -8567,8 +8567,8 @@ input[type="radio"] {
 .home-needs { display: grid; gap: 0.5rem; }
 .home-overnight, .home-ask { background: var(--card); padding: 0.5rem 0.8rem 0.8rem; border-radius: var(--r-lg); }
 .home-ask .k-task { margin: 0 -0.4rem; }
-.home-cmd { margin: 0.2rem 0 0.4rem; padding: 0.45rem 0.65rem; border-radius: var(--r); background: var(--bg); color: var(--text);
-  font-size: var(--fs-s); white-space: pre; overflow: hidden; text-overflow: ellipsis; }
+.home-cmd { margin: 0.2rem 0 0.4rem; padding: 0.45rem 0.65rem; border-radius: var(--r); background: var(--inset-on-card); color: var(--text);
+  font-size: var(--code-fs); white-space: pre; overflow: hidden; text-overflow: ellipsis; }
 .home-ask-b { display: flex; align-items: center; gap: 0.4rem; margin-top: 0.4rem; }
 .home-ask-b .spacer { flex: 1; }
 .home-overnight .k-task-main { min-height: 0; padding-block: 0.4rem; }
@@ -8577,7 +8577,7 @@ input[type="radio"] {
 .home-lines .ok { color: var(--ok); }
 .home-lines .bad { color: var(--bad); }
 .home-note, .home-empty { font-size: var(--fs); color: var(--text-2); }
-.home-note b { margin-right: 0.4rem; color: var(--text); font-weight: var(--w-m); }
+.home-note b { margin-right: 0.4rem; color: var(--text); font-size: inherit; font-weight: var(--w-m); }
 .home-empty { margin: 0.65rem 0.75rem; }
 .home-err { color: var(--bad); }
 .home-old { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem; color: var(--text-2); }
