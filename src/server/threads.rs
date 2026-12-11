@@ -79,6 +79,26 @@ impl Server {
         Ok(())
     }
 
+    /// The helpers a thread started (#305), theirs too, deepest first. A
+    /// profile pane a mention brought in counts: its next mention resumes it.
+    fn helpers_below(&self, pane: PaneId) -> Vec<PaneId> {
+        let mut out = Vec::new();
+        let mut todo = vec![pane];
+        while let Some(lead) = todo.pop() {
+            let mut kids: Vec<PaneId> = self
+                .panes
+                .iter()
+                .filter(|(_, p)| p.parent == Some(lead))
+                .map(|(&id, _)| id)
+                .collect();
+            kids.sort_unstable();
+            todo.extend(&kids);
+            out.extend(kids);
+        }
+        out.reverse();
+        out
+    }
+
     fn change_thread(&mut self, pane: PaneId, action: ThreadAction) -> Result<bool, String> {
         let now = self.wall_ms();
         let workspace = self.ws_of(pane);
@@ -152,6 +172,12 @@ impl Server {
             self.secrets_forget(std::slice::from_ref(&id));
         }
         if matches!(action, ThreadAction::Settle | ThreadAction::Archive) {
+            // Its helpers were its own work (#305): they close with it instead
+            // of staying open one by one, and nothing is left to wake it for.
+            self.agent_mut(pane)?.helper_wait = None;
+            for helper in self.helpers_below(pane) {
+                self.close_pane(helper);
+            }
             let session = self
                 .panes
                 .get_mut(&pane)
@@ -280,6 +306,39 @@ mod tests {
         assert!(h.server.ws_of(pane).is_some());
         turn(&mut h, pane, "again");
         assert!(!meta(&h, pane).settled);
+    }
+
+    #[test]
+    fn settling_or_archiving_a_thread_closes_its_helpers() {
+        for action in [ThreadAction::Settle, ThreadAction::Archive] {
+            let mut h = Harness::with_store("settle-helpers");
+            let lead = h.new_agent();
+            let (helper, grandchild, other) = (h.new_agent(), h.new_agent(), h.new_agent());
+            h.server.panes.get_mut(&helper).unwrap().parent = Some(lead);
+            h.server.panes.get_mut(&grandchild).unwrap().parent = Some(helper);
+            turn(&mut h, lead, "hello");
+            h.server.agent_mut(lead).unwrap().helper_wait =
+                Some(crate::server::helper_wait::HelperWait {
+                    any: false,
+                    helpers: Vec::new(),
+                    meta: crate::proto::HelperWaitMeta {
+                        count: 0,
+                        names: Vec::new(),
+                    },
+                });
+            act(&mut h, lead, action).unwrap();
+            assert!(!h.server.panes.contains_key(&helper), "{action:?}");
+            assert!(!h.server.panes.contains_key(&grandchild), "{action:?}");
+            assert!(h.server.panes.contains_key(&other), "{action:?}");
+            assert!(
+                h.server.panes[&lead]
+                    .agent
+                    .as_deref()
+                    .unwrap()
+                    .helper_wait
+                    .is_none()
+            );
+        }
     }
 
     #[test]

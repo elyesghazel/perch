@@ -739,6 +739,22 @@ memory = "Tabs, not spaces."
     }
 
     #[test]
+    fn settling_the_thread_closes_its_profile_and_a_mention_resumes_it() {
+        let mut h = harness("profile-settle");
+        let thread = h.new_agent();
+        let pane = mention(&mut h, thread, "look").unwrap();
+        let id = h.server.panes[&pane].agent.as_deref().unwrap().id.clone();
+        let host = h.server.panes[&thread].agent.as_deref().unwrap().id.clone();
+        h.server
+            .thread_action(thread, &host, crate::proto::ThreadAction::Settle)
+            .unwrap();
+        assert!(!h.server.panes.contains_key(&pane));
+        let again = mention(&mut h, thread, "back").unwrap();
+        assert_eq!(h.server.panes[&again].agent.as_deref().unwrap().id, id);
+        assert_eq!(h.server.panes[&again].parent, Some(thread));
+    }
+
+    #[test]
     fn a_resumed_session_gains_no_tools_from_an_edit_or_a_new_profile_of_its_name() {
         let mut h = harness("profile-ceiling");
         let thread = h.new_agent();
