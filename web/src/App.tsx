@@ -27,7 +27,7 @@ import { waitingProposals } from "./proposal-view.ts";
 import { WatcherApproval, type WatcherCreate, waitingWatcherItems } from "./watchers";
 import { SecretCard } from "./secrets";
 import { secretPanes, secretsOf, waitingSecrets } from "./secret-view.ts";
-import { Usage, UsageRing, resetTime, useNow, useSharedUsage } from "./usage-view";
+import { UsageRing, resetTime, useNow, useSharedUsage } from "./usage-view";
 import { usagePeak, usageRows, withEnvironments } from "./usage";
 import { desktopNotify } from "./tray";
 import { ringOptions } from "./notify-kinds";
@@ -1122,19 +1122,6 @@ function Session({ name, openHome, systemLight, onRetry, onPaired }: SessionProp
   useEffect(() => {
     if (usageShown && canReadUsage) void command({ op: "usage_refresh" });
   }, [usageShown, canReadUsage, command]);
-  // Daemons that report usage say so; older ones get no pill.
-  const usagePill = features.includes("usage") ? (
-    <Usage
-      rows={rows}
-      accounts={accounts}
-      now={now}
-      live={live}
-      open={usageOpen}
-      onOpen={setUsageOpen}
-      onReset={(provider, account, expect) => command({ op: "usage_reset", provider, account, expect })}
-    />
-  ) : null;
-
   // The Usage page (#220): token history; a daemon without it gets one line.
   const usagePage = <UsagePage request={request} live={live} supported={features.includes("usage_history")} />;
 
@@ -2695,7 +2682,6 @@ function Session({ name, openHome, systemLight, onRetry, onPaired }: SessionProp
             />
           }
           inbox={inbox}
-          usage={usagePill}
           overview={overview}
           watchers={watchersView}
           usagePage={usagePage}
