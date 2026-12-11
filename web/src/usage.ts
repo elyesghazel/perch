@@ -395,6 +395,13 @@ export function ago(now: number, at: number): string {
   return `${Math.floor(s / 86_400)} d ago`;
 }
 
+/** Whether one account's row needs its own "Read … ago" line: the card
+ * already says when the newest numbers came in, so a row only says it when
+ * it reads differently or came from another environment (#319). */
+export function ownReadLine(row: UsageRow, read: number, now: number): boolean {
+  return row.updatedAt > 0 && (row.from !== null || ago(now, row.updatedAt) !== ago(now, read));
+}
+
 export function agents(n: number): string {
   return n === 1 ? "1 agent" : `${n} agents`;
 }

@@ -27,7 +27,8 @@ import { waitingProposals } from "./proposal-view.ts";
 import { WatcherApproval, type WatcherCreate, waitingWatcherItems } from "./watchers";
 import { SecretCard } from "./secrets";
 import { secretPanes, secretsOf, waitingSecrets } from "./secret-view.ts";
-import { UsageRing, resetTime, useNow, useSharedUsage } from "./usage-view";
+import { LimitsCard, UsageRing, resetTime, useNow, useSharedUsage } from "./usage-view";
+import { AccountsCard } from "./accounts-card";
 import { usagePeak, usageRows, withEnvironments } from "./usage";
 import { desktopNotify } from "./tray";
 import { ringOptions } from "./notify-kinds";
@@ -415,7 +416,8 @@ function Session({ name, openHome, systemLight, onRetry, onPaired }: SessionProp
   const [stateIn, setStateIn] = useState(false);
   const [env, setEnv] = useState("");
   const [usage, setUsage] = useState<ProviderUsage[]>([]);
-  const [usageOpen, setUsageOpen] = useState<boolean | { confirm: string }>(false);
+  // The account whose free reset waits for a yes on the Usage page (#319).
+  const [resetAsk, setResetAsk] = useState<string | null>(null);
   const [files, setFiles] = useState(false);
   const [workspaces, setWorkspaces] = useState<WorkspaceMeta[]>([]);
   const [panes, setPanes] = useState<Map<PaneId, PaneMeta>>(new Map());
@@ -1115,15 +1117,52 @@ function Session({ name, openHome, systemLight, onRetry, onPaired }: SessionProp
     () => withEnvironments(ownRows, sharedUsage, now, environmentLabel),
     [ownRows, sharedUsage, now],
   );
-  // Opening the popup asks the daemon to read the accounts that have no
+  // Opening the Usage page asks the daemon to read the accounts that have no
   // running agent; it answers with the next state, and limits how often.
-  const usageShown = usageOpen !== false;
+  const usageShown = phone ? phoneView === "usage" : deskView === "usage";
   const canReadUsage = features.includes("usage_refresh");
+  const refreshUsage = useCallback(() => void command({ op: "usage_refresh" }), [command]);
   useEffect(() => {
-    if (usageShown && canReadUsage) void command({ op: "usage_refresh" });
-  }, [usageShown, canReadUsage, command]);
-  // The Usage page (#220): token history; a daemon without it gets one line.
-  const usagePage = <UsagePage request={request} live={live} supported={features.includes("usage_history")} />;
+    if (usageShown && canReadUsage) refreshUsage();
+  }, [usageShown, canReadUsage, refreshUsage]);
+  // A confirm left behind on the page must not block keys elsewhere.
+  useEffect(() => {
+    if (!usageShown) setResetAsk(null);
+  }, [usageShown]);
+  // The Usage page (#220, #319): limits and accounts on top, then the token
+  // history; a daemon without the history gets one line there.
+  const usagePage = (
+    <UsagePage
+      request={request}
+      live={live}
+      supported={features.includes("usage_history")}
+      top={
+        <>
+          {features.includes("usage") && (
+            <LimitsCard
+              rows={rows}
+              accounts={accounts}
+              now={now}
+              live={live}
+              confirm={resetAsk}
+              onConfirm={setResetAsk}
+              onReset={(provider, account, expect) => command({ op: "usage_reset", provider, account, expect })}
+              onRefresh={canReadUsage ? refreshUsage : undefined}
+            />
+          )}
+          <AccountsCard
+            accounts={accounts}
+            panes={[...panes.values()]}
+            compact={phone}
+            onManage={() => {
+              setSettingsAt("providers");
+              setDialog("settings");
+            }}
+          />
+        </>
+      }
+    />
+  );
 
   useEffect(() => {
     document.title = windowTitle(inboxCount);
@@ -1569,17 +1608,17 @@ function Session({ name, openHome, systemLight, onRetry, onPaired }: SessionProp
   const canMove = features.includes("move_pane");
 
   function runKey(hit: Hit, fromPalette = false) {
-    const blocked = movingChat !== null || (!fromPalette && (dialog !== null || typeof usageOpen === "object"));
+    const blocked = movingChat !== null || (!fromPalette && (dialog !== null || resetAsk !== null));
     switch (hit.action) {
       case "palette":
         if (movingChat !== null) return;
         if (dialog === null || dialog === "palette") setDialog((d) => (d === "palette" ? null : "palette"));
         return;
       case "settings": {
-        const usageConfirm = typeof usageOpen === "object";
+        const usageConfirm = resetAsk !== null;
         const otherModal = document.querySelector('[aria-modal="true"]:not(.palette)') !== null;
         if (!canOpenSettings({ dialog, usageConfirm, otherModal })) return;
-        setUsageOpen(false);
+        setResetAsk(null);
         setSettingsAt(null);
         setDialog("settings");
         return;
@@ -1681,7 +1720,7 @@ function Session({ name, openHome, systemLight, onRetry, onPaired }: SessionProp
       if (key !== "tab" && (event.shiftKey || key !== "t")) return false;
       // The terminal keeps Ctrl+T (#111); Ctrl+Tab is never a terminal key.
       if (key === "t" && document.activeElement?.closest(".xterm")) return false;
-      if (event.repeat || dialog || usageOpen || !live || document.querySelector('[aria-modal="true"]')) {
+      if (event.repeat || dialog || resetAsk !== null || !live || document.querySelector('[aria-modal="true"]')) {
         return true;
       }
       if (key === "t") show("newtask");
@@ -1735,8 +1774,9 @@ function Session({ name, openHome, systemLight, onRetry, onPaired }: SessionProp
           setDialog("pause-all");
           break;
         case "reset":
-          // The confirm in the window: the tray never spends one itself.
-          setUsageOpen({ confirm: action.account });
+          // The confirm on the Usage page: the tray never spends one itself.
+          show("usage");
+          setResetAsk(action.account);
           break;
         case "settings":
           setSettingsAt("tray");
@@ -2447,14 +2487,9 @@ function Session({ name, openHome, systemLight, onRetry, onPaired }: SessionProp
       actions={inboxActions}
       context={threadContext}
       accounts={accounts}
-      usage={features.includes("usage") ? ownRows : null}
       feed={feed}
       automations={automationLine(schedules, watchers)}
       onAutomations={() => showWatchers(null)}
-      onManageAgents={() => {
-        setSettingsAt("providers");
-        setDialog("settings");
-      }}
       taskBox={
         live ? (
           <Home

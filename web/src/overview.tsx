@@ -1,7 +1,6 @@
 // The overview (#162, mockup 01): the task box, then every thread that wants
-// a look, grouped Needs you / Running / Done, one row each; on the right
-// Usage as the providers report it, the agent accounts and the latest
-// activity. Settled and idle threads stay out (the sidebar lists them).
+// a look, grouped Needs you / Running / Done, one row each; on the right the
+// latest activity (limits and accounts are on the Usage page, #319). Settled and idle threads stay out (the sidebar lists them).
 // Plan progress shows only when the agent keeps a plan; otherwise the row
 // says how long the current turn runs.
 
@@ -15,7 +14,7 @@ import { type InboxActions } from "./inbox";
 import { plainText } from "./markdown";
 import { duration } from "./meters";
 import { activity } from "./model";
-import { type Account, brandName, defaultName, presetLabel } from "./model-choice";
+import { type Account } from "./model-choice";
 import { DefaultModes, ThreadModeBadge } from "./modes";
 import { threadModeBadge } from "./mode-badge";
 import {
@@ -28,8 +27,7 @@ import {
 import { panePreview } from "./preview";
 import type { PaneId, PaneMeta } from "./protocol";
 import { useThreadTitle } from "./thread-titles";
-import { type UsageRow } from "./usage";
-import { EnvTags, UsageLimits, hasLimits, usageLabel, useNow } from "./usage-view";
+import { accountLabel, accountOf } from "./account-lines.ts";
 import {
   Button,
   Card,
@@ -39,7 +37,6 @@ import {
   IconButton,
   ListCard,
   ListHead,
-  ListRow,
   Pressable,
   ProgressBar,
   ProviderAvatar,
@@ -55,14 +52,11 @@ interface OverviewProps {
   context(pane: PaneMeta): ContextAction[];
   /** The new-task box on top; absent where none can be started. */
   taskBox?: ReactNode;
-  /** The agent presets, for each thread's account colour and the Agents card. */
+  /** The agent presets, for each thread's account colour. */
   accounts: Account[];
-  /** Usage per account; null with a daemon that reports none. */
-  usage: UsageRow[] | null;
   feed: FeedEvent[];
   automations: AutomationLine | null;
   onAutomations(): void;
-  onManageAgents(): void;
 }
 
 type ProjectList = Parameters<typeof overviewGroups>[0];
@@ -95,18 +89,6 @@ function useTick(on: boolean): number {
 }
 
 /** The account a pane runs from (Settings > Providers). */
-function accountOf(accounts: Account[], pane: PaneMeta): Account | undefined {
-  const agent = pane.agent;
-  if (!agent) return undefined;
-  return accounts.find((a) => a.provider === agent.provider && a.preset === agent.preset) ??
-    (agent.preset ? undefined : accounts.find((a) => a.provider === agent.provider));
-}
-
-/** The part of a preset's name that tells it from its provider ("Work"). */
-function accountLabel(account: Account): string {
-  return presetLabel(account.provider, account.preset);
-}
-
 export function Overview(props: OverviewProps) {
   const { projects } = props;
   const groups = overviewGroups(projects, activity);
@@ -154,9 +136,7 @@ export function Overview(props: OverviewProps) {
             </p>
           )}
         </div>
-        <aside className="ov-side" aria-label="Usage, agents and activity">
-          {props.usage && props.usage.length > 0 && <UsageCard rows={props.usage} accounts={props.accounts} />}
-          <AgentsCard projects={projects} accounts={props.accounts} onManage={props.onManageAgents} />
+        <aside className="ov-side" aria-label="Activity">
           <ActivityCard feed={props.feed} projects={projects} open={props.actions.open} />
         </aside>
       </div>
@@ -329,71 +309,6 @@ function Row({ item, now, live, actions, context, accounts }: OverviewProps & { 
         </>
       }
     />
-  );
-}
-
-function UsageCard({ rows, accounts }: { rows: UsageRow[]; accounts: Account[] }) {
-  const now = useNow();
-  const read = Math.max(0, ...rows.map((r) => r.updatedAt));
-  return (
-    <Card className="ov-card">
-      <CardHead title="Usage" aside={read ? `Reported ${clock(read * 1000)}` : undefined} />
-      {rows.map((row) => {
-        const account = accounts.find((a) => a.provider === row.provider && a.preset === row.label);
-        const label = usageLabel(row, accounts);
-        const resume = row.resumesAt ?? row.fiveHour?.resets_at ?? null;
-        return (
-          <div key={`${row.remote ? row.from : ""}:${row.account ?? row.provider}`} className="ov-use">
-            <div className="ov-use-h">
-              <ProviderAvatar size="small" mark={<ProviderMark provider={row.provider} />} color={account?.color} />
-              <b>{brandName(row.provider)}</b>
-              {label && <span className="ov-use-acct">{label}</span>}
-              <EnvTags row={row} />
-              {row.atLimit && (
-                <span className="ov-use-rs is-bad">{resume ? `Limit until ${clock(resume * 1000)}` : "At the limit"}</span>
-              )}
-            </div>
-            {row.note && row.updatedAt === 0 ? (
-              <p className="ov-use-note">{visible(row.note)}</p>
-            ) : (
-              hasLimits(row) ? <UsageLimits row={row} now={now} /> : <p className="ov-use-note">No current report</p>
-            )}
-          </div>
-        );
-      })}
-    </Card>
-  );
-}
-
-function AgentsCard({ projects, accounts, onManage }: { projects: ProjectList; accounts: Account[]; onManage(): void }) {
-  const panes = projects.flatMap((p) => p.workspaces.flatMap((w) => w.agents.map((a) => a.pane)));
-  const shown = accounts.filter((a) => a.preset || panes.some((p) => p.agent?.provider === a.provider));
-  if (!shown.length) return null;
-  return (
-    <Card className="ov-card">
-      <CardHead
-        title="Agents"
-        aside={
-          <Pressable className="link" onClick={onManage}>
-            Manage
-          </Pressable>
-        }
-      />
-      {shown.map((account) => {
-        const open = panes.filter((p) => accountOf(accounts, p) === account && !p.agent?.archived && p.parent === null).length;
-        const model = defaultName(account);
-        const note = [accountLabel(account), model].filter(Boolean).join(" · ");
-        return (
-          <ListRow
-            key={`${account.provider}:${account.preset}`}
-            lead={<ProviderAvatar mark={<ProviderMark provider={account.provider} />} color={account.color} />}
-            title={brandName(account.provider)}
-            note={note || undefined}
-            end={<span className="ov-open">{open} open</span>}
-          />
-        );
-      })}
-    </Card>
   );
 }
 
