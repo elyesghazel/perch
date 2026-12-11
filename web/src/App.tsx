@@ -1491,7 +1491,7 @@ function Session({ name, openHome, systemLight, onRetry, onPaired }: SessionProp
     const thread = meta?.agent && !meta.agent.profile && !meta.agent.settled ? meta : undefined;
     if (!thread) {
       show("newtask");
-      setNotice("A room starts in a thread: open or start one, then press + on Rooms or type @name on a new line");
+      setNotice("A room starts in a thread: open or start one, then pick New room again or type @name on a new line");
       return;
     }
     openPane(thread.id);
@@ -2024,6 +2024,9 @@ function Session({ name, openHome, systemLight, onRetry, onPaired }: SessionProp
       keys: kb("search"),
       run: () => show("search"),
     },
+    ...(features.includes("rooms")
+      ? [{ id: "new-room", icon: "users" as const, group: "New", label: "New room", hint: "bring a profile into a thread", opens: true, run: () => void newRoom() }]
+      : []),
     { id: "settings", icon: "sliders" as const, group: "Settings", label: "Settings", keys: kb("settings"), opens: true, run: () => setDialog("settings") },
     { id: "memory", icon: "book" as const, group: "Settings", label: "Memory", opens: true, run: () => {
       setSettingsAt("memory");

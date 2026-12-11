@@ -147,7 +147,8 @@ export function Sidebar(props: SidebarProps) {
       <SideAction icon={<Icon name="search" />} label="Search" keys={props.keys?.search} onClick={props.onSearch} />
       <div className="side-scroll">
         <ThreadList {...props} />
-        {props.rooms && (
+        {/* Only once there is a room (#323): Search makes the first one. */}
+        {props.rooms && props.rooms.length > 0 && (
           <Rooms
             rooms={props.rooms}
             focused={view === "panes" ? props.focused : null}
@@ -589,7 +590,6 @@ function Rooms({ rooms, focused, onPane, onNew, context }: {
       >
         Rooms
       </SectionLabel>
-      {rooms.length === 0 && <p className="side-none">No rooms yet</p>}
       {rooms.map(({ pane, ws, members, activity: state }) => {
         const names = members.map((m) => `@${visible(m.agent!.profile!.handle)}`).join(" ");
         const look = rowLook(pane, state);
