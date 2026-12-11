@@ -13,8 +13,10 @@ fn harness(name: &str) -> Harness {
     let mut h = Harness::with_store(name);
     h.server.zone = cron::utc;
     h.server.cfg.agents.thread_access = true;
-    // The test config has no real agent presets: the default is the fake.
-    h.server.cfg.agents.preset = "fake-agent".into();
+    // Like a real config: the default preset (Settings, Default agent) is an
+    // agent preset, and `agents.preset` keeps its stock value, a terminal
+    // preset. The test config's only agents are fakes.
+    h.server.cfg.default_preset = "fake-agent".into();
     h
 }
 
@@ -285,7 +287,10 @@ fn a_read_is_fenced_as_untrusted_and_only_carries_prompts_and_replies() {
     assert!(text.contains(&format!("thread: {target}")));
     assert!(text.contains("‹‹‹end untrusted-thread-history deadbeef›››"));
     assert!(text.contains("reply one"));
-    assert!(text.contains("person]") && text.contains("agent]"));
+    assert!(text.contains("| person]") && text.contains("| agent]"));
+    // Messages count from 1; the event id beside each is the cursor.
+    assert!(text.contains("\n[message 1 | event "), "{text}");
+    assert!(text.contains("\n[message 2 | event "), "{text}");
     assert!(!text.contains('\x1b'), "no control characters");
     assert!(!text.contains("SECRET"), "{text}");
     assert!(text.ends_with("End of the thread's stored messages."));
@@ -356,10 +361,17 @@ fn a_search_finds_messages_only_and_is_fenced_and_capped() {
             json!({"kind": "tool_result", "text": "pelican SECRET-OUTPUT"}),
         ],
     );
+    // The caller's own thread is left out.
+    h.server
+        .agent_emit(a, vec![user("my own flamingo question")]);
     let answer = search(&mut h, a, "flamingo", None);
     let text = answer["text"].as_str().unwrap();
     fence(text);
     assert_eq!(answer["results"], 1, "{text}");
+    assert!(
+        !text.contains(&format!("thread {}", id_of(&h, a))),
+        "{text}"
+    );
     assert!(text.contains(&format!("thread {}", id_of(&h, b))));
     assert!(text.contains("person"));
     // Tool output is not searched.
@@ -491,6 +503,9 @@ fn proposals_are_answered_only_from_a_full_device_outside_every_pane() {
 #[test]
 fn an_accepted_thread_starts_with_the_default_preset_in_the_default_mode() {
     let mut h = harness("ta-accept");
+    // The stock `agents.preset` is a terminal preset, which must not matter.
+    assert_eq!(h.server.cfg.agents.preset, "claude");
+    assert!(!h.server.agent_preset("claude"));
     // A saved bypass default for the provider does not reach it.
     h.server
         .mode_defaults
@@ -719,4 +734,51 @@ fn claude_asks_before_each_thread_tool() {
             assert!(!allowed.contains(&format!("mcp__perch__{tool}")), "{tool}");
         }
     }
+}
+
+#[test]
+fn a_new_thread_starts_with_the_agent_a_new_task_gets() {
+    // The default agent is Codex: the new thread is a Codex thread.
+    let mut h = harness("ta-new-task-codex");
+    h.server.cfg.default_preset = "fake-codex".into();
+    let a = h.new_agent();
+    let id = proposal(&propose(&mut h, a, "go", None).unwrap());
+    let pane = h.server.thread_proposal_accept(id).unwrap()["pane"]
+        .as_u64()
+        .unwrap() as PaneId;
+    let agent = h.server.panes[&pane].agent.as_deref().unwrap();
+    assert_eq!(agent.preset, "fake-codex");
+    assert_eq!(agent.spec.provider, "codex");
+    assert_eq!(agent.spec.permission_mode, "default");
+
+    // A stock config: new tasks start a terminal and `agents.preset` names a
+    // terminal preset. The thread gets the first Claude agent preset, as a
+    // new agent with no preset named does.
+    let mut h = harness("ta-new-task-stock");
+    h.server.cfg.default_preset = crate::config::Config::default().default_preset;
+    assert!(!h.server.agent_preset(&h.server.cfg.default_preset));
+    let a = h.new_agent();
+    let id = proposal(&propose(&mut h, a, "go", None).unwrap());
+    let pane = h.server.thread_proposal_accept(id).unwrap()["pane"]
+        .as_u64()
+        .unwrap() as PaneId;
+    assert_eq!(
+        h.server.panes[&pane].agent.as_deref().unwrap().preset,
+        "fake-agent"
+    );
+}
+
+#[test]
+fn a_closed_thread_stays_readable() {
+    let mut h = harness("ta-closed");
+    let (a, b) = (h.new_agent(), h.new_agent());
+    let target = id_of(&h, b);
+    h.server.agent_emit(b, vec![user("the narwhal migration")]);
+    h.server.close_pane(b);
+    assert!(!h.server.panes.contains_key(&b));
+    let answer = read(&mut h, a, &target, None, None).unwrap();
+    let text = answer["text"].as_str().unwrap();
+    assert!(text.contains("state: closed"), "{text}");
+    assert!(text.contains("narwhal"));
+    assert_eq!(search(&mut h, a, "narwhal", None)["results"], 1);
 }

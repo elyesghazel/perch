@@ -125,3 +125,17 @@ test("thread access has its own settings group, both off unless turned on", () =
   assert.match(src, /key: "agents\.thread_access", kind: "bool"/);
   assert.match(src, /key: "agents\.thread_access_archived", kind: "bool"/);
 });
+
+test("the settings say a closed thread stays readable", () => {
+  const src = readFileSync(new URL("../src/daemon-sections.tsx", import.meta.url), "utf8");
+  assert.match(src, /closed ones included/);
+  assert.match(src, /A closed thread is not archived and stays readable/);
+});
+
+test("a proposal card's heading wraps instead of being cut on a phone", () => {
+  const css = readFileSync(new URL("../src/styles.css", import.meta.url), "utf8");
+  const rule = css.match(/\.proposal-card \.ask-head \.where \{([^}]*)\}/)?.[1] ?? "";
+  assert.match(rule, /white-space: normal/);
+  assert.match(rule, /max-width: none/);
+  assert.match(css, /\.proposal-card \.ask-head \{[^}]*flex-wrap: wrap/);
+});

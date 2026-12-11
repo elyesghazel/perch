@@ -779,3 +779,20 @@ fn the_value_never_leaks_into_history_search_export_notifications_or_logs() {
         "the agent's input was checked"
     );
 }
+
+#[test]
+fn secret_request_ids_never_repeat_across_restarts() {
+    let mut h = harness("secret-restart", true);
+    let pane = h.new_agent();
+    let old = ask(&mut h, pane);
+    assert!(old > 1, "seeded, not counted from 1");
+    let mut h = h.restart();
+    h.server.clock = Some(T0 + 1);
+    let pane = *h.server.panes.keys().next().unwrap();
+    let new = ask(&mut h, pane);
+    assert!(new > old);
+    // An answer meant for the old card finds nothing and writes nothing.
+    assert_eq!(answer(&mut h, old, CANARY)["ok"], false);
+    assert!(!h.server.secrets_root.join(old.to_string()).exists());
+    assert_eq!(status(&mut h, pane, new)["state"], "waiting");
+}

@@ -1759,9 +1759,10 @@ The daemon is a remote shell. One auth or Origin bug means remote code execution
   characters a message, 50 messages or 20 hits a call, 24 KiB) and wrapped under an
   `UNTRUSTED THREAD HISTORY` header between markers carrying a fresh random nonce, with `<<<`/`>>>` and
   control characters in quoted text defused; new threads, settling and archiving are only proposals in
-  the inbox (#183's list, at most 3 thread proposals per thread), answered with `proposal_accept`, which
-  is refused from inside a pane and needs full scope; accepting re-checks the setting, starts the default
-  agent preset in `default` or a stricter mode (no mode field exists), only in a trusted folder or one an
+  the inbox (#183's list, at most 3 thread proposals per thread; proposal and secret-request ids start
+  from the wall clock, so a card left open across a restart can't answer a newer request), answered with `proposal_accept`, which
+  is refused from inside a pane and needs full scope; accepting re-checks the setting, starts the agent a
+  new task gets (`default_preset` when it is an agent preset, else the first Claude agent preset) in `default` or a stricter mode (no mode field exists), only in a trusted folder or one an
   open thread uses (canonicalized, so a link can't lead elsewhere), and settle/archive name the target
   by id with perch's own title on the card; turning the setting off drops waiting thread proposals; the
   tools are left off Claude's allow list, so Claude in its default mode asks before each call. Residual risk: injected text

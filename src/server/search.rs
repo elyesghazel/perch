@@ -352,6 +352,9 @@ pub struct Query {
     pub kinds: Option<Vec<&'static str>>,
     /// Leave out threads whose stored state is archived (#186).
     pub skip_archived: bool,
+    /// Leave out this agent's own events (an agent searching other threads,
+    /// #186).
+    pub exclude_agent: Option<String>,
 }
 
 /// Where an open agent lives now: its pane, and its workspace unless the
@@ -440,6 +443,7 @@ fn hits(
                        SELECT id FROM agents
                        WHERE CASE WHEN json_valid(links)
                                   THEN json_extract(links, '$.archived') END = 1))
+                   AND (?11 IS NULL OR d.agent != ?11)
                  ORDER BY d.ts DESC, d.doc DESC
                  LIMIT ?8
              )
@@ -478,6 +482,7 @@ fn hits(
                 (query.limit + 1) as i64,
                 kinds,
                 query.skip_archived,
+                query.exclude_agent,
             ],
             |row| {
                 Ok(Row {
@@ -805,6 +810,7 @@ impl super::state::Server {
             limit: limit(req.limit),
             kinds: None,
             skip_archived: false,
+            exclude_agent: None,
         };
         Ok((query, places))
     }

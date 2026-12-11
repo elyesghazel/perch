@@ -143,8 +143,9 @@ pub(super) fn search_text(answer: Value, zone: cron::Zone) -> Value {
     if shown == 0 {
         body.push_str("(no messages match)");
     }
-    let trailer = "Read one with read_thread and its thread id. Only messages are searched: \
-                   no tool calls or output, and no archived threads unless the person allows them.";
+    let trailer = "Read one with read_thread and its thread id. Only messages of other threads \
+                   are searched: not this thread, no tool calls or output, and no archived \
+                   threads unless the person allows them.";
     json!({ "ok": true, "results": shown, "text": wrap(body.trim_end(), trailer) })
 }
 
@@ -219,7 +220,7 @@ impl Server {
         query: &str,
         limit: Option<usize>,
     ) -> Result<Query, String> {
-        self.thread_caller(from, token)?;
+        let (_, agent) = self.thread_caller(from, token)?;
         if query.len() > search::MAX_QUERY {
             return Err(format!(
                 "the query is longer than {} bytes",
@@ -231,6 +232,8 @@ impl Server {
             limit: limit.unwrap_or(SEARCH_DEFAULT).clamp(1, SEARCH_MAX),
             kinds: Some(KINDS.to_vec()),
             skip_archived: !self.cfg.agents.thread_access_archived,
+            // It knows its own thread: hits there would only crowd out others.
+            exclude_agent: Some(agent),
             ..Query::default()
         })
     }
@@ -369,6 +372,19 @@ impl Server {
             })
             .and_then(|rows| rows.collect::<rusqlite::Result<Vec<_>>>())
             .map_err(|e| format!("reading the thread: {e}"))?;
+        drop(select);
+        // Messages are numbered from 1 in what is stored of the thread; the
+        // event id beside it is what `from` takes (tool calls and other
+        // events between messages are not shown, so those ids skip).
+        let before: i64 = store
+            .db
+            .query_row(
+                "SELECT COUNT(*) FROM events
+                 WHERE agent = ?1 AND id <= ?2 AND kind IN ('user', 'text')",
+                params![id, start],
+                |row| row.get(0),
+            )
+            .map_err(|e| format!("reading the thread: {e}"))?;
         let state = if archived {
             "archived"
         } else if closed.is_some() {
@@ -377,7 +393,8 @@ impl Server {
             "open"
         };
         let mut body = format!(
-            "thread: {}\ntitle: {}\nfolder: {}\nstarted: {}\nstate: {state}\n",
+            "thread: {}\ntitle: {}\nfolder: {}\nstarted: {}\nstate: {state}\n\
+             (messages count from 1; pass an event number as from to read on after it)\n",
             quote(id),
             quote(&clip(&title, MAX_TITLE)),
             quote(cwd.as_deref().unwrap_or("none")),
@@ -386,13 +403,14 @@ impl Server {
         let mut shown = 0;
         let mut last = None;
         let mut more = rows.len() > limit;
-        for (event, ts, kind, json) in rows.into_iter().take(limit) {
+        for (n, (event, ts, kind, json)) in rows.into_iter().take(limit).enumerate() {
             let text = serde_json::from_str::<Value>(&json)
                 .ok()
                 .and_then(|v| v["text"].as_str().map(str::to_owned))
                 .unwrap_or_default();
             let entry = format!(
-                "\n[#{event} {} {}]\n{}\n",
+                "\n[message {} | event {event} | {} | {}]\n{}\n",
+                before + n as i64 + 1,
                 when(zone, ts),
                 who(&kind),
                 quote(&clip(text.trim(), MESSAGE_MAX_CHARS)),
@@ -493,12 +511,12 @@ impl Server {
     }
 
     fn push_thread_proposal(&mut self, pane: PaneId, meta: ProposalMeta, note: &str) -> Value {
-        self.proposals.next_id += 1;
-        let id = self.proposals.next_id;
+        let now = self.wall_ms();
+        let id = super::proposals::next_request_id(&mut self.proposals.next_id, now);
         self.proposals.list.push(ProposalMeta {
             id,
             pane: Some(pane),
-            created_ms: self.wall_ms(),
+            created_ms: now,
             ..meta
         });
         self.agent_emit(
@@ -658,24 +676,27 @@ impl Server {
         Ok(reply)
     }
 
-    /// The new top-level thread of an accepted proposal: the default agent
-    /// preset, in its mode or `default`, whichever is stricter, in a folder
-    /// perch still knows.
+    /// The agent a new task starts with when nobody picks one: the default
+    /// preset (Settings, Default agent) when it is an enabled agent preset,
+    /// else what `new_agent` resolves with no provider and no preset, the
+    /// first enabled Claude agent preset. Not `agents.preset`, which is for
+    /// agents an agent spawns.
+    fn new_task_agent(&self, folder: PathBuf) -> Result<(String, super::agent::AgentSpec), String> {
+        let default = &self.cfg.default_preset;
+        match self.cfg.preset(default).and_then(|p| p.agent.clone()) {
+            Some(provider) => {
+                self.resolve_agent(Some(provider), Some(default.clone()), Some(folder), None)
+            }
+            None => self.resolve_agent(None, None, Some(folder), None),
+        }
+    }
+
+    /// The new top-level thread of an accepted proposal: the agent a new
+    /// task starts with, in its mode or `default`, whichever is stricter, in
+    /// a folder perch still knows.
     fn start_proposed_thread(&mut self, proposal: &ProposalMeta) -> Result<PaneId, String> {
         let folder = self.known_folder(Path::new(proposal.folder.as_deref().unwrap_or("")))?;
-        let preset = self.cfg.agents.preset.clone();
-        let provider = self
-            .cfg
-            .preset(&preset)
-            .and_then(|p| p.agent.clone())
-            .ok_or_else(|| {
-                format!(
-                    "the default agent preset '{}' is not an enabled agent preset",
-                    plain(&preset)
-                )
-            })?;
-        let (name, mut spec) =
-            self.resolve_agent(Some(provider), Some(preset), Some(folder), None)?;
+        let (name, mut spec) = self.new_task_agent(folder)?;
         spec.permission_mode = super::agent::stricter_mode(&spec.provider, &spec.permission_mode);
         spec.chosen_mode = false;
         let area = self.nominal(0);
