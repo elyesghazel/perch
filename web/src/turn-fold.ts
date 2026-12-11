@@ -126,6 +126,36 @@ function workedLabel(turn: TurnEnd, start: number | undefined): string {
   return start === undefined ? "Worked" : `Worked for ${elapsed(start, turn.event.ts)}`;
 }
 
+/** Steps a running turn keeps in view: the latest note and what follows it,
+ * capped so a long burst of tools after it still folds. */
+export const LIVE_TAIL = 3;
+
+function stepCount(row: StepRow): number {
+  return row.type === "group" ? row.tools.length : row.type === "note" ? 0 : 1;
+}
+
+/** A running turn folds its earlier steps into one row (#308). Rows that never
+ * fold (failures, pending requests, messages) stay in place above it. */
+function foldLive(live: StepRow[], out: TranscriptRow[], pending: ReadonlySet<number>) {
+  let tail = Math.max(0, live.length - LIVE_TAIL);
+  for (let i = live.length - 1; i >= tail; i--) {
+    if (live[i].type === "note") { tail = i; break; }
+  }
+  const folded: StepRow[] = [];
+  const kept: StepRow[] = [];
+  live.slice(0, tail).forEach((row) => {
+    const foldable = row.type === "group" || row.type === "note" || canFold(row, pending);
+    (foldable ? folded : kept).push(row);
+  });
+  const count = folded.reduce((sum, row) => sum + stepCount(row), 0);
+  if (count < 2) { out.push(...live); return; }
+  out.push(...kept, {
+    type: "worked", id: folded[0].id,
+    label: `${count} earlier step${count === 1 ? "" : "s"}`, rows: folded,
+  });
+  out.push(...live.slice(tail));
+}
+
 /** Keep all rows between turns in order. Within a finished turn the fold sits
  * just before the answer, with failures and other persistent rows above it. */
 export function transcriptRows(
@@ -138,6 +168,7 @@ export function transcriptRows(
     const answerAt = live ? steps.length : replyStart(steps);
     const grouped = groupSteps(steps.slice(0, answerAt), pending);
     const activity: StepRow[] = [];
+    const start = rows.length;
     for (const row of grouped) {
       const shown = row.type === "text" && !row.inherited ? { ...row, type: "note" as const } : row;
       if (turn && (row.type === "group" || row.type === "note" || canFold(row, pending))) {
@@ -145,6 +176,12 @@ export function transcriptRows(
       } else {
         rows.push(shown);
       }
+    }
+    if (!turn && live) {
+      foldLive(rows.splice(start) as StepRow[], rows, pending);
+      steps = [];
+      started = undefined;
+      return;
     }
     if (turn && activity.length) {
       const firstStep = steps.find((item) => "ts" in item);
