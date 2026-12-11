@@ -7,7 +7,7 @@ use ratatui::text::{Line, Span};
 use ratatui::widgets::{Block, Clear, Paragraph};
 use unicode_width::UnicodeWidthStr;
 
-use super::{agent_icon, chat_clean, frame_block, popup, ring_color, spinner, trunc};
+use super::{agent_icon, chat_clean, frame_block, key_spans, popup, ring_color, spinner, trunc};
 use crate::app::{App, SideRow, Watch, WatchState, WsState};
 use crate::chat::BYPASS;
 use crate::config::shorten_path;
@@ -17,18 +17,22 @@ pub(super) fn draw_sidebar(f: &mut Frame, app: &App, area: Rect) {
     let bg = Style::default().bg(pal.sidebar_bg);
     f.render_widget(Clear, area);
     f.render_widget(Block::default().style(bg), area);
-    // One hairline towards the panes, which also reads without surface colour.
+    // The column is told from the panes by its tone, like the web's. Where
+    // the terminal has no surface colours, or the theme gives the column the
+    // canvas colour, one hairline does it instead.
     let left = app.cfg.sidebar.position != "right";
-    let sep_x = if left {
-        area.right().saturating_sub(1)
-    } else {
-        area.x
-    };
-    let buf = f.buffer_mut();
-    for y in area.y..area.bottom() {
-        if let Some(c) = buf.cell_mut((sep_x, y)) {
-            c.set_symbol("│")
-                .set_style(Style::default().fg(pal.border).bg(pal.sidebar_bg));
+    if !pal.tones() || pal.sidebar_bg == pal.canvas {
+        let sep_x = if left {
+            area.right().saturating_sub(1)
+        } else {
+            area.x
+        };
+        let buf = f.buffer_mut();
+        for y in area.y..area.bottom() {
+            if let Some(c) = buf.cell_mut((sep_x, y)) {
+                c.set_symbol("│")
+                    .set_style(Style::default().fg(pal.border).bg(pal.sidebar_bg));
+            }
         }
     }
     let content = Rect {
@@ -67,9 +71,14 @@ pub(super) fn draw_sidebar(f: &mut Frame, app: &App, area: Rect) {
         bg,
     );
     let layout = app.side_layout(area);
+    // The open workspace sits on a selected row, as the open thread does on
+    // the web. While the keys walk the column only their row is lit.
+    let active = (!app.home_open() && app.side_sel.is_none()).then_some(SideRow::Ws(app.active));
     for (y, row, selected) in &layout.rows {
         let line = row_line(app, row, w);
-        if *selected {
+        if !*selected && pal.tones() && active.as_ref() == Some(row) {
+            put(f, *y, line, Style::default().bg(pal.highlight));
+        } else if *selected {
             // The selection paints the whole row, over the state colours'
             // own backgrounds too.
             put(f, *y, line, bg);
@@ -411,7 +420,7 @@ pub(super) fn draw_watch(f: &mut Frame, app: &App, watch: Watch, sel: usize) {
                     .map(|(i, p)| (status_word(&i.status), chat_clean(&i.title), p.is_some()))
                     .collect();
             }
-            ("watcher", "items")
+            ("Watcher", "items")
         }
         Watch::Schedule(id) => {
             if let Some(s) = app.schedule(id) {
@@ -445,7 +454,7 @@ pub(super) fn draw_watch(f: &mut Frame, app: &App, watch: Watch, sel: usize) {
                     })
                     .collect();
             }
-            ("schedule", "runs")
+            ("Schedule", "runs")
         }
     };
     head.push(Line::default());
@@ -474,28 +483,17 @@ pub(super) fn draw_watch(f: &mut Frame, app: &App, watch: Watch, sel: usize) {
     while lines.len() + 3 < r.height as usize {
         lines.push(Line::default());
     }
-    let key = |k: &str| Span::styled(k.to_string(), Style::default().fg(pal.accent));
-    lines.push(Line::from(vec![
-        key(" ↑↓"),
-        Span::styled(" choose  ", muted),
-        key("enter"),
-        Span::styled(" open its pane  ", muted),
-        key("esc"),
-        Span::styled(" close  ", muted),
-        if matches!(watch, Watch::Watcher(_)) {
-            key("e")
-        } else {
-            Span::raw("")
-        },
-        Span::styled(
-            if matches!(watch, Watch::Watcher(_)) {
-                " edit"
-            } else {
-                ""
-            },
-            muted,
-        ),
-    ]));
+    let mut keys = vec![
+        ("↑↓", "choose"),
+        ("enter", "open its pane"),
+        ("esc", "close"),
+    ];
+    if matches!(watch, Watch::Watcher(_)) {
+        keys.push(("e", "edit"));
+    }
+    let mut footer = vec![Span::raw(" ")];
+    footer.extend(key_spans(pal, &keys));
+    lines.push(Line::from(footer));
     let title = format!("{title} · {}", trunc(&app.watch_name(watch), width));
     f.render_widget(Paragraph::new(lines).block(frame_block(app, &title)), r);
 }
@@ -516,7 +514,7 @@ pub(super) fn draw_watch_edit(f: &mut Frame, app: &App, edit: &crate::app::Watch
                 .map(Line::from)
                 .collect();
             lines.push(Line::from(""));
-            lines.push(Line::from(Span::styled("Esc close", muted)));
+            lines.push(Line::from(key_spans(&app.pal, &[("esc", "close")])));
             f.render_widget(
                 Paragraph::new(lines)
                     .block(frame_block(app, title))
@@ -566,12 +564,18 @@ pub(super) fn draw_watch_edit(f: &mut Frame, app: &App, edit: &crate::app::Watch
             } else {
                 lines.push(Line::from(Span::styled(form.hint(), muted)));
             }
-            let keys = if form.pending.is_some() {
-                "Saving…"
+            lines.push(if form.pending.is_some() {
+                Line::from(Span::styled("Saving…", muted))
             } else {
-                "↑/↓ or Tab next field · Ctrl+S save · Esc cancel"
-            };
-            lines.push(Line::from(Span::styled(keys, muted)));
+                Line::from(key_spans(
+                    &app.pal,
+                    &[
+                        ("↑↓ tab", "next field"),
+                        ("ctrl+s", "save"),
+                        ("esc", "cancel"),
+                    ],
+                ))
+            });
             let title = if form.editing() {
                 "Edit watcher"
             } else {

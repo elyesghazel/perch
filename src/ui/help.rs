@@ -5,6 +5,7 @@ use std::collections::BTreeMap;
 
 use ratatui::style::{Modifier, Style};
 use ratatui::text::{Line, Span};
+use unicode_width::UnicodeWidthStr;
 
 use crate::app::{Action, App};
 use crate::keys::describe;
@@ -147,17 +148,28 @@ pub(super) const SECTIONS: &[Section] = &[
     ),
 ];
 
+/// The key column; longer keys push their description along.
+const KEY_W: usize = 30;
+
 pub(super) fn lines(app: &App) -> Vec<Line<'static>> {
     let pal = &app.pal;
-    let key = Style::default().fg(pal.accent).add_modifier(Modifier::BOLD);
+    let key = Style::default().fg(pal.text2).add_modifier(Modifier::BOLD);
     let muted = Style::default().fg(pal.muted);
     let row = |k: &str, what: &str| {
+        let pad = KEY_W.saturating_sub(k.width()) + 2;
         Line::from(vec![
-            Span::styled(format!("  {k:<30} "), key),
-            Span::raw(what.to_string()),
+            Span::styled(format!("  {k}"), key),
+            Span::raw(" ".repeat(pad)),
+            Span::styled(what.to_string(), Style::default().fg(pal.text)),
         ])
     };
-    let head = |t: &str| Line::from(Span::styled(t.to_string(), muted));
+    let head = |t: &str| {
+        Line::from(Span::styled(
+            t.to_string(),
+            muted.add_modifier(Modifier::BOLD),
+        ))
+    };
+    let note = |t: &str| Line::from(Span::styled(t.to_string(), muted));
     let pre = describe(&app.cfg.prefix);
     let mut out = vec![head(&format!(
         "prefix {pre}, then (twice sends it, esc cancels):"
@@ -168,23 +180,28 @@ pub(super) fn lines(app: &App) -> Vec<Line<'static>> {
             out.push(Line::from(""));
             out.push(head("without prefix:"));
         }
-        // Actions that read the same (the four directions) share a line.
+        // Actions that read the same (the four directions) share a line:
+        // an action's keys are parted by slashes, the actions by dots.
         let mut order: Vec<&str> = vec![];
         let mut keys = BTreeMap::<&str, Vec<String>>::new();
         for (name, specs) in table {
-            if name.starts_with("workspace_") {
+            if name.starts_with("workspace_") || specs.is_empty() {
                 continue;
             }
             let what = Action::describe(name);
             if !keys.contains_key(what) {
                 order.push(what);
             }
-            keys.entry(what)
-                .or_default()
-                .extend(specs.iter().map(|s| describe(s)));
+            keys.entry(what).or_default().push(
+                specs
+                    .iter()
+                    .map(|s| describe(s))
+                    .collect::<Vec<_>>()
+                    .join(" / "),
+            );
         }
         for what in order {
-            out.push(row(&keys[what].join(" "), what));
+            out.push(row(&keys[what].join(" · "), what));
         }
     }
     out.push(row("M-1..M-9", "switch to workspace"));
@@ -195,9 +212,9 @@ pub(super) fn lines(app: &App) -> Vec<Line<'static>> {
         out.extend(keys.iter().map(|(k, what)| row(k, what)));
     }
     out.push(Line::from(""));
-    out.push(head("rings: amber = needs you, green = finished."));
-    out.push(head("agents can ring a pane with `perch notify \"msg\"`."));
-    out.push(head(&format!(
+    out.push(note("rings: amber = needs you, green = finished."));
+    out.push(note("agents can ring a pane with `perch notify \"msg\"`."));
+    out.push(note(&format!(
         "keys live in {}",
         super::shorten_path(&crate::config::config_path())
     )));

@@ -5,7 +5,7 @@ use ratatui::buffer::Buffer;
 use ratatui::layout::{Alignment, Rect};
 use ratatui::style::{Color, Modifier, Style};
 use ratatui::text::{Line, Span};
-use ratatui::widgets::{Block, BorderType, Borders, Clear, Paragraph, Wrap};
+use ratatui::widgets::{Block, BorderType, Borders, Clear, Padding, Paragraph, Wrap};
 
 use crate::app::{App, Confirm, ModeTarget, Overlay};
 use crate::chat::{self, BYPASS};
@@ -14,6 +14,7 @@ use crate::keys::describe;
 use crate::proto::RingKind;
 use crate::settings;
 use crate::view::PaneView;
+use unicode_width::UnicodeWidthStr;
 
 mod help;
 mod palette;
@@ -58,22 +59,29 @@ fn ring_color(app: &App) -> Color {
     lerp(app.pal.attention, app.pal.border, t * 0.75)
 }
 
+/// `s` cut to `w` columns with an ellipsis. It cuts between whole grapheme
+/// clusters (an emoji with its modifiers, a letter with its accents), never
+/// inside one, and a wide character that does not fit leaves its column to
+/// the ellipsis.
 pub fn trunc(s: &str, w: usize) -> String {
-    use unicode_width::UnicodeWidthChar;
+    use unicode_segmentation::UnicodeSegmentation;
+    if s.width() <= w {
+        return s.to_string();
+    }
+    if w == 0 {
+        return String::new();
+    }
     let mut out = String::new();
     let mut used = 0;
-    for c in s.chars() {
-        let cw = c.width().unwrap_or(0);
-        if used + cw > w {
-            if w > 0 {
-                out.pop();
-                out.push('…');
-            }
-            return out;
+    for g in s.graphemes(true) {
+        let gw = g.width();
+        if used + gw > w - 1 {
+            break;
         }
-        used += cw;
-        out.push(c);
+        used += gw;
+        out.push_str(g);
     }
+    out.push('…');
     out
 }
 
@@ -134,7 +142,6 @@ fn chat_clean(s: &str) -> String {
 
 /// The show_keys caption: the keys just pressed as keycaps and what they did, like a subtitle.
 fn draw_caption(f: &mut Frame, app: &App) {
-    use unicode_width::UnicodeWidthStr;
     let Some((chords, label, _)) = &app.caption else {
         return;
     };
@@ -178,14 +185,15 @@ fn draw_caption(f: &mut Frame, app: &App) {
         height: 5,
     };
     f.render_widget(Clear, panel);
-    f.render_widget(
+    let surface = if pal.tones() {
+        Block::default().style(Style::default().bg(pal.float))
+    } else {
         Block::default()
             .borders(Borders::ALL)
             .border_type(BorderType::Rounded)
             .border_style(Style::default().fg(pal.border))
-            .style(Style::default().bg(pal.sidebar_bg)),
-        panel,
-    );
+    };
+    f.render_widget(surface, panel);
     let mut x = panel.x + 2;
     let y = panel.y + 1;
     for it in &items {
@@ -201,18 +209,23 @@ fn draw_caption(f: &mut Frame, app: &App) {
                     width: iw,
                     height: 3,
                 };
-                let cap = Paragraph::new(Span::styled(
+                // A keycap: a raised block, or a frame without surface colours.
+                let label = Span::styled(
                     *c,
                     Style::default().fg(pal.accent).add_modifier(Modifier::BOLD),
-                ))
-                .alignment(Alignment::Center)
-                .block(
-                    Block::default()
-                        .borders(Borders::ALL)
-                        .border_type(BorderType::Rounded)
-                        .border_style(Style::default().fg(pal.accent)),
                 );
-                f.render_widget(cap, r);
+                let cap = if pal.tones() {
+                    Paragraph::new(vec![Line::default(), Line::from(label), Line::default()])
+                        .style(Style::default().bg(pal.highlight))
+                } else {
+                    Paragraph::new(label).block(
+                        Block::default()
+                            .borders(Borders::ALL)
+                            .border_type(BorderType::Rounded)
+                            .border_style(Style::default().fg(pal.accent)),
+                    )
+                };
+                f.render_widget(cap.alignment(Alignment::Center), r);
             }
             Item::Text(t, st) => {
                 f.render_widget(
@@ -244,11 +257,12 @@ fn agent_icon(app: &App, p: &PaneView) -> (&'static str, Style) {
         }
         (_, Exited) => ("✓", Style::default().fg(pal.muted)),
         (_, Done) => ("✓", Style::default().fg(pal.done)),
-        // A restored agent waits in Starting for its next prompt: idle, as
-        // in the sidebar, until it is busy.
+        // A restored agent waits in Starting for its next prompt, and a
+        // shell sits in Starting while its prompt waits: both idle, as in
+        // the sidebar's workspace row, until they are busy.
         _ if p.meta.working
             || p.meta.state == Working
-            || (p.meta.state == Starting && p.meta.agent.as_ref().is_none_or(|a| a.busy)) =>
+            || (p.meta.state == Starting && p.meta.agent.as_ref().is_some_and(|a| a.busy)) =>
         {
             (spinner(app), Style::default().fg(pal.working))
         }
@@ -281,6 +295,9 @@ fn draw_head(f: &mut Frame, app: &App, p: &PaneView, rect: Rect) {
             chat_clean(&r.message),
         )
     });
+    // In a split each head is a strip a tone above the canvas, the focused
+    // one a step brighter; without surface colours a rule fills the middle.
+    let toned = split && pal.tones();
     let title_style = match &ring {
         Some((c, _)) => Style::default().fg(*c).add_modifier(Modifier::BOLD),
         None if focused => Style::default().fg(pal.text).add_modifier(Modifier::BOLD),
@@ -360,7 +377,7 @@ fn draw_head(f: &mut Frame, app: &App, p: &PaneView, rect: Rect) {
     let right_w = unicode_width::UnicodeWidthStr::width(right.as_str());
     let tail = if right.is_empty() { 0 } else { right_w + 2 };
     let fill = w.saturating_sub(used + tail);
-    if split {
+    if split && !toned {
         if fill > 1 {
             left.push(Span::styled(
                 format!(" {}", "─".repeat(fill - 1)),
@@ -373,7 +390,14 @@ fn draw_head(f: &mut Frame, app: &App, p: &PaneView, rect: Rect) {
     if !right.is_empty() {
         left.push(Span::styled(format!(" {right} "), right_style));
     }
-    f.render_widget(Paragraph::new(Line::from(left)), area);
+    let strip = if !toned {
+        Style::default()
+    } else if focused {
+        Style::default().bg(pal.highlight)
+    } else {
+        Style::default().bg(pal.raised)
+    };
+    f.render_widget(Paragraph::new(Line::from(left)).style(strip), area);
 }
 
 /// The hairline between a pane and its right neighbour.
@@ -856,7 +880,27 @@ fn draw_home(f: &mut Frame, app: &App, area: Rect) {
         y + menu_h,
     );
     y += menu_h;
+    // The fields under the prompt are chips: raised, the focused one a step
+    // brighter; without surface colours a marker shows the focus.
     let chip = |n: usize, label: Span<'static>| -> Vec<Span<'static>> {
+        if pal.tones() {
+            let bg = if h.field == n {
+                pal.highlight
+            } else {
+                pal.raised
+            };
+            let mut label = label;
+            label.style = label.style.bg(bg);
+            if h.field == n {
+                label.style = label.style.add_modifier(Modifier::BOLD);
+            }
+            return vec![
+                Span::styled(" ", Style::default().bg(bg)),
+                label,
+                Span::styled(" ", Style::default().bg(bg)),
+                Span::raw(" "),
+            ];
+        }
         let mark = if h.field == n { "▸" } else { " " };
         vec![
             Span::styled(mark, Style::default().fg(pal.accent)),
@@ -895,34 +939,26 @@ fn draw_home(f: &mut Frame, app: &App, area: Rect) {
     chips.extend(chip(3, chat::mode_chip(&h.provider, &h.mode, pal)));
     put(f, y, 1, Paragraph::new(Line::from(chips)));
     y += 2;
-    let k = |s: &str| Span::styled(s.to_string(), Style::default().fg(pal.accent));
-    let mut hint = if menu_h > 0 {
-        vec![
-            k("↑↓"),
-            Span::styled(" choose  ", muted),
-            k("tab"),
-            Span::styled(" complete  ", muted),
-            k("esc"),
-            Span::styled(" dismiss", muted),
-        ]
+    let mut keys: Vec<(&str, &str)> = if menu_h > 0 {
+        vec![("↑↓", "choose"), ("tab", "complete"), ("esc", "dismiss")]
     } else {
         vec![
-            k(if h.continue_from.is_some() {
-                "ctrl+s"
-            } else {
-                "enter"
-            }),
-            Span::styled(" start  ", muted),
-            k("tab"),
-            Span::styled(" next field  ", muted),
-            k("shift+tab"),
-            Span::styled(" mode  ", muted),
+            (
+                if h.continue_from.is_some() {
+                    "ctrl+s"
+                } else {
+                    "enter"
+                },
+                "start",
+            ),
+            ("tab", "next field"),
+            ("shift+tab", "mode"),
         ]
     };
     if menu_h == 0 && !app.workspaces.is_empty() {
-        hint.extend([k("esc"), Span::styled(" close", muted)]);
+        keys.push(("esc", "close"));
     }
-    put(f, y, 1, Paragraph::new(Line::from(hint)));
+    put(f, y, 1, Paragraph::new(Line::from(key_spans(pal, &keys))));
 }
 
 fn conv(c: vt100::Color) -> Color {
@@ -1022,45 +1058,61 @@ fn draw_status(f: &mut Frame, app: &App, area: Rect) {
         ));
     }
     if app.prefix_armed {
-        left.push(Span::styled(
-            "   o agent · c new · | split · x close · m mode · i inbox · ? keys",
-            muted,
+        left.push(Span::raw("  "));
+        left.extend(key_spans(
+            pal,
+            &[
+                ("o", "agent"),
+                ("c", "new"),
+                ("|", "split"),
+                ("x", "close"),
+                ("m", "mode"),
+                ("i", "inbox"),
+                ("?", "keys"),
+            ],
         ));
     } else if let Some((msg, _, err)) = &app.flash {
         left.push(Span::styled(
-            format!("   {}", chat_clean(msg)),
+            format!("  {}", chat_clean(msg)),
             Style::default().fg(if *err { pal.error } else { pal.done }),
         ));
     }
+    // Only what is there: "1 needs you  2 running  3 done", like the web's
+    // status bar, and the clock.
     let (working, need, done) = app.tallies();
-    let mut right = vec![
-        Span::styled(
-            format!("{} ", if working > 0 { spinner(app) } else { "○" }),
-            Style::default().fg(pal.working),
-        ),
-        Span::styled(format!("{working}  "), Style::default().fg(pal.text2)),
-        Span::styled(
-            "● ",
-            Style::default().fg(if need > 0 { ring_color(app) } else { pal.muted }),
-        ),
-        Span::styled(
-            format!("{need} need you  "),
-            if need > 0 {
-                Style::default()
-                    .fg(pal.attention)
-                    .add_modifier(Modifier::BOLD)
-            } else {
-                Style::default().fg(pal.text2)
-            },
-        ),
-        Span::styled("✓ ", Style::default().fg(pal.done)),
-        Span::styled(format!("{done}  "), Style::default().fg(pal.text2)),
-    ];
+    let mut right = vec![];
     if need > 0 {
+        right.push(Span::styled("● ", Style::default().fg(ring_color(app))));
         right.push(Span::styled(
-            format!("{} u jump  ", describe(&app.cfg.prefix)),
+            format!("{need} need{} you", if need == 1 { "s" } else { "" }),
+            Style::default()
+                .fg(pal.attention)
+                .add_modifier(Modifier::BOLD),
+        ));
+        right.push(Span::styled(
+            format!("  {} u jump", describe(&app.cfg.prefix)),
             muted,
         ));
+        right.push(Span::raw("   "));
+    }
+    if working > 0 {
+        right.push(Span::styled(
+            format!("{} ", spinner(app)),
+            Style::default().fg(pal.working),
+        ));
+        right.push(Span::styled(
+            format!("{working} running"),
+            Style::default().fg(pal.text2),
+        ));
+        right.push(Span::raw("   "));
+    }
+    if done > 0 {
+        right.push(Span::styled("✓ ", Style::default().fg(pal.done)));
+        right.push(Span::styled(
+            format!("{done} done"),
+            Style::default().fg(pal.text2),
+        ));
+        right.push(Span::raw("   "));
     }
     right.push(Span::styled(
         format!("{} ", app.clock.clone().unwrap_or_else(clock)),
@@ -1076,10 +1128,13 @@ fn draw_status(f: &mut Frame, app: &App, area: Rect) {
         } else {
             "C-k".to_string()
         };
-        let hint = Span::styled(format!("   {palette} palette  {pre} ? keys"), muted);
+        let keys = format!("{pre} ?");
+        let mut hint = vec![Span::raw("  ")];
+        hint.extend(key_spans(pal, &[(&palette, "palette"), (&keys, "keys")]));
         let used: usize = left.iter().chain(&right).map(Span::width).sum();
-        if used + hint.width() + 2 <= area.width as usize {
-            left.push(hint);
+        let hint_w: usize = hint.iter().map(Span::width).sum();
+        if used + hint_w + 2 <= area.width as usize {
+            left.extend(hint);
         }
     }
     f.render_widget(Paragraph::new(Line::from(left)).style(bg), area);
@@ -1109,39 +1164,69 @@ fn popup(area: Rect, w: u16, h: u16) -> Rect {
     }
 }
 
-fn frame_block<'a>(app: &App, title: &'a str) -> Block<'a> {
-    Block::default()
-        .borders(Borders::ALL)
-        .border_type(BorderType::Rounded)
-        .border_style(Style::default().fg(app.pal.accent))
-        .title(Span::styled(
-            format!(" {title} "),
-            Style::default()
-                .fg(app.pal.accent)
-                .add_modifier(Modifier::BOLD),
-        ))
+/// A dialog's surface: a float a tone above the panes with its title on the
+/// first row, as the web draws menus and dialogs without an outline. Where
+/// the terminal has no surface colours (16 colours, `NO_COLOR`) a hairline
+/// frame takes the tone's place. The inner area is the same either way.
+fn frame_block<'a>(app: &App, title: &str) -> Block<'a> {
+    tinted_block(app, title, app.pal.text)
+}
+
+/// [`frame_block`] with the title (and the fallback frame) in `color`.
+fn tinted_block<'a>(app: &App, title: &str, color: Color) -> Block<'a> {
+    let pal = &app.pal;
+    let title = Span::styled(
+        format!(" {title} "),
+        Style::default().fg(color).add_modifier(Modifier::BOLD),
+    );
+    if pal.tones() {
+        Block::default()
+            .style(Style::default().bg(pal.float).fg(pal.text))
+            .title(title)
+            .padding(Padding::new(1, 1, 0, 1))
+    } else {
+        Block::default()
+            .borders(Borders::ALL)
+            .border_type(BorderType::Rounded)
+            .border_style(Style::default().fg(if color == pal.text { pal.border } else { color }))
+            .title(title)
+    }
+}
+
+/// Key hints as spans: the key in bold secondary text, what it does faint.
+fn key_spans(pal: &crate::theme::Palette, keys: &[(&str, &str)]) -> Vec<Span<'static>> {
+    let mut out = vec![];
+    for (i, (k, what)) in keys.iter().enumerate() {
+        if i > 0 {
+            out.push(Span::raw("  "));
+        }
+        out.push(Span::styled(
+            k.to_string(),
+            Style::default().fg(pal.text2).add_modifier(Modifier::BOLD),
+        ));
+        out.push(Span::styled(
+            format!(" {what}"),
+            Style::default().fg(pal.muted),
+        ));
+    }
+    out
 }
 
 fn draw_overlay(f: &mut Frame, app: &App) {
     let pal = &app.pal;
     let area = f.area();
-    let key = |s: &str| {
-        Span::styled(
-            s.to_string(),
-            Style::default().fg(pal.accent).add_modifier(Modifier::BOLD),
-        )
-    };
     let dim = |s: &str| Span::styled(s.to_string(), Style::default().fg(pal.muted));
+    let keys = |k: &[(&str, &str)]| Line::from(key_spans(pal, k));
     match &app.overlay {
         Overlay::None => {}
         Overlay::Help { scroll } => {
-            let r = popup(area, 80, 40);
+            let r = popup(area, 84, 40);
             f.render_widget(Clear, r);
             let lines = help::lines(app);
             // The last page stays full however far the keys went.
             let max = (lines.len() as u16).saturating_sub(r.height.saturating_sub(2));
             let p = Paragraph::new(lines)
-                .block(frame_block(app, "help · ↑↓ scroll"))
+                .block(frame_block(app, "Keys · ↑↓ scroll, any other key closes"))
                 .scroll(((*scroll).min(max), 0));
             f.render_widget(p, r);
         }
@@ -1149,14 +1234,20 @@ fn draw_overlay(f: &mut Frame, app: &App) {
             palette::draw_palette(f, app, area, query, *sel, *picked)
         }
         Overlay::Confirm(c) => {
-            let text = match c {
+            let (title, text) = match c {
                 Confirm::ClosePane(id) => {
                     let name = app
                         .views
                         .get(id)
                         .map(|p| chat_clean(p.title()))
                         .unwrap_or_default();
-                    format!("Close '{name}'? Its process is still running.")
+                    (
+                        "Close pane",
+                        format!(
+                            "Close '{}'? Its process is still running.",
+                            trunc(&name, 32)
+                        ),
+                    )
                 }
                 Confirm::CloseWorkspace(ws) => {
                     let name = app
@@ -1165,36 +1256,55 @@ fn draw_overlay(f: &mut Frame, app: &App) {
                         .position(|w| w.id == *ws)
                         .map(|i| trunc(&chat_clean(&app.ws_name(i)), 24))
                         .unwrap_or_default();
-                    format!("Close workspace '{name}' and its panes?")
+                    (
+                        "Close workspace",
+                        format!("Close workspace '{name}' and its panes?"),
+                    )
                 }
-                Confirm::Quit => "Detach from perch?".to_string(),
+                Confirm::Quit => (
+                    "Detach",
+                    "Detach from perch? Agents keep running.".to_string(),
+                ),
             };
-            let r = popup(area, 52, 5);
+            let r = popup(area, 56, 6);
             f.render_widget(Clear, r);
             let lines = vec![
-                Line::from(text),
-                Line::from(vec![key("y"), dim(" yes   "), key("any key"), dim(" no")]),
+                Line::from(Span::styled(text, Style::default().fg(pal.text))),
+                Line::from(""),
+                keys(&[("y", "yes"), ("any other key", "no")]),
             ];
             f.render_widget(
                 Paragraph::new(lines)
                     .wrap(Wrap { trim: true })
-                    .block(frame_block(app, "confirm")),
+                    .block(frame_block(app, title)),
                 r,
             );
         }
         Overlay::Rename { buf } => {
-            let r = popup(area, 44, 3);
+            let r = popup(area, 48, 5);
             f.render_widget(Clear, r);
+            let field = Style::default().fg(pal.text).bg(pal.highlight);
+            let inner_w = r.width.saturating_sub(2) as usize;
+            let typed = tail_of(&chat_clean(buf), inner_w.saturating_sub(3));
+            let pad = inner_w.saturating_sub(typed.width() + 2);
             f.render_widget(
-                Paragraph::new(format!("{buf}▏"))
-                    .block(frame_block(app, "rename workspace · empty = auto")),
+                Paragraph::new(vec![
+                    Line::from(vec![
+                        Span::styled(format!(" {typed}▏"), field),
+                        Span::styled(" ".repeat(pad), field),
+                    ]),
+                    Line::from(""),
+                    keys(&[("enter", "keep"), ("esc", "cancel"), ("empty", "auto name")]),
+                ])
+                .block(frame_block(app, "Rename workspace")),
                 r,
             );
         }
         Overlay::Launcher { sel } => {
-            let h = app.cfg.presets.len() as u16 + 5;
-            let r = popup(area, 54, h);
+            let h = app.cfg.presets.len() as u16 + 4;
+            let r = popup(area, 58, h);
             f.render_widget(Clear, r);
+            let width = r.width.saturating_sub(2) as usize;
             let mut lines = vec![];
             for (i, p) in app.cfg.presets.iter().enumerate() {
                 let cmd = if p.command.is_empty() {
@@ -1203,44 +1313,43 @@ fn draw_overlay(f: &mut Frame, app: &App) {
                     p.command.join(" ")
                 };
                 let hooks = if p.claude_hooks { " +hooks" } else { "" };
-                let style = if i == *sel {
-                    pal.selected()
+                let on = i == *sel;
+                let name = format!(" {} {:<10}", i + 1, trunc(&p.name, 10));
+                let cmd = trunc(
+                    &format!(" {cmd}{hooks}"),
+                    width.saturating_sub(name.width()),
+                );
+                let used = name.width() + cmd.width();
+                let line = Line::from(vec![
+                    Span::styled(
+                        name,
+                        Style::default().fg(pal.text).add_modifier(Modifier::BOLD),
+                    ),
+                    Span::styled(cmd, Style::default().fg(pal.muted)),
+                    Span::raw(" ".repeat(width.saturating_sub(used))),
+                ]);
+                lines.push(if on {
+                    line.patch_style(pal.selected())
                 } else {
-                    Style::default()
-                };
-                lines.push(Line::from(vec![
-                    Span::styled(
-                        format!(" {} {:<10}", i + 1, p.name),
-                        style.add_modifier(Modifier::BOLD),
-                    ),
-                    Span::styled(
-                        format!(" {cmd}{hooks} "),
-                        if i == *sel {
-                            style
-                        } else {
-                            Style::default().fg(pal.muted)
-                        },
-                    ),
-                ]));
+                    line
+                });
             }
             lines.push(Line::from(""));
-            lines.push(Line::from(vec![
-                key("enter"),
-                dim(" workspace  "),
-                key("|"),
-                dim(" split right  "),
-                key("-"),
-                dim(" split down"),
+            lines.push(keys(&[
+                ("enter", "workspace"),
+                ("|", "split right"),
+                ("-", "split down"),
             ]));
-            f.render_widget(Paragraph::new(lines).block(frame_block(app, "launch")), r);
+            f.render_widget(Paragraph::new(lines).block(frame_block(app, "Launch")), r);
         }
         Overlay::Inbox { sel } => {
             let rings = app.rings();
-            let r = popup(area, 70, (rings.len() as u16 + 5).max(6));
+            let r = popup(area, 74, (rings.len() as u16 + 4).max(6));
             f.render_widget(Clear, r);
+            let width = r.width.saturating_sub(2) as usize;
             let mut lines = vec![];
             if rings.is_empty() {
-                lines.push(Line::from(dim("Nothing needs you.")));
+                lines.push(Line::from(dim(" Nothing needs you.")));
             }
             for (i, (wi, pid)) in rings.iter().enumerate() {
                 let Some(p) = app.views.get(pid) else {
@@ -1263,76 +1372,76 @@ fn draw_overlay(f: &mut Frame, app: &App) {
                 } else {
                     pal.done
                 };
-                let style = if i == *sel {
-                    pal.selected()
+                let name = format!("{:<14}", trunc(&chat_clean(&app.ws_name(*wi)), 14));
+                let room = width.saturating_sub(3 + 14 + 1 + 6);
+                let message = trunc(&chat_clean(&ring.message), room);
+                let fill = room.saturating_sub(message.width());
+                let line = Line::from(vec![
+                    Span::styled(" ● ", Style::default().fg(c)),
+                    Span::styled(
+                        name,
+                        Style::default().fg(pal.text).add_modifier(Modifier::BOLD),
+                    ),
+                    Span::styled(format!(" {message}"), Style::default().fg(pal.text2)),
+                    Span::raw(" ".repeat(fill)),
+                    Span::styled(format!(" {ago:>4} "), Style::default().fg(pal.muted)),
+                ]);
+                lines.push(if i == *sel {
+                    line.patch_style(pal.selected())
                 } else {
-                    Style::default()
-                };
-                lines.push(Line::from(vec![
-                    Span::styled("● ", Style::default().fg(c)),
-                    Span::styled(
-                        format!("{:<14}", trunc(&chat_clean(&app.ws_name(*wi)), 14)),
-                        style.add_modifier(Modifier::BOLD),
-                    ),
-                    Span::styled(
-                        format!(" {:<40}", trunc(&chat_clean(&ring.message), 40)),
-                        style,
-                    ),
-                    Span::styled(format!(" {ago:>4}"), Style::default().fg(pal.muted)),
-                ]));
+                    line
+                });
             }
             lines.push(Line::from(""));
-            lines.push(Line::from(vec![
-                key("enter"),
-                dim(" jump  "),
-                key("x"),
-                dim(" dismiss  "),
-                key("c"),
-                dim(" clear all"),
+            lines.push(keys(&[
+                ("enter", "jump"),
+                ("x", "dismiss"),
+                ("c", "clear all"),
             ]));
-            f.render_widget(Paragraph::new(lines).block(frame_block(app, "inbox")), r);
+            f.render_widget(Paragraph::new(lines).block(frame_block(app, "Inbox")), r);
         }
         Overlay::Mode { target, sel } => {
             let (provider, mode) = app.mode_of(*target);
             let opts = App::mode_options(&provider);
             let r = popup(area, 80, opts.len() as u16 + 7);
             f.render_widget(Clear, r);
-            // Label column, the ✓ and the borders: notes are cut, never wrapped.
-            let note_w = (r.width as usize).saturating_sub(2 + 14 + 3);
+            let width = (r.width as usize).saturating_sub(2);
+            // Label column and the ✓: notes are cut, never wrapped.
+            let note_w = width.saturating_sub(14 + 3);
             let mut lines = vec![];
             for (i, (id, label, note)) in opts.iter().enumerate() {
                 if *id == BYPASS {
                     lines.push(Line::from(Span::styled(
-                        "─".repeat((r.width as usize).saturating_sub(2)),
+                        "─".repeat(width),
                         Style::default().fg(pal.border),
                     )));
                 }
-                let st = if i == *sel {
-                    pal.selected()
-                } else if *id == BYPASS {
+                let on = i == *sel;
+                let st = if *id == BYPASS {
                     Style::default().fg(pal.error).add_modifier(Modifier::BOLD)
                 } else {
                     Style::default().fg(pal.text)
                 };
-                let mut row = vec![
-                    Span::styled(
-                        format!(" {:<13}", if *id == BYPASS { "⚠ Bypass" } else { label }),
-                        st,
-                    ),
-                    Span::styled(
-                        format!(" {}", trunc(note, note_w)),
-                        Style::default().fg(pal.muted),
-                    ),
-                ];
-                if *id == mode {
-                    row.push(Span::styled(" ✓", Style::default().fg(pal.done)));
-                }
-                lines.push(Line::from(row));
+                let label = format!(" {:<13}", if *id == BYPASS { "⚠ Bypass" } else { label });
+                let note = format!(" {}", trunc(note, note_w));
+                let check = if *id == mode { " ✓" } else { "" };
+                let used = label.width() + note.width() + check.width();
+                let line = Line::from(vec![
+                    Span::styled(label, st),
+                    Span::styled(note, Style::default().fg(pal.muted)),
+                    Span::styled(check, Style::default().fg(pal.done)),
+                    Span::raw(" ".repeat(width.saturating_sub(used))),
+                ]);
+                lines.push(if on {
+                    line.patch_style(pal.selected())
+                } else {
+                    line
+                });
             }
             let names: Vec<&str> = chat::safe_modes(&provider).iter().map(|m| m.1).collect();
             lines.push(Line::from(""));
             lines.push(Line::from(dim(&format!(
-                "Shift+Tab cycles {}.{}",
+                " Shift+Tab cycles {}.{}",
                 names.join(", "),
                 if chat::offers_bypass(&provider) {
                     " Bypass only from here."
@@ -1361,6 +1470,7 @@ fn draw_overlay(f: &mut Frame, app: &App) {
             let r = popup(area, 66, 14);
             f.render_widget(Clear, r);
             let red = Style::default().fg(pal.error).add_modifier(Modifier::BOLD);
+            let text2 = Style::default().fg(pal.text2);
             let lines = vec![
                 Line::from(Span::styled(format!("⚠ Turn on Bypass for {name}?"), red)),
                 Line::from(""),
@@ -1368,7 +1478,7 @@ fn draw_overlay(f: &mut Frame, app: &App) {
                     format!(
                         "{name} will run every tool without asking: shell commands, file writes and deletes, network, git push. Nothing reaches your inbox until it stops."
                     ),
-                    Style::default().fg(pal.text2),
+                    text2,
                 )),
                 Line::from(""),
                 Line::from(format!(
@@ -1380,139 +1490,194 @@ fn draw_overlay(f: &mut Frame, app: &App) {
                 Line::from("• Switch back any time from the badge, or Shift+Tab"),
                 Line::from(""),
                 Line::from(vec![
-                    key("shift+b"),
+                    Span::styled(
+                        "shift+b",
+                        Style::default().fg(pal.text).add_modifier(Modifier::BOLD),
+                    ),
                     Span::styled(" Turn on Bypass", red),
                     dim("    any other key cancels"),
                 ]),
             ];
-            let block = Block::default()
-                .borders(Borders::ALL)
-                .border_type(BorderType::Rounded)
-                .border_style(Style::default().fg(pal.error))
-                .title(Span::styled(" Turn on Bypass ", red));
             f.render_widget(
-                Paragraph::new(lines).wrap(Wrap { trim: true }).block(block),
+                Paragraph::new(lines)
+                    .wrap(Wrap { trim: true })
+                    .block(tinted_block(app, "Turn on Bypass", pal.error)),
                 r,
             );
         }
         Overlay::WatchEdit(edit) => sidebar::draw_watch_edit(f, app, edit),
         Overlay::Watch { watch, sel } => sidebar::draw_watch(f, app, *watch, *sel),
         Overlay::Settings { sel, edit, dirty } => {
-            let items = settings::flat();
-            let r = popup(area, 78, 32);
-            f.render_widget(Clear, r);
-            let title = if *dirty {
-                "settings · unsaved"
-            } else {
-                "settings"
-            };
-            let block = frame_block(app, title);
-            let ir = block.inner(r);
-            f.render_widget(block, r);
-            // list area leaves 3 lines for help + footer
-            let list_h = ir.height.saturating_sub(3) as usize;
-            let mut rows: Vec<Line> = vec![];
-            let mut sel_row = 0;
-            let mut last_section = "";
-            for (i, (section, item)) in items.iter().enumerate() {
-                if *section != last_section {
-                    if !rows.is_empty() {
-                        rows.push(Line::from(""));
-                    }
-                    rows.push(Line::from(Span::styled(
-                        section.to_string(),
-                        Style::default().fg(pal.accent).add_modifier(Modifier::BOLD),
-                    )));
-                    last_section = section;
-                }
-                let selected = i == *sel;
-                if selected {
-                    sel_row = rows.len();
-                }
-                let value = match (selected, edit) {
-                    (true, Some(buf)) => format!("{buf}▏"),
-                    _ => settings::get(&app.cfg, item.key),
-                };
-                let value_style = match item.kind {
-                    settings::Kind::Bool if value == "on" => Style::default().fg(pal.done),
-                    settings::Kind::Bool => Style::default().fg(pal.muted),
-                    _ if item.key.starts_with("theme.") && !value.is_empty() => {
-                        Style::default().fg(crate::config::parse_color(&value))
-                    }
-                    _ => Style::default(),
-                };
-                let arrows = !matches!(item.kind, settings::Kind::Text) && selected;
-                let label_style = if selected {
-                    pal.selected()
-                } else {
-                    Style::default()
-                };
-                rows.push(Line::from(vec![
-                    Span::styled(format!("  {:<28}", item.label), label_style),
-                    Span::raw("  "),
-                    Span::styled(
-                        if arrows { "‹ " } else { "  " },
-                        Style::default().fg(pal.muted),
-                    ),
-                    Span::styled(
-                        trunc(&value, 38),
-                        value_style.add_modifier(if selected {
-                            Modifier::BOLD
-                        } else {
-                            Modifier::empty()
-                        }),
-                    ),
-                    Span::styled(
-                        if arrows { " ›" } else { "" },
-                        Style::default().fg(pal.muted),
-                    ),
-                ]));
-            }
-            let offset = sel_row.saturating_sub(list_h.saturating_sub(2));
-            let visible: Vec<Line> = rows.into_iter().skip(offset).take(list_h).collect();
+            draw_settings(f, app, *sel, edit.as_deref(), *dirty)
+        }
+    }
+}
+
+/// The settings dialog: sections, a label and a value per row, the help of
+/// the selected row and the keys.
+fn draw_settings(f: &mut Frame, app: &App, sel: usize, edit: Option<&str>, dirty: bool) {
+    let pal = &app.pal;
+    let items = settings::flat();
+    let r = popup(f.area(), 80, 34);
+    f.render_widget(Clear, r);
+    let block = frame_block(app, "Settings");
+    let ir = block.inner(r);
+    f.render_widget(block, r);
+    if dirty {
+        let tag = "unsaved · s saves ";
+        let w = tag.width() as u16;
+        if w + 12 < r.width {
             f.render_widget(
-                Paragraph::new(visible),
+                Paragraph::new(Span::styled(tag, Style::default().fg(pal.attention))),
                 Rect {
-                    height: list_h as u16,
-                    ..ir
-                },
-            );
-            let help = items.get(*sel).map(|(_, i)| i.help).unwrap_or("");
-            f.render_widget(
-                Paragraph::new(Span::styled(
-                    help,
-                    Style::default()
-                        .fg(pal.muted)
-                        .add_modifier(Modifier::ITALIC),
-                ))
-                .wrap(Wrap { trim: true }),
-                Rect {
-                    y: ir.y + list_h as u16,
-                    height: 2,
-                    ..ir
-                },
-            );
-            f.render_widget(
-                Paragraph::new(Line::from(vec![
-                    key("↑↓"),
-                    dim(" move  "),
-                    key("←→"),
-                    dim(" change  "),
-                    key("enter"),
-                    dim(" edit  "),
-                    key("s"),
-                    dim(" save  "),
-                    key("esc"),
-                    dim(" close"),
-                ])),
-                Rect {
-                    y: ir.y + ir.height - 1,
+                    x: r.right() - w - 1,
+                    y: r.y,
+                    width: w,
                     height: 1,
-                    ..ir
                 },
             );
         }
     }
+    let width = ir.width as usize;
+    // The list leaves 4 lines for the help and the keys.
+    let list_h = ir.height.saturating_sub(4) as usize;
+    let label_w = items
+        .iter()
+        .map(|(_, i)| i.label.width())
+        .max()
+        .unwrap_or(0)
+        .min(width / 2)
+        .max(8);
+    let value_w = width.saturating_sub(label_w + 2 + 2 + 4);
+    let mut rows: Vec<Line> = vec![];
+    let mut sel_row = 0;
+    let mut last_section = "";
+    for (i, (section, item)) in items.iter().enumerate() {
+        if *section != last_section {
+            if !rows.is_empty() {
+                rows.push(Line::from(""));
+            }
+            rows.push(Line::from(Span::styled(
+                section.to_string(),
+                Style::default().fg(pal.muted).add_modifier(Modifier::BOLD),
+            )));
+            last_section = section;
+        }
+        let selected = i == sel;
+        if selected {
+            sel_row = rows.len();
+        }
+        let value = match (selected, edit) {
+            (true, Some(buf)) => format!("{}▏", tail_of(buf, value_w.saturating_sub(1))),
+            _ => trunc(&settings::get(&app.cfg, item.key), value_w),
+        };
+        let bold = if selected {
+            Modifier::BOLD
+        } else {
+            Modifier::empty()
+        };
+        let mut value_spans = vec![];
+        match item.kind {
+            settings::Kind::Bool if value == "on" => {
+                value_spans.push(Span::styled("● ", Style::default().fg(pal.done)));
+                value_spans.push(Span::styled(
+                    value,
+                    Style::default().fg(pal.text).add_modifier(bold),
+                ));
+            }
+            settings::Kind::Bool => {
+                value_spans.push(Span::styled("○ ", Style::default().fg(pal.muted)));
+                value_spans.push(Span::styled(
+                    value,
+                    Style::default().fg(pal.muted).add_modifier(bold),
+                ));
+            }
+            // A colour shows as a swatch next to its value, which stays
+            // readable on either background.
+            _ if item.key.starts_with("theme.")
+                && edit.is_none_or(|_| !selected)
+                && value.starts_with('#') =>
+            {
+                value_spans.push(Span::styled(
+                    "■ ",
+                    Style::default().fg(crate::theme::at(
+                        crate::config::parse_color(&value),
+                        pal.depth,
+                    )),
+                ));
+                value_spans.push(Span::styled(
+                    value,
+                    Style::default().fg(pal.text).add_modifier(bold),
+                ));
+            }
+            _ => value_spans.push(Span::styled(
+                value,
+                Style::default().fg(pal.text).add_modifier(bold),
+            )),
+        }
+        let arrows = !matches!(item.kind, settings::Kind::Text) && selected && edit.is_none();
+        let label = format!("  {:<label_w$}", trunc(item.label, label_w));
+        let mut spans = vec![
+            Span::styled(
+                label,
+                Style::default().fg(if selected { pal.text } else { pal.text2 }),
+            ),
+            Span::raw("  "),
+            Span::styled(
+                if arrows { "‹ " } else { "  " },
+                Style::default().fg(pal.muted),
+            ),
+        ];
+        spans.extend(value_spans);
+        if arrows {
+            spans.push(Span::styled(" ›", Style::default().fg(pal.muted)));
+        }
+        let used: usize = spans.iter().map(Span::width).sum();
+        spans.push(Span::raw(" ".repeat(width.saturating_sub(used))));
+        let line = Line::from(spans);
+        rows.push(if selected {
+            line.patch_style(pal.selected().remove_modifier(Modifier::BOLD))
+        } else {
+            line
+        });
+    }
+    let offset = sel_row.saturating_sub(list_h.saturating_sub(2));
+    let visible: Vec<Line> = rows.into_iter().skip(offset).take(list_h).collect();
+    f.render_widget(
+        Paragraph::new(visible),
+        Rect {
+            height: list_h as u16,
+            ..ir
+        },
+    );
+    let help = items.get(sel).map(|(_, i)| i.help).unwrap_or("");
+    f.render_widget(
+        Paragraph::new(Span::styled(help, Style::default().fg(pal.text2)))
+            .wrap(Wrap { trim: true }),
+        Rect {
+            y: ir.y + list_h as u16 + 1,
+            height: 2,
+            ..ir
+        },
+    );
+    let k = key_spans(
+        pal,
+        &[
+            ("↑↓", "move"),
+            ("←→", "change"),
+            ("enter", "edit"),
+            ("s", "save"),
+            ("esc", "close"),
+        ],
+    );
+    f.render_widget(
+        Paragraph::new(Line::from(k)),
+        Rect {
+            y: ir.y + ir.height.saturating_sub(1),
+            height: 1,
+            ..ir
+        },
+    );
 }
 
 #[cfg(test)]
@@ -1533,6 +1698,36 @@ mod tests {
                     .collect()
             })
             .collect()
+    }
+
+    #[test]
+    fn trunc_cuts_whole_graphemes_and_fills_the_width() {
+        use unicode_width::UnicodeWidthStr;
+        assert_eq!(trunc("hello", 5), "hello");
+        assert_eq!(trunc("hello world", 5), "hell…");
+        assert_eq!(trunc("hello", 0), "");
+        // A wide character that does not fit leaves room for the ellipsis
+        // only, and one that fits is kept.
+        assert_eq!(trunc("a中文字", 4), "a中…");
+        assert_eq!(trunc("ab中文", 4), "ab…");
+        assert_eq!(trunc("中", 1), "…");
+        // A letter with a combining accent is one cell, never split.
+        assert_eq!(trunc("e\u{301}e\u{301}e\u{301}", 2), "e\u{301}…");
+        for s in [
+            "Käse über 🧀 alles",
+            "日本語のテキスト",
+            "a\u{301}b\u{302}c",
+            "🇨🇭🇫🇷🇩🇪",
+        ] {
+            for w in 0..12 {
+                let t = trunc(s, w);
+                assert!(t.width() <= w, "{s:?} at {w}: {t:?}");
+                assert!(
+                    s.starts_with(t.trim_end_matches('…')),
+                    "{s:?} at {w}: {t:?}"
+                );
+            }
+        }
     }
 
     #[test]

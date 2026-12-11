@@ -60,7 +60,7 @@ pub(super) fn draw_palette(
         height: h,
     };
     f.render_widget(Clear, r);
-    let block = super::frame_block(app, "go to");
+    let block = super::frame_block(app, "Go to");
     let inner = block.inner(r);
     f.render_widget(block, r);
     let width = inner.width as usize;
@@ -79,11 +79,22 @@ pub(super) fn draw_palette(
             Style::default().fg(pal.text).add_modifier(Modifier::BOLD),
         )
     };
+    // The query sits in a field a step above the dialog.
+    let field = if pal.tones() {
+        Style::default().bg(pal.highlight)
+    } else {
+        Style::default()
+    };
     let mut lines = vec![
-        Line::from(vec![
-            Span::styled(" › ", Style::default().fg(pal.accent)),
-            typed,
-        ]),
+        {
+            let pad = width.saturating_sub(3 + typed.width());
+            Line::from(vec![
+                Span::styled(" › ", Style::default().fg(pal.accent)),
+                typed,
+                Span::raw(" ".repeat(pad)),
+            ])
+            .style(field)
+        },
         Line::from(""),
     ];
     let shown = (inner.height as usize).saturating_sub(2);

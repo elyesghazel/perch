@@ -1050,12 +1050,39 @@ pub fn render(
 }
 
 /// A boxed card: `title` on the top border, `body` inside, in `color`.
+/// A card in the chat: a block on a tone of its own with a bar in its state
+/// colour down the left, as the web draws cards without an outline. Amber
+/// cards wait on you and sit on the faint amber tone. Without surface
+/// colours the card keeps a frame, which reads on any background.
 fn boxed(
     title: Vec<Span<'static>>,
     body: Vec<Line<'static>>,
     st: Style,
-    w: usize,
+    cx: &Ctx,
 ) -> Vec<Line<'static>> {
+    let pal = cx.pal;
+    let w = cx.width;
+    if pal.tones() {
+        let bg = if st.fg == Some(pal.attention) {
+            pal.need_soft
+        } else {
+            pal.raised
+        };
+        let card = Style::default().bg(bg);
+        let bar = Span::styled("▌ ", st);
+        let inner = w.saturating_sub(3).max(4);
+        let mut top = vec![bar.clone()];
+        top.extend(title);
+        let mut out = vec![Line::from(top).style(card)];
+        for l in body {
+            for wl in wrap(l.spans, inner, vec![], vec![]) {
+                let mut spans = vec![bar.clone()];
+                spans.extend(wl.spans);
+                out.push(Line::from(spans).style(card));
+            }
+        }
+        return out;
+    }
     let inner = w.saturating_sub(4).max(4);
     let tw: usize = title.iter().map(|s| s.width()).sum();
     let mut top = vec![Span::styled("╭─ ", st)];
@@ -1190,7 +1217,7 @@ fn card(event: &Value, meta: Option<&AgentMeta>, ui: &ChatUi, cx: &Ctx) -> Vec<L
         format!("[{number}] {tool} wants to run"),
         st.add_modifier(Modifier::BOLD),
     )];
-    boxed(title, body, st, cx.width)
+    boxed(title, body, st, cx)
 }
 
 fn question_card(
@@ -1268,7 +1295,12 @@ fn question_card(
         body.push(Line::from(Span::styled(help, muted)));
     }
     let title = format!("Question {}/{}", index + 1, request.questions.len());
-    boxed(vec![Span::styled(title, border)], body, border, cx.width)
+    boxed(
+        vec![Span::styled(title, border.add_modifier(Modifier::BOLD))],
+        body,
+        border,
+        cx,
+    )
 }
 
 // Keep inline diffs and rows under inspection visible.
@@ -1318,7 +1350,6 @@ fn mode_line(first: &Value, last: &Value, bypass: bool, cx: &Ctx) -> Line<'stati
 fn event_lines(e: &Value, meta: Option<&AgentMeta>, cx: &Ctx) -> Vec<Line<'static>> {
     let pal = cx.pal;
     let muted = Style::default().fg(pal.muted);
-    let w = cx.width;
     let rule = |label: String, st: Style| separator(label, st, cx);
     match s(e, "kind") {
         "limit" => {
@@ -1372,7 +1403,7 @@ fn event_lines(e: &Value, meta: Option<&AgentMeta>, cx: &Ctx) -> Vec<Line<'stati
                 )],
                 body,
                 st,
-                w,
+                cx,
             )
         }
         "compaction" => vec![rule(
@@ -1414,7 +1445,7 @@ fn event_lines(e: &Value, meta: Option<&AgentMeta>, cx: &Ctx) -> Vec<Line<'stati
                 )],
                 body,
                 st,
-                w,
+                cx,
             )
         }
         "brief" => vec![Line::from(Span::styled(
