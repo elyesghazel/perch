@@ -1054,6 +1054,8 @@ mod tests {
         assert!(Scope::View.check(access(&watch)).is_ok());
         let spec = ScheduleSpec {
             id: None,
+            once: None,
+            thread: None,
             name: "n".into(),
             cron: "0 9 * * *".into(),
             preset: "p".into(),

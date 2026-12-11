@@ -67,6 +67,7 @@ function scheduleState(schedule: ScheduleMeta, now: number): Pick<WatchRow, "dot
   const newest: RunMeta | undefined = schedule.runs[0];
   if (newest?.status === "needs_you") return { dot: "needs", meta: waits(1) };
   if (newest?.status === "running") return { dot: "working", meta: "running" };
+  if (schedule.done) return newest?.status === "skipped" ? { dot: "idle", meta: "skipped" } : { dot: "done", meta: "done" };
   if (!schedule.enabled) return { dot: "idle", meta: "off" };
   const last = schedule.runs.find((r) => r.status === "done" || r.status === "failed" || r.status === "limit");
   const at = last ? (last.ended_ms ?? last.started_ms) : 0;

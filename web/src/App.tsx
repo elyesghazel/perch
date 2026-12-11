@@ -31,6 +31,7 @@ import { accountsOf } from "./model-choice";
 import { type Dismissal, activity, activityLabel, buildTree, panesWithHelperUsage, dismissal, inboxItems, moreUrgent, workspaceOf } from "./model";
 import { Overview } from "./overview";
 import type { ScheduleActions } from "./schedules";
+import { threadChoices as scheduleThreads } from "./schedule-form";
 import { Automations } from "./automations";
 import { automationLine } from "./overview-groups";
 import { useActivityFeed } from "./activity-feed";
@@ -2499,6 +2500,7 @@ function Session({ name, openHome, systemLight, onRetry, onPaired }: SessionProp
           modes: Object.fromEntries((presets?.presets ?? []).map((p) => [p.name, p.permission_mode ?? null])),
           providers: presetProviders,
           colors: presetColors,
+          threads: scheduleThreads(panes.values()),
           live,
           actions: scheduleActions,
           create: newSchedule,

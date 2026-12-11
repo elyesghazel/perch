@@ -6,12 +6,24 @@ import { type FormEvent, type ReactNode, useEffect, useRef, useState } from "rea
 
 import { visible } from "./agent";
 import { shortTime } from "./model";
-import { parseTime, TIME_ERROR } from "./time";
 import { TimeField } from "./time-field";
 import type { PaneId, RunMeta, RunStatus, ScheduleMeta, ScheduleSpec } from "./protocol";
 import { AutomationMode } from "./modes";
+import {
+  buildSpec,
+  describeCron,
+  describeTiming,
+  type FormState,
+  initialForm,
+  type Target,
+  type ThreadChoice,
+  type Timing,
+  type When,
+} from "./schedule-form";
 import { AutomationRow, nearTime, type Outcome, OutcomeTag } from "./automation-row";
 import { Button, Field, FieldRow, FormDialog, FormSection, Input, Pressable, RowStatus, Segmented, Select, Textarea, ToggleField } from "./ui";
+
+export { describeCron };
 
 export interface ScheduleActions {
   /** Create or edit; resolves to an error message or null. */
@@ -38,6 +50,8 @@ export interface ScheduleListProps {
   providers: Record<string, string>;
   /** Each agent preset's account colour, if it has one. */
   colors: Record<string, string | null | undefined>;
+  /** Threads a schedule can target (open ones, then archived). */
+  threads?: ThreadChoice[];
   live: boolean;
   actions: ScheduleActions;
   /** Set to open an empty form (palette "New schedule"). */
@@ -71,49 +85,13 @@ const statusClass: Record<RunStatus, string> = {
   skipped: "idle",
 };
 
-type When = "daily" | "weekdays" | "hourly" | "cron";
-
-/** Read a cron expression back as one of the form's presets. */
-function parseWhen(cron: string): { when: When; time: string } {
-  const daily = /^(\d{1,2}) (\d{1,2}) \* \* (\*|1-5)$/.exec(cron.trim());
-  if (daily) {
-    const time = `${daily[2].padStart(2, "0")}:${daily[1].padStart(2, "0")}`;
-    return { when: daily[3] === "*" ? "daily" : "weekdays", time };
-  }
-  if (cron.trim() === "0 * * * *" || cron.trim() === "@hourly") return { when: "hourly", time: "09:00" };
-  return { when: "cron", time: "09:00" };
-}
-
-function buildCron(when: When, time: string, cron: string): string {
-  const [h, m] = time.split(":").map((n) => Number.parseInt(n, 10));
-  switch (when) {
-    case "daily":
-      return `${m} ${h} * * *`;
-    case "weekdays":
-      return `${m} ${h} * * 1-5`;
-    case "hourly":
-      return "0 * * * *";
-    case "cron":
-      return cron.trim();
-  }
-}
-
-/** A schedule's timing for people. */
-export function describeCron(cron: string): string {
-  const { when, time } = parseWhen(cron);
-  if (when === "daily") return `Daily at ${time}`;
-  if (when === "weekdays") return `Weekdays at ${time}`;
-  if (when === "hourly") return "Hourly";
-  return cron;
-}
-
 function dateTime(ms: number): string {
   return new Date(ms).toLocaleString([], { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit" });
 }
 
 /** The schedules for the Automations page: an open form (`panel`), one row
  * per schedule, and a way to open an empty form. */
-export function useSchedules({ schedules, presets, modes, providers, colors, live, actions, create, onCreated, only, editId, onEditDone, context }: Props) {
+export function useSchedules({ schedules, presets, modes, providers, colors, threads = [], live, actions, create, onCreated, only, editId, onEditDone, context }: Props) {
   const [editing, setEditing] = useState<ScheduleSpec | null>(null);
   const blank = (): ScheduleSpec => ({
     name: "",
@@ -146,6 +124,7 @@ export function useSchedules({ schedules, presets, modes, providers, colors, liv
         initial={editing}
         presets={presets}
         modes={modes}
+        threads={threads}
         live={live}
         onSave={async (spec) => {
           const error = await actions.save(spec);
@@ -161,7 +140,7 @@ export function useSchedules({ schedules, presets, modes, providers, colors, liv
     kind: "schedule" as const,
     name: s.name,
     node: (
-      <ScheduleRow key={`s${s.id}`} schedule={s} provider={providers[s.preset]} color={colors[s.preset]} live={live} actions={actions}
+      <ScheduleRow key={`s${s.id}`} schedule={s} provider={providers[s.preset]} color={colors[s.preset]} threads={threads} live={live} actions={actions}
         onEdit={setEditing} detail={only === s.id} editRequested={editId === s.id} onEditDone={onEditDone} context={context} />
     ),
   }));
@@ -198,6 +177,7 @@ function ScheduleRow({
   schedule: s,
   provider,
   color,
+  threads,
   live,
   actions,
   onEdit,
@@ -213,6 +193,7 @@ function ScheduleRow({
   schedule: ScheduleMeta;
   provider: string | undefined;
   color: string | null | undefined;
+  threads: ThreadChoice[];
   live: boolean;
   actions: ScheduleActions;
   onEdit(spec: ScheduleSpec): void;
@@ -241,19 +222,21 @@ function ScheduleRow({
 
   const { runs, next_run } = s;
   const shown = all || detail ? runs : runs.slice(0, 5);
+  const timing = describeTiming(s, s.done);
+  const target = s.thread ? (threads.find((t) => t.agent === s.thread)?.label ?? "A thread that is gone") : null;
   return (
     <AutomationRow
       kind="schedule"
       id={s.id}
       icon="clock"
       title={visible(s.name)}
-      sub={describeCron(s.cron)}
+      sub={timing}
       preset={visible(s.preset)}
       provider={provider}
       color={color}
-      cwd={visible(s.cwd)}
+      cwd={visible(target ? `In thread: ${target}` : s.cwd)}
       mode={s.permission_mode}
-      next={s.enabled ? (next_run ? `Next ${nearTime(next_run)}` : "No next run") : "Paused"}
+      next={s.done ? "Done" : s.enabled ? (next_run ? `Next ${nearTime(next_run)}` : "No next run") : "Paused"}
       last={lastRun(runs[0])}
       enabled={s.enabled}
       switchDisabled={!live}
@@ -263,14 +246,20 @@ function ScheduleRow({
       context={() => context(s.id, () => void edit())}
     >
       <p className="sched-when">
-        <span>{describeCron(s.cron)}</span>
+        <span>{timing}</span>
         <span className="faint">
-          {s.enabled && next_run ? `next ${dateTime(next_run)}` : s.enabled ? "no next run" : "paused"}
+          {s.done ? "done" : s.enabled && next_run ? `next ${dateTime(next_run)}` : s.enabled ? "no next run" : "paused"}
         </span>
       </p>
       <p className="sched-where muted">
-        <span>{visible(s.preset)}</span>
-        <code>{visible(s.cwd)}</code>
+        {target ? (
+          <span>{`Sent into the thread ${visible(target)}`}</span>
+        ) : (
+          <>
+            <span>{visible(s.preset)}</span>
+            <code>{visible(s.cwd)}</code>
+          </>
+        )}
       </p>
       <p className="sched-prompt">
         {visible(s.prompt)}
@@ -360,6 +349,7 @@ function ScheduleForm({
   initial,
   presets,
   modes,
+  threads,
   live,
   onSave,
   onCancel,
@@ -367,50 +357,34 @@ function ScheduleForm({
   initial: ScheduleSpec;
   presets: string[];
   modes: Record<string, string | null>;
+  threads: ThreadChoice[];
   live: boolean;
   onSave(spec: ScheduleSpec): Promise<string | null>;
   onCancel(): void;
 }) {
-  const parsed = parseWhen(initial.cron);
-  const [name, setName] = useState(initial.name);
-  const [when, setWhen] = useState<When>(parsed.when);
-  const [time, setTime] = useState(parsed.time);
-  const [cron, setCron] = useState(initial.cron);
-  const [preset, setPreset] = useState(initial.preset || presets[0] || "");
-  const [cwd, setCwd] = useState(initial.cwd);
-  const [prompt, setPrompt] = useState(initial.prompt);
-  const [enabled, setEnabled] = useState(initial.enabled);
+  const [f, setF] = useState<FormState>(() => initialForm(initial, presets[0] ?? ""));
+  const set = <K extends keyof FormState>(key: K, value: FormState[K]) => setF((cur) => ({ ...cur, [key]: value }));
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
 
   async function submit(e: FormEvent) {
     e.preventDefault();
-    if ((when === "daily" || when === "weekdays") && !parseTime(time)) {
-      setError(TIME_ERROR);
+    const spec = buildSpec(f, new Date());
+    if (typeof spec === "string") {
+      setError(spec);
       return;
     }
     setBusy(true);
-    setError(
-      await onSave({
-        id: initial.id,
-        rev: initial.rev,
-        name,
-        cron: buildCron(when, time, cron),
-        preset,
-        prompt,
-        cwd,
-        enabled,
-      }),
-    );
+    setError(await onSave(spec));
     setBusy(false);
   }
   const fresh = initial.id === undefined;
-  const warning = modeWarning(modes[preset]);
+  const warning = f.target === "agent" ? modeWarning(modes[f.preset]) : null;
   return (
     <FormDialog
       label={fresh ? "New schedule" : "Edit schedule"}
       title={fresh ? "New schedule" : "Edit schedule"}
-      description="Start an agent with the same prompt at a set time, every day, on weekdays or by cron."
+      description="Send the same prompt at a set time, on a repeat or once, to a new agent or an existing thread."
       submit={fresh ? "Create schedule" : "Save schedule"}
       onSubmit={(e) => void submit(e)}
       onCancel={onCancel}
@@ -419,58 +393,103 @@ function ScheduleForm({
       error={error}
     >
       <Field label="Name">
-        <Input value={name} onChange={(e) => setName(e.target.value)} maxLength={80} required placeholder="e.g. Morning dependency check" />
+        <Input value={f.name} onChange={(e) => set("name", e.target.value)} maxLength={80} required placeholder="e.g. Morning dependency check" />
       </Field>
 
       <FormSection title="Where it runs">
-        <FieldRow>
-          <Field label="Agent preset">
-            <Select value={preset} onChange={(e) => setPreset(e.target.value)} required>
-              {presets.map((p) => (
-                <option key={p} value={p}>
-                  {p}
+        <Field group label="Runs in">
+          <Segmented<Target> label="Runs in" value={f.target} options={targetOptions} onChange={(v) => set("target", v)} />
+        </Field>
+        {f.target === "agent" ? (
+          <FieldRow>
+            <Field label="Agent preset">
+              <Select value={f.preset} onChange={(e) => set("preset", e.target.value)} required>
+                {presets.map((p) => (
+                  <option key={p} value={p}>
+                    {p}
+                  </option>
+                ))}
+              </Select>
+            </Field>
+            <Field label="Folder">
+              <Input className="mono" value={f.cwd} onChange={(e) => set("cwd", e.target.value)} placeholder="/path/to/project" required />
+            </Field>
+          </FieldRow>
+        ) : (
+          <Field
+            label="Thread"
+            hint="The prompt becomes a new turn there, queued if the thread is busy. A thread in Auto or Bypass is skipped."
+          >
+            <Select value={f.thread} onChange={(e) => set("thread", e.target.value)} required>
+              <option value="">Pick a thread</option>
+              {threads.map((t) => (
+                <option key={t.agent} value={t.agent}>
+                  {t.label}
                 </option>
               ))}
             </Select>
           </Field>
-          <Field label="Folder">
-            <Input className="mono" value={cwd} onChange={(e) => setCwd(e.target.value)} placeholder="/path/to/project" required />
-          </Field>
-        </FieldRow>
+        )}
         {warning && <RowStatus>{warning}</RowStatus>}
       </FormSection>
 
       <FormSection
         title="What it does"
-        note="Approvals still wait in the inbox; a run never approves by itself. Auto or Bypass is picked on the schedule's card; changing the prompt, time, preset or folder puts it back to Ask."
+        note="Approvals still wait in the inbox; a run never approves by itself. Auto or Bypass is picked on the schedule's card; changing the prompt, time, target, preset or folder puts it back to Ask."
       >
         <Field label="Prompt">
-          <Textarea value={prompt} rows={4} onChange={(e) => setPrompt(e.target.value)} required
+          <Textarea value={f.prompt} rows={4} onChange={(e) => set("prompt", e.target.value)} required
             placeholder="What should the agent do each time this runs?" />
         </Field>
       </FormSection>
 
       <FormSection title="When it runs">
-        <Field group label="Repeats">
-          <Segmented<When> label="Repeats" value={when} options={whenOptions} onChange={setWhen} />
+        <Field group label="Runs">
+          <Segmented<Timing> label="Runs" value={f.timing} options={timingOptions} onChange={(v) => set("timing", v)} />
         </Field>
-        {(when === "daily" || when === "weekdays") && (
-          <Field group label="Time" hint="Local time of the machine perch runs on.">
-            <TimeField value={time} onChange={setTime} label="Time" />
-          </Field>
-        )}
-        {when === "hourly" && <p className="k-field-hint">At the start of every hour.</p>}
-        {when === "cron" && (
-          <Field label="Cron expression" hint="Minute hour day month weekday, in the machine's local time.">
-            <Input className="mono" value={cron} onChange={(e) => setCron(e.target.value)} required />
-          </Field>
+        {f.timing === "once" ? (
+          <FieldRow>
+            <Field label="Date">
+              <Input type="date" value={f.date} onChange={(e) => set("date", e.target.value)} required />
+            </Field>
+            <Field group label="Time" hint="Local time of the machine perch runs on.">
+              <TimeField value={f.onceTime} onChange={(v) => set("onceTime", v)} label="Time" />
+            </Field>
+          </FieldRow>
+        ) : (
+          <>
+            <Field group label="Repeats">
+              <Segmented<When> label="Repeats" value={f.when} options={whenOptions} onChange={(v) => set("when", v)} />
+            </Field>
+            {(f.when === "daily" || f.when === "weekdays") && (
+              <Field group label="Time" hint="Local time of the machine perch runs on.">
+                <TimeField value={f.time} onChange={(v) => set("time", v)} label="Time" />
+              </Field>
+            )}
+            {f.when === "hourly" && <p className="k-field-hint">At the start of every hour.</p>}
+            {f.when === "cron" && (
+              <Field label="Cron expression" hint="Minute hour day month weekday, in the machine's local time.">
+                <Input className="mono" value={f.cron} onChange={(e) => set("cron", e.target.value)} required />
+              </Field>
+            )}
+          </>
         )}
       </FormSection>
 
-      <ToggleField label="Enabled" hint="Disabled schedules stay saved but do not run." checked={enabled} onChange={setEnabled} />
+      <ToggleField label="Enabled" hint="Disabled schedules stay saved but do not run." checked={f.enabled} onChange={(v) => set("enabled", v)} />
     </FormDialog>
   );
 }
+
+const targetOptions: readonly { value: Target; label: string }[] = [
+  { value: "agent", label: "New agent" },
+  { value: "thread", label: "Existing thread" },
+];
+
+const timingOptions: readonly { value: Timing; label: string }[] = [
+  { value: "repeat", label: "Repeat (cron)" },
+  { value: "once", label: "Once (date and time)" },
+];
 
 const whenOptions: readonly { value: When; label: string }[] = [
   { value: "daily", label: "Daily" },

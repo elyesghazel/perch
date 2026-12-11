@@ -76,6 +76,19 @@ perch schedule rm 1
 
 Scheduled agents follow the same rules as any other: their approvals wait in the inbox and nothing approves by itself. `[schedules] max_concurrent = 2` runs at once (a run whose previous run is still going is skipped and recorded), and a run missed while perch was down starts once on start-up if it is at most `missed_grace_secs = 3600` old.
 
+### Run once, and run in a thread
+
+A schedule repeats on a cron expression or runs **once** at a local date and time (`perch schedule add ... --once 2027-01-15T08:00`, or "Once (date and time)" in the editor). A time already in the past is refused when you save. A one-time schedule stays in the list, marked done, after it fires; it never fires again, also after a restart (it is marked done before anything starts). If perch was down at that time, it follows the cron rule above: within `missed_grace_secs` it runs once on start-up, later it is recorded as skipped ("missed while perch was not running"). Either way it is done. Giving it a new time arms it again.
+
+A schedule can **target an existing thread** (`--thread AGENT_ID`, or "Existing thread" with a picker in the editor) instead of starting a new agent: the prompt goes in as a new turn there, with the thread's context. It runs in the thread's own folder and preset, so the preset and folder fields are not used. A thread that is busy (a turn running, a request waiting, prompts already queued) takes it in its queue, and the run says so. A thread that is gone or archived is not woken: the run is recorded as skipped with that reason and nothing is started. A thread run is recorded as done once the prompt is sent or queued; the turn itself is read in the thread, not tracked by the schedule.
+
+### What an unattended run does at a permission prompt
+
+Nothing approves by itself, and an unattended run is never more permissive than the person who set it up:
+
+- A **new agent** from a schedule waits at a permission prompt in the inbox (status "needs you") until you answer, and its next run is skipped while it waits. Schedules and watchers never run in Auto or Bypass unless you pick that for that one schedule or watcher on its card (confirmed, and dropped again when its prompt, time, target, preset or folder changes). A preset in Auto or Bypass is refused for a schedule.
+- A schedule that targets a **thread** does not escalate. If the thread runs in Auto or Bypass (Claude), the scheduled turn is **refused**: the run is recorded as skipped and nothing is sent or queued, so a timer can never push a prompt through a thread that no longer asks. It goes through only when you have let the schedule itself run in that mode or a higher one. The thread's own mode is never changed. Refusing is chosen over running the turn at a lowered mode, because lowering would change a thread you set up for something else, and the schedule's whole point (an unattended prompt) is not safe in a mode that skips approvals. A thread in a mode that asks (Ask, Plan, accept edits, any Codex mode) takes the turn, and its prompts wait in the inbox as usual.
+
 ## Agent profiles and rooms
 
 **Agent profiles** are recurring roles with their own instructions. A profile is a file `profiles/NAME.toml` in perch's config folder (`~/.config/perch/profiles/reviewer.toml`):

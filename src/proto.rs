@@ -2216,7 +2216,16 @@ pub struct ScheduleSpec {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub id: Option<u64>,
     pub name: String,
+    /// Five fields, local time. Empty for a one-time schedule (`once`).
     pub cron: String,
+    /// Run once at this local date and time, `YYYY-MM-DDTHH:MM`, instead of
+    /// on `cron`. The schedule shows as done afterwards.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub once: Option<String>,
+    /// An existing thread (its agent id): the prompt goes in as a new turn
+    /// there, queued when it is busy, instead of starting a new agent.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub thread: Option<String>,
     /// An agent preset (`agent = "claude"` or `"codex"`).
     pub preset: String,
     pub prompt: String,
@@ -2250,6 +2259,9 @@ pub struct ScheduleMeta {
     /// An edit put it back to Ask (#183).
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub mode_dropped: bool,
+    /// A one-time schedule that has fired.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub done: bool,
     /// The newest runs first.
     pub runs: Vec<RunMeta>,
 }

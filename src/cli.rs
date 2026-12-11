@@ -964,7 +964,8 @@ fn watcher_cli_rejects_misspelled_triggers() {
 
 const SCHEDULE_USAGE: &str = "usage: perch schedule ls [--json]
        perch schedule add -n NAME (--cron 'M H D M W' | --daily HH:MM | --weekdays HH:MM | --hourly)
-                          -p PRESET --cwd DIR [--disabled] PROMPT...
+                          | --once YYYY-MM-DDTHH:MM (local time, runs once)
+                          -p PRESET --cwd DIR [--thread AGENT_ID] [--disabled] PROMPT...
        perch schedule rm ID
        perch schedule run-now ID";
 
@@ -1010,16 +1011,26 @@ pub fn schedule(args: &[String]) -> Result<()> {
                     "{:>3}  {:<20} {:<16} {:<8} next {}  last {}{}",
                     s["id"],
                     s["name"].as_str().unwrap_or(""),
-                    s["cron"].as_str().unwrap_or(""),
+                    s["once"]
+                        .as_str()
+                        .map(|t| format!("once {t}"))
+                        .unwrap_or_else(|| s["cron"].as_str().unwrap_or("").to_string()),
                     s["preset"].as_str().unwrap_or(""),
                     next,
                     last,
-                    if s["enabled"] == false { "  (off)" } else { "" }
+                    if s["done"] == true {
+                        "  (done)"
+                    } else if s["enabled"] == false {
+                        "  (off)"
+                    } else {
+                        ""
+                    }
                 );
             }
         }
         "add" => {
             let (mut name, mut cron, mut preset, mut cwd) = (None, None, None, None);
+            let (mut once, mut thread) = (None, None);
             let mut enabled = true;
             let mut prompt = Vec::new();
             let mut i = 0;
@@ -1028,6 +1039,8 @@ pub fn schedule(args: &[String]) -> Result<()> {
                 match rest[i].as_str() {
                     "-n" | "--name" => name = Some(value()?),
                     "--cron" => cron = Some(value()?),
+                    "--once" => once = Some(value()?),
+                    "--thread" => thread = Some(value()?),
                     "--daily" => cron = Some(at_time(&value()?, "*")?),
                     "--weekdays" => cron = Some(at_time(&value()?, "1-5")?),
                     "--hourly" => {
@@ -1055,11 +1068,22 @@ pub fn schedule(args: &[String]) -> Result<()> {
                 i += 2;
             }
             // Relative folders mean the caller's; the daemon needs it absolute.
-            let cwd = std::path::absolute(cwd.context("--cwd DIR is required")?)?;
+            let cwd = match (&thread, cwd) {
+                (_, Some(cwd)) => std::path::absolute(cwd)?,
+                (Some(_), None) => std::path::PathBuf::new(),
+                (None, None) => bail!("--cwd DIR is required"),
+            };
             let schedule = crate::proto::ScheduleSpec {
                 id: None,
                 name: name.context("-n NAME is required")?,
-                cron: cron.context("--cron, --daily, --weekdays or --hourly is required")?,
+                cron: match (&once, cron) {
+                    (Some(_), _) => String::new(),
+                    (None, cron) => {
+                        cron.context("--cron, --daily, --weekdays, --hourly or --once is required")?
+                    }
+                },
+                once,
+                thread,
                 preset: preset.context("-p PRESET (an agent preset) is required")?,
                 prompt: prompt.join(" "),
                 cwd,

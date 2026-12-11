@@ -24,11 +24,11 @@ use serde_json::Value;
 
 use super::ClientId;
 use super::agent;
-use super::automation_mode;
-use super::cron::Cron;
+use super::automation_mode::{self, rank};
+use super::cron::{self, Cron};
 use super::state::Server;
 use crate::layout::{PaneId, inner};
-use crate::proto::{RunMeta, RunStatus, ScheduleMeta, ScheduleSpec, ServerMsg};
+use crate::proto::{QueueAction, RunMeta, RunStatus, ScheduleMeta, ScheduleSpec, ServerMsg};
 
 /// Schedules at most.
 const MAX_SCHEDULES: usize = 100;
@@ -57,6 +57,10 @@ pub struct Schedule {
     /// Cleared when the cron or `enabled` changes.
     #[serde(skip)]
     due: Option<(i64, Option<i64>)>,
+    /// A one-time schedule has fired (run, skipped or missed): it stays in the
+    /// list and never fires again, also after a restart.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub done: bool,
     /// Auto or Bypass, set only by `automation_mode` (#183).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub permission_mode: Option<String>,
@@ -179,12 +183,16 @@ impl Server {
             .iter()
             .map(|s| {
                 let id = id_of(&s.spec);
-                let next_run = match s.due {
-                    // Cached and still ahead: the same as searching from now.
-                    Some((key, Some(next))) if key == s.checked && next > now => Some(next),
-                    _ => Cron::parse(&s.spec.cron)
-                        .ok()
-                        .and_then(|c| c.next_after(s.checked.max(now), self.zone)),
+                let next_run = if s.spec.once.is_some() {
+                    self.once_at(&s.spec).filter(|_| !s.done)
+                } else {
+                    match s.due {
+                        // Cached and still ahead: the same as searching from now.
+                        Some((key, Some(next))) if key == s.checked && next > now => Some(next),
+                        _ => Cron::parse(&s.spec.cron)
+                            .ok()
+                            .and_then(|c| c.next_after(s.checked.max(now), self.zone)),
+                    }
                 }
                 .filter(|_| s.spec.enabled)
                 .map(|t| t as u64 * 1000);
@@ -207,6 +215,7 @@ impl Server {
                     prompt_clipped: false,
                     permission_mode: s.permission_mode.clone(),
                     mode_dropped: s.mode_dropped,
+                    done: s.done,
                     runs,
                 }
             })
@@ -294,23 +303,51 @@ impl Server {
             return Err("the name has control characters".into());
         }
         spec.cron = spec.cron.trim().to_string();
-        let cron = Cron::parse(&spec.cron)?;
         let now = (self.wall_ms() / 1000) as i64;
-        if cron.next_after(now, self.zone).is_none() {
-            return Err(format!("'{}' never runs", spec.cron));
+        let old_once = spec
+            .id
+            .and_then(|id| self.schedules.list.iter().find(|s| s.spec.id == Some(id)))
+            .map(|s| (s.spec.once.clone(), s.done));
+        if let Some(once) = spec.once.as_deref().map(|t| t.trim().to_string()) {
+            let once = once.as_str();
+            if !spec.cron.is_empty() {
+                return Err("a schedule repeats (cron) or runs once, not both".into());
+            }
+            spec.once = Some(once.to_string());
+            let at = cron::parse_local(self.zone, once)?;
+            // A done schedule saved with the same time stays done; anything
+            // else must still be ahead.
+            let unchanged_done = old_once == Some((spec.once.clone(), true));
+            if at <= now && !unchanged_done {
+                return Err(format!(
+                    "{once} is already in the past (it is {} now): pick a time ahead",
+                    cron::format(self.zone, now).replace(' ', "T")
+                ));
+            }
+        } else {
+            let cron = Cron::parse(&spec.cron)?;
+            if cron.next_after(now, self.zone).is_none() {
+                return Err(format!("'{}' never runs", spec.cron));
+            }
         }
         self.schedule_preset(&spec.preset)?;
+        if let Some(thread) = spec.thread.as_deref() {
+            self.check_thread_target(thread)?;
+        }
         if spec.prompt.trim().is_empty() {
             return Err("a schedule needs a prompt".into());
         }
         if spec.prompt.len() > agent::MAX_PROMPT {
             return Err(format!("prompt longer than {} bytes", agent::MAX_PROMPT));
         }
-        Self::check_folder(&spec.cwd)?;
-        // Stored resolved: a link in the path swapped later can't move the
-        // run elsewhere (`launch` checks it again).
-        spec.cwd =
-            std::fs::canonicalize(&spec.cwd).map_err(|e| format!("{}: {e}", spec.cwd.display()))?;
+        // A thread target runs in the thread's own folder.
+        if spec.thread.is_none() {
+            Self::check_folder(&spec.cwd)?;
+            // Stored resolved: a link in the path swapped later can't move
+            // the run elsewhere (`launch` checks it again).
+            spec.cwd = std::fs::canonicalize(&spec.cwd)
+                .map_err(|e| format!("{}: {e}", spec.cwd.display()))?;
+        }
         let mut lowered = false;
         let schedule = match spec.id {
             Some(id) => {
@@ -327,11 +364,17 @@ impl Server {
                 if old.spec.cron != spec.cron || (spec.enabled && !old.spec.enabled) {
                     old.checked = now;
                 }
+                // A new time for a one-time schedule arms it again.
+                if old.spec.once != spec.once {
+                    old.done = false;
+                }
                 // A mode a person confirmed was for what the schedule did
                 // then: a new prompt, time, preset or folder goes back to Ask.
                 if old.permission_mode.is_some()
                     && (old.spec.prompt != spec.prompt
                         || old.spec.cron != spec.cron
+                        || old.spec.once != spec.once
+                        || old.spec.thread != spec.thread
                         || old.spec.preset != spec.preset
                         || old.spec.cwd != spec.cwd)
                 {
@@ -355,6 +398,7 @@ impl Server {
                     spec,
                     checked: now,
                     due: None,
+                    done: false,
                     permission_mode: None,
                     mode_print: None,
                     mode_dropped: false,
@@ -374,6 +418,23 @@ impl Server {
             .into_iter()
             .find(|m| m.spec.id == id)
             .unwrap())
+    }
+
+    /// The Unix second a one-time schedule is set for.
+    fn once_at(&self, spec: &ScheduleSpec) -> Option<i64> {
+        cron::parse_local(self.zone, spec.once.as_deref()?).ok()
+    }
+
+    /// A thread a schedule may target: open, not archived, not a profile
+    /// session.
+    fn check_thread_target(&self, thread: &str) -> Result<(), String> {
+        let pane = self
+            .pane_of(thread)
+            .ok_or_else(|| format!("no open thread '{thread}'"))?;
+        if self.archived(pane) {
+            return Err("that thread is archived: restore it first".into());
+        }
+        Ok(())
     }
 
     /// A fresh schedule id, above every id handed out before.
@@ -573,6 +634,28 @@ impl Server {
     fn start_run(&mut self, id: u64, scheduled_ms: u64, manual: bool) -> RunMeta {
         let mut run = self.new_run(id, scheduled_ms, manual);
         let now = run.started_ms;
+        let thread = self
+            .schedules
+            .list
+            .iter()
+            .find(|s| s.spec.id == Some(id))
+            .and_then(|s| s.spec.thread.clone());
+        if let Some(thread) = thread {
+            run.ended_ms = Some(now);
+            match self.send_to_thread(id, &thread) {
+                Ok(note) => {
+                    run.status = RunStatus::Done;
+                    run.agent = Some(thread);
+                    run.reason = Some(note.into());
+                }
+                Err((status, reason)) => {
+                    run.status = status;
+                    run.reason = Some(agent::clip(&reason, 300));
+                }
+            }
+            self.put_run(run.clone());
+            return run;
+        }
         let going = self
             .schedules
             .runs
@@ -615,6 +698,52 @@ impl Server {
         }
         self.put_run(run.clone());
         run
+    }
+
+    /// Put schedule `id`'s prompt into its target thread as a new turn, or
+    /// queue it behind the turn that is going. Never starts an agent, never
+    /// raises the thread's permissions: a thread in Auto or Bypass takes it
+    /// only when a person let this schedule run in that mode or a higher one
+    /// (`automation_mode`); otherwise the run is skipped, and the thread is
+    /// left as it is. Err: the status and reason to record.
+    fn send_to_thread(
+        &mut self,
+        id: u64,
+        thread: &str,
+    ) -> Result<&'static str, (RunStatus, String)> {
+        let skip = |why: &str| (RunStatus::Skipped, why.to_string());
+        let (prompt, preset) = {
+            let spec = self.schedule_spec(id).map_err(|e| (RunStatus::Failed, e))?;
+            (spec.prompt.clone(), spec.preset.clone())
+        };
+        let Some(pane) = self.pane_of(thread) else {
+            return Err(skip("the thread is gone"));
+        };
+        if self.archived(pane) {
+            return Err(skip("the thread is archived"));
+        }
+        let mode = self.run_mode(id, &preset);
+        let agent = self.panes[&pane].agent.as_deref().unwrap();
+        if agent.profile.is_some() {
+            return Err(skip("the thread is a profile session"));
+        }
+        let spec = &agent.spec;
+        let held = if spec.provider == "codex" {
+            0
+        } else {
+            rank(Some(spec.permission_mode.as_str()))
+        };
+        if held > rank(mode.as_deref()) {
+            return Err(skip(&format!(
+                "the thread runs in {}: a schedule never prompts a thread in Auto or Bypass unless \
+                 a person let the schedule run in that mode",
+                agent::mode_label(&spec.provider, &spec.permission_mode)
+            )));
+        }
+        let busy = agent.busy || !agent.pending.is_empty() || !agent.queue.is_empty();
+        self.agent_queue(pane, QueueAction::Add, None, Some(prompt), None)
+            .map_err(|e| (RunStatus::Failed, e))?;
+        Ok(if busy { QUEUED_NOTE } else { SENT_NOTE })
     }
 
     /// Open the agent pane of a run, in a workspace named after the schedule.
@@ -707,7 +836,7 @@ impl Server {
             let schedule = &mut self.schedules.list[i];
             // The clock went back (after a jump forward): slots up to the
             // old `checked` would wait for it. Start from now instead.
-            if schedule.checked > now + CLOCK_SLACK_SECS {
+            if schedule.spec.once.is_none() && schedule.checked > now + CLOCK_SLACK_SECS {
                 schedule.checked = now;
                 schedule.due = None;
                 let schedule = schedule.clone();
@@ -722,6 +851,10 @@ impl Server {
                 continue;
             }
             if !schedule.spec.enabled {
+                continue;
+            }
+            if schedule.spec.once.is_some() {
+                self.once_due(i, now, grace);
                 continue;
             }
             let checked = schedule.checked;
@@ -767,6 +900,35 @@ impl Server {
                 }
             }
         }
+    }
+
+    /// A one-time schedule at index `i`: fires once when its time has come,
+    /// within the grace window like a missed cron slot; later it is recorded
+    /// as missed. Either way it is done, saved before anything starts, so a
+    /// restart never runs it again.
+    fn once_due(&mut self, i: usize, now: i64, grace: i64) {
+        let schedule = &self.schedules.list[i];
+        if schedule.done {
+            return;
+        }
+        let Some(at) = self.once_at(&schedule.spec).filter(|&at| at <= now) else {
+            return;
+        };
+        let id = id_of(&schedule.spec);
+        self.schedules.list[i].done = true;
+        self.schedules.list[i].checked = now;
+        let schedule = self.schedules.list[i].clone();
+        self.save_schedule(&schedule);
+        if now - at <= grace {
+            self.start_run(id, at as u64 * 1000, false);
+        } else {
+            let mut run = self.new_run(id, at as u64 * 1000, false);
+            run.status = RunStatus::Skipped;
+            run.ended_ms = Some(run.started_ms);
+            run.reason = Some("missed while perch was not running".into());
+            self.put_run(run);
+        }
+        self.publish_schedules();
     }
 
     /// Runs whose pane closed or whose agent stopped without finishing, and
@@ -930,13 +1092,17 @@ impl Server {
 
 /// Reasons perch itself gives a run that had an agent; any other reason on
 /// such a run is the agent's own text (a failed turn's message).
-const PERCH_REASONS: [&str; 5] = [
+const PERCH_REASONS: [&str; 7] = [
+    SENT_NOTE,
+    QUEUED_NOTE,
     STOPPED_REASON,
     "the pane was closed",
     "the agent stopped",
     "perch restarted during the run",
     PURGED_REASON,
 ];
+const SENT_NOTE: &str = "sent to the thread as a new turn";
+const QUEUED_NOTE: &str = "queued: the thread was busy";
 pub(super) const STOPPED_REASON: &str = "stopped before it finished";
 const PURGED_REASON: &str = "the turn failed (details purged with the history)";
 
@@ -977,6 +1143,8 @@ mod tests {
     fn spec(h: &Harness, name: &str, cron: &str, prompt: &str) -> ScheduleSpec {
         ScheduleSpec {
             id: None,
+            once: None,
+            thread: None,
             name: name.into(),
             cron: cron.into(),
             preset: "fake-agent".into(),
@@ -1543,5 +1711,286 @@ mod tests {
         h.server.schedule_save(spec).unwrap();
         assert_eq!(mode(&h), ("default".into(), true));
         assert_eq!(runs(&h, id)[0].status, RunStatus::Limit);
+    }
+
+    fn once_spec(h: &Harness, name: &str, at: &str, prompt: &str) -> ScheduleSpec {
+        let mut spec = spec(h, name, "", prompt);
+        spec.once = Some(at.into());
+        spec
+    }
+
+    fn add_once(h: &mut Harness, at: &str) -> u64 {
+        let spec = once_spec(h, "once", at, "check it");
+        h.server.schedule_save(spec).unwrap().spec.id.unwrap()
+    }
+
+    fn thread_schedule(h: &mut Harness, agent: &str, at: &str, prompt: &str) -> u64 {
+        let mut spec = once_spec(h, "follow up", at, prompt);
+        spec.thread = Some(agent.into());
+        h.server.schedule_save(spec).unwrap().spec.id.unwrap()
+    }
+
+    fn agent_id(h: &Harness, pane: PaneId) -> String {
+        h.server.panes[&pane].agent.as_deref().unwrap().id.clone()
+    }
+
+    #[test]
+    fn local_times_parse_and_bad_ones_are_refused() {
+        assert_eq!(
+            cron::parse_local(cron::utc, "2027-01-15T08:00"),
+            Ok(T0 as i64)
+        );
+        for bad in [
+            "2027-01-15 08:00",
+            "2027-01-15T8:00",
+            "2027-13-15T08:00",
+            "2027-02-31T08:00",
+            "2027-01-15T24:00",
+            "soon",
+        ] {
+            assert!(cron::parse_local(cron::utc, bad).is_err(), "{bad}");
+        }
+    }
+
+    #[test]
+    fn a_one_time_schedule_runs_once_and_shows_as_done() {
+        let mut h = harness("sched-once", false);
+        let id = add_once(&mut h, "2027-01-15T08:00");
+        let meta = &h.server.schedule_metas()[0];
+        assert_eq!(meta.next_run, Some(T0 * 1000));
+        assert!(!meta.done);
+        at(&mut h, T0 - 1);
+        assert!(runs(&h, id).is_empty());
+        at(&mut h, T0);
+        wait_status(&mut h, id, RunStatus::Done);
+        assert_eq!(runs(&h, id).len(), 1);
+        let meta = &h.server.schedule_metas()[0];
+        assert!(meta.done, "kept in the list, marked done");
+        assert_eq!(meta.next_run, None);
+        at(&mut h, T0 + 60);
+        at(&mut h, T0 + 86400);
+        assert_eq!(runs(&h, id).len(), 1, "never again");
+        assert_eq!(h.server.schedules.list.len(), 1);
+    }
+
+    #[test]
+    fn a_done_one_time_schedule_is_not_run_again_after_a_restart() {
+        let mut h = harness("sched-once-restart", true);
+        let id = add_once(&mut h, "2027-01-15T08:00");
+        at(&mut h, T0);
+        wait_status(&mut h, id, RunStatus::Done);
+        let mut h = h.restart();
+        h.server.zone = cron::utc;
+        assert!(h.server.schedule_metas()[0].done);
+        at(&mut h, T0 + 5);
+        at(&mut h, T0 + 600);
+        assert_eq!(runs(&h, id).len(), 1);
+    }
+
+    #[test]
+    fn a_one_time_schedule_missed_while_down_follows_the_cron_rules() {
+        let mut h = harness("sched-once-missed", true);
+        h.server.clock = Some((T0 - 7200) * 1000);
+        let soon = add_once(&mut h, "2027-01-15T07:30");
+        let late = add_once(&mut h, "2027-01-15T06:30");
+        // Down from 06:00 to 08:10: 07:30 is 40 minutes ago, inside the 50
+        // minutes of grace set below; 06:30 is outside it.
+        let mut h = h.restart_with(|c| c.schedules.missed_grace_secs = 3000);
+        h.server.zone = cron::utc;
+        at(&mut h, T0 + 600);
+        let r = runs(&h, soon);
+        assert_eq!(r.len(), 1);
+        assert_eq!(r[0].status, RunStatus::Running);
+        let r = runs(&h, late);
+        assert_eq!(r.len(), 1);
+        assert_eq!(r[0].status, RunStatus::Skipped);
+        assert_eq!(
+            r[0].reason.as_deref(),
+            Some("missed while perch was not running")
+        );
+        assert!(h.server.schedule_metas().iter().all(|m| m.done));
+    }
+
+    #[test]
+    fn a_past_time_is_refused_and_a_new_time_arms_a_done_schedule_again() {
+        let mut h = harness("sched-once-past", false);
+        let refused = h
+            .server
+            .schedule_save(once_spec(&h, "p", "2027-01-15T06:59", "x"))
+            .unwrap_err();
+        assert!(refused.contains("already in the past"), "{refused}");
+        assert!(refused.contains("2027-01-15T07:00"), "{refused}");
+        assert!(h.server.schedules.list.is_empty());
+        let both = {
+            let mut s = once_spec(&h, "p", "2027-01-15T09:00", "x");
+            s.cron = "0 8 * * *".into();
+            s
+        };
+        assert!(h.server.schedule_save(both).is_err());
+        let id = add_once(&mut h, "2027-01-15T08:00");
+        at(&mut h, T0);
+        let mut edit = once_spec(&h, "once", "2027-01-15T08:00", "check it");
+        edit.id = Some(id);
+        edit.rev = h.server.schedule_metas()[0].spec.rev;
+        // Same time on a done schedule is fine; the schedule stays done.
+        let meta = h.server.schedule_save(edit.clone()).unwrap();
+        assert!(meta.done);
+        edit.rev = meta.spec.rev;
+        edit.once = Some("2027-01-15T09:00".into());
+        let meta = h.server.schedule_save(edit).unwrap();
+        assert!(!meta.done);
+        assert_eq!(meta.next_run, Some((T0 + 3600) * 1000));
+    }
+
+    #[test]
+    fn a_thread_target_sends_a_new_turn_in_that_thread() {
+        let mut h = harness("sched-thread", false);
+        let pane = h.new_agent();
+        let agent = agent_id(&h, pane);
+        let id = thread_schedule(&mut h, &agent, "2027-01-15T08:00", "status?");
+        let panes = h.server.panes.len();
+        at(&mut h, T0);
+        let run = runs(&h, id).pop().unwrap();
+        assert_eq!(run.status, RunStatus::Done);
+        assert_eq!(run.reason.as_deref(), Some(SENT_NOTE));
+        assert_eq!(run.agent.as_deref(), Some(agent.as_str()));
+        assert_eq!(h.server.panes.len(), panes, "no new agent");
+        h.pump("the turn", |s| {
+            s.panes[&pane].agent.as_deref().is_some_and(|a| !a.busy)
+        });
+        assert!(
+            h.events(pane)
+                .iter()
+                .any(|e| e["kind"] == "text" && e["text"] == "echo: status?")
+        );
+    }
+
+    #[test]
+    fn a_thread_target_queues_behind_a_busy_thread() {
+        let mut h = harness("sched-thread-busy", false);
+        let pane = h.new_agent();
+        h.server.agent_prompt(pane, "hang").unwrap();
+        h.pump("the request", |s| {
+            s.panes[&pane]
+                .agent
+                .as_deref()
+                .is_some_and(|a| !a.pending.is_empty())
+        });
+        let agent = agent_id(&h, pane);
+        let id = thread_schedule(&mut h, &agent, "2027-01-15T08:00", "later");
+        at(&mut h, T0);
+        let run = runs(&h, id).pop().unwrap();
+        assert_eq!(run.status, RunStatus::Done);
+        assert_eq!(run.reason.as_deref(), Some(QUEUED_NOTE));
+        let queue = &h.server.panes[&pane].agent.as_deref().unwrap().queue;
+        assert_eq!(queue.len(), 1);
+        assert_eq!(queue[0].text, "later");
+    }
+
+    #[test]
+    fn a_thread_target_that_is_archived_or_gone_is_skipped_and_starts_nothing() {
+        let mut h = harness("sched-thread-gone", false);
+        let archived = h.new_agent();
+        let gone = h.new_agent();
+        let a = agent_id(&h, archived);
+        let g = agent_id(&h, gone);
+        let ra = thread_schedule(&mut h, &a, "2027-01-15T08:00", "x");
+        let rg = thread_schedule(&mut h, &g, "2027-01-15T08:00", "x");
+        h.server.close_pane(gone);
+        h.server
+            .panes
+            .get_mut(&archived)
+            .unwrap()
+            .agent
+            .as_mut()
+            .unwrap()
+            .links
+            .archived = true;
+        let panes = h.server.panes.len();
+        let events = h.events(archived).len();
+        at(&mut h, T0);
+        let r = runs(&h, ra).pop().unwrap();
+        assert_eq!(r.status, RunStatus::Skipped);
+        assert_eq!(r.reason.as_deref(), Some("the thread is archived"));
+        let r = runs(&h, rg).pop().unwrap();
+        assert_eq!(r.status, RunStatus::Skipped);
+        assert_eq!(r.reason.as_deref(), Some("the thread is gone"));
+        assert_eq!(h.server.panes.len(), panes, "nothing was started");
+        assert_eq!(h.events(archived).len(), events, "nothing was sent");
+        // Saving a schedule for either is refused up front.
+        let mut spec = once_spec(&h, "n", "2027-01-15T09:00", "x");
+        spec.thread = Some(a);
+        assert!(
+            h.server
+                .schedule_save(spec)
+                .unwrap_err()
+                .contains("archived")
+        );
+        let mut spec = once_spec(&h, "n", "2027-01-15T09:00", "x");
+        spec.thread = Some("nope".into());
+        assert!(h.server.schedule_save(spec).is_err());
+    }
+
+    #[test]
+    fn a_schedule_never_escalates_into_a_thread_in_auto_or_bypass() {
+        for mode in ["auto", "bypassPermissions"] {
+            let mut h = harness("sched-thread-elevated", false);
+            let pane = h.new_agent();
+            let agent = agent_id(&h, pane);
+            let id = thread_schedule(&mut h, &agent, "2027-01-15T08:00", "run it");
+            h.server
+                .panes
+                .get_mut(&pane)
+                .unwrap()
+                .agent
+                .as_mut()
+                .unwrap()
+                .spec
+                .permission_mode = mode.into();
+            let events = h.events(pane).len();
+            at(&mut h, T0);
+            let r = runs(&h, id).pop().unwrap();
+            assert_eq!(r.status, RunStatus::Skipped, "{mode}");
+            assert!(r.reason.as_deref().unwrap().contains("never prompts"));
+            let a = h.server.panes[&pane].agent.as_deref().unwrap();
+            assert!(a.queue.is_empty(), "{mode}: nothing queued");
+            assert_eq!(a.spec.permission_mode, mode, "the thread is left alone");
+            assert_eq!(h.events(pane).len(), events, "{mode}: nothing sent");
+        }
+    }
+
+    #[test]
+    fn a_person_can_let_the_schedule_itself_run_in_the_threads_mode() {
+        let mut h = harness("sched-thread-elevated-ok", false);
+        let pane = h.new_agent();
+        let agent = agent_id(&h, pane);
+        let id = thread_schedule(&mut h, &agent, "2027-01-15T08:00", "run it");
+        h.server
+            .panes
+            .get_mut(&pane)
+            .unwrap()
+            .agent
+            .as_mut()
+            .unwrap()
+            .spec
+            .permission_mode = "auto".into();
+        let rev = h.server.schedule_metas()[0].spec.rev;
+        h.server
+            .schedule_mode(id, rev, Some("auto"), false)
+            .unwrap();
+        at(&mut h, T0);
+        let r = runs(&h, id).pop().unwrap();
+        assert_eq!(r.status, RunStatus::Done, "{r:?}");
+    }
+
+    #[test]
+    fn a_thread_target_does_not_need_a_folder() {
+        let mut h = harness("sched-thread-cwd", false);
+        let pane = h.new_agent();
+        let agent = agent_id(&h, pane);
+        let mut spec = once_spec(&h, "n", "2027-01-15T09:00", "x");
+        spec.thread = Some(agent);
+        spec.cwd = std::path::PathBuf::new();
+        assert!(h.server.schedule_save(spec).is_ok());
     }
 }
