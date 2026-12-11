@@ -455,6 +455,12 @@ pub struct AgentsConfig {
     /// when its `thread_titles` is on, else with a one-shot `claude -p` on
     /// the user's login; the message's first words when that fails.
     pub auto_title: bool,
+    /// Give top-level threads a person started tools to search and read
+    /// other threads and to propose a new thread or settling or archiving
+    /// one, each confirmed in the inbox (#186). Off by default.
+    pub thread_access: bool,
+    /// With `thread_access`: archived threads can be searched and read too.
+    pub thread_access_archived: bool,
 }
 
 impl AgentsConfig {
@@ -482,6 +488,8 @@ impl Default for AgentsConfig {
             archive_after_days: 0,
             room_turns: 4,
             auto_title: true,
+            thread_access: false,
+            thread_access_archived: false,
         }
     }
 }

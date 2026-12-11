@@ -1744,6 +1744,33 @@ The daemon is a remote shell. One auth or Origin bug means remote code execution
   Residual risk: in Bypass on an outside source, an allowed author (or someone who controls their account)
   fully controls the run within the daemon user's rights, which is what the confirm says; and a same-user
   process can still write the agent store (out of scope, as above).
+- **Agents reading and proposing threads (#186).** Off by default (`agents.thread_access`, live). Threats:
+  prompt injection through read history (a message in another thread, maybe pasted from an issue or a
+  web page, tells the reading agent to do something); cross-thread data exposure (an agent pulls secrets,
+  tool output or another project's work into its context, or a sub-agent, profile or unattended run gets
+  history its person never meant it to see); a confused deputy (an agent, steered by what it read, gets
+  perch to start a thread in a folder or mode the person didn't pick, or to put a thread away).
+  Mitigations: the tools are offered and every call is checked from the calling pane's own record (pane
+  token required; no parent pane, no delegation policy, no profile, not a watcher item, not started by a
+  schedule, `links.scheduled`, kept with the thread, not archived, a provider with the perch tools); reads
+  come from this daemon's store only, as the text of `user` and `text` events (no tool calls, tool output,
+  reasoning, notices, terminal panes, scratch or secret values, which never reach the event log), with
+  archived threads excluded unless `agents.thread_access_archived`; every answer is capped (4000
+  characters a message, 50 messages or 20 hits a call, 24 KiB) and wrapped under an
+  `UNTRUSTED THREAD HISTORY` header between markers carrying a fresh random nonce, with `<<<`/`>>>` and
+  control characters in quoted text defused; new threads, settling and archiving are only proposals in
+  the inbox (#183's list, at most 3 thread proposals per thread), answered with `proposal_accept`, which
+  is refused from inside a pane and needs full scope; accepting re-checks the setting, starts the default
+  agent preset in `default` or a stricter mode (no mode field exists), only in a trusted folder or one an
+  open thread uses (canonicalized, so a link can't lead elsewhere), and settle/archive name the target
+  by id with perch's own title on the card; turning the setting off drops waiting thread proposals; the
+  tools are left off Claude's allow list, so Claude in its default mode asks before each call. Residual risk: injected text
+  can still change what the reading agent does inside its own thread with its own permissions (which it
+  could already be told through any file or web page it reads); a person can accept a misleading
+  proposal (the card shows the exact prompt and folder); history a person typed into a thread, a secret
+  pasted as plain text included, is readable by their other top-level threads once the setting is on;
+  a client that ignores `tools/list_changed` keeps showing the tools until its next list, though calls
+  are refused.
 - **No folder chats (#111, #140):** a chat folder perch made counts as trusted, so it shows no trust banner, Codex may write and ACP
   writes go through; its agent still starts without project settings (`--setting-sources user --strict-mcp-config`,
   Codex with the folder marked untrusted) until the person trusts it with `/trust`, so a `.claude/settings.json`,

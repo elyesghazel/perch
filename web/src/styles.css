@@ -8471,7 +8471,7 @@ input[type="radio"] {
   overflow-y: auto;
   overscroll-behavior: contain;
 }
-/* An agent's schedule proposal in the inbox (#183). */
+/* An agent's proposal in the inbox: a schedule (#183) or a thread (#186). */
 .proposal-card .actions {
   display: flex;
   flex-wrap: wrap;
@@ -8487,6 +8487,7 @@ input[type="radio"] {
   background: var(--inset);
 }
 .proposal-card .proposal-reason,
+.proposal-card .proposal-folder,
 .proposal-card .proposal-note {
   margin: var(--s-1) 0 0;
   font-size: var(--t-s);

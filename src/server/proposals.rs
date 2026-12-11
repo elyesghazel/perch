@@ -17,7 +17,9 @@ use super::ClientId;
 use super::cron;
 use super::state::Server;
 use crate::layout::PaneId;
-use crate::proto::{ProposalMeta, QueueAction, ScheduleMeta, ScheduleSpec, ServerMsg};
+use crate::proto::{
+    ProposalKind, ProposalMeta, QueueAction, ScheduleMeta, ScheduleSpec, ServerMsg,
+};
 use serde_json::{Value, json};
 
 /// Proposals one thread may have waiting.
@@ -28,22 +30,23 @@ const TTL_MS: u64 = 24 * 60 * 60 * 1000;
 
 #[derive(Default)]
 pub struct Proposals {
-    list: Vec<ProposalMeta>,
-    next_id: u64,
+    pub(super) list: Vec<ProposalMeta>,
+    pub(super) next_id: u64,
 }
 
-fn plain(text: &str) -> String {
+pub(super) fn plain(text: &str) -> String {
     text.chars().filter(|c| !c.is_control()).collect()
 }
 
 impl Server {
-    fn proposal_metas(&self) -> Vec<ProposalMeta> {
+    pub(super) fn proposal_metas(&self) -> Vec<ProposalMeta> {
         self.proposals
             .list
             .iter()
             .map(|p| {
                 let mut p = p.clone();
                 p.pane = self.pane_of(&p.agent);
+                p.target_pane = p.target.as_deref().and_then(|t| self.pane_of(t));
                 p
             })
             .collect()
@@ -54,7 +57,7 @@ impl Server {
         self.send_to(client, ServerMsg::Proposals { proposals });
     }
 
-    fn publish_proposals(&mut self) {
+    pub(super) fn publish_proposals(&mut self) {
         let clients: Vec<ClientId> = self.watchers.subscribers.iter().copied().collect();
         for client in clients {
             if self.has_client(client) {
@@ -64,7 +67,9 @@ impl Server {
     }
 
     /// Drop proposals whose thread is gone or archived, and old ones
-    /// (`all`: whatever the age).
+    /// (`all`: whatever the age). Thread proposals (#186) also go when
+    /// thread access is turned off, or when the thread they would settle or
+    /// archive is gone or archived.
     pub(super) fn proposals_prune(&mut self, all: bool) {
         if self.proposals.list.is_empty() {
             return;
@@ -79,9 +84,21 @@ impl Server {
                 let ahead = p.once.as_deref().is_none_or(|once| {
                     cron::parse_local(self.zone, once).is_ok_and(|at| at * 1000 > now as i64)
                 });
+                let thread_ok = match p.kind {
+                    ProposalKind::Schedule => true,
+                    ProposalKind::Thread => self.cfg.agents.thread_access,
+                    ProposalKind::Settle | ProposalKind::Archive => {
+                        self.cfg.agents.thread_access
+                            && p.target
+                                .as_deref()
+                                .and_then(|t| self.pane_of(t))
+                                .is_some_and(|pane| !self.archived(pane))
+                    }
+                };
                 self.pane_of(&p.agent)
                     .is_some_and(|pane| !self.archived(pane))
                     && ahead
+                    && thread_ok
                     && (all || now.saturating_sub(p.created_ms) < TTL_MS)
             })
             .collect();
@@ -191,7 +208,7 @@ impl Server {
             .proposals
             .list
             .iter()
-            .filter(|p| p.agent == agent)
+            .filter(|p| p.agent == agent && p.kind.is_schedule())
             .count();
         if pending >= MAX_PENDING {
             return Err(format!(
@@ -210,6 +227,7 @@ impl Server {
             cron: cron_text,
             reason,
             created_ms: self.wall_ms(),
+            ..Default::default()
         });
         self.agent_emit(
             pane,
@@ -226,16 +244,16 @@ impl Server {
         }))
     }
 
-    fn proposal_index(&self, id: u64) -> Result<usize, String> {
+    pub(super) fn proposal_index(&self, id: u64) -> Result<usize, String> {
         self.proposals
             .list
             .iter()
             .position(|p| p.id == id)
-            .ok_or_else(|| format!("no schedule proposal {id} (answered or expired)"))
+            .ok_or_else(|| format!("no proposal {id} (answered or expired)"))
     }
 
     /// Tell a thread the answer, as a short turn after what it is doing.
-    fn proposal_notice(&mut self, agent: &str, text: String) {
+    pub(super) fn proposal_notice(&mut self, agent: &str, text: String) {
         if let Some(pane) = self.pane_of(agent) {
             let _ = self.agent_queue(pane, QueueAction::Add, None, Some(text), None);
         }
@@ -251,6 +269,9 @@ impl Server {
         self.proposals_prune(false);
         let at = self.proposal_index(id)?;
         let proposal = self.proposals.list[at].clone();
+        if !proposal.kind.is_schedule() {
+            return Err("that proposal is not a schedule".into());
+        }
         let pane = self.pane_of(&proposal.agent).ok_or("that thread is gone")?;
         let (prompt, once, cron_text) = match edited {
             Some(e) => (e.prompt, e.once, e.cron),
@@ -319,10 +340,13 @@ impl Server {
     pub fn proposal_reject(&mut self, id: u64) -> Result<(), String> {
         let at = self.proposal_index(id)?;
         let proposal = self.proposals.list.remove(at);
-        self.proposal_notice(
-            &proposal.agent,
-            "Your schedule proposal was declined.".into(),
-        );
+        let what = match proposal.kind {
+            ProposalKind::Schedule => "schedule proposal",
+            ProposalKind::Thread => "proposal of a new thread",
+            ProposalKind::Settle => "proposal to settle a thread",
+            ProposalKind::Archive => "proposal to archive a thread",
+        };
+        self.proposal_notice(&proposal.agent, format!("Your {what} was declined."));
         self.publish_proposals();
         Ok(())
     }

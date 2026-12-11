@@ -347,6 +347,11 @@ pub struct Query {
     /// Continue after this result (newest first): `(ts, doc)`.
     pub before: Option<(i64, i64)>,
     pub limit: usize,
+    /// Only events of these kinds (an agent's thread search, #186: messages,
+    /// no tool calls or output).
+    pub kinds: Option<Vec<&'static str>>,
+    /// Leave out threads whose stored state is archived (#186).
+    pub skip_archived: bool,
 }
 
 /// Where an open agent lives now: its pane, and its workspace unless the
@@ -410,6 +415,10 @@ fn hits(
         .as_ref()
         .map(|a| serde_json::to_string(a).unwrap_or_else(|_| "[]".into()));
     let (before_ts, before_doc) = query.before.unzip();
+    let kinds = query
+        .kinds
+        .as_ref()
+        .map(|k| serde_json::to_string(k).unwrap_or_else(|_| "[]".into()));
     // One statement, so the deadline covers all of it. The page: the index
     // drives the join (CROSS JOIN keeps that order), every match is looked up
     // once, then sorted by time. Snippets only for the page: each page row
@@ -426,6 +435,11 @@ fn hits(
                    AND (?4 IS NULL OR d.ts < ?4)
                    AND (?5 IS NULL OR d.ts < ?5 OR (d.ts = ?5 AND d.doc < ?6))
                    AND (?7 IS NULL OR d.agent IN (SELECT value FROM json_each(?7)))
+                   AND (?9 IS NULL OR d.kind IN (SELECT value FROM json_each(?9)))
+                   AND (?10 = 0 OR d.agent NOT IN (
+                       SELECT id FROM agents
+                       WHERE CASE WHEN json_valid(links)
+                                  THEN json_extract(links, '$.archived') END = 1))
                  ORDER BY d.ts DESC, d.doc DESC
                  LIMIT ?8
              )
@@ -462,6 +476,8 @@ fn hits(
                 before_doc,
                 agents,
                 (query.limit + 1) as i64,
+                kinds,
+                query.skip_archived,
             ],
             |row| {
                 Ok(Row {
@@ -607,6 +623,9 @@ pub enum Reply {
     Line(Sender<Value>),
     /// A WebSocket client's `request{id}`.
     Client(ClientId, u64),
+    /// A line request whose answer is reshaped first, on the search thread
+    /// (an agent's thread search, #186, wraps it as untrusted data).
+    Mapped(Sender<Value>, Box<dyn FnOnce(Value) -> Value + Send>),
 }
 
 struct Job {
@@ -635,6 +654,9 @@ impl Searcher {
                     match job.reply {
                         Reply::Line(reply) => {
                             let _ = reply.send(answer);
+                        }
+                        Reply::Mapped(reply, map) => {
+                            let _ = reply.send(map(answer));
                         }
                         Reply::Client(client, id) => {
                             if events
@@ -781,6 +803,8 @@ impl super::state::Server {
             until: ms(req.until),
             before: req.cursor.as_deref().map(parse_cursor).transpose()?,
             limit: limit(req.limit),
+            kinds: None,
+            skip_archived: false,
         };
         Ok((query, places))
     }

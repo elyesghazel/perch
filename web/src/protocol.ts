@@ -368,13 +368,28 @@ export type ServerMsg =
   /** Secret requests of agents waiting for a person (#184): labels and reasons, never a value. Full devices outside every pane only. */
   | { t: "secrets"; secrets: SecretRequestMeta[] };
 
-/** `proto::ProposalMeta`: a schedule an agent proposed for its own thread. */
+/** What a proposal asks for (#186): a schedule for its own thread (#183), a
+ * new thread, or to settle or archive a thread. Absent means a schedule. */
+export type ProposalKind = "schedule" | "thread" | "settle" | "archive";
+
+/** `proto::ProposalMeta`: something an agent proposed, waiting for a person. */
 export interface ProposalMeta {
   id: number;
   /** The proposing thread's agent id. */
   agent: string;
   pane?: PaneId;
+  kind?: ProposalKind;
+  /** A schedule's or new thread's prompt; "" for settle and archive. */
   prompt: string;
+  /** A new thread's folder, resolved by the daemon. */
+  folder?: string;
+  /** A new thread's title, as the agent suggested it. */
+  title?: string;
+  /** The thread to settle or archive: its agent id, perch's own title for
+   * it, and its pane while it is open. */
+  target?: string;
+  target_title?: string;
+  target_pane?: PaneId;
   /** Local `YYYY-MM-DDTHH:MM` for a one-time proposal. */
   once?: string;
   /** Five-field cron, "" for a one-time proposal. */

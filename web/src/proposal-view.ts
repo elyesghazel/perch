@@ -1,6 +1,7 @@
-// Schedules an agent proposed for its own thread (#183), apart from the
-// screen: which ones wait, how each reads, the form it opens with, and how a
-// daemon answer reads. The daemon checks everything again on accept.
+// What agents proposed (#183 schedules, #186 threads), apart from the
+// screen: which ones wait, how each reads, the form a schedule opens with,
+// and how a daemon answer reads. The daemon checks everything again on
+// accept.
 
 import type { ProposalMeta, ReplyResult, ScheduleSpec } from "./protocol";
 import { describeTiming } from "./schedule-form.ts";
@@ -8,6 +9,59 @@ import { describeTiming } from "./schedule-form.ts";
 /** The proposals to show, newest first. */
 export function waitingProposals(proposals: ProposalMeta[] | null): ProposalMeta[] {
   return [...(proposals ?? [])].sort((a, b) => b.created_ms - a.created_ms || b.id - a.id);
+}
+
+/** A schedule for the agent's own thread: the only kind with an editor. */
+export function isScheduleProposal(p: Pick<ProposalMeta, "kind">): boolean {
+  return (p.kind ?? "schedule") === "schedule";
+}
+
+/** The card's subtitle. */
+export function proposalHeading(p: Pick<ProposalMeta, "kind">): string {
+  switch (p.kind ?? "schedule") {
+    case "thread":
+      return "Proposes a new thread";
+    case "settle":
+      return "Proposes to settle a thread";
+    case "archive":
+      return "Proposes to archive a thread";
+    default:
+      return "Proposes a schedule";
+  }
+}
+
+/** One plain line, without control characters. */
+function line(text: string | undefined): string {
+  return ((text ?? "").split("\n")[0] ?? "").replace(/\p{Cc}/gu, "").trim();
+}
+
+/** The card's main line: when a schedule runs, a new thread's title, or the
+ * thread a settle or archive would change, by perch's own title for it. */
+export function proposalQuestion(p: ProposalMeta): string {
+  switch (p.kind ?? "schedule") {
+    case "thread":
+      return line(p.title) || "A new thread";
+    case "settle":
+      return `Settle: ${line(p.target_title) || line(p.target) || "a thread"}`;
+    case "archive":
+      return `Archive: ${line(p.target_title) || line(p.target) || "a thread"}`;
+    default:
+      return proposalTiming(p);
+  }
+}
+
+/** What accepting does, in the card's small print. */
+export function proposalNote(p: Pick<ProposalMeta, "kind">): string {
+  switch (p.kind ?? "schedule") {
+    case "thread":
+      return "It starts as a new thread in this folder with the default agent, in the default mode, and asks for permissions like any thread. Nothing starts until you accept.";
+    case "settle":
+      return "Settling moves the thread out of the active list; you can restore it. Nothing changes until you accept.";
+    case "archive":
+      return "Archiving puts the thread away; you can restore it. Nothing changes until you accept.";
+    default:
+      return "It runs in this thread as a new turn and asks for permissions like any turn. Nothing is scheduled until you accept.";
+  }
 }
 
 /** When it would run, for people: "Once 2027-01-15 08:00", "Daily at 09:00". */
