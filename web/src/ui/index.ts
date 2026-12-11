@@ -17,6 +17,7 @@ export {
   MachinePill,
   MeterGroup,
   MeterRow,
+  NeedCard,
   type NavTab,
   NavTabs,
   ProgressBar,

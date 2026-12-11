@@ -4,14 +4,15 @@ import type { ContextAction } from "./context-menu";
 import { type FormEvent, useEffect, useRef, useState } from "react";
 
 import { visible } from "./agent";
+import { Icon } from "./icons";
 import type { PaneId, ReplyResult, Request, WatcherItem, WatcherMeta, WatcherSource, WatcherSpec } from "./protocol";
 import { outsideSource, whoStarts } from "./automation-mode";
 import { AutomationMode } from "./modes";
 import { RepoField } from "./repo-field";
 import { AutomationRow, folderName, nearTime, type Outcome, OutcomeTag } from "./automation-row";
 import {
-  Button, Disclosure, Field, FieldRow, FormDialog, FormSection, Input, NumberInput, Pressable, RowStatus, Segmented, Select, Textarea,
-  ToggleField,
+  Button, Disclosure, Field, FieldRow, FormDialog, FormSection, Input, NeedCard, NumberInput, Pressable, RingAvatar, RowStatus, Segmented,
+  Select, Textarea, ToggleField,
 } from "./ui";
 
 const sources = {
@@ -104,35 +105,31 @@ export function WatcherApproval({
     if (typeof answer === "string") setError(answer);
     setBusy(false);
   }
+  const publish = watcher.result.kind === "pr" ? "Publish" : "Post";
   return (
-    <li className="ask needs watcher-approval">
-      <div className="ask-head">
-        <span className="title">{visible(watcher.name)}</span>
-        <span className="where muted">{review ? "Ready to publish" : "Ready to run"}</span>
-      </div>
-      <p className="question">{visible(item.title)}{item.author && <> · {visible(item.author)}</>}</p>
-      {review && item.commit && <p><code>{visible(item.branch ?? "")} · {item.commit.slice(0, 12)}</code></p>}
-      <details onToggle={(event) => void reveal(event.currentTarget.open)}>
-        <summary>{review ? "View result" : "View full prompt"}</summary>
-        {loading && <p className="muted" role="status">Loading…</p>}
-        {detail && <pre className="watcher-text">{visible(review ? detail.summary ?? "No summary" : detail.prompt)}</pre>}
-      </details>
-      <div className="actions">
-        <Button variant="primary" disabled={!live || busy || !expanded || !detail}
+    <NeedCard className="watcher-approval" title={visible(item.title)} where={folderName(watcher.action.cwd) || undefined}
+      lead={<RingAvatar state="needs"><Icon name="bolt" /></RingAvatar>}
+      kind={`Watcher · ${visible(watcher.name)}${item.author ? ` · ${visible(item.author)}` : ""}`}
+      code={review && item.commit ? `${visible(item.branch ?? "")} · ${item.commit.slice(0, 12)}` : undefined}
+      label={review ? publish : "Run"}
+      note={review
+        ? watcher.result.kind === "pr" ? "Open a pull request with the result." : "Post the result as a comment."
+        : "Start an agent with this prompt."}
+      // The answer waits until the full prompt or result has been read.
+      onOpen={() => void reveal(!expanded)} openLabel={expanded ? "Hide" : review ? "Result" : "Details"}
+      error={error ? visible(error) : undefined}
+      side={pane !== undefined && <Button variant="quiet" size="small" onClick={() => open(pane)}>Open agent</Button>}
+      actions={<>
+        <Button size="small" disabled={!live || busy} onClick={() => void decide(false)}>Skip</Button>
+        <Button size="small" variant="primary" disabled={!live || busy || !expanded || !detail}
+          title={expanded && detail ? undefined : review ? "Read the result first" : "Read the full prompt first"}
           onClick={() => void decide(true)}>
-          {review ? (watcher.result.kind === "pr" ? "Publish pull request" : "Post comment") : "Approve run"}
+          {review ? publish : "Start"}
         </Button>
-        <Button variant="deny" disabled={!live || busy} onClick={() => void decide(false)}>
-          {review ? "Skip publishing" : "Reject"}
-        </Button>
-        {pane !== undefined && (
-          <Button variant="quiet" onClick={() => open(pane)}>
-            Open agent
-          </Button>
-        )}
-      </div>
-      {error && <p className="error" role="alert">{visible(error)}</p>}
-    </li>
+      </>}>
+      {expanded && loading && <p className="k-need-note" role="status">Loading…</p>}
+      {expanded && detail && <pre className="k-need-code is-long">{visible(review ? detail.summary ?? "No summary" : detail.prompt)}</pre>}
+    </NeedCard>
   );
 }
 
@@ -575,7 +572,7 @@ function WatcherForm({ initial, presets, missing, disabled, error, lookup, save,
         <FieldRow>
           <Field label="Start">
             <Select value={spec.gate} onChange={(event) => update({ gate: event.target.value as WatcherSpec["gate"] })}>
-              <option value="ask">Ask in inbox</option>
+              <option value="ask">Ask on Home</option>
               <option value="auto" disabled={asksFirst(source.type)}>Start automatically</option>
             </Select>
           </Field>
@@ -594,7 +591,7 @@ function WatcherForm({ initial, presets, missing, disabled, error, lookup, save,
           </Field>
         </FieldRow>
         {(output.kind === "comment" || output.kind === "pr") && (
-          <ToggleField label="Ask before publishing" hint="The result waits in the inbox until you publish it."
+          <ToggleField label="Ask before publishing" hint="The result waits on Home until you publish it."
             checked={output.review} onChange={(review) => update({ result: { ...output, review } })} />
         )}
       </FormSection>

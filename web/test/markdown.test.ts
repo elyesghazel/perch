@@ -93,17 +93,16 @@ test("plain text copes with a message the daemon cut", () => {
   assert.equal(plainText("**Done.** All `tests` pass... [7 more bytes]"), "Done. All tests pass…");
 });
 
-test("a recent thread's row has the provider's mark, named, and only the title (#227)", () => {
+test("New task is one heading and the composer, with no Recent list (#321)", () => {
   const home = readFileSync(new URL("../src/home.tsx", import.meta.url), "utf8");
-  const row = home.slice(home.indexOf('aria-label="Recent threads"'));
-  assert.ok(row.includes("<Avatar pane={pane} label={providerName("));
-  assert.ok(row.includes('<span className="home-t">{titleOf(pane)}</span>'));
-  assert.ok(!row.includes("previewText(pane, "));
-  assert.ok(!row.includes("ag-name"));
+  assert.ok(!home.includes('aria-label="Recent threads"'));
+  assert.ok(!home.includes("recentThreads"));
+  const page = home.slice(home.indexOf('<div className="home">'));
+  assert.equal(page.match(/<h1 /g)?.length, 2, "one heading for a new task, one for a continued draft");
 });
 
-test("overview cards and inbox rows name the thread, and the mark names the provider", () => {
-  for (const file of ["overview.tsx", "inbox.tsx"]) {
+test("request cards name the thread, and the mark names the provider", () => {
+  for (const file of ["inbox.tsx"]) {
     const source = readFileSync(new URL(`../src/${file}`, import.meta.url), "utf8");
     const heads = source.match(/<ProviderAvatar\s+mark=\{(?:pane\.)?agent \?[^]*?\{?titleOf\(pane\)\}?/g) ?? [];
     assert.ok(heads.length > 0, file);

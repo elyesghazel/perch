@@ -8,39 +8,38 @@ import { threadMenu, workspaceMenu } from "./context-menus";
 import { DefaultModes, safeModes } from "./modes";
 import { DictationEnv, DictationOffer, DictationShown } from "./dictate";
 import { DictationInstall } from "./dictate-install";
-import { archivedThreads, splitSettled, subagentFamily, threadChoices } from "./threads";
+import { archivedThreads, subagentFamily, threadChoices } from "./threads";
 import { pruneReopened, settledHidden, shownLeaves } from "./helper-panes";
 import { useHelperFold } from "./use-helper-fold";
 import { ThreadTitles, useTitleOf } from "./thread-titles";
 import { searchHitTitle } from "./thread-title";
-import { type CSSProperties, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { type CSSProperties, type ReactNode, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { titleProblem } from "./title-limit";
 import { type AgentHost, AgentLogs, PermissionAnswer, QuestionAnswer, showsAllInput, visible } from "./agent";
 import { Connection, type Status } from "./connection";
 import { ComposerDrafts } from "./composer-drafts";
 import { type ContinueDraft, continueDraft } from "./continuation";
-import { Inbox, type InboxActions } from "./inbox";
+import { Ask, type InboxActions } from "./inbox";
 import { type OpenRequest, openMessage, openPlace, takeOpenLink } from "./notify-open";
 import { parsePlace, placeHash, placeOf, viewsOf } from "./place";
 import { ProposalCard } from "./proposals";
-import { waitingProposals } from "./proposal-view.ts";
 import { WatcherApproval, type WatcherCreate, waitingWatcherItems } from "./watchers";
 import { SecretCard } from "./secrets";
-import { secretPanes, secretsOf, waitingSecrets } from "./secret-view.ts";
-import { Usage, resetTime, useNow, useSharedUsage } from "./usage-view";
-import { usageRows, withEnvironments } from "./usage";
+import { secretsOf } from "./secret-view.ts";
+import { LimitsCard, UsageRing, resetTime, useNow, useSharedUsage } from "./usage-view";
+import { AccountsCard } from "./accounts-card";
+import { usagePeak, usageRows, withEnvironments } from "./usage";
 import { desktopNotify } from "./tray";
 import { ringOptions } from "./notify-kinds";
 import { useTray } from "./use-tray";
 import { accountsOf } from "./model-choice";
 import { type Dismissal, activity, activityLabel, buildTree, panesWithHelperUsage, dismissal, inboxItems, moreUrgent, workspaceOf } from "./model";
-import { Overview } from "./overview";
 import type { ScheduleActions } from "./schedules";
 import { threadChoices as scheduleThreads } from "./schedule-form";
 import { Automations } from "./automations";
-import { automationLine } from "./overview-groups";
 import { useActivityFeed } from "./activity-feed";
-import { Palette, type PaletteItem, PauseAll } from "./palette";
+import { type Need, needsYou, windowTitle } from "./needs-you";
+import { type HistoryRow, Palette, type PaletteItem, PauseAll } from "./palette";
 import { Settings } from "./settings-dialog";
 import { canOpenSettings, isRecordingShortcut } from "./shortcuts";
 import { type Action, type Binding, type Hit, detectHost, detectMac, hitFor, keymapFor, matchKey, shortcutLabel, stepThread } from "./keymap";
@@ -95,7 +94,6 @@ import { type DeskView, Sidebar, type SidebarProps, shortPath } from "./sidebar"
 import { SideEdge, useSideSize } from "./side-resize";
 import { type WatchSelection, roomRows, when } from "./side-rows";
 import { askMention } from "./mention-ask";
-import { useMemoryCount } from "./memory";
 import { UsagePage } from "./usage-page";
 import { EnvStatus, Machines, useEnvironments } from "./env-view";
 import { environmentLabel } from "./environments";
@@ -105,9 +103,8 @@ import { DiffPanel } from "./diff";
 import { ScratchPanel } from "./scratch";
 import type { PrInfo } from "./ship";
 import { safeUrl } from "./ship-parse";
-import { statusCounters } from "./status-counts";
 import { CHAT_FIELD_SELECTOR, FIELD_SELECTOR, keyboardInset, keyboardUp, PHONE_QUERY, viewportVars } from "./viewport";
-import { Button, Chip, Dialog, Field, IconButton, Input, Kbd, NavTabs, Pressable, RadioCard, StatusTag, Toast } from "./ui";
+import { Button, Chip, Dialog, Field, IconButton, Input, Kbd, Pressable, RadioCard, Toast } from "./ui";
 
 export function App() {
   const [pairLink, setPairLink] = useState(() => {
@@ -329,6 +326,16 @@ interface SessionProps {
   onPaired(label: string): void;
 }
 
+/** Scroll Home to the card of `pane`, else to Needs you, once it is drawn. */
+function scrollToNeeds(pane?: PaneId) {
+  requestAnimationFrame(() =>
+    requestAnimationFrame(() => {
+      const card = pane === undefined ? null : document.querySelector(`.home-needs [data-pane="${pane}"]`);
+      (card ?? document.querySelector(".home-needs"))?.scrollIntoView({ block: card ? "center" : "start" });
+    }),
+  );
+}
+
 function Session({ name, openHome, systemLight, onRetry, onPaired }: SessionProps) {
   const phone = usePhone();
   const prefs = usePrefs();
@@ -378,10 +385,12 @@ function Session({ name, openHome, systemLight, onRetry, onPaired }: SessionProp
   const [watchers, setWatchers] = useState<WatcherMeta[] | null>(null);
   const [proposals, setProposals] = useState<ProposalMeta[] | null>(null);
   const [secrets, setSecrets] = useState<SecretRequestMeta[] | null>(null);
+  // What Search handed to the History page, and how often (#320).
+  const [historyAsk, setHistoryAsk] = useState({ text: "", n: 0 });
   const [dialog, setDialog] = useState<
     "palette" | "settings" | "setup" | "worktree" | "close-ws" | "pause-all" | "dictation" | "shortcuts" | null
   >(null);
-  const [setupAt, setSetupAt] = useState<SetupStep>("Agent accounts");
+  const [setupAt, setSetupAt] = useState<SetupStep>("Accounts");
   const [presetsRev, setPresetsRev] = useState(0);
   // The saved default permission mode per provider (#137), as the daemon
   // last pushed it in `state`: every chip shows it, every Send sends it.
@@ -400,7 +409,7 @@ function Session({ name, openHome, systemLight, onRetry, onPaired }: SessionProp
   const refreshModels = useCallback(() => setPresetsRev((n) => n + 1), []);
   const [pendingOpen, setPendingOpen] = useState<PaneId | null>(null);
   const expectSpawn = useRef(false);
-  // Bumped by an explicit pick (palette, inbox, overview): focus that pane.
+  // Bumped by an explicit pick (palette, Home): focus that pane.
   const [picked, setPicked] = useState(0);
   const pickedPane = useRef<PaneId | null>(null);
   const [dismissed, setDismissed] = useState<Map<PaneId, Dismissal>>(new Map());
@@ -414,7 +423,8 @@ function Session({ name, openHome, systemLight, onRetry, onPaired }: SessionProp
   const [stateIn, setStateIn] = useState(false);
   const [env, setEnv] = useState("");
   const [usage, setUsage] = useState<ProviderUsage[]>([]);
-  const [usageOpen, setUsageOpen] = useState<boolean | { confirm: string }>(false);
+  // The account whose free reset waits for a yes on the Usage page (#319).
+  const [resetAsk, setResetAsk] = useState<string | null>(null);
   const [files, setFiles] = useState(false);
   const [workspaces, setWorkspaces] = useState<WorkspaceMeta[]>([]);
   const [panes, setPanes] = useState<Map<PaneId, PaneMeta>>(new Map());
@@ -919,7 +929,7 @@ function Session({ name, openHome, systemLight, onRetry, onPaired }: SessionProp
   const titleOf = useTitleOf(agentLogs, panes, presets);
   const presetNames = useMemo(() => new Set((presets?.presets ?? []).map((p) => p.name)), [presets]);
   const items = useMemo(() => inboxItems(projects, dismissed), [projects, dismissed]);
-  // Rings and state changes for the overview's Activity card, kept while the
+  // Rings and state changes for Home's "Activity today" fold, kept while the
   // other views are open.
   const feed = useActivityFeed(panes, activity);
 
@@ -962,13 +972,11 @@ function Session({ name, openHome, systemLight, onRetry, onPaired }: SessionProp
       openPane(place.pane);
       return;
     }
-    show("inbox");
-    if (place.to === "inbox") {
-      const pane = place.pane;
-      requestAnimationFrame(() =>
-        document.querySelector(`.inbox [data-pane="${pane}"]`)?.scrollIntoView({ block: "center" }),
-      );
-    } else setNotice(place.note);
+    if (place.to === "needs") showNeeds(place.pane);
+    else {
+      showNeeds();
+      setNotice(place.note);
+    }
   }, [toOpen, status.kind, stateIn, env, workspaces, items, openPane]);
 
   // Keep the address bar on the place shown (place.ts). Waits for the state
@@ -987,6 +995,14 @@ function Session({ name, openHome, systemLight, onRetry, onPaired }: SessionProp
     if (mode === "replace" || switched || vague) history.replaceState(history.state, "", next);
     else history.pushState(null, "", next);
   }, [stateIn, phone, phoneView, deskView, focused]);
+
+  // An old `#/inbox` link: Home, at Needs you, once there is something to show.
+  const startNeeds = useRef(startPlace?.needs === true);
+  useEffect(() => {
+    if (!startNeeds.current || !stateIn) return;
+    startNeeds.current = false;
+    scrollToNeeds();
+  }, [stateIn]);
 
   useEffect(() => {
     const pane = restorePane.current;
@@ -1012,6 +1028,7 @@ function Session({ name, openHome, systemLight, onRetry, onPaired }: SessionProp
       const views = viewsOf(place);
       setDeskView(views.desk);
       setPhoneView(views.phone === "term" ? "agents" : views.phone);
+      if (place.needs) scrollToNeeds();
     };
     window.addEventListener("popstate", onPop);
     return () => window.removeEventListener("popstate", onPop);
@@ -1063,48 +1080,47 @@ function Session({ name, openHome, systemLight, onRetry, onPaired }: SessionProp
     [request, command],
   );
   const approvals = useMemo(() => waitingWatcherItems(watchers), [watchers]);
-  // Asked again after a memory notice changes and after Settings closes.
-  const memoryNotices = [...panes.values()]
-    .map((p) => (p.agent?.memory_notice ? `${p.agent.memory_notice.id}:${p.agent.memory_notice.state}` : ""))
-    .join("");
-  const memories = useMemoryCount(request, live && features.includes("rooms"), `${memoryNotices} ${dialog === "settings"}`);
-  const waiting = useMemo(() => waitingProposals(proposals), [proposals]);
   const agentPreset = (presets?.presets ?? []).find((p) => p.agent)?.name ?? "";
-  // A thread asking for a secret shows its card instead of a plain item (#184).
-  const asking = useMemo(() => waitingSecrets(secrets), [secrets]);
-  const askItems = useMemo(() => {
-    const carded = secretPanes(secrets);
-    return items.filter((i) => !carded.has(i.pane.id));
-  }, [items, secrets]);
-  const inboxCount = askItems.length + approvals.length + waiting.length + asking.length;
-  const inbox = (
-    <Inbox items={askItems} live={live} actions={inboxActions} accounts={accounts}>
-      {asking.map((secret) => (
-        <SecretCard
-          key={secret.id}
-          request={secret}
-          thread={(secret.pane !== undefined ? panes.get(secret.pane)?.title : undefined) || "A thread"}
-          live={live}
-          send={request}
-          open={inboxActions.open}
-        />
-      ))}
-      {waiting.map((proposal) => (
-        <ProposalCard
-          key={proposal.id}
-          proposal={proposal}
-          thread={(proposal.pane !== undefined ? panes.get(proposal.pane)?.title : undefined) || "A thread"}
-          preset={agentPreset}
-          live={live}
-          request={request}
-          open={inboxActions.open}
-        />
-      ))}
-      {approvals.map((approval) => (
-        <WatcherApproval key={`${approval.item.id}-${approval.status}`} {...approval} live={live} request={request} open={inboxActions.open} />
-      ))}
-    </Inbox>
+  // Everything Home lists under Needs you; its length is the one count (#318).
+  const needs = useMemo(
+    () => needsYou({ agents: [...panes.values()].filter((p) => p.agent), items, secrets, proposals, approvals }),
+    [panes, items, secrets, proposals, approvals],
   );
+  const inboxCount = needs.length;
+  // The card for each request Home lists that is not an agent's permission:
+  // the cards the Inbox had (#314).
+  const needCard = (need: Need): ReactNode => {
+    switch (need.kind) {
+      case "secret":
+        return (
+          <SecretCard
+            request={need.secret}
+            thread={(need.secret.pane !== undefined ? panes.get(need.secret.pane)?.title : undefined) || "A thread"}
+            live={live}
+            send={request}
+            open={inboxActions.open}
+          />
+        );
+      case "proposal":
+        return (
+          <ProposalCard
+            proposal={need.proposal}
+            thread={(need.proposal.pane !== undefined ? panes.get(need.proposal.pane)?.title : undefined) || "A thread"}
+            preset={agentPreset}
+            live={live}
+            request={request}
+            open={inboxActions.open}
+          />
+        );
+      case "watcher":
+        return <WatcherApproval {...need.ask} live={live} request={request} open={inboxActions.open} />;
+      case "thread":
+      case "terminal":
+        return <Ask item={need.item} live={live} actions={inboxActions} accounts={accounts} />;
+      default:
+        return null;
+    }
+  };
 
   const now = useNow();
   const ownRows = useMemo(() => usageRows(usage, [...panes.values()], now), [usage, panes, now]);
@@ -1114,33 +1130,56 @@ function Session({ name, openHome, systemLight, onRetry, onPaired }: SessionProp
     () => withEnvironments(ownRows, sharedUsage, now, environmentLabel),
     [ownRows, sharedUsage, now],
   );
-  // Opening the popup asks the daemon to read the accounts that have no
+  // Opening the Usage page asks the daemon to read the accounts that have no
   // running agent; it answers with the next state, and limits how often.
-  const usageShown = usageOpen !== false;
+  const usageShown = phone ? phoneView === "usage" : deskView === "usage";
   const canReadUsage = features.includes("usage_refresh");
+  const refreshUsage = useCallback(() => void command({ op: "usage_refresh" }), [command]);
   useEffect(() => {
-    if (usageShown && canReadUsage) void command({ op: "usage_refresh" });
-  }, [usageShown, canReadUsage, command]);
-  // Daemons that report usage say so; older ones get no pill.
-  const usagePill = features.includes("usage") ? (
-    <Usage
-      rows={rows}
-      accounts={accounts}
-      now={now}
+    if (usageShown && canReadUsage) refreshUsage();
+  }, [usageShown, canReadUsage, refreshUsage]);
+  // A confirm left behind on the page must not block keys elsewhere.
+  useEffect(() => {
+    if (!usageShown) setResetAsk(null);
+  }, [usageShown]);
+  // The Usage page (#220, #319): limits and accounts on top, then the token
+  // history; a daemon without the history gets one line there.
+  const usagePage = (
+    <UsagePage
+      request={request}
       live={live}
-      open={usageOpen}
-      onOpen={setUsageOpen}
-      onReset={(provider, account, expect) => command({ op: "usage_reset", provider, account, expect })}
+      supported={features.includes("usage_history")}
+      top={
+        <>
+          {features.includes("usage") && (
+            <LimitsCard
+              rows={rows}
+              accounts={accounts}
+              now={now}
+              live={live}
+              confirm={resetAsk}
+              onConfirm={setResetAsk}
+              onReset={(provider, account, expect) => command({ op: "usage_reset", provider, account, expect })}
+              onRefresh={canReadUsage ? refreshUsage : undefined}
+            />
+          )}
+          <AccountsCard
+            accounts={accounts}
+            panes={[...panes.values()]}
+            compact={phone}
+            onManage={() => {
+              setSettingsAt("providers");
+              setDialog("settings");
+            }}
+          />
+        </>
+      }
     />
-  ) : null;
+  );
 
-  // The Usage page (#220): token history; a daemon without it gets one line.
-  const usagePage = <UsagePage request={request} live={live} supported={features.includes("usage_history")} />;
-
-  const rings = [...panes.values()].filter((p) => p.ring).length;
   useEffect(() => {
-    document.title = rings ? `(${rings}) perch` : "perch";
-  }, [rings]);
+    document.title = windowTitle(inboxCount);
+  }, [inboxCount]);
 
   /** Open the home view with pane's ready brief; nothing is sent from here. */
   const continueIn = useCallback(
@@ -1459,9 +1498,11 @@ function Session({ name, openHome, systemLight, onRetry, onPaired }: SessionProp
     if (phone) setPhoneView(next === "panes" ? "term" : next);
   }
 
-  function openMemory() {
-    setSettingsAt("memory");
-    setDialog("settings");
+  /** Home, scrolled to Needs you, or to the card of `pane` when it has one:
+   * where the Inbox's links, key and notifications land (#314). */
+  function showNeeds(pane?: PaneId) {
+    show("home");
+    scrollToNeeds(pane);
   }
 
   /** The watchers view: one item's detail, or all of them. */
@@ -1491,7 +1532,7 @@ function Session({ name, openHome, systemLight, onRetry, onPaired }: SessionProp
     const thread = meta?.agent && !meta.agent.profile && !meta.agent.settled ? meta : undefined;
     if (!thread) {
       show("newtask");
-      setNotice("A room starts in a thread: open or start one, then press + on Rooms or type @name on a new line");
+      setNotice("A room starts in a thread: open or start one, then pick New room again or type @name on a new line");
       return;
     }
     openPane(thread.id);
@@ -1587,17 +1628,17 @@ function Session({ name, openHome, systemLight, onRetry, onPaired }: SessionProp
   const canMove = features.includes("move_pane");
 
   function runKey(hit: Hit, fromPalette = false) {
-    const blocked = movingChat !== null || (!fromPalette && (dialog !== null || typeof usageOpen === "object"));
+    const blocked = movingChat !== null || (!fromPalette && (dialog !== null || resetAsk !== null));
     switch (hit.action) {
       case "palette":
         if (movingChat !== null) return;
         if (dialog === null || dialog === "palette") setDialog((d) => (d === "palette" ? null : "palette"));
         return;
       case "settings": {
-        const usageConfirm = typeof usageOpen === "object";
+        const usageConfirm = resetAsk !== null;
         const otherModal = document.querySelector('[aria-modal="true"]:not(.palette)') !== null;
         if (!canOpenSettings({ dialog, usageConfirm, otherModal })) return;
-        setUsageOpen(false);
+        setResetAsk(null);
         setSettingsAt(null);
         setDialog("settings");
         return;
@@ -1634,10 +1675,10 @@ function Session({ name, openHome, systemLight, onRetry, onPaired }: SessionProp
         side.toggle();
         return;
       case "overview":
-        show("overview");
+        show("home");
         return;
       case "inbox":
-        show("inbox");
+        showNeeds();
         return;
       case "search":
         show("search");
@@ -1699,7 +1740,7 @@ function Session({ name, openHome, systemLight, onRetry, onPaired }: SessionProp
       if (key !== "tab" && (event.shiftKey || key !== "t")) return false;
       // The terminal keeps Ctrl+T (#111); Ctrl+Tab is never a terminal key.
       if (key === "t" && document.activeElement?.closest(".xterm")) return false;
-      if (event.repeat || dialog || usageOpen || !live || document.querySelector('[aria-modal="true"]')) {
+      if (event.repeat || dialog || resetAsk !== null || !live || document.querySelector('[aria-modal="true"]')) {
         return true;
       }
       if (key === "t") show("newtask");
@@ -1743,7 +1784,7 @@ function Session({ name, openHome, systemLight, onRetry, onPaired }: SessionProp
           if (panes.has(action.pane)) openPane(action.pane);
           break;
         case "inbox":
-          show("inbox");
+          showNeeds();
           break;
         case "new-task":
           show("newtask");
@@ -1753,8 +1794,9 @@ function Session({ name, openHome, systemLight, onRetry, onPaired }: SessionProp
           setDialog("pause-all");
           break;
         case "reset":
-          // The confirm in the window: the tray never spends one itself.
-          setUsageOpen({ confirm: action.account });
+          // The confirm on the Usage page: the tray never spends one itself.
+          show("usage");
+          setResetAsk(action.account);
           break;
         case "settings":
           setSettingsAt("tray");
@@ -1971,11 +2013,12 @@ function Session({ name, openHome, systemLight, onRetry, onPaired }: SessionProp
         opens: true,
         run: () => void newWorkspace(p.name),
       })),
+    // The Home thread is no thread in a list: its one entry opens Home (#322).
     ...projects.flatMap((project) =>
       project.workspaces.flatMap((w) =>
-        w.agents.map(({ pane }) => ({
+        w.agents.filter(({ pane }) => !pane.agent?.home).map(({ pane }) => ({
           id: `pane-${pane.id}`,
-          group: "Agents",
+          group: "Threads",
           pane,
           label: titleOf(pane),
           hint: `${visible(w.label)} · ${activityLabel[activity(pane)]}`,
@@ -1984,12 +2027,12 @@ function Session({ name, openHome, systemLight, onRetry, onPaired }: SessionProp
         })),
       ),
     ),
-    { id: "overview", icon: "grid" as const, group: "View", label: "Overview", hint: "all agents", keys: kb("overview"), run: () => show("overview") },
+    { id: "home", icon: "logo" as const, group: "View", label: "Home", hint: inboxCount ? `${inboxCount} need you` : "what needs you, running, finished", keys: kb("inbox"), run: () => showNeeds() },
     {
-      id: "watchers", icon: "clock" as const,
+      id: "automations", icon: "bolt" as const,
       group: "View",
-      label: "Watchers",
-      hint: schedules ? `${(watchers?.length ?? 0) + schedules.length} watching` : "",
+      label: "Automations",
+      hint: schedules ? `${(watchers?.length ?? 0) + schedules.length} schedules and watchers` : "",
       run: () => showWatchers(null),
     },
     ...(schedules
@@ -2013,16 +2056,9 @@ function Session({ name, openHome, systemLight, onRetry, onPaired }: SessionProp
           })),
         ]
       : []),
-    { id: "inbox", icon: "inbox" as const, group: "View", label: "Inbox", hint: `${inboxCount} waiting`, keys: kb("inbox"), run: () => show("inbox") },
-    { id: "panes", icon: "split" as const, group: "View", label: "Terminals", run: () => show("panes") },
-    {
-      id: "search", icon: "search" as const,
-      group: "View",
-      label: "Search history",
-      hint: "prompts, replies, tool calls",
-      keys: kb("search"),
-      run: () => show("search"),
-    },
+    ...(features.includes("rooms")
+      ? [{ id: "new-room", icon: "users" as const, group: "New", label: "New room", hint: "bring a profile into a thread", opens: true, run: () => void newRoom() }]
+      : []),
     { id: "settings", icon: "sliders" as const, group: "Settings", label: "Settings", keys: kb("settings"), opens: true, run: () => setDialog("settings") },
     { id: "memory", icon: "book" as const, group: "Settings", label: "Memory", opens: true, run: () => {
       setSettingsAt("memory");
@@ -2035,7 +2071,7 @@ function Session({ name, openHome, systemLight, onRetry, onPaired }: SessionProp
       hint: "accounts, remote, notifications",
       opens: true,
       run: () => {
-        setSetupAt("Agent accounts");
+        setSetupAt("Accounts");
         setDialog("setup");
       },
     },
@@ -2062,9 +2098,18 @@ function Session({ name, openHome, systemLight, onRetry, onPaired }: SessionProp
     ...keyItems,
   ];
 
+  /** Search's last row: the History page with the query filled in (#320). */
+  const historyRow: HistoryRow = {
+    keys: kb("search"),
+    run: (text) => {
+      setHistoryAsk((ask) => ({ text, n: ask.n + 1 }));
+      show("search");
+    },
+  };
+
   const dialogs = (
     <>
-      {dialog === "palette" && <Palette items={paletteItems} onClose={() => setDialog(null)} />}
+      {dialog === "palette" && <Palette items={paletteItems} history={historyRow} onClose={() => setDialog(null)} />}
       {dialog === "shortcuts" && (
         <KeysOverlay
           host={keyHost}
@@ -2151,7 +2196,7 @@ function Session({ name, openHome, systemLight, onRetry, onPaired }: SessionProp
               expectSpawn.current = false;
               return result.Err;
             }
-            setSetupAt(target === "tailscale" ? "Remote access" : "Agent accounts");
+            setSetupAt(target === "tailscale" ? "Remote access" : "Accounts");
             setDialog(null);
             setNotice("Finish signing in in the new terminal, then open Set up perch again from Ctrl+K.");
             return null;
@@ -2185,12 +2230,12 @@ function Session({ name, openHome, systemLight, onRetry, onPaired }: SessionProp
             }
             setSettingsAt("providers");
             setDialog(null);
-            setNotice("Finish signing in in the new terminal, then check again in Settings, Providers.");
+            setNotice("Finish signing in in the new terminal, then check again in Settings, Accounts.");
             return null;
           }}
           onSetup={(step) => {
             setSettingsAt(null);
-            setSetupAt(step ?? "Agent accounts");
+            setSetupAt(step ?? "Accounts");
             setDialog("setup");
           }}
           defaultModes={defaultModes}
@@ -2450,45 +2495,9 @@ function Session({ name, openHome, systemLight, onRetry, onPaired }: SessionProp
     });
   }
 
-  const assistantHome = <AssistantHome projects={projects} actions={inboxActions} live={live}
+  const assistantHome = <AssistantHome projects={projects} needs={needs} needCard={needCard} feed={feed} actions={inboxActions} live={live}
     automations={schedules && watchers ? schedules.filter(s => s.enabled).length + watchers.filter(w => w.enabled).length : null}
     supported={features.includes("home_assistant")} onNewTask={() => show("newtask")} />;
-  const overview = (
-    <Overview
-      projects={projects}
-      live={live}
-      actions={inboxActions}
-      context={threadContext}
-      accounts={accounts}
-      usage={features.includes("usage") ? ownRows : null}
-      feed={feed}
-      automations={automationLine(schedules, watchers)}
-      onAutomations={() => showWatchers(null)}
-      onManageAgents={() => {
-        setSettingsAt("providers");
-        setDialog("settings");
-      }}
-      taskBox={
-        live ? (
-          <Home
-            compact
-            projects={projects}
-            env={env}
-            onStart={startFromHome}
-            onOpen={(_, pane) => openPane(pane)}
-            noFolder={features.includes("chats")}
-            commands={homeCommands}
-            browse={browseFolders}
-            routeModel={routeModel}
-            defaultModes={defaultModes}
-            accounts={accounts}
-            onRefreshModels={refreshModels}
-            attach={files && features.includes("new_task_files")}
-          />
-        ) : undefined
-      }
-    />
-  );
   // A detail whose watcher or schedule is gone falls back to the list.
   const detail = watching &&
     (watching.kind === "watcher" ? watchers : schedules)?.some((item) => item.id === watching.id)
@@ -2509,8 +2518,8 @@ function Session({ name, openHome, systemLight, onRetry, onPaired }: SessionProp
             All automations
           </Button>
           {detail.kind === "watcher" && approvals.some((a) => a.watcher.id === detail.id) && (
-            <Button onClick={() => show("inbox")}>
-              Answer in Inbox
+            <Button onClick={() => showNeeds()}>
+              Answer on Home
             </Button>
           )}
         </div>
@@ -2570,7 +2579,8 @@ function Session({ name, openHome, systemLight, onRetry, onPaired }: SessionProp
     const meta = hit.pane !== null ? panes.get(hit.pane) : undefined;
     return searchHitTitle(hit, meta?.agent?.id === hit.agent ? meta : undefined, titleOf, presetNames);
   };
-  const search = <SearchView projects={projects} live={live} request={request} onJump={jump} titleOf={hitTitle} />;
+  // Remounted with what Search's last row carried in (#320).
+  const search = <SearchView key={historyAsk.n} initial={historyAsk.text} projects={projects} live={live} request={request} onJump={jump} titleOf={hitTitle} />;
 
   const clipboardToast = <Toast tone={clipboardNotice?.tone}>{clipboardNotice?.message}</Toast>;
   const banners = (
@@ -2594,6 +2604,10 @@ function Session({ name, openHome, systemLight, onRetry, onPaired }: SessionProp
       Enable notifications
     </Pressable>
   );
+  // The next scheduled run, for the sidebar's Automations row (#316).
+  const nextRun = (schedules ?? [])
+    .flatMap((schedule) => (schedule.enabled && schedule.next_run !== undefined ? [schedule.next_run] : []))
+    .sort((a, b) => a - b)[0];
   const sidebar: SidebarProps = {
     threadContext,
     workspaceContext,
@@ -2612,12 +2626,19 @@ function Session({ name, openHome, systemLight, onRetry, onPaired }: SessionProp
     onPane: (_, pane) => openPane(pane),
     archived,
     onRestore: restore,
+    needs: inboxCount,
     onView: (view) => (view === "watchers" ? showWatchers(null) : show(view)),
-    onSearch: () => setDialog("palette"),
     onNewTask: () => show("newtask"),
+    nextRun: nextRun !== undefined ? when(nextRun, now * 1000) : undefined,
+    usage: features.includes("usage") ? (
+      <>
+        <UsageRing rows={rows} />
+        {usagePeak(rows) !== null && `${usagePeak(rows)}%`}
+      </>
+    ) : undefined,
     rooms: features.includes("rooms") ? roomRows(projects, activity, moreUrgent) : null,
     onNewRoom: () => void newRoom(),
-    keys: { newTask: kb("new-task"), search: kb("palette") },
+    keys: { newTask: kb("new-task") },
     onSettings: () => setDialog("settings"),
     clients: status.kind === "live" ? clients : null,
     footer: notify,
@@ -2671,7 +2692,6 @@ function Session({ name, openHome, systemLight, onRetry, onPaired }: SessionProp
               draft={draft}
               onDiscard={() => setDraft(null)}
               onStart={startFromHome}
-              onOpen={(_, pane) => openPane(pane)}
               pickFolder={homeKey}
               onPickDone={() => setHomeKey(null)}
               noFolder={features.includes("chats")}
@@ -2684,9 +2704,6 @@ function Session({ name, openHome, systemLight, onRetry, onPaired }: SessionProp
               attach={files && features.includes("new_task_files")}
             />
           }
-          inbox={inbox}
-          usage={usagePill}
-          overview={overview}
           watchers={watchersView}
           usagePage={usagePage}
           search={search}
@@ -2706,18 +2723,6 @@ function Session({ name, openHome, systemLight, onRetry, onPaired }: SessionProp
     );
   }
 
-  // A settled thread no longer counts as done, as in the overview. One that
-  // asks for you again still counts: "Needs you" lists it.
-  const allPanes = projects.flatMap((p) =>
-    p.workspaces.flatMap((w) => {
-      const { shown, settled } = splitSettled(w.agents);
-      return [...shown.map((a) => activity(a.pane)), ...settled.map((a) => activity(a.pane)).filter((s) => s !== "done")];
-    }),
-  );
-  const counters = statusCounters(allPanes, approvals.length);
-  const nextRun = (schedules ?? [])
-    .flatMap((schedule) => (schedule.enabled && schedule.next_run !== undefined ? [schedule.next_run] : []))
-    .sort((a, b) => a - b)[0];
   const project = projects.find((p) => p.workspaces.some((w) => w.ws.id === wsId));
 
   return (
@@ -2751,29 +2756,13 @@ function Session({ name, openHome, systemLight, onRetry, onPaired }: SessionProp
               perch
             </span>
           </div>
-          <NavTabs
-            label="Views"
-            value={dialog === "settings" ? null : deskTab(deskView)}
-            onChange={(tab) => {
-              if (tab === "memory") return openMemory();
-              setDeskView(tab === "automations" ? "watchers" : tab);
-            }}
-            tabs={[
-              { value: "overview", label: "Overview", icon: <Icon name="grid" /> },
-              { value: "inbox", label: "Inbox", icon: <Icon name="inbox" />, count: inboxCount, need: true },
-              { value: "automations", label: "Automations", icon: <Icon name="bolt" /> },
-              { value: "memory", label: "Memory", icon: <Icon name="book" />, count: memories ?? undefined },
-              { value: "usage", label: "Usage", icon: <Icon name="chart" /> },
-            ]}
-          />
-          <div className="top-right">
-            <Chip className="top-search" onClick={() => setDialog("palette")} title="Search threads and commands">
-              <Icon name="search" />
-              Search
-              <Kbd>{kb("palette")}</Kbd>
-            </Chip>
-            {usagePill}
-          </div>
+          {/* The one way into Search (#316); the places are in the sidebar. */}
+          <Chip className="top-search" onClick={() => setDialog("palette")} title="Search threads, history and commands">
+            <Icon name="search" />
+            <span className="top-search-l">Search threads, history and commands</span>
+            <Kbd>{kb("palette")}</Kbd>
+          </Chip>
+          <div className="top-right" />
         </header>
         <div className={side.hidden ? "body side-hidden" : "body"} style={{ "--side-w": `${side.width}rem` } as CSSProperties}>
           <Sidebar
@@ -2836,14 +2825,6 @@ function Session({ name, openHome, systemLight, onRetry, onPaired }: SessionProp
                 )}
               </div>
             )}
-            {deskView === "inbox" && (
-              <div className="view-head">
-                <span className="view-title">Inbox</span>
-                <span className="faint">Agent and watcher requests</span>
-              </div>
-            )}
-            {deskView === "inbox" && inbox}
-            {deskView === "overview" && overview}
             {deskView === "watchers" && watchersView}
             {deskView === "search" && search}
             {deskView === "usage" && usagePage}
@@ -2874,7 +2855,6 @@ function Session({ name, openHome, systemLight, onRetry, onPaired }: SessionProp
                 draft={draft}
                 onDiscard={() => setDraft(null)}
                 onStart={startFromHome}
-                onOpen={(_, pane) => openPane(pane)}
                 pickFolder={homeKey}
                 onPickDone={() => setHomeKey(null)}
                 noFolder={features.includes("chats")}
@@ -2900,21 +2880,7 @@ function Session({ name, openHome, systemLight, onRetry, onPaired }: SessionProp
           )}
           {status.kind !== "live" && <StatusLine status={status} />}
           <span className="spacer" />
-          {(["needs", "working", "done"] as const).map((kind) => {
-            const c = counters.find((counter) => counter.kind === kind)!;
-            return (
-              <span key={kind} className={`st-count st-${kind}${c.zero ? " zero" : ""}`} title={c.title}>
-                <StatusTag tone={kind === "needs" && !c.zero ? "need" : "work"} icon={<Icon name={COUNTER_ICON[kind]} />}>
-                  {c.count} {c.label}
-                </StatusTag>
-              </span>
-            );
-          })}
-          {nextRun !== undefined && (
-            <span className="st-count" title="The next scheduled automation">
-              <StatusTag tone="work" icon={<Icon name="bolt" />}>Next automation {when(nextRun, now * 1000)}</StatusTag>
-            </span>
-          )}
+          {status.kind === "live" && <StatusLine status={status} />}
         </footer>
         {dialogs}
         {contextOverlay}
@@ -2925,15 +2891,6 @@ function Session({ name, openHome, systemLight, onRetry, onPaired }: SessionProp
     </DefaultModes.Provider>
     </ThreadTitles.Provider>
   );
-}
-
-const COUNTER_ICON = { needs: "needCircle", working: "arc", done: "doneCircle" } as const;
-
-type DeskTab = "overview" | "inbox" | "automations" | "memory" | "usage";
-
-/** The top tab a view belongs to; none while a thread or the new task is open. */
-function deskTab(view: DeskView): DeskTab | null {
-  return view === "overview" || view === "inbox" || view === "usage" ? view : view === "watchers" ? "automations" : null;
 }
 
 export function StatusLine({ status }: { status: Status }) {

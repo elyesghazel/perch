@@ -1,5 +1,5 @@
 // An agent asks the person for secret values (#184): a card in the thread and
-// the inbox with a masked input per field. The label and reason are the
+// on Home with a masked input per field. The label and reason are the
 // agent's words, shown as plain text. The values go out in one request and
 // the inputs are emptied before it is sent, so nothing typed stays in the
 // page. The daemon writes them to private files; the agent gets the paths.
@@ -23,7 +23,7 @@ export function SecretCard({
   send: Send;
   /** Open the asking thread; left out in the thread itself. */
   open?: (pane: PaneId) => void;
-  /** Shown in the thread (a block) rather than in the inbox list. */
+  /** Shown in the thread (a block) rather than on Home. */
   inThread?: boolean;
 }) {
   const [values, setValues] = useState<Record<string, string>>(() => blankValues(request));
@@ -101,6 +101,6 @@ export function SecretCard({
   return inThread ? (
     <div className="ask needs secret-card in-thread" data-secret={request.id}>{body}</div>
   ) : (
-    <li className="ask needs secret-card" data-secret={request.id}>{body}</li>
+    <li className="ask needs secret-card" data-secret={request.id} data-pane={request.pane}>{body}</li>
   );
 }

@@ -470,9 +470,26 @@ code {
   width: 1.125rem;
   height: 1.125rem;
 }
+/* The top bar's one control (#316): a wide Search field in the middle. */
 .top-search {
+  width: min(26rem, 42vw);
+  height: 2.25rem;
   gap: 0.5rem;
-  color: var(--text-2);
+  padding: 0 0.375rem 0 0.75rem;
+  background: var(--raised);
+  color: var(--text-3);
+  font-weight: var(--w-body);
+}
+.top-search .icon {
+  width: 1rem;
+  height: 1rem;
+}
+.top-search-l {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-align: left;
+  text-overflow: ellipsis;
 }
 .top-search kbd {
   margin-left: 0.25rem;
@@ -1160,23 +1177,10 @@ code {
   margin-left: auto;
 }
 
-/* ------------------------------------------------------------------ inbox */
+/* ------------------------------------------------------------ request cards */
 
-/* One card per thread that waits for you, on the card surface (#162). */
-.inbox {
-  flex: 1;
-  min-height: 0;
-  overflow-y: auto;
-  padding: var(--s-6);
-}
-.inbox ul {
-  list-style: none;
-  margin: 0 auto;
-  padding: 0;
-  display: grid;
-  gap: var(--s-3);
-  max-width: 48rem;
-}
+/* One card per request that waits for you, on the card surface (#162), in
+   Home's Needs you (#314). */
 .ask {
   --bgc: var(--card);
   min-width: 0;
@@ -1268,188 +1272,6 @@ code {
   margin-top: 0.75rem;
 }
 
-/* ------------------------------------------------------------------ overview */
-
-/* The task box and the lists, with Usage, Agents and Activity on the right
-   once there is room for both (#162). */
-.overview {
-  flex: 1;
-  min-height: 0;
-  overflow-y: auto;
-  container-type: inline-size;
-}
-.ov {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr);
-  align-items: start;
-  gap: var(--s-6);
-  max-width: 80rem;
-  margin: 0 auto;
-  padding: var(--s-6) var(--s-6) var(--s-8);
-}
-@container (min-width: 54rem) {
-  .ov {
-    grid-template-columns: minmax(0, 1fr) 18.5rem;
-    gap: var(--s-8);
-  }
-}
-.ov-main {
-  min-width: 0;
-}
-.ov-main > section:first-of-type .k-lhead {
-  margin-top: var(--s-5);
-}
-.ov-side {
-  display: grid;
-  gap: var(--s-4);
-  min-width: 0;
-}
-
-/* The task box: Home's composer on the card surface, shorter. */
-.home-box {
-  position: relative;
-}
-.ov .home-box .cmp {
-  background: var(--card);
-  box-shadow: inset 0 0 0 1px var(--edge), var(--card-shadow);
-}
-.ov .home-box .cmp:focus-within {
-  box-shadow: inset 0 0 0 1px var(--line-2);
-}
-.ov .home-box .cmp-t {
-  field-sizing: content;
-  min-height: 3.5rem;
-  max-height: 14rem;
-}
-/* On a phone the box is short: no folder (the last one is used) and no
-   attachments, as on the mockup; New task has the full composer. */
-.phone .ov .home-box :is(.cmp-folder, .attach) {
-  display: none;
-}
-.phone .ov .home-box .cmp-t {
-  min-height: 3rem;
-}
-
-/* One line about automations under the task box. */
-.ov-auto {
-  display: flex;
-  align-items: center;
-  gap: var(--s-2);
-  min-width: 0;
-  margin-top: var(--s-3);
-  padding: 0 var(--s-1);
-  color: var(--text-2);
-  font-size: var(--fs);
-}
-.ov-auto > .icon {
-  flex: none;
-  width: var(--i);
-  height: var(--i);
-  color: var(--text-3);
-}
-.ov-auto-t {
-  display: flex;
-  gap: var(--s-2);
-  min-width: 0;
-  overflow: hidden;
-  white-space: nowrap;
-  text-overflow: ellipsis;
-}
-.ov-auto-t b {
-  color: var(--text);
-  font-weight: var(--w-m);
-}
-.ov-auto-sep {
-  color: var(--text-3);
-}
-.ov-auto-go {
-  display: inline-flex;
-  align-items: center;
-  flex: none;
-  gap: var(--s-1);
-  margin-left: auto;
-  color: var(--text-2);
-  font-weight: var(--w-m);
-}
-.ov-auto-go:hover {
-  color: var(--text);
-}
-.ov-auto-go .icon {
-  width: var(--i-sm);
-  height: var(--i-sm);
-}
-.ov-quiet {
-  margin: var(--s-4) 0 0;
-  padding: 0 var(--s-1);
-  color: var(--text-3);
-  font-size: var(--t-s);
-}
-.ov-main .k-empty {
-  margin-top: var(--s-8);
-}
-
-/* Right column cards. */
-.ov-card {
-  min-width: 0;
-}
-.ov-card-empty {
-  margin: 0;
-  color: var(--text-3);
-  font-size: var(--t-s);
-}
-.ov-use + .ov-use {
-  margin-top: var(--s-4);
-}
-.ov-use-h {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: var(--s-2);
-  min-width: 0;
-  margin-bottom: var(--s-1);
-}
-.ov-use-h b {
-  font-weight: var(--w-m);
-}
-.ov-use-acct {
-  min-width: 0;
-  overflow: hidden;
-  color: var(--text-2);
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-.ov-use-rs {
-  flex: none;
-  margin-left: auto;
-  color: var(--text-3);
-  font-size: var(--t-s);
-}
-.ov-use-rs.is-bad {
-  color: var(--bad);
-}
-.ov-use-note {
-  padding-left: calc(1.125rem + var(--s-2));
-}
-/* The side column is narrow: tighter columns leave the bars room. */
-.ov-use .k-meters {
-  grid-template-columns: minmax(2.25rem, auto) minmax(0, 1fr) minmax(2.25rem, auto) minmax(3.5rem, auto);
-  column-gap: var(--s-2);
-}
-.ov-use-note {
-  margin: 0;
-  color: var(--text-3);
-  font-size: var(--t-s);
-}
-.ov-card .k-row {
-  margin: 0 calc(-1 * var(--s-2));
-}
-.ov-open {
-  color: var(--text-3);
-  font-size: var(--t-s);
-  font-variant-numeric: tabular-nums;
-  white-space: nowrap;
-}
-
 /* ------------------------------------------------------------------ palette and settings */
 
 .pal-in {
@@ -1493,6 +1315,16 @@ code {
 }
 .palette .pal-g:hover {
   background: none;
+}
+/* Before the History row, the last one (#320). */
+.palette .pal-sep {
+  display: block;
+  min-height: 0;
+  height: 1px;
+  margin: 0.375rem 0.5rem;
+  padding: 0;
+  background: var(--line);
+  cursor: default;
 }
 .palette li {
   display: flex;
@@ -3243,7 +3075,9 @@ code {
 }
 .ph-tabs {
   display: grid;
-  grid-template-columns: repeat(5, minmax(0, 1fr));
+  /* One even column per tab, however many there are (#317). */
+  grid-auto-columns: minmax(0, 1fr);
+  grid-auto-flow: column;
   flex: none;
   padding: 0.375rem 0.25rem max(0.5rem, env(safe-area-inset-bottom));
   border-top: 1px solid var(--rule);
@@ -3267,7 +3101,7 @@ code {
   :root[data-kb] .phone.view-newtask:has(.home-cmp :focus) .home-in {
     margin-top: auto;
   }
-  :root[data-kb] .phone.view-newtask:has(.home-cmp :focus) :is(.home-mark, .home-h span, .home-rec) {
+  :root[data-kb] .phone.view-newtask:has(.home-cmp :focus) :is(.home-h span, .home-runs) {
     display: none;
   }
 }
@@ -3289,7 +3123,7 @@ code {
   position: relative;
   display: inline-grid;
 }
-.ph-tab-ic .icon {
+.ph-tab-ic :is(.icon, .logo) {
   width: 1.375rem;
   height: 1.375rem;
 }
@@ -3301,9 +3135,6 @@ code {
 
 .phone .banner {
   padding-inline: 1rem;
-}
-.phone .inbox {
-  padding: var(--s-2) var(--s-3) max(var(--s-3), env(safe-area-inset-bottom));
 }
 .phone .ask {
   padding: var(--s-3) var(--s-3) var(--s-4);
@@ -3323,16 +3154,6 @@ code {
   font-size: var(--t-input); /* no iOS zoom on focus */
 }
 .phone .search-view .view-head {
-  display: none;
-}
-/* The phone's overview: the task box and the lists; Usage is the rings in
-   its header, the rest stays on the desktop. */
-.phone .ov {
-  display: block;
-  padding: var(--s-2) var(--s-3) var(--s-6);
-}
-.phone .ov-side,
-.phone .ov-auto {
   display: none;
 }
 .phone .search-form {
@@ -3824,12 +3645,6 @@ button.search-hit:hover {
   max-width: 45rem;
   margin: 0 auto;
 }
-.home-mark .logo {
-  width: 2.5rem;
-  height: 2.5rem;
-  margin-bottom: 0.875rem;
-  stroke: var(--text-3);
-}
 .home-h {
   margin: 0 0 1rem;
   color: var(--text);
@@ -3944,37 +3759,11 @@ button.search-hit:hover {
   margin: 0.5rem 0 0;
   color: var(--bad);
 }
-.home-rec {
-  margin-top: 2rem;
-}
-.home-rec-h {
-  display: flex;
-  align-items: center;
-  padding: 0 0.5rem 0.25rem;
+/* One line under the New task composer: where it runs (#321). */
+.home-runs {
+  margin: 0.625rem 0 0;
   color: var(--text-3);
   font-size: var(--t-s);
-  font-weight: var(--w-m);
-}
-.home-rec-h .faint {
-  font-weight: var(--w-body);
-}
-.home-rec .ag {
-  height: 2.125rem;
-  padding-left: 0.5rem;
-}
-/* Only the title, the folder at the end (#227). */
-.home-rec .home-t {
-  flex: 1 1 0;
-  min-width: 0;
-  overflow: hidden;
-  white-space: nowrap;
-  text-overflow: ellipsis;
-}
-.home-w {
-  margin-left: auto;
-  padding-left: 0.5rem;
-  color: var(--text-3);
-  font-size: var(--t-xs);
 }
 @media (max-width: 40rem) {
   .home {
@@ -4239,14 +4028,8 @@ button.search-hit:hover {
 .statusbar > span {
   gap: 0.375rem;
 }
-.statusbar .st-needs:not(.zero) {
-  color: var(--need);
-}
-.statusbar .st-count.zero {
+.statusbar .status.live {
   color: var(--text-3);
-}
-.statusbar .st-count.zero .sd {
-  opacity: 0.5;
 }
 
 /* Machines first: the attached machine tops the sidebar. */
@@ -4262,32 +4045,7 @@ button.search-hit:hover {
   color: var(--need-ink);
 }
 
-/* The limits pill (its rings only) and its popover (05, 05b, #65). */
-.usage {
-  position: relative;
-  display: flex;
-}
-.u-pill {
-  display: inline-flex;
-  align-items: center;
-  gap: 0.4375rem;
-  height: 1.75rem;
-  padding: 0 0.375rem;
-  margin-right: 0.25rem;
-  border-radius: var(--r-pill);
-  corner-shape: round;
-  background: var(--raised);
-  color: var(--text-2);
-  font-size: var(--t-s);
-  font-weight: var(--w-m);
-}
-.u-pill.is-hot {
-  background: var(--need-soft);
-  color: var(--need);
-}
-.u-pill.is-open {
-  box-shadow: inset 0 0 0 1px color-mix(in srgb, currentColor 55%, transparent);
-}
+/* The limits ring on the sidebar's Usage row and the Limits card (#65, #319). */
 .g2 {
   width: 1.125rem;
   height: 1.125rem;
@@ -4304,36 +4062,8 @@ button.search-hit:hover {
   stroke: currentColor;
   stroke-linecap: round;
 }
-.u-pop {
-  position: absolute;
-  z-index: 40;
-  top: calc(100% + 0.375rem);
-  right: 0;
-  width: 23.25rem;
-  max-width: calc(100vw - 1rem);
-  max-height: calc(100 * var(--vh1) - 5rem);
-  overflow-y: auto;
-  padding: 0.375rem;
-  border-radius: var(--r-lg);
-  background: var(--float);
-  box-shadow: var(--shadow);
-  color: var(--text);
-  text-align: left;
-  white-space: normal;
-}
-.u-pop-h {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  flex-wrap: wrap;
-  gap: 0.125rem 0.5rem;
-  padding: 0.5rem 0.625rem 0.375rem;
-  font-size: var(--fs);
-  font-weight: var(--w-h);
-}
-.u-pop-h .faint {
-  font-size: var(--t-xs);
-  font-weight: var(--w-body);
+.g2.is-hot {
+  color: var(--need);
 }
 .u-p {
   display: grid;
@@ -4445,13 +4175,43 @@ button.search-hit:hover {
 .u-err {
   color: var(--bad);
 }
-/* On a phone the popover spans the screen. */
-.phone .u-pop {
-  position: fixed;
-  top: 3.5rem;
-  right: 0.5rem;
-  left: 0.5rem;
-  width: auto;
+/* Limits and Accounts side by side above the history; one column on a
+   phone or a narrow window (#319). */
+.uh-top {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 22rem), 1fr));
+  align-items: start;
+  gap: var(--s-4);
+  margin-top: var(--s-4);
+}
+.phone .uh-top {
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--s-3);
+}
+.u-card .u-p {
+  padding: var(--s-2) 0;
+}
+.u-card .u-p.is-full {
+  margin-inline: calc(-1 * var(--s-2));
+  padding-inline: var(--s-2);
+}
+.u-card .u-pop-f {
+  padding-inline: 0;
+}
+.u-card-aside {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--s-1);
+}
+.u-acct-n {
+  color: var(--text-2);
+  font-size: var(--t-s);
+  white-space: nowrap;
+}
+.uh-sub {
+  margin: var(--s-6) 0 0;
+  font-size: var(--t-m);
+  font-weight: var(--w-h);
 }
 
 /* Settings, Tray (42). */
@@ -5874,31 +5634,19 @@ button.auto-run:hover {
   margin: 0;
   font-size: var(--fs);
 }
-.watchers .actions,
-.watcher-approval .actions {
+.watchers .actions {
   display: flex;
   flex-wrap: wrap;
   gap: 0.5rem;
   margin-block: 0.5rem;
 }
-.watchers summary,
-.watcher-approval summary {
+.watchers summary {
   cursor: pointer;
-}
-.watcher-approval .where {
-  white-space: normal;
 }
 .watcher-text {
   min-width: 0;
   overflow-wrap: anywhere;
   white-space: pre-wrap;
-}
-.watcher-approval pre {
-  max-height: 16rem;
-  overflow-y: auto;
-  padding: 0.5rem;
-  border-radius: var(--r-sm);
-  background: var(--inset);
 }
 /* ------------------------------------------------------------- rooms (#36) */
 
@@ -7152,6 +6900,10 @@ input[type="radio"] {
 .sidebar > .k-sact {
   flex: none;
 }
+/* A gap between the places and New task, which heads the thread list (#316). */
+.sidebar > .side-new {
+  margin-top: 0.75rem;
+}
 .side-scroll {
   flex: 1 1 0;
   min-height: 7rem;
@@ -7212,7 +6964,7 @@ input[type="radio"] {
 
 /* The phone's header has New and History, its tab bar the views; the list
    keeps only its grouping button. */
-.phone-agents .sidebar > .k-sact {
+.phone-agents .sidebar > :is(.k-sact, .side-places) {
   display: none;
 }
 .phone-agents .side-threads > .side-list-menu .k-slabel {
@@ -7220,9 +6972,6 @@ input[type="radio"] {
 }
 .phone-agents .side-threads > .side-list-menu .k-slabel h2 {
   visibility: hidden;
-}
-.phone-agents .side-threads > .side-list-menu .k-slabel-acts > :last-child {
-  display: none;
 }
 .phone-agents .side-scroll {
   margin-top: 0;
@@ -8471,40 +8220,6 @@ input[type="radio"] {
   overflow-y: auto;
   overscroll-behavior: contain;
 }
-/* An agent's proposal in the inbox: a schedule (#183) or a thread (#186). */
-/* Its head wraps instead of cutting what the proposal is: on a phone the
-   thread's name takes one line and "Proposes to archive a thread" the next. */
-.proposal-card .ask-head {
-  flex-wrap: wrap;
-  row-gap: 0;
-}
-.proposal-card .ask-head .where {
-  flex: 0 1 auto;
-  max-width: none;
-  white-space: normal;
-  overflow-wrap: anywhere;
-}
-.proposal-card .actions {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--s-2);
-  margin-block: var(--s-2);
-}
-.proposal-card .proposal-prompt {
-  max-height: 16rem;
-  margin: var(--s-2) 0;
-  padding: var(--s-2);
-  overflow-y: auto;
-  border-radius: var(--r-sm);
-  background: var(--inset);
-}
-.proposal-card .proposal-reason,
-.proposal-card .proposal-folder,
-.proposal-card .proposal-note {
-  margin: var(--s-1) 0 0;
-  font-size: var(--t-s);
-  overflow-wrap: anywhere;
-}
 /* An agent's secret request (#184): in the inbox, and above the composer of
    its thread. One masked field per line, full width, also on a phone. */
 .secret-form {
@@ -8563,28 +8278,23 @@ input[type="radio"] {
 .home-sections { display: grid; gap: 1.5rem; }
 .home-sections .k-lhead { margin-top: 0; }
 .home-briefing { display: grid; grid-template-columns: minmax(0, 3fr) minmax(0, 2fr); gap: 1rem; align-items: start; }
-.home-briefing section, .home-ask { min-width: 0; }
+.home-now, .home-finished { min-width: 0; }
 .home-needs { display: grid; gap: 0.5rem; }
-.home-overnight, .home-ask { background: var(--card); padding: 0.5rem 0.8rem 0.8rem; border-radius: var(--r-lg); }
-.home-ask .k-task { margin: 0 -0.4rem; }
-.home-cmd { margin: 0.2rem 0 0.4rem; padding: 0.45rem 0.65rem; border-radius: var(--r); background: var(--inset-on-card); color: var(--text);
-  font-size: var(--fs-s); white-space: pre; overflow: hidden; text-overflow: ellipsis; }
-.home-ask-b { display: flex; align-items: center; gap: 0.4rem; margin-top: 0.4rem; }
-.home-ask-b .spacer { flex: 1; }
-.home-overnight .k-task-main { min-height: 0; padding-block: 0.4rem; }
-.home-overnight .k-task-main > .icon { align-self: center; }
-.home-overnight .k-lhead { margin: 0.3rem 0 0.2rem; }
+/* Every request kind side by side on a wide screen, one column on a phone. */
+.home-needs-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 0.75rem;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 16rem), 1fr)); align-items: start; }
+.phone .home-needs-list { grid-template-columns: minmax(0, 1fr); }
+.home-finished .k-task-main { min-height: 0; padding-block: 0.4rem; }
+.home-finished .k-task-main > .icon { align-self: center; }
+.home-all { justify-self: start; margin: 0.1rem 0.4rem; }
+.home-activity { padding: 0 0.6rem; }
+.home-activity .k-disc-body { padding-bottom: 0.4rem; }
 .home-lines .ok { color: var(--ok); }
 .home-lines .bad { color: var(--bad); }
-.home-note, .home-empty { font-size: var(--fs); color: var(--text-2); }
-.home-note b { margin-right: 0.4rem; color: var(--text); font-size: inherit; font-weight: var(--w-m); }
-.home-empty { margin: 0.65rem 0.75rem; }
+.home-empty { margin: 0.65rem 0.75rem; font-size: var(--fs); color: var(--text-2); }
 .home-err { color: var(--bad); }
 .home-old { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem; color: var(--text-2); }
 @media (max-width: 920px) { .home-briefing { grid-template-columns: minmax(0, 1fr); } }
-/* The phone puts what waits on you first. */
+/* The phone keeps the desktop's order: Needs you, then the rest. */
 .phone .assistant-home { padding: 1.2rem 0.85rem 2rem; }
-.phone .home-briefing { display: contents; }
-.phone .home-needs { order: 1; }
-.phone .home-now { order: 2; }
-.phone .home-overnight { order: 3; }
+.phone .home-briefing { grid-template-columns: minmax(0, 1fr); }

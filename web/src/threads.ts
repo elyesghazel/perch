@@ -35,7 +35,7 @@ export function threadChoices(agent: AgentMeta): ThreadChoice[] {
 
 /** A workspace's agents split into the ones to list and the settled ones
  * (put aside, or continued in another thread, #57), each with the helpers
- * below it. The overview and its counts leave the settled ones out. */
+ * below it. Home and its counts leave the settled ones out. */
 export function splitSettled(agents: AgentNode[]): { shown: AgentNode[]; settled: AgentNode[] } {
   const shown: AgentNode[] = [];
   const settled: AgentNode[] = [];

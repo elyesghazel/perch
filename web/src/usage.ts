@@ -337,6 +337,13 @@ export function providerShare(rows: UsageRow[], provider: string): number | null
   return known.length ? Math.max(...known) : null;
 }
 
+/** The fullest limit of any account in percent, for the sidebar's Usage row
+ * (#316); null without a report. */
+export function usagePeak(rows: UsageRow[]): number | null {
+  const shares = rows.map(ringShare).filter((s): s is number => s !== null);
+  return shares.length ? Math.max(...shares) : null;
+}
+
 /** How long a window lasts, in seconds, when its kind says it. */
 export const WINDOW_LENGTH: Partial<Record<UsageWindow["kind"], number>> = { five_hour: 5 * 3600, weekly: 7 * 86_400 };
 
@@ -386,6 +393,13 @@ export function ago(now: number, at: number): string {
   if (s < 3600) return `${Math.floor(s / 60)} min ago`;
   if (s < 86_400) return `${Math.floor(s / 3600)} h ago`;
   return `${Math.floor(s / 86_400)} d ago`;
+}
+
+/** Whether one account's row needs its own "Read … ago" line: the card
+ * already says when the newest numbers came in, so a row only says it when
+ * it reads differently or came from another environment (#319). */
+export function ownReadLine(row: UsageRow, read: number, now: number): boolean {
+  return row.updatedAt > 0 && (row.from !== null || ago(now, row.updatedAt) !== ago(now, read));
 }
 
 export function agents(n: number): string {

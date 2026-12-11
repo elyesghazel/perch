@@ -16,6 +16,15 @@ export function isScheduleProposal(p: Pick<ProposalMeta, "kind">): boolean {
   return (p.kind ?? "schedule") === "schedule";
 }
 
+/** What accepting it adds or does, for the card's code box (#314): a
+ * schedule's prompt then its timing, any other kind's title or target then
+ * its prompt. Plain text; the card passes it through `visible`. */
+export function proposalCode(p: ProposalMeta): string {
+  const question = proposalQuestion(p);
+  const parts = isScheduleProposal(p) ? [p.prompt, question] : [question, p.prompt];
+  return parts.filter(Boolean).join(" · ");
+}
+
 /** The card's subtitle. */
 export function proposalHeading(p: Pick<ProposalMeta, "kind">): string {
   switch (p.kind ?? "schedule") {

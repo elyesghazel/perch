@@ -26,13 +26,13 @@ const here = (open: number[], waiting: number[] = []) => ({
   waiting: (pane: number) => waiting.includes(pane),
 });
 
-test("a waiting thread opens its inbox card, any other its thread", () => {
-  assert.deepEqual(openPlace({ pane: 4, env: "home" }, here([4], [4])), { to: "inbox", pane: 4 });
+test("a waiting thread opens its card on Home, any other its thread", () => {
+  assert.deepEqual(openPlace({ pane: 4, env: "home" }, here([4], [4])), { to: "needs", pane: 4 });
   assert.deepEqual(openPlace({ pane: 4, env: "home" }, here([4])), { to: "thread", pane: 4 });
   assert.deepEqual(openPlace({ pane: 4, env: null }, here([4])), { to: "thread", pane: 4 });
 });
 
-test("a thread that is gone lands on the inbox with a note", () => {
+test("a thread that is gone lands on Home with a note", () => {
   const place = openPlace({ pane: 9, env: "home" }, here([4]));
   assert.equal(place.to, "gone");
   assert.match((place as { note: string }).note, /gone/);

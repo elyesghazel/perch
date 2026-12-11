@@ -1,8 +1,9 @@
-// Below 720 px: five tabs (Overview, Threads, Inbox, Automations, Usage), and one
+// Below 720 px: four tabs that match the desktop sidebar (#317): Home, Threads,
+// Automations and Usage, and one
 // thread or terminal at a time with a key bar for the keys a phone keyboard lacks.
 
 import { type ReactNode, type PointerEvent as ReactPointerEvent, useRef, useState } from "react";
-import { Icon, type IconName } from "./icons";
+import { Icon, Logo } from "./icons";
 import { activity, activityLabel } from "./model";
 import { PaneBox, type PaneHost, PaneThreadMenu } from "./panes";
 import { portLabel, usePanePreview } from "./port-preview";
@@ -14,7 +15,7 @@ import { useThreadTitle } from "./thread-titles";
 import { emptyTerminalActions, showBackArrow, showTabBar } from "./phone-chrome";
 import { Button, EmptyState, IconButton, Pressable } from "./ui";
 
-export type PhoneView = "newtask" | "home" | "inbox" | "overview" | "watchers" | "usage" | "agents" | "search" | "term";
+export type PhoneView = "newtask" | "home" | "watchers" | "usage" | "agents" | "search" | "term";
 
 interface PhoneProps {
   view: PhoneView;
@@ -39,10 +40,6 @@ interface PhoneProps {
   onOpen(pane: PaneId): void;
   home: ReactNode;
   newTask: ReactNode;
-  inbox: ReactNode;
-  /** The usage pill (#65), with its popover. */
-  usage?: ReactNode;
-  overview: ReactNode;
   watchers: ReactNode;
   /** The Usage page (#220). */
   usagePage: ReactNode;
@@ -75,21 +72,18 @@ const keepFocus = (event: ReactPointerEvent) => event.preventDefault();
 export function Phone(props: PhoneProps) {
   const titleOf = useThreadTitle();
   const { view, current } = props;
-  // The redesign's tabs (#162), and Usage (#220). New task and History open from the
-  // Threads header, a thread from its row.
-  const tabs: { id: PhoneView; label: string; icon: IconName; count?: number }[] = [
-    { id: "home", label: "Home", icon: "grid" },
-    { id: "agents", label: "Threads", icon: "chat" },
-    { id: "inbox", label: "Inbox", icon: "inbox", count: props.inboxCount },
-    { id: "watchers", label: "Automations", icon: "bolt" },
-    { id: "usage", label: "Usage", icon: "chart" },
+  // The places of the desktop sidebar (#317). New task opens from the Threads
+  // header, History from Search, a thread from its row.
+  const tabs: { id: PhoneView; label: string; icon: ReactNode; count?: number }[] = [
+    { id: "home", label: "Home", icon: <Logo />, count: props.inboxCount },
+    { id: "agents", label: "Threads", icon: <Icon name="chat" /> },
+    { id: "watchers", label: "Automations", icon: <Icon name="bolt" /> },
+    { id: "usage", label: "Usage", icon: <Icon name="chart" /> },
   ];
   const state = current ? activity(current) : "idle";
   const titles: Record<PhoneView, string> = {
     home: "Home",
     newtask: "New task",
-    inbox: "Inbox",
-    overview: "Overview",
     watchers: "Automations",
     usage: "Usage",
     agents: "Threads",
@@ -117,7 +111,7 @@ export function Phone(props: PhoneProps) {
   const subtitle = current ? [props.wsLabel, current.branch].filter(Boolean).join(" / ") || current.cwd || "" : "";
   const where = subtitle.trim() === title.trim() ? "" : subtitle;
   const menu = (
-    <IconButton className="menu" aria-label="Commands" onClick={props.onPalette}>
+    <IconButton className="menu" aria-label="Search" title="Search threads, history and commands" onClick={props.onPalette}>
       <Icon name="search" />
     </IconButton>
   );
@@ -152,13 +146,9 @@ export function Phone(props: PhoneProps) {
       ) : (
         <header className="ph-head">
           <span className="ph-title">{titles[view]}</span>
-          {view === "inbox" && props.inboxCount > 0 && <span className="count">{props.inboxCount}</span>}
           <span className="spacer" />
           {view === "agents" ? (
             <>
-              <IconButton aria-label="History" title="Search old threads" onClick={() => props.onView("search")}>
-                <Icon name="clock" />
-              </IconButton>
               {menu}
               <Button variant="primary" className="ph-new" onClick={() => props.onView("newtask")}>
                 <Icon name="plus" />
@@ -167,7 +157,6 @@ export function Phone(props: PhoneProps) {
             </>
           ) : (
             <>
-              {props.usage}
               {menu}
               <IconButton aria-label="Settings" title={`Settings on ${props.env}`} onClick={props.onSettings}>
                 <Icon name="gear" />
@@ -180,8 +169,6 @@ export function Phone(props: PhoneProps) {
 
       {view === "home" && props.home}
       {view === "newtask" && props.newTask}
-      {view === "inbox" && props.inbox}
-      {view === "overview" && props.overview}
       {view === "watchers" && props.watchers}
       {view === "usage" && props.usagePage}
       {view === "search" && props.search}
@@ -251,7 +238,7 @@ export function Phone(props: PhoneProps) {
               onClick={() => props.onView(tab.id)}
             >
               <span className="ph-tab-ic">
-                <Icon name={tab.icon} />
+                {tab.icon}
                 {tab.count ? <span className="count">{tab.count}</span> : null}
               </span>
               {tab.label}

@@ -13,7 +13,7 @@ const options: { key: keyof TraySettings; name: string; note: (env: string) => s
   { key: "usage", name: "Usage rings", note: () => "one ring per provider with its reset time" },
   { key: "latency", name: "Machine latency", note: (env) => `the round trip to ${env}` },
   { key: "schedule", name: "Next scheduled run", note: () => "its name and time" },
-  { key: "actions", name: "Quick actions", note: () => "New task, Open inbox, Pause all" },
+  { key: "actions", name: "Quick actions", note: () => "New task, Open Home, Pause all" },
 ];
 
 export function TraySection({ env }: { env: string }) {

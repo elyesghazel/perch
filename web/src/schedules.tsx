@@ -465,7 +465,7 @@ export function ScheduleForm({
 
       <FormSection
         title="What it does"
-        note="Approvals still wait in the inbox; a run never approves by itself. Auto or Bypass is picked on the schedule's card; changing the prompt, time, target, preset or folder puts it back to Ask."
+        note="Approvals still wait on Home; a run never approves by itself. Auto or Bypass is picked on the schedule's card; changing the prompt, time, target, preset or folder puts it back to Ask."
       >
         <Field label="Prompt">
           <Textarea value={f.prompt} rows={4} onChange={(e) => set("prompt", e.target.value)} required

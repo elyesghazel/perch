@@ -4,7 +4,7 @@
 // drawn here and in ui.css only.
 
 import type { ComponentPropsWithRef, CSSProperties, ReactNode } from "react";
-import { type PressProps, Pressable } from "./button.tsx";
+import { Button, type PressProps, Pressable } from "./button.tsx";
 import { cx } from "./cx.ts";
 import { Count, Kbd } from "./display.tsx";
 
@@ -91,10 +91,11 @@ export function NavTabs<T extends string>({ label, value, tabs, onChange }: {
   );
 }
 
-/** A one-line action heading the sidebar (New task, Search): a ghost row as
- * tall as a thread row, its shortcut faint until hovered or focused.
- * `strong` is the main one; `current` marks the view it opens as on. */
-export function SideAction({ icon, label, keys, strong, current, count, countLabel, className, ...rest }: Omit<PressProps, "children"> & {
+/** A one-line place or action heading the sidebar (Home, Automations, Usage,
+ * New task): a ghost row as tall as a thread row, its shortcut faint until
+ * hovered or focused. `strong` is the main one; `current` marks the view it
+ * opens as on; `note` is a muted word at the end (the next run, a ring). */
+export function SideAction({ icon, label, keys, strong, current, count, countLabel, note, className, ...rest }: Omit<PressProps, "children"> & {
   icon: ReactNode;
   label: ReactNode;
   keys?: string;
@@ -103,6 +104,7 @@ export function SideAction({ icon, label, keys, strong, current, count, countLab
   /** Something waiting there, as a small count; nothing at 0. */
   count?: number;
   countLabel?: string;
+  note?: ReactNode;
 }) {
   return (
     <Pressable
@@ -112,6 +114,7 @@ export function SideAction({ icon, label, keys, strong, current, count, countLab
     >
       {icon}
       <span className="k-sact-l">{label}</span>
+      {note ? <span className="k-sact-note">{note}</span> : null}
       {count ? <Count value={count} label={countLabel} /> : null}
       {keys && <Kbd>{keys}</Kbd>}
     </Pressable>
@@ -213,7 +216,7 @@ export function GroupRow({ icon, label, count, open, note, className, ...rest }:
   );
 }
 
-/** Rows on one card, divided by hairlines (overview, automations). */
+/** Rows on one card, divided by hairlines (Home, automations). */
 export function ListCard({ className, children, label }: { className?: string; children: ReactNode; label?: string }) {
   return (
     <div className={cx("k-list", className)} aria-label={label}>
@@ -262,7 +265,7 @@ export interface TaskRowProps extends Omit<ComponentPropsWithRef<"div">, "title"
   onOpen(): void;
 }
 
-/** One agent in a list card (overview): avatar, title and folder, a line of
+/** One agent in a list card (Home): avatar, title and folder, a line of
  * what it does, the time, and its buttons. Pressing the row opens it. */
 export function TaskRow({ lead, title, where, preview, aside, time, actions, tone, hint, onOpen, className, ...rest }: TaskRowProps) {
   return (
@@ -284,6 +287,48 @@ export function TaskRow({ lead, title, where, preview, aside, time, actions, ton
       </Pressable>
       {actions && <span className="k-task-acts">{actions}</span>}
     </div>
+  );
+}
+
+/** One thing that waits on the person, as a card in Home's Needs you grid
+ * (#314): who asks and what kind of thing it is, then what it would do, a
+ * labelled line saying why or what, and the answer buttons at the bottom
+ * right. A permission, a question, a watcher run and a proposal all use it. */
+export function NeedCard({ lead, title, where, kind, time, onOpen, openLabel = "Open", code, label, note, children, error, side, actions, className, ...rest }: {
+  lead: ReactNode;
+  title: ReactNode;
+  where?: ReactNode;
+  /** What kind of request it is: "Wants to run Bash", "Has a question". */
+  kind: ReactNode;
+  time?: ReactNode;
+  onOpen(): void;
+  openLabel?: string;
+  /** What it would run or add, in a code box. */
+  code?: ReactNode;
+  /** The note's short bold label: "Home", "Why", "Run". */
+  label?: string;
+  note?: ReactNode;
+  /** More, between the note and the buttons: an answer form, a full prompt. */
+  children?: ReactNode;
+  error?: ReactNode;
+  /** Quiet buttons beside Open on the left. */
+  side?: ReactNode;
+  actions?: ReactNode;
+} & Omit<ComponentPropsWithRef<"li">, "title" | "children">) {
+  return (
+    <li {...rest} className={cx("k-need", className)}>
+      <TaskRow title={title} where={where} preview={kind} time={time} lead={lead} onOpen={onOpen} />
+      {code && <pre className="k-need-code">{code}</pre>}
+      {note && <p className="k-need-note">{label && <b>{label}</b>}{note}</p>}
+      {children}
+      {error && <p className="k-need-err" role="alert">{error}</p>}
+      <div className="k-need-acts">
+        <Button variant="quiet" size="small" onClick={onOpen}>{openLabel}</Button>
+        {side}
+        <span className="k-need-gap" />
+        {actions}
+      </div>
+    </li>
   );
 }
 

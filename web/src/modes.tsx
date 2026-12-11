@@ -274,7 +274,7 @@ export function BypassConfirm({
           <h2>Start every new {name === "claude" ? "Claude" : name} thread in Bypass?</h2>
           <p className="muted">
             Each new thread will run every tool without asking: shell commands, file writes and deletes, network, git
-            push. Nothing reaches your inbox until it stops. You won&apos;t be asked again per thread.
+            push. Nothing reaches Home until it stops. You won&apos;t be asked again per thread.
           </p>
           <ul>
             <li>Threads you start on this environment, in any folder, and they keep it after a restart</li>
@@ -309,7 +309,7 @@ export function BypassConfirm({
         <h2>Turn on Bypass for {name}?</h2>
         <p className="muted">
           {name} will run every tool without asking: shell commands, file writes and deletes, network, git push. Nothing
-          reaches your inbox until it stops.
+          reaches Home until it stops.
         </p>
         <ul>
           <li>
@@ -540,7 +540,7 @@ export function AutomationConfirm({
         <p className="muted">
           {mode === BYPASS
             ? "Every run will use every tool without asking: shell commands, file writes and deletes, network, git push."
-            : "Claude's classifier lets the tools it thinks are safe run without asking; risky ones still wait in the inbox."}{" "}
+            : "Claude's classifier lets the tools it thinks are safe run without asking; risky ones still wait on Home."}{" "}
           Nobody watches a run while it works.
         </p>
         {starts && (

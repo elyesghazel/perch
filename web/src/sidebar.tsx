@@ -1,4 +1,5 @@
-// Sidebar (#162): New task and Search, one thread list grouped by project,
+// Sidebar (#162, #316): the places (Home, Automations, Usage), New task, one
+// thread list grouped by project,
 // folder or not at all (variant C rows: two lines while a thread wants you,
 // one once seen) with helpers nested under their thread, rooms, and the
 // settings gear and archived threads at the bottom.
@@ -55,7 +56,7 @@ export function shortPath(path: string): string {
   return parts.length > 3 ? `…/${parts.slice(-2).join("/")}` : path;
 }
 
-export type DeskView = "newtask" | "home" | "panes" | "inbox" | "overview" | "watchers" | "search" | "usage";
+export type DeskView = "newtask" | "home" | "panes" | "watchers" | "search" | "usage";
 
 /** A round avatar whose ring shows the state: amber needs you, a turning
  * warm arc while working, a closed green ring when done, red after a failed
@@ -95,16 +96,21 @@ export interface SidebarProps {
   onPane(ws: number, pane: PaneId): void;
   archived: PaneMeta[];
   onRestore(pane: PaneMeta): void;
+  /** What needs you, as Home's Needs you counts it (`needsYou`). */
+  needs: number;
   onView(view: DeskView): void;
-  onSearch(): void;
   onNewTask(): void;
+  /** The next scheduled run, as a short time, for the Automations row. */
+  nextRun?: string;
+  /** The Usage row's note: the limit ring and percent; absent without usage. */
+  usage?: ReactNode;
   /** The agent presets, for each thread's account colour. */
   accounts?: Account[];
   /** Threads with profiles in them; null when the daemon has no rooms. */
   rooms: RoomRow[] | null;
   onNewRoom(): void;
-  /** Shortcut labels for the New task button and Search. */
-  keys?: { newTask: string; search: string };
+  /** Shortcut label for the New task row. */
+  keys?: { newTask: string };
   onSettings(): void;
   /** Connections attached to the daemon; null when it does not say. */
   clients: number | null;
@@ -117,9 +123,8 @@ export interface SidebarProps {
 }
 
 export function Sidebar(props: SidebarProps) {
-  // Requests waiting on you across threads: the count beside Home (#258).
-  const waiting = props.projects.reduce((n, p) => n + p.workspaces.reduce((m, w) =>
-    m + w.agents.reduce((k, { pane }) => k + (pane.agent && !pane.agent.home ? pane.agent.pending.length : 0), 0), 0), 0);
+  // Everything Home lists under Needs you: the one count (#318).
+  const waiting = props.needs;
   const { view } = props;
   return (
     <aside className="sidebar">
@@ -133,10 +138,20 @@ export function Sidebar(props: SidebarProps) {
           />
         </div>
       )}
-      <SideAction icon={<Logo />} label="Home" current={view === "home"} data-view="home"
-        count={waiting} countLabel={`${waiting} waiting on you`} onClick={() => props.onView("home")} />
+      {/* The places (#316), then New task heading the thread list. */}
+      <nav className="side-places" aria-label="Places">
+        <SideAction icon={<Logo />} label="Home" current={view === "home"} data-view="home"
+          count={waiting} countLabel={`${waiting} waiting on you`} onClick={() => props.onView("home")} />
+        <SideAction icon={<Icon name="bolt" />} label="Automations" current={view === "watchers"} data-view="watchers"
+          note={props.nextRun ? `next ${props.nextRun}` : undefined} onClick={() => props.onView("watchers")} />
+        {props.usage && (
+          <SideAction icon={<Icon name="chart" />} label="Usage" current={view === "usage"} data-view="usage"
+            note={props.usage} onClick={() => props.onView("usage")} />
+        )}
+      </nav>
       <SideAction
         strong
+        className="side-new"
         icon={<Icon name="plus" />}
         label="New task"
         keys={props.keys?.newTask}
@@ -144,10 +159,10 @@ export function Sidebar(props: SidebarProps) {
         current={view === "newtask"}
         onClick={props.onNewTask}
       />
-      <SideAction icon={<Icon name="search" />} label="Search" keys={props.keys?.search} onClick={props.onSearch} />
       <div className="side-scroll">
         <ThreadList {...props} />
-        {props.rooms && (
+        {/* Only once there is a room (#323): Search makes the first one. */}
+        {props.rooms && props.rooms.length > 0 && (
           <Rooms
             rooms={props.rooms}
             focused={view === "panes" ? props.focused : null}
@@ -447,7 +462,7 @@ function ThreadList(props: SidebarProps) {
                 end={<span className="k-thread-time">{ago(lastActive(pane), now)}</span>}
               />
             ))}
-            <ThreadRow sub className="side-history" title="Search history" onClick={() => props.onView("search")} />
+            <ThreadRow sub className="side-history" title="History" onClick={() => props.onView("search")} />
           </div>
         )}
       </>
@@ -475,9 +490,6 @@ function ThreadList(props: SidebarProps) {
                 onClick={() => setMenu(!menu)}
               >
                 <Icon name="filter" />
-              </IconButton>
-              <IconButton aria-label="New task" title="New task" onClick={props.onNewTask}>
-                <Icon name="plus" />
               </IconButton>
             </>
           }
@@ -589,7 +601,6 @@ function Rooms({ rooms, focused, onPane, onNew, context }: {
       >
         Rooms
       </SectionLabel>
-      {rooms.length === 0 && <p className="side-none">No rooms yet</p>}
       {rooms.map(({ pane, ws, members, activity: state }) => {
         const names = members.map((m) => `@${visible(m.agent!.profile!.handle)}`).join(" ");
         const look = rowLook(pane, state);

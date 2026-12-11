@@ -1,4 +1,4 @@
-// An agent's proposal as an inbox card: a schedule for its own thread
+// An agent's proposal as a card on Home: a schedule for its own thread
 // (#183), a new thread, or settling or archiving a thread (#186). Nothing
 // happens until Accept (or Save after Edit, for a schedule): the card shows
 // the exact prompt, time, folder or target as plain text.
@@ -7,10 +7,12 @@ import { useState } from "react";
 import { visible } from "./agent";
 import type { PaneId, ProposalMeta, ReplyResult, Request, ScheduleSpec } from "./protocol";
 import {
-  editedSpec, isScheduleProposal, proposalHeading, proposalNote, proposalOutcome, proposalQuestion, proposalSpec,
+  editedSpec, isScheduleProposal, proposalCode, proposalHeading, proposalNote, proposalOutcome, proposalSpec,
 } from "./proposal-view.ts";
 import { ScheduleForm } from "./schedules";
-import { Button } from "./ui";
+import { folderName } from "./automation-row";
+import { Icon } from "./icons";
+import { Button, NeedCard, RingAvatar } from "./ui";
 
 type Send = (req: Request) => Promise<ReplyResult>;
 
@@ -44,41 +46,34 @@ export function ProposalCard({
     const failed = await send(req);
     if (failed) setError(failed);
   }
+  const openPane = pane ?? target;
   return (
-    <li className="ask needs proposal-card" data-proposal={proposal.id}>
-      <div className="ask-head">
-        <span className="title">{visible(thread)}</span>
-        <span className="where muted">{proposalHeading(proposal)}</span>
-      </div>
-      <p className="question">{visible(proposalQuestion(proposal))}</p>
-      {proposal.reason && <p className="muted proposal-reason">{visible(proposal.reason)}</p>}
-      {proposal.folder && <p className="muted proposal-folder">In {visible(proposal.folder)}</p>}
-      {proposal.prompt && <pre className="watcher-text proposal-prompt">{visible(proposal.prompt)}</pre>}
-      <p className="muted proposal-note">{proposalNote(proposal)}</p>
-      <div className="actions">
-        <Button variant="primary" disabled={!live || busy} onClick={() => void decide({ op: "proposal_accept", id: proposal.id })}>
-          Accept
+    <NeedCard className="proposal-card" data-proposal={proposal.id} data-pane={proposal.pane}
+      title={visible(thread)} where={proposal.folder ? <span title={visible(proposal.folder)}>{visible(folderName(proposal.folder))}</span> : undefined}
+      lead={<RingAvatar state="needs"><Icon name={schedule ? "clock" : "chat"} /></RingAvatar>}
+      kind={proposalHeading(proposal)}
+      code={visible(proposalCode(proposal))}
+      label={proposal.reason ? "Why" : undefined} note={proposal.reason ? visible(proposal.reason) : proposalNote(proposal)}
+      onOpen={openPane !== undefined ? () => open(openPane) : () => setEditing(schedule)}
+      openLabel={pane !== undefined ? "Open" : target !== undefined ? "Open target" : "Edit"}
+      error={error ? visible(error) : undefined}
+      side={<>
+        {target !== undefined && pane !== undefined && target !== pane && (
+          <Button variant="quiet" size="small" onClick={() => open(target)}>Open target</Button>
+        )}
+        {schedule && openPane !== undefined && (
+          <Button variant="quiet" size="small" disabled={!live || busy} onClick={() => setEditing(true)}>Edit</Button>
+        )}
+      </>}
+      actions={<>
+        <Button size="small" disabled={!live || busy} onClick={() => void decide({ op: "proposal_reject", id: proposal.id })}>
+          Decline
         </Button>
-        {schedule && (
-          <Button disabled={!live || busy} onClick={() => setEditing(true)}>
-            Edit
-          </Button>
-        )}
-        <Button variant="deny" disabled={!live || busy} onClick={() => void decide({ op: "proposal_reject", id: proposal.id })}>
-          Reject
+        <Button size="small" variant="primary" disabled={!live || busy} title={proposal.reason ? proposalNote(proposal) : undefined}
+          onClick={() => void decide({ op: "proposal_accept", id: proposal.id })}>
+          {schedule ? "Add" : "Accept"}
         </Button>
-        {pane !== undefined && (
-          <Button variant="quiet" onClick={() => open(pane)}>
-            Open thread
-          </Button>
-        )}
-        {target !== undefined && target !== pane && (
-          <Button variant="quiet" onClick={() => open(target)}>
-            Open target
-          </Button>
-        )}
-      </div>
-      {error && <p className="error" role="alert">{visible(error)}</p>}
+      </>}>
       {schedule && editing && (
         <ScheduleForm
           lock={{ thread: visible(thread), title: "Edit proposed schedule", submit: "Accept schedule" }}
@@ -95,6 +90,6 @@ export function ProposalCard({
           onCancel={() => setEditing(false)}
         />
       )}
-    </li>
+    </NeedCard>
   );
 }

@@ -11,14 +11,13 @@ function iconsById(text: string): Map<string, string> {
   return out;
 }
 
-test("only the search command uses the search icon", () => {
+test("no command uses the search icon: it marks Search itself (#320)", () => {
   const all = [...iconsById(src("App.tsx")), ...iconsById(src("palette.tsx")), ...iconsById(src("settings-dialog.tsx"))];
   assert.ok(all.length > 20, `parsed ${all.length} commands`);
-  const users = all.filter(([, icon]) => icon === "search").map(([id]) => id);
-  assert.deepEqual(users, ["search"]);
+  assert.deepEqual(all.filter(([, icon]) => icon === "search").map(([id]) => id), []);
   // Catches entries the id/icon pattern above does not parse.
   const raw = (src("App.tsx") + src("palette.tsx") + src("settings-dialog.tsx")).match(/icon: "search"/g) ?? [];
-  assert.equal(raw.length, 1);
+  assert.equal(raw.length, 0);
 });
 
 test("memory, reset zoom and shortcuts have their own icons", () => {

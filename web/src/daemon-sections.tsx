@@ -43,7 +43,7 @@ export const AGENT_GROUPS: { title: string; note?: string; fields: Field[] }[] =
   },
   {
     title: "Thread access",
-    note: "Off by default. Only a top-level thread you started gets these tools: not sub-agents, profiles, schedules or watchers. What an agent reads comes back marked as untrusted data, and what it proposes waits in your inbox until you accept.",
+    note: "Off by default. Only a top-level thread you started gets these tools: not sub-agents, profiles, schedules or watchers. What an agent reads comes back marked as untrusted data, and what it proposes waits on Home until you accept.",
     fields: [
       { key: "agents.thread_access", kind: "bool", label: "Let agents search, read and propose threads", help: "the messages of your other threads, closed ones included, never tool output; new threads, settle and archive only as proposals" },
       { key: "agents.thread_access_archived", kind: "bool", label: "Include archived threads", help: "off: an agent cannot find or read a thread you archived. A closed thread is not archived and stays readable" },

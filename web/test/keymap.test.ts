@@ -6,6 +6,7 @@ import {
   type KeyEventLike,
   chordFromEvent,
   chordsFor,
+  fixedKeysFor,
   keymapFor,
   matchKey,
   readOverrides,
@@ -221,7 +222,7 @@ test("a workspace rebind switches the entire range and a custom 1 on its own sta
 test("resetting a single command reports a conflict when its default has been reused", () => {
   const overrides = readOverrides({ find: { alt: true, key: "g" }, inbox: { mod: true, key: "f" } });
   assert.equal(Object.keys(overrides).length, 2);
-  assert.deepEqual(rebind(overrides, "find", null), { error: "Already used by Inbox." });
+  assert.deepEqual(rebind(overrides, "find", null), { error: "Already used by Home: what needs you." });
 });
 
 test("stored overrides are revalidated and corrupt or conflicting shortcuts leave usable defaults", () => {
@@ -285,4 +286,9 @@ test("a default that comes back with a dropped override keeps the others (#122)"
     inbox: { mod: true, shift: true, key: "y" },
   });
   assert.deepEqual(Object.keys(read), ["inbox"]);
+});
+
+test("the shortcut list calls Ctrl+T New task (#321)", () => {
+  const row = fixedKeysFor("desktop", false).find((k) => k.keys === "Ctrl+T");
+  assert.equal(row?.label, "New task");
 });

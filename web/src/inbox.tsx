@@ -1,11 +1,11 @@
-// Every agent that is blocked on you, with what it asked, answerable in place.
-// Agent panes show each open tool permission request with Allow once /
-// Always allow / Deny; terminal panes get a reply box, plus Approve / Deny (the
-// keys a Claude Code prompt expects) only while an agent CLI there is asking.
-// What an agent said is shown as plain text; a request keeps every character
-// (the permission card shows it as asked).
+// The request cards Home lists under Needs you (#314): every agent that is
+// blocked on you, with what it asked, answerable in place. A parked agent
+// offers Resume and Continue on another provider; terminal panes get a reply
+// box, plus Approve / Deny (the keys a Claude Code prompt expects) only while
+// an agent CLI there is asking. What an agent said is shown as plain text; a
+// request keeps every character (the permission card shows it as asked).
 
-import { Children, type FormEvent, type ReactNode, useEffect, useState } from "react";
+import { type FormEvent, useEffect, useState } from "react";
 import { type Answer, type AnswerQuestion, PermissionAnswer, PermissionCard, QuestionAnswer, pendingEvent, providerName, resetsAt } from "./agent";
 import { terminalApproves } from "./approve";
 import { Icon, ProviderMark } from "./icons";
@@ -32,35 +32,6 @@ export interface InboxActions {
   resume(pane: PaneId): Promise<ReplyResult>;
 }
 
-interface InboxProps {
-  items: InboxItem[];
-  live: boolean;
-  actions: InboxActions;
-  /** The agent presets, for each thread's account colour. */
-  accounts?: Account[];
-  children?: ReactNode;
-}
-
-export function Inbox({ items, live, actions, accounts = [], children }: InboxProps) {
-  if (!items.length && Children.count(children) === 0) {
-    return (
-      <div className="inbox">
-        <p className="empty muted">Nothing needs you right now.</p>
-      </div>
-    );
-  }
-  return (
-    <div className="inbox">
-      <ul>
-        {children}
-        {items.map((item) => (
-          <Ask key={item.pane.id} item={item} live={live} actions={actions} accounts={accounts} />
-        ))}
-      </ul>
-    </div>
-  );
-}
-
 /** The `{ok, error}` body the daemon answers requests with. */
 function failure(result: ReplyResult): string | null {
   if ("Err" in result) return result.Err;
@@ -70,18 +41,19 @@ function failure(result: ReplyResult): string | null {
 
 const SCREEN_LINES = 12;
 
-interface AskProps {
+export interface AskProps {
   item: InboxItem;
   live: boolean;
   actions: InboxActions;
   accounts: Account[];
 }
 
-function Ask(props: AskProps) {
+/** One pane that needs you: an agent's card or a terminal's. */
+export function Ask(props: AskProps) {
   return props.item.pane.agent ? <AgentAsk {...props} /> : <TerminalAsk {...props} />;
 }
 
-/** The head of an inbox card: who asks, where, and that it waits. */
+/** The head of a request card: who asks, where, and that it waits. */
 function AskHead({ pane, label, accounts, parked }: { pane: PaneMeta; label: string; accounts: Account[]; parked?: boolean }) {
   // The repository it works in; outside one, the workspace's name.
   const where = pane.project ? basename(pane.project) : label;
@@ -187,7 +159,7 @@ function AgentAsk({ item, live, actions, accounts }: AskProps) {
           <Button
             variant="quiet"
             disabled={!live}
-            title="Clear this from the inbox"
+            title="Clear this from Home"
             onClick={() => actions.dismiss(pane.id)}
           >
             Dismiss
@@ -290,7 +262,7 @@ function TerminalAsk({ item, live, actions, accounts }: AskProps) {
         <Button
           variant="quiet"
           disabled={!live}
-          title="Clear this from the inbox without answering"
+          title="Clear this from Home without answering"
           onClick={() => actions.dismiss(pane.id)}
         >
           Dismiss

@@ -5,7 +5,7 @@
 import type { ReactNode } from "react";
 import { Icon, Logo, ProviderMark } from "../icons.tsx";
 import {
-  AccountDot, ActivityRow, CardHead, FeedRow, GroupRow, ListCard, ListHead, MeterGroup, MeterRow, NavTabs, ProgressBar, ProviderAvatar,
+  AccountDot, ActivityRow, CardHead, FeedRow, GroupRow, ListCard, ListHead, MeterGroup, MeterRow, NavTabs, NeedCard, ProgressBar, ProviderAvatar,
   MachinePill, ProviderCard, CopyField, SectionLabel, SideAction, StatusTag, TaskRow, ThreadRow,
   Badge, Button, ButtonLink, Card, Checkbox, Chip, Count, Dialog, EmptyState, Field, IconButton, Input, Kbd, ListRow, Menu,
   MenuItem, MenuSeparator, Popover, Pressable, Sheet, RadioCard, RingAvatar, RowStatus, Segmented, Select, SettingRow,
@@ -379,11 +379,10 @@ function Components({ id }: { id: string }) {
         <CopyField label="device code" value="ABCD-1234" large />
       </Section>
       <Section title="Shell: tabs, status words, avatars (#162)">
-        <NavTabs label={`Views ${id}`} value="overview" onChange={noop} tabs={[
-          { value: "overview", label: "Overview", icon: <Icon name="grid" /> },
-          { value: "inbox", label: "Inbox", icon: <Icon name="inbox" />, count: 1, need: true },
-          { value: "automations", label: "Automations", icon: <Icon name="bolt" /> },
-          { value: "memory", label: "Memory", icon: <Icon name="book" /> },
+        <NavTabs label={`Kinds ${id}`} value="all" onChange={noop} tabs={[
+          { value: "all", label: "All", icon: <Icon name="grid" /> },
+          { value: "schedules", label: "Schedules", icon: <Icon name="clock" />, count: 1, need: true },
+          { value: "watchers", label: "Watchers", icon: <Icon name="bolt" /> },
         ]} />
         <Line label="Status words">
           <StatusTag tone="need" icon={<Icon name="needCircle" />}>Needs you</StatusTag>
@@ -415,8 +414,9 @@ function Components({ id }: { id: string }) {
             <MachinePill off disabled dot={<span className="sd idle" />} name="pc" onClick={noop} />
           </Line>
           <SideAction icon={<Logo />} label="Home" count={1} countLabel="1 waiting on you" onClick={noop} />
+          <SideAction icon={<Icon name="bolt" />} label="Automations" note="next 02:00" onClick={noop} />
+          <SideAction current icon={<Icon name="chart" />} label="Usage (open)" note="42%" onClick={noop} />
           <SideAction strong icon={<Icon name="plus" />} label="New task" keys="Alt N" onClick={noop} />
-          <SideAction icon={<Icon name="search" />} label="Search" keys="Ctrl K" onClick={noop} />
           <SideAction strong current icon={<Icon name="plus" />} label="New task (open)" keys="Alt N" onClick={noop} />
           <SectionLabel actions={<IconButton label="Group and sort" size="small"><Icon name="filter" /></IconButton>}>Threads</SectionLabel>
           <GroupRow icon={<Icon name="folder" />} label="harbor" count={3} open onClick={noop} />
@@ -439,7 +439,7 @@ function Components({ id }: { id: string }) {
           <ListRow lead={<ProviderAvatar mark={<ProviderMark provider="codex" />} />} title="Another row" note="a hairline between" />
         </ListCard>
       </Section>
-      <Section title="Shell: overview lists and cards">
+      <Section title="Shell: lists and cards">
         <ListHead tone="need" title="Needs you" count={1} />
         <ListCard>
           <TaskRow tone="need" onOpen={noop} lead={<ProviderAvatar mark={<ProviderMark provider="claude" />} color="#0090ff" />}
@@ -447,6 +447,21 @@ function Components({ id }: { id: string }) {
             preview={<><span>Run</span><code>npm run migrate -- --env staging</code></>}
             actions={<><Button size="small">Deny</Button><Button size="small" variant="primary">Allow</Button></>} />
         </ListCard>
+        <ul className="home-needs-list">
+          <NeedCard onOpen={noop} title="Review the login redirect diff" where="harbor" time="12 m"
+            lead={<RingAvatar state="needs"><ProviderMark provider="claude" /></RingAvatar>}
+            kind="Wants to run Bash" code="npm test -- --watch=false" label="Home" note="Runs the tests once, writes nothing."
+            actions={<><Button size="small">Deny</Button><Button size="small" variant="primary">Allow</Button></>} />
+          <NeedCard onOpen={noop} openLabel="Details" title="CI on main failed" where="harbor"
+            lead={<RingAvatar state="needs"><Icon name="bolt" /></RingAvatar>}
+            kind="Watcher · CI failures" label="Run" note="Start an agent with this prompt."
+            actions={<><Button size="small">Skip</Button><Button size="small" variant="primary" disabled>Start</Button></>} />
+          <NeedCard onOpen={noop} title="Error log summary" kind="Proposes a schedule"
+            lead={<RingAvatar state="needs"><Icon name="clock" /></RingAvatar>}
+            code="Weekly log summary · 0 7 * * 1" label="Why" note="You asked for this summary three Mondays in a row."
+            error="The daemon is offline."
+            actions={<><Button size="small">Decline</Button><Button size="small" variant="primary">Add</Button></>} />
+        </ul>
         <ListHead title="Running" count={2} aside="Elapsed time of the current turn" />
         <ListCard>
           <TaskRow onOpen={noop} lead={<ProviderAvatar mark={<ProviderMark provider="claude" />} color="#8e4ec6" />}

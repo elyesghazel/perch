@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
+import { readFileSync } from "node:fs";
 import { askMention, takeMention, withMention } from "../src/mention-ask.ts";
 import { roomRows, watchRows, when } from "../src/side-rows.ts";
 
@@ -111,4 +112,12 @@ test("a mention ask is taken once, by its pane, and only while fresh", () => {
   assert.equal(takeMention(3, 2000), false);
   askMention(3, 1000);
   assert.equal(takeMention(3, 7000), false);
+});
+
+test("the Rooms section shows only with a room, and Search can make one (#323)", () => {
+  const side = readFileSync(new URL("../src/sidebar.tsx", import.meta.url), "utf8");
+  assert.ok(side.includes("props.rooms && props.rooms.length > 0 && ("));
+  assert.ok(!side.includes("No rooms yet"));
+  const app = readFileSync(new URL("../src/App.tsx", import.meta.url), "utf8");
+  assert.match(app, /id: "new-room"[^\n]*label: "New room"[^\n]*run: \(\) => void newRoom\(\)/);
 });

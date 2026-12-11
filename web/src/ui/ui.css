@@ -1728,8 +1728,8 @@ summary.act-head:focus-visible > .act-chev,
   height: 0.9375rem;
 }
 
-/* New task and Search head the sidebar: ghost rows as tall as a thread row,
-   the shortcut faint until the row is hovered or focused. */
+/* The places and New task head the sidebar: ghost rows as tall as a thread
+   row, the shortcut faint until the row is hovered or focused. */
 .k-sact {
   display: flex;
   align-items: center;
@@ -1767,6 +1767,19 @@ summary.act-head:focus-visible > .act-chev,
 }
 .k-sact > .count {
   flex: none;
+}
+.k-sact-note {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: var(--s-1);
+  color: var(--text-3);
+  font-size: var(--t-s);
+  font-variant-numeric: tabular-nums;
+}
+.k-sact-note > svg {
+  width: var(--i);
+  height: var(--i);
 }
 .k-sact.is-strong {
   color: var(--text);
@@ -2111,8 +2124,10 @@ button.k-machine:not(.is-on):hover:enabled {
   padding: 0 var(--s-1);
 }
 .k-lhead h3 {
+  flex: none;
   margin: 0;
   color: var(--text);
+  white-space: nowrap;
   font-size: var(--t-l);
   font-weight: var(--w-h);
   letter-spacing: var(--track-h);
@@ -2243,6 +2258,73 @@ button.k-machine:not(.is-on):hover:enabled {
   align-items: center;
   flex: none;
   gap: var(--s-1);
+}
+/* One request on Home (#314): who asks on top, what it would do in a code
+   box, a labelled line, the answers at the bottom right. Its kind line wraps
+   so "Proposes to archive a thread" is never cut on a phone. */
+.k-need {
+  display: grid;
+  gap: var(--s-2);
+  min-width: 0;
+  padding: var(--s-2) var(--s-4) var(--s-4);
+  border-radius: var(--r-lg);
+  background: var(--card);
+}
+.k-need > .k-task {
+  margin: 0 calc(-1 * var(--s-3));
+}
+.k-need > .k-task:hover {
+  background: none;
+}
+.k-need > .k-task .k-task-main {
+  padding-left: var(--s-3);
+}
+.k-need .k-task-l2 {
+  flex-wrap: wrap;
+  row-gap: 0;
+  white-space: normal;
+}
+.k-need-code {
+  margin: 0;
+  padding: var(--s-2) var(--s-3);
+  overflow: hidden;
+  border-radius: var(--r);
+  background: var(--inset-on-card);
+  color: var(--text);
+  font: var(--t-s) / 1.5 var(--f-mono);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  max-height: 6rem;
+}
+.k-need-code.is-long {
+  max-height: 16rem;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+.k-need-note {
+  margin: 0;
+  color: var(--text-2);
+  font-size: var(--t-s);
+  overflow-wrap: anywhere;
+}
+.k-need-note b {
+  margin-right: var(--s-2);
+  color: var(--text);
+  font-weight: var(--w-m);
+}
+.k-need-err {
+  margin: 0;
+  color: var(--bad);
+  font-size: var(--t-s);
+}
+.k-need-acts {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--s-1);
+}
+.k-need-gap {
+  flex: 1;
 }
 /* Waiting on you: the "Needs you" heading and label say it, the card is an
    ordinary card. High contrast keeps the edge in the needs-you colour. */

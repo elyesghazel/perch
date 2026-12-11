@@ -1,7 +1,7 @@
 // node --test test/  (Node 22.6+ strips the types)
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { ago, confirmText, providerShare, ringShare, rowName, shareRows, sharedUsage, unmatched, usageRows, withEnvironments } from "../src/usage.ts";
+import { ago, confirmText, ownReadLine, providerShare, ringShare, rowName, shareRows, sharedUsage, unmatched, usageRows, withEnvironments } from "../src/usage.ts";
 import { TRAY_DEFAULTS, loadTray, menuText, saveTray, trayAction, trayModel, type TrayInput } from "../src/tray.ts";
 import type { PaneMeta, ProviderUsage } from "../src/protocol.ts";
 
@@ -100,7 +100,7 @@ test("each setting adds its part to the menu", () => {
     "Use free reset (1 of 2)…",
     "-",
     "New task",
-    "Open inbox (1)",
+    "Open Home (1)",
     "Pause all agents…",
   ]);
   assert.equal(model.count, null, "the count is off");
@@ -160,6 +160,17 @@ test("the age of a reading", () => {
   assert.equal(ago(NOW, NOW - 3599), "59 min ago");
   assert.equal(ago(NOW, NOW - 3600), "1 h ago");
   assert.equal(ago(NOW, NOW - 86_400 * 2), "2 d ago");
+});
+
+test("a limits row says when it was read only when that differs from the card", () => {
+  const [first] = usageRows([usage("claude")], [], NOW);
+  assert.ok(first);
+  const row = { ...first, updatedAt: NOW - 300 };
+  const read = row.updatedAt;
+  assert.equal(ownReadLine(row, read, NOW), false, "same age as the card's line");
+  assert.equal(ownReadLine(row, read + 3600, NOW), true, "older than the newest reading");
+  assert.equal(ownReadLine({ ...row, from: "vps" }, read, NOW), true, "read by another environment");
+  assert.equal(ownReadLine({ ...row, updatedAt: 0 }, read, NOW), false, "never read");
 });
 
 const shared = (here: string, ...others: { name: string; state?: string; rows: unknown[] }[]) =>

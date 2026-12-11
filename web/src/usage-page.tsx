@@ -1,7 +1,8 @@
-// The Usage page (#220): tokens per day from the daemon's history, stacked by
-// account, with what they would cost at API list prices.
+// The Usage page (#220, #319): the limits and the accounts on top, then
+// tokens per day from the daemon's history, stacked by account, with what
+// they would cost at API list prices.
 
-import { type KeyboardEvent, type PointerEvent, type RefObject, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { type KeyboardEvent, type PointerEvent, type ReactNode, type RefObject, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { ProviderMark } from "./icons";
 import { desktopUsageHistory } from "./environments";
 import { type Choice, type Shared, choices, envNotes, sameChoice, sharedHistory, viewOf, withSlice } from "./usage-envs";
@@ -117,6 +118,8 @@ export interface UsagePageProps {
   live: boolean;
   /** The daemon keeps a history (feature `usage_history`). */
   supported: boolean;
+  /** Limits and Accounts, above the history (#319). */
+  top?: ReactNode;
 }
 
 /** In the desktop app: hands the shell this environment's history and keeps
@@ -163,7 +166,7 @@ function useSharedHistory(history: UsageHistory | null): Shared | null {
 const clock = (unixSeconds: number) =>
   unixSeconds > 0 ? new Date(unixSeconds * 1000).toLocaleString([], { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" }) : "an unknown time";
 
-export function UsagePage({ request, live, supported }: UsagePageProps) {
+export function UsagePage({ request, live, supported, top }: UsagePageProps) {
   const desktop = useRef(desktopUsageHistory() !== null);
   const { history: own, error, scanning } = useHistory(request, live, supported, desktop.current);
   const shared = useSharedHistory(own);
@@ -235,6 +238,8 @@ export function UsagePage({ request, live, supported }: UsagePageProps) {
     <div className="uh-page">
       <div className="uh">
         {head}
+        {top && <div className="uh-top">{top}</div>}
+        <h2 className="uh-sub">Tokens per day</h2>
         {envs}
         {quiet || !history ? (
           <p className="uh-quiet" role="status">

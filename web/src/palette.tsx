@@ -2,25 +2,13 @@
 
 import { Fragment, type KeyboardEvent, useEffect, useMemo, useRef, useState } from "react";
 import { agents } from "./usage";
-import { Icon, type IconName, ProviderMark } from "./icons";
-import type { PaneMeta } from "./protocol";
+import { Icon, Logo, ProviderMark } from "./icons";
 import { Avatar } from "./sidebar";
 import { Button, Dialog } from "./ui";
+import { type HistoryRow, type PaletteItem, historyItem, ordered } from "./palette-order";
 
-export interface PaletteItem {
-  id: string;
-  group: string;
-  label: string;
-  hint?: string;
-  /** The keyboard shortcut that runs it here (#111). */
-  keys?: string;
-  icon?: IconName | "claude" | "codex";
-  /** An entry that goes to this pane: shown with its avatar. */
-  pane?: PaneMeta;
-  /** Moves focus somewhere new (opens a pane or a view). */
-  opens?: boolean;
-  run(): void;
-}
+export type { HistoryRow, PaletteItem } from "./palette-order";
+
 
 /** `>` narrows the list to commands, `@` to agents and terminals. */
 function scoped(items: PaletteItem[], query: string): PaletteItem[] {
@@ -73,14 +61,17 @@ export function PauseAll({ busy, live, onPause, onClose }: {
   );
 }
 
-export function Palette({ items, onClose }: { items: PaletteItem[]; onClose(): void }) {
+export function Palette({ items, history, onClose }: { items: PaletteItem[]; history?: HistoryRow; onClose(): void }) {
   const [query, setQuery] = useState("");
   const [index, setIndex] = useState(0);
   const input = useRef<HTMLInputElement>(null);
   const list = useRef<HTMLUListElement>(null);
   const restore = useRef(true);
 
-  const shown = useMemo(() => scoped(items, query), [items, query]);
+  const shown = useMemo(() => {
+    const found = ordered(scoped(items, query));
+    return history ? [...found, historyItem(query, history)] : found;
+  }, [items, history, query]);
   const active = Math.min(index, Math.max(0, shown.length - 1));
 
   useEffect(() => input.current?.focus(), []);
@@ -128,8 +119,8 @@ export function Palette({ items, onClose }: { items: PaletteItem[]; onClose(): v
             setIndex(0);
           }}
           onKeyDown={onKey}
-          placeholder="Type a command or an agent"
-          aria-label="Command or agent"
+          placeholder="Search threads, history and commands"
+          aria-label="Search threads, history and commands"
           role="combobox"
           aria-expanded="true"
           aria-controls="palette-list"
@@ -142,7 +133,9 @@ export function Palette({ items, onClose }: { items: PaletteItem[]; onClose(): v
       <ul id="palette-list" ref={list} role="listbox" aria-label="Results">
         {shown.map((item, i) => (
           <Fragment key={item.id}>
-            {(i === 0 || shown[i - 1].group !== item.group) && (
+            {item.id === "search" && history ? (
+              i > 0 && <li role="presentation" className="pal-sep" />
+            ) : (i === 0 || shown[i - 1].group !== item.group) && (
               <li role="presentation" className="pal-g">
                 {item.group}
               </li>
@@ -161,6 +154,8 @@ export function Palette({ items, onClose }: { items: PaletteItem[]; onClose(): v
                   <Avatar pane={item.pane} />
                 ) : item.icon === "claude" || item.icon === "codex" ? (
                   <ProviderMark provider={item.icon} />
+                ) : item.icon === "logo" ? (
+                  <Logo />
                 ) : (
                   item.icon && <Icon name={item.icon} />
                 )}
@@ -182,7 +177,7 @@ export function Palette({ items, onClose }: { items: PaletteItem[]; onClose(): v
         <kbd>&gt;</kbd>
         <span>commands only</span>
         <kbd>@</kbd>
-        <span>agents only</span>
+        <span>threads only</span>
       </div>
     </Dialog>
   );
