@@ -9,7 +9,7 @@ const SAVES = new Set([
 
 /** Whether a request changes a setting. */
 export function isSave(req: Request): boolean {
-  return req.op === "memory" ? req.action !== "list" : SAVES.has(req.op);
+  return req.op === "memory" ? req.action !== "list" && req.action !== "scan" : SAVES.has(req.op);
 }
 
 export function savesSetting(req: Request, reply: ReplyResult): boolean {

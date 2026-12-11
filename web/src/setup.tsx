@@ -19,6 +19,7 @@ import { SuggestedProviders } from "./provider-install";
 import { Qr, RemoteSetup, useRemote } from "./remote";
 import { leaveRemoteWarning, pairOffer, shareablePairUrl, type RemoteChoice } from "./remote-pair";
 import { Button, Dialog, Pressable, RadioCard, Select } from "./ui";
+import { MemoryImport } from "./memory";
 
 type Ask = (req: Request) => Promise<ReplyResult>;
 type Target = "claude" | "codex" | "tailscale";
@@ -333,6 +334,7 @@ function Memory({ request, live, onBack, onNext }: { request: Ask; live: boolean
           </RadioCard>
         ))}
       </div>
+      {available && <MemoryImport request={request} live={live} mode={mode ?? undefined} quiet />}
       {error && (
         <p className="remote-error" role="alert">
           {error}

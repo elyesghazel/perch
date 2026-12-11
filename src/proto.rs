@@ -869,6 +869,12 @@ pub enum MemoryNotice {
 #[serde(tag = "action", rename_all = "snake_case")]
 pub enum MemoryRequest {
     List,
+    /// Memory found on disk that could be imported (#306).
+    Scan,
+    /// Import the found facts with these source paths.
+    Import {
+        sources: Vec<String>,
+    },
     SetMode {
         mode: MemoryMode,
         expect: MemoryMode,

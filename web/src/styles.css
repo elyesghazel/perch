@@ -8528,3 +8528,21 @@ input[type="radio"] {
 .secret-card.in-thread {
   margin-bottom: var(--s-2);
 }
+
+/* Memory found on disk to import (#306). */
+.memory-import {
+  display: grid;
+  gap: 8px;
+  padding: 10px 0;
+}
+.memory-found {
+  display: flex;
+  gap: 8px;
+  align-items: flex-start;
+  padding: 6px 0;
+  overflow-wrap: anywhere;
+}
+.memory-found > span {
+  display: grid;
+  gap: 2px;
+}
