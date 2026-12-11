@@ -6,6 +6,7 @@ import {
   type KeyEventLike,
   chordFromEvent,
   chordsFor,
+  fixedKeysFor,
   keymapFor,
   matchKey,
   readOverrides,
@@ -285,4 +286,9 @@ test("a default that comes back with a dropped override keeps the others (#122)"
     inbox: { mod: true, shift: true, key: "y" },
   });
   assert.deepEqual(Object.keys(read), ["inbox"]);
+});
+
+test("the shortcut list calls Ctrl+T New task (#321)", () => {
+  const row = fixedKeysFor("desktop", false).find((k) => k.keys === "Ctrl+T");
+  assert.equal(row?.label, "New task");
 });

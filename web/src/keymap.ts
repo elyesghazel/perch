@@ -105,7 +105,7 @@ export function fixedKeysFor(host: Host, mac: boolean): readonly { label: string
     ...FIXED_KEYS,
     { label: "Zoom in / out / reset", keys: mac ? "Cmd+= / Cmd+- / Cmd+0" : "Ctrl+= / Ctrl+- / Ctrl+0" },
     ...(host === "desktop" ? [
-      { label: "Open the New tab", keys: "Ctrl+T" },
+      { label: "New task", keys: "Ctrl+T" },
       { label: "Next / previous workspace", keys: "Ctrl+Tab / Ctrl+Shift+Tab" },
       { label: "Environment 1-9", keys: "Ctrl+Alt+1..9" },
     ] : []),

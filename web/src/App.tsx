@@ -2475,7 +2475,6 @@ function Session({ name, openHome, systemLight, onRetry, onPaired }: SessionProp
             projects={projects}
             env={env}
             onStart={startFromHome}
-            onOpen={(_, pane) => openPane(pane)}
             noFolder={features.includes("chats")}
             commands={homeCommands}
             browse={browseFolders}
@@ -2671,7 +2670,6 @@ function Session({ name, openHome, systemLight, onRetry, onPaired }: SessionProp
               draft={draft}
               onDiscard={() => setDraft(null)}
               onStart={startFromHome}
-              onOpen={(_, pane) => openPane(pane)}
               pickFolder={homeKey}
               onPickDone={() => setHomeKey(null)}
               noFolder={features.includes("chats")}
@@ -2874,7 +2872,6 @@ function Session({ name, openHome, systemLight, onRetry, onPaired }: SessionProp
                 draft={draft}
                 onDiscard={() => setDraft(null)}
                 onStart={startFromHome}
-                onOpen={(_, pane) => openPane(pane)}
                 pickFolder={homeKey}
                 onPickDone={() => setHomeKey(null)}
                 noFolder={features.includes("chats")}

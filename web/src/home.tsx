@@ -1,5 +1,5 @@
-// Home: what shows when nothing is open (screens 01-03). One big prompt box
-// with the folder and model pickers, then the recent threads. Sending starts
+// New task (#321): one heading and one big prompt box with the folder and
+// model pickers, nothing else; the thread list is the recent list. Sending starts
 // an agent pane in that folder and opens it. Continuing a thread (19) opens
 // it with the agent's handoff brief as an editable draft: text only, and
 // sent only when the person presses Send.
@@ -20,20 +20,18 @@ import {
   shownHomeMode,
   startHomeMode,
 } from "./home-send";
-import { Icon, Logo } from "./icons";
+import { Icon } from "./icons";
 import { appended, dictationPrefs } from "./dictation";
 import { DictationPanel, InstallOffer, MicButton, useDictation, useDictationKeys } from "./dictate";
-import { type ProjectView, activity, basename } from "./model";
+import { type ProjectView, basename } from "./model";
 import { BYPASS, ModePicker, modeLabel } from "./modes";
 import { ModelPicker } from "./model-picker";
 import { type Account, type ModelChoice, lastAccount, lastChoice, modelName, rememberAccount, rememberChoice } from "./model-choice";
 import { type ModelRoute, type RoutePick, autoStart, lastAuto, livePick, pickLine, readPick, rememberAuto } from "./auto-model";
 import type { ContinueDraft } from "./continuation";
 import type { PaneId } from "./protocol";
-import { Avatar, shortPath } from "./sidebar";
-import { providerName, visible } from "./agent";
-import { recentThreads } from "./home-recent";
-import { useThreadTitle } from "./thread-titles";
+import { shortPath } from "./sidebar";
+import { visible } from "./agent";
 import { Button, Chip, IconButton, Pressable } from "./ui";
 import { type BrowseFn, listedDirs, wanted } from "./folder-browse";
 import { FolderBrowser, useFit, useListing } from "./folder-browser";
@@ -76,7 +74,6 @@ interface HomeProps {
   projects: ProjectView[];
   env: string;
   onStart(start: HomeStart): Promise<string | null>;
-  onOpen(ws: number, pane: PaneId): void;
   /** Continue a thread from its brief; the parent remounts Home per draft. */
   draft?: ContinueDraft | null;
   onDiscard?(): void;
@@ -148,9 +145,8 @@ function recentFolders(projects: ProjectView[]): Folder[] {
  * yet. Both boxes share it, and it stays when a box goes away on a view change. */
 let unsent = "";
 
-export function Home({ projects, env, onStart, onOpen, draft, onDiscard, pickFolder: keyPick, onPickDone, noFolder = false, commands, defaultModes, accounts, onRefreshModels, attach = false, compact = false, routeModel, browse }: HomeProps) {
+export function Home({ projects, env, onStart, draft, onDiscard, pickFolder: keyPick, onPickDone, noFolder = false, commands, defaultModes, accounts, onRefreshModels, attach = false, compact = false, routeModel, browse }: HomeProps) {
   const folders = useMemo(() => recentFolders(projects), [projects]);
-  const titleOf = useThreadTitle();
   // The brief goes in as the value of a textarea: text, never markup, with
   // invisible characters shown.
   const [text, setText] = useState(() => (draft ? visible(draft.text) : unsent));
@@ -376,8 +372,6 @@ export function Home({ projects, env, onStart, onOpen, draft, onDiscard, pickFol
     }
     if (e.key === "Escape") setOpen(null);
   }
-
-  const recent = recentThreads(projects);
 
   const composer = (
     <div
@@ -687,9 +681,6 @@ export function Home({ projects, env, onStart, onOpen, draft, onDiscard, pickFol
   return (
     <div className="home">
       <div className="home-in">
-        <span className="home-mark">
-          <Logo />
-        </span>
         {draft ? (
           <h1 className="home-h">
             Continue in a new thread
@@ -700,10 +691,7 @@ export function Home({ projects, env, onStart, onOpen, draft, onDiscard, pickFol
             </span>
           </h1>
         ) : (
-          <h1 className="home-h">
-            What should an agent work on?
-            <span>It starts in the folder below. You can close the app, it keeps running on {env}.</span>
-          </h1>
+          <h1 className="home-h">What should an agent work on?</h1>
         )}
         {composer}
         {draft && (
@@ -725,27 +713,7 @@ export function Home({ projects, env, onStart, onOpen, draft, onDiscard, pickFol
           </div>
         )}
         {problem}
-        {!draft && recent.length > 0 && (
-          <section className="home-rec" aria-label="Recent threads">
-            <div className="home-rec-h">
-              Recent<span className="spacer" />
-              <span className="faint">Ctrl K to search all</span>
-            </div>
-            {recent.slice(0, 6).map(({ pane, ws, where }) => {
-              return (
-                <Pressable
-                  key={pane.id}
-                  className={`ag flat ${activity(pane)}`}
-                  onClick={() => onOpen(ws, pane.id)}
-                >
-                  <Avatar pane={pane} label={providerName(pane.agent!.provider)} />
-                  <span className="home-t">{titleOf(pane)}</span>
-                  {where && <span className="home-w mono">{where}</span>}
-                </Pressable>
-              );
-            })}
-          </section>
-        )}
+        {!draft && <p className="home-runs">Runs on {env}, also with the app closed. Your threads are in the thread list.</p>}
       </div>
     </div>
   );
