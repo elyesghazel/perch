@@ -381,7 +381,7 @@ function Session({ name, openHome, systemLight, onRetry, onPaired }: SessionProp
   const [dialog, setDialog] = useState<
     "palette" | "settings" | "setup" | "worktree" | "close-ws" | "pause-all" | "dictation" | "shortcuts" | null
   >(null);
-  const [setupAt, setSetupAt] = useState<SetupStep>("Agent accounts");
+  const [setupAt, setSetupAt] = useState<SetupStep>("Accounts");
   const [presetsRev, setPresetsRev] = useState(0);
   // The saved default permission mode per provider (#137), as the daemon
   // last pushed it in `state`: every chip shows it, every Send sends it.
@@ -1971,9 +1971,10 @@ function Session({ name, openHome, systemLight, onRetry, onPaired }: SessionProp
         opens: true,
         run: () => void newWorkspace(p.name),
       })),
+    // The Home thread is no thread in a list: its one entry opens Home (#322).
     ...projects.flatMap((project) =>
       project.workspaces.flatMap((w) =>
-        w.agents.map(({ pane }) => ({
+        w.agents.filter(({ pane }) => !pane.agent?.home).map(({ pane }) => ({
           id: `pane-${pane.id}`,
           group: "Agents",
           pane,
@@ -1985,11 +1986,12 @@ function Session({ name, openHome, systemLight, onRetry, onPaired }: SessionProp
       ),
     ),
     { id: "overview", icon: "grid" as const, group: "View", label: "Overview", hint: "all agents", keys: kb("overview"), run: () => show("overview") },
+    { id: "home", icon: "logo" as const, group: "View", label: "Home", hint: "what needs you, running, finished", run: () => show("home") },
     {
-      id: "watchers", icon: "clock" as const,
+      id: "automations", icon: "bolt" as const,
       group: "View",
-      label: "Watchers",
-      hint: schedules ? `${(watchers?.length ?? 0) + schedules.length} watching` : "",
+      label: "Automations",
+      hint: schedules ? `${(watchers?.length ?? 0) + schedules.length} schedules and watchers` : "",
       run: () => showWatchers(null),
     },
     ...(schedules
@@ -2014,7 +2016,6 @@ function Session({ name, openHome, systemLight, onRetry, onPaired }: SessionProp
         ]
       : []),
     { id: "inbox", icon: "inbox" as const, group: "View", label: "Inbox", hint: `${inboxCount} waiting`, keys: kb("inbox"), run: () => show("inbox") },
-    { id: "panes", icon: "split" as const, group: "View", label: "Terminals", run: () => show("panes") },
     {
       id: "search", icon: "search" as const,
       group: "View",
@@ -2035,7 +2036,7 @@ function Session({ name, openHome, systemLight, onRetry, onPaired }: SessionProp
       hint: "accounts, remote, notifications",
       opens: true,
       run: () => {
-        setSetupAt("Agent accounts");
+        setSetupAt("Accounts");
         setDialog("setup");
       },
     },
@@ -2151,7 +2152,7 @@ function Session({ name, openHome, systemLight, onRetry, onPaired }: SessionProp
               expectSpawn.current = false;
               return result.Err;
             }
-            setSetupAt(target === "tailscale" ? "Remote access" : "Agent accounts");
+            setSetupAt(target === "tailscale" ? "Remote access" : "Accounts");
             setDialog(null);
             setNotice("Finish signing in in the new terminal, then open Set up perch again from Ctrl+K.");
             return null;
@@ -2185,12 +2186,12 @@ function Session({ name, openHome, systemLight, onRetry, onPaired }: SessionProp
             }
             setSettingsAt("providers");
             setDialog(null);
-            setNotice("Finish signing in in the new terminal, then check again in Settings, Providers.");
+            setNotice("Finish signing in in the new terminal, then check again in Settings, Accounts.");
             return null;
           }}
           onSetup={(step) => {
             setSettingsAt(null);
-            setSetupAt(step ?? "Agent accounts");
+            setSetupAt(step ?? "Accounts");
             setDialog("setup");
           }}
           defaultModes={defaultModes}

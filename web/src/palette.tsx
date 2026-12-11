@@ -2,7 +2,7 @@
 
 import { Fragment, type KeyboardEvent, useEffect, useMemo, useRef, useState } from "react";
 import { agents } from "./usage";
-import { Icon, type IconName, ProviderMark } from "./icons";
+import { Icon, type IconName, Logo, ProviderMark } from "./icons";
 import type { PaneMeta } from "./protocol";
 import { Avatar } from "./sidebar";
 import { Button, Dialog } from "./ui";
@@ -14,7 +14,7 @@ export interface PaletteItem {
   hint?: string;
   /** The keyboard shortcut that runs it here (#111). */
   keys?: string;
-  icon?: IconName | "claude" | "codex";
+  icon?: IconName | "claude" | "codex" | "logo";
   /** An entry that goes to this pane: shown with its avatar. */
   pane?: PaneMeta;
   /** Moves focus somewhere new (opens a pane or a view). */
@@ -161,6 +161,8 @@ export function Palette({ items, onClose }: { items: PaletteItem[]; onClose(): v
                   <Avatar pane={item.pane} />
                 ) : item.icon === "claude" || item.icon === "codex" ? (
                   <ProviderMark provider={item.icon} />
+                ) : item.icon === "logo" ? (
+                  <Logo />
                 ) : (
                   item.icon && <Icon name={item.icon} />
                 )}

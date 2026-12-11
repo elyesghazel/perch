@@ -25,7 +25,7 @@ type Ask = (req: Request) => Promise<ReplyResult>;
 type Target = "claude" | "codex" | "tailscale";
 
 export const SETUP_STEPS = [
-  "Agent accounts",
+  "Accounts",
   "Remote access",
   "Pair a phone",
   "Memory",
@@ -134,7 +134,7 @@ function Accounts({
   const { status, error, checking, check } = setup;
   return (
     <div className="wzd-m">
-      <h2>Agent accounts</h2>
+      <h2>Accounts</h2>
       <p className="muted">
         perch runs the agent CLIs installed on this machine. Logging in opens a terminal pane with the CLI&apos;s own
         sign-in: follow the link and code there, then check again.
@@ -455,7 +455,7 @@ function Defaults({
       )}
       {chosen?.agent && (
         <p className="muted small">
-          Auto or Bypass as the default for new Claude threads is in Settings, Providers. Schedules and watchers never use
+          Auto or Bypass as the default for new Claude threads is in Settings, Accounts. Schedules and watchers never use
           them.
         </p>
       )}
@@ -661,7 +661,7 @@ export function SetupWizard({
   live,
   env,
   presets,
-  start = "Agent accounts",
+  start = "Accounts",
   onSignIn,
   onDefaults,
   onStep,

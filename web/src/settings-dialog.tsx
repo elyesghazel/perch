@@ -64,7 +64,7 @@ interface SettingsProps {
 const sections = [
   { id: "appearance", name: "Appearance", icon: "sliders", desc: "How perch looks on this device: theme, fonts, code style, density and zoom." },
   { id: "general", name: "General", icon: "frame", desc: "Panes, schedules, worktrees and the server on this machine." },
-  { id: "providers", name: "Providers", icon: "users",
+  { id: "providers", name: "Accounts", icon: "users",
     desc: "The agent accounts perch can start. Signing in happens in a terminal with the CLI's own login, so perch never sees the token. A colour tells two accounts of one provider apart in the model picker, the sidebar and Usage." },
   { id: "agents", name: "Agents", icon: "brain", desc: "What agents may do to perch, how threads behave, usage limits and idle detection." },
   { id: "profiles", name: "Profiles", icon: "users", desc: "Named agents with their own instructions, to mention in a thread." },
@@ -384,7 +384,7 @@ export function Settings({
                 </SettingsGroup>
                 <DaemonGroups request={ask} live={live} groups={GENERAL_GROUPS} />
               </section>
-              <section data-sec="providers" data-title="Providers">
+              <section data-sec="providers" data-title="Accounts">
                 {head("providers")}
                 <ProvidersSettings request={ask} live={live} onSignIn={onSignIn} />
                 <DefaultModeSettings

@@ -302,7 +302,7 @@ export function Usage({ rows, accounts, now, live, open, onOpen, onReset }: Usag
             <span className="faint">5-hour windows and weekly caps</span>
           </div>
           {rows.length === 0 && (
-            <p className="u-pop-f">No Claude or Codex account is set up. Add one in Providers.</p>
+            <p className="u-pop-f">No Claude or Codex account is set up. Add one in Settings, Accounts.</p>
           )}
           {rows.map((row) => (
             <Row
