@@ -53,6 +53,8 @@ enum FrameKind {
     /// The schedule list (#26): a newer one replaces a queued one, like state.
     Schedules,
     Watchers,
+    /// Schedule proposals (#183): a newer list replaces a queued one.
+    Proposals,
     Notice,
     Required,
 }
@@ -274,13 +276,14 @@ impl Client {
             ServerMsg::State { .. } => (FrameKind::State, None),
             ServerMsg::Schedules { .. } => (FrameKind::Schedules, None),
             ServerMsg::Watchers { .. } => (FrameKind::Watchers, None),
+            ServerMsg::Proposals { .. } => (FrameKind::Proposals, None),
             ServerMsg::Welcome { .. } => (FrameKind::Required, None),
             ServerMsg::Reply { id, .. } => (FrameKind::Required, Some(*id)),
             _ => (FrameKind::Notice, None),
         };
         if matches!(
             kind,
-            FrameKind::State | FrameKind::Schedules | FrameKind::Watchers
+            FrameKind::State | FrameKind::Schedules | FrameKind::Watchers | FrameKind::Proposals
         ) && let Some(previous) = self.queue.iter().find(|entry| entry.kind == kind)
         {
             // Periodic full states supersede each other. Keep the newest

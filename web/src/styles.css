@@ -8471,3 +8471,24 @@ input[type="radio"] {
   overflow-y: auto;
   overscroll-behavior: contain;
 }
+/* An agent's schedule proposal in the inbox (#183). */
+.proposal-card .actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--s-2);
+  margin-block: var(--s-2);
+}
+.proposal-card .proposal-prompt {
+  max-height: 16rem;
+  margin: var(--s-2) 0;
+  padding: var(--s-2);
+  overflow-y: auto;
+  border-radius: var(--r-sm);
+  background: var(--inset);
+}
+.proposal-card .proposal-reason,
+.proposal-card .proposal-note {
+  margin: var(--s-1) 0 0;
+  font-size: var(--t-s);
+  overflow-wrap: anywhere;
+}

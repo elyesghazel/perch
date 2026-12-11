@@ -17,6 +17,7 @@ Inside perch, Claude Code starts with an extra MCP server, `perch mcp`. It gives
 | `list_agents` | the agents it started, with state: running, working, done, needs input, exited |
 | `read_agent` | an agent's last answer and the text on its screen |
 | `send_to_agent` | type into an agent: a follow-up task, or the answer to its question |
+| `propose_schedule` | propose a timer or schedule for its own thread; it takes effect only after you confirm it in the inbox ([below](#schedules-an-agent-proposes)) |
 | `close_agent` | stop an agent and close its pane |
 
 So you can just ask:
@@ -81,6 +82,17 @@ Scheduled agents follow the same rules as any other: their approvals wait in the
 A schedule repeats on a cron expression or runs **once** at a local date and time (`perch schedule add ... --once 2027-01-15T08:00`, or "Once (date and time)" in the editor). A time already in the past is refused when you save. A one-time schedule stays in the list, marked done, after it fires; it never fires again, also after a restart (it is marked done before anything starts). If perch was down at that time, it follows the cron rule above: within `missed_grace_secs` it runs once on start-up, later it is recorded as skipped ("missed while perch was not running"). Either way it is done. Giving it a new time arms it again.
 
 A schedule can **target an existing thread** (`--thread AGENT_ID`, or "Existing thread" with a picker in the editor) instead of starting a new agent: the prompt goes in as a new turn there, with the thread's context. It runs in the thread's own folder and preset, so the preset and folder fields are not used. A thread that is busy (a turn running, a request waiting, prompts already queued) takes it in its queue, and the run says so. A thread that is gone or archived is not woken: the run is recorded as skipped with that reason and nothing is started. A thread run is recorded as done once the prompt is sent or queued; the turn itself is read in the thread, not tracked by the schedule.
+
+### Schedules an agent proposes
+
+An agent can ask for a timer for its own thread ("check CI again in 20 minutes", "every weekday at 09:00 summarise the open PRs") with the `propose_schedule` tool: a prompt, either `once` (local `YYYY-MM-DDTHH:MM`) or a `cron` expression, and an optional short `reason`. It is a **proposal, not a schedule**: nothing is created, changed or run, it only appears as a card in the inbox with the exact prompt and time as plain text, and **Accept**, **Edit** and **Reject**.
+
+- **Accept** creates one schedule that targets the proposing thread, as described above. **Edit** opens the schedule editor with the prompt and time filled in and the thread locked; saving accepts it with your changes. **Reject**, a time that passes unanswered, 24 hours without an answer, a closed, archived or purged thread and a daemon restart all drop the proposal and leave no schedule. Proposals are kept in memory only.
+- Only a person can answer: accepting and rejecting need a full device and are refused from a view-only device and from any process inside a pane, an agent included. The proposal itself is the one thing a pane may send, and it is tied to the pane's token.
+- The target is always the calling agent's own thread. The tool has no field for another thread, a folder, a preset or a permission mode, and the daemon ignores any it is sent. An accepted schedule never has an Auto or Bypass mode of its own, so the rule above applies: a thread in Auto or Bypass refuses its turns. You can still give a schedule a mode on its card, as for any schedule.
+- Everything is checked as for a schedule you create: a time in the past, cron syntax, the prompt length (an accept re-checks it, so an edit that is wrong is refused and the proposal stays).
+- At most **3 proposals** wait per thread. A fourth is refused with a message to the agent until you answer one.
+- The proposing thread is told the result as a short turn: "Schedule accepted for 2027-01-15 08:00." or "Your schedule proposal was declined." Nothing is sent when a proposal just expires.
 
 ### What an unattended run does at a permission prompt
 

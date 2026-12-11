@@ -623,6 +623,11 @@ pub enum ServerMsg {
     Schedules {
         schedules: Vec<ScheduleMeta>,
     },
+    /// The schedule proposals waiting for a person (#183), only to clients
+    /// that sent `watcher_subscribe` (full devices outside every pane).
+    Proposals {
+        proposals: Vec<ProposalMeta>,
+    },
     /// Events of an agent pane, in id order, only to clients that sent
     /// `agent_subscribe`. `reset`: drop what you have, this starts over.
     AgentEvents {
@@ -1498,6 +1503,38 @@ pub enum Request {
         #[serde(default, skip_serializing_if = "Option::is_none")]
         rev: Option<u64>,
     },
+    /// An agent proposes a schedule for its own thread (#183). It only becomes
+    /// an inbox item: nothing is scheduled until a person accepts it. The
+    /// thread is the authenticated calling pane's, there is no way to name
+    /// another. From a pane only.
+    ScheduleProposal {
+        #[serde(default)]
+        from: Option<u32>,
+        #[serde(default)]
+        token: Option<PaneToken>,
+        prompt: String,
+        /// Run once at this local date and time, `YYYY-MM-DDTHH:MM`.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        once: Option<String>,
+        /// Or repeat on this five-field cron expression (local time).
+        #[serde(default, skip_serializing_if = "String::is_empty")]
+        cron: String,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        reason: Option<String>,
+    },
+    /// Accept a proposal: it becomes a schedule for the proposing thread, in
+    /// the default mode. `schedule` carries a person's edits of the prompt and
+    /// timing; its thread, preset, folder and mode are ignored. Refused from
+    /// inside a pane.
+    ProposalAccept {
+        id: u64,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        schedule: Option<ScheduleSpec>,
+    },
+    /// Decline a proposal. Refused from inside a pane.
+    ProposalReject {
+        id: u64,
+    },
     /// One schedule with its full prompt (watchers get it clipped).
     ScheduleGet {
         id: u64,
@@ -2091,6 +2128,8 @@ impl Request {
                 | Request::ScheduleDelete { .. }
                 | Request::ScheduleRun { .. }
                 | Request::ScheduleEnable { .. }
+                | Request::ProposalAccept { .. }
+                | Request::ProposalReject { .. }
                 | Request::WatcherList
                 | Request::WatcherGet { .. }
                 | Request::WatcherItemGet { .. }
@@ -2238,6 +2277,25 @@ pub struct ScheduleSpec {
     /// schedule changed or was replaced meanwhile) is refused.
     #[serde(default)]
     pub rev: u64,
+}
+
+/// A schedule an agent proposed for its own thread, waiting in the inbox
+/// (#183). Rendered as plain text.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ProposalMeta {
+    pub id: u64,
+    /// The proposing thread (agent id) and its pane.
+    pub agent: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub pane: Option<PaneId>,
+    pub prompt: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub once: Option<String>,
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub cron: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub reason: Option<String>,
+    pub created_ms: u64,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]

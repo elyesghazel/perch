@@ -362,7 +362,24 @@ export type ServerMsg =
   /** `agent_subscribe` was refused for these panes: not subscribed. */
   | { t: "agent_refused"; panes: PaneId[]; message: string }
   | { t: "schedules"; schedules: ScheduleMeta[] }
-  | { t: "watchers"; watchers: WatcherMeta[] };
+  | { t: "watchers"; watchers: WatcherMeta[] }
+  /** Schedules agents proposed for their own thread (#183), waiting for a person. Full devices outside every pane only. */
+  | { t: "proposals"; proposals: ProposalMeta[] };
+
+/** `proto::ProposalMeta`: a schedule an agent proposed for its own thread. */
+export interface ProposalMeta {
+  id: number;
+  /** The proposing thread's agent id. */
+  agent: string;
+  pane?: PaneId;
+  prompt: string;
+  /** Local `YYYY-MM-DDTHH:MM` for a one-time proposal. */
+  once?: string;
+  /** Five-field cron, "" for a one-time proposal. */
+  cron?: string;
+  reason?: string;
+  created_ms: number;
+}
 
 /** `proto::ProviderUsage`: where one account's plan stands, by its provider's own report (#65). */
 export interface ProviderUsage {
@@ -496,6 +513,8 @@ export type Request =
   | { op: "schedule_run"; id: number; rev?: number }
   | { op: "schedule_get"; id: number }
   | { op: "schedule_enable"; id: number; enabled: boolean; rev: number }
+  | { op: "proposal_accept"; id: number; schedule?: ScheduleSpec }
+  | { op: "proposal_reject"; id: number }
   | { op: "pane_folder_trust_info"; pane: PaneId }
   | { op: "agent_reply"; pane: PaneId; agent: string }
   | { op: "watcher_get"; id: number }

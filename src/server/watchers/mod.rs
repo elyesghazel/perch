@@ -507,6 +507,7 @@ impl Server {
             return;
         }
         self.watchers.subscribers.insert(client);
+        self.send_proposals_to(client);
         let watchers = self.watcher_metas();
         self.send_to(client, ServerMsg::Watchers { watchers });
     }

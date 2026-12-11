@@ -32,6 +32,7 @@ that only for short waits, and call it again if it times out.
 read_agent shows its screen, send_to_agent answers it, or ask the user to look at \
 that pane.
 - send_to_agent also gives a finished agent a follow-up task.
+- propose_schedule: a timer or schedule for your own thread; the person confirms it in the inbox first.
 - close_agent when you no longer need a pane. Don't spawn agents for small work \
 you can do yourself.";
 
@@ -133,6 +134,20 @@ fn tools() -> Value {
                     "since_ms": { "type": "integer", "minimum": 0, "description": "First page only, inclusive Unix milliseconds" },
                     "agent": { "type": "string", "description": "Optional thread ID; keep it fixed when resuming" }
                 }
+            }
+        },
+        {
+            "name": "propose_schedule",
+            "description": "Propose a timer or schedule for THIS thread: at the given time (or on a cron expression) the prompt is sent to you as a new turn. Nothing is scheduled until the person confirms it in the perch inbox, and you are told whether they accepted or declined. It always targets your own thread, runs in the default permission mode (it asks like any turn) and cannot name another thread, folder or mode. Give either once (local date and time YYYY-MM-DDTHH:MM) or cron (five fields, local time). At most 3 proposals can wait at once.",
+            "inputSchema": {
+                "type": "object",
+                "properties": {
+                    "prompt": { "type": "string", "description": "What you will be asked to do then. Self-contained: it is a new turn." },
+                    "once": { "type": "string", "description": "Run once at this local time, YYYY-MM-DDTHH:MM, in the future." },
+                    "cron": { "type": "string", "description": "Or repeat: five-field cron expression, local time." },
+                    "reason": { "type": "string", "description": "Optional, one short sentence on why, shown to the person." }
+                },
+                "required": ["prompt"]
             }
         },
         {
@@ -270,6 +285,18 @@ fn call(name: &str, a: &Value) -> Result<Value> {
             })?;
             json!({ "sent": true })
         }
+        "propose_schedule" => ipc::request(&Request::ScheduleProposal {
+            from: Some(from.context("a schedule proposal must come from an agent thread")?),
+            token: Some(token.context("a schedule proposal requires a pane token")?),
+            prompt: a
+                .get("prompt")
+                .and_then(Value::as_str)
+                .context("prompt is required")?
+                .to_string(),
+            once: arg_str(a, "once"),
+            cron: arg_str(a, "cron").unwrap_or_default(),
+            reason: arg_str(a, "reason"),
+        })?,
         "history_export" => {
             let req =
                 serde_json::from_value(a.clone()).context("invalid history export arguments")?;
@@ -433,6 +460,7 @@ mod tests {
                 "read_agent",
                 "send_to_agent",
                 "history_export",
+                "propose_schedule",
                 "close_agent"
             ]
         );
@@ -440,6 +468,26 @@ mod tests {
         assert!(
             handle(&json!({"jsonrpc": "2.0", "method": "notifications/initialized"})).is_none()
         );
+    }
+
+    #[test]
+    fn propose_schedule_has_no_way_to_name_another_thread_or_a_mode() {
+        let tool = tools()
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|t| t["name"] == "propose_schedule")
+            .cloned()
+            .unwrap();
+        let mut props: Vec<&str> = tool["inputSchema"]["properties"]
+            .as_object()
+            .unwrap()
+            .keys()
+            .map(String::as_str)
+            .collect();
+        props.sort_unstable();
+        assert_eq!(props, ["cron", "once", "prompt", "reason"]);
+        assert_eq!(tool["inputSchema"]["required"], json!(["prompt"]));
     }
 
     #[test]
