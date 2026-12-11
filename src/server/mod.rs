@@ -29,6 +29,7 @@ mod install;
 mod listen;
 mod mcp_servers;
 mod memory;
+mod memory_import;
 mod mode_defaults;
 mod model_probe;
 mod peer;

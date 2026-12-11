@@ -209,7 +209,8 @@ export type MemoryNotice =
   | { state: "saved"; id: string };
 
 export type MemoryAction =
-  | { action: "list" }
+  | { action: "list" | "scan" }
+  | { action: "import"; sources: string[] }
   | { action: "set_mode"; mode: MemoryMode; expect: MemoryMode }
   | { action: "save" | "dismiss" | "undo"; pane: PaneId; id: string }
   | { action: "edit"; id: string; rev: number; text: string }
