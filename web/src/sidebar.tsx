@@ -95,6 +95,8 @@ export interface SidebarProps {
   onPane(ws: number, pane: PaneId): void;
   archived: PaneMeta[];
   onRestore(pane: PaneMeta): void;
+  /** What needs you, as Home's Needs you counts it (`needsYou`). */
+  needs: number;
   onView(view: DeskView): void;
   onSearch(): void;
   onNewTask(): void;
@@ -117,9 +119,8 @@ export interface SidebarProps {
 }
 
 export function Sidebar(props: SidebarProps) {
-  // Requests waiting on you across threads: the count beside Home (#258).
-  const waiting = props.projects.reduce((n, p) => n + p.workspaces.reduce((m, w) =>
-    m + w.agents.reduce((k, { pane }) => k + (pane.agent && !pane.agent.home ? pane.agent.pending.length : 0), 0), 0), 0);
+  // Everything Home lists under Needs you: the one count (#318).
+  const waiting = props.needs;
   const { view } = props;
   return (
     <aside className="sidebar">

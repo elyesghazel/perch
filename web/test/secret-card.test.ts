@@ -93,8 +93,9 @@ test("the card shows in the inbox and in its thread, only from the daemon's list
   assert.ok(app.includes('case "secrets":'));
   assert.match(app, /case "proposals":\s*setProposals\(message\.proposals\);\s*break;\s*case "secrets":\s*setSecrets\(message\.secrets\);\s*break;/);
   assert.ok(app.includes("<SecretCard"));
-  assert.ok(app.includes("items.filter((i) => !carded.has(i.pane.id))"), "the card replaces the plain item");
-  assert.ok(/inboxCount = askItems\.length \+ .*asking\.length;/.test(app), "a card counts once, not as card and item");
+  const needs = read("../src/needs-you.ts");
+  assert.ok(needs.includes("if (carded.has(pane.id) || asking.has(pane.id)) continue;"), "the card replaces the plain item");
+  assert.ok(app.includes("const inboxCount = needs.length;"), "a card counts once, not as card and item");
   const agent = read("../src/agent.tsx");
   assert.ok(agent.includes("host.secrets?.of(agent.id).map("));
   assert.ok(agent.includes("inThread"));

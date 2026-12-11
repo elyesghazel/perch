@@ -8,7 +8,7 @@ import { threadMenu, workspaceMenu } from "./context-menus";
 import { DefaultModes, safeModes } from "./modes";
 import { DictationEnv, DictationOffer, DictationShown } from "./dictate";
 import { DictationInstall } from "./dictate-install";
-import { archivedThreads, splitSettled, subagentFamily, threadChoices } from "./threads";
+import { archivedThreads, subagentFamily, threadChoices } from "./threads";
 import { pruneReopened, settledHidden, shownLeaves } from "./helper-panes";
 import { useHelperFold } from "./use-helper-fold";
 import { ThreadTitles, useTitleOf } from "./thread-titles";
@@ -40,6 +40,7 @@ import { threadChoices as scheduleThreads } from "./schedule-form";
 import { Automations } from "./automations";
 import { automationLine } from "./overview-groups";
 import { useActivityFeed } from "./activity-feed";
+import { needsYou, windowTitle } from "./needs-you";
 import { type HistoryRow, Palette, type PaletteItem, PauseAll } from "./palette";
 import { Settings } from "./settings-dialog";
 import { canOpenSettings, isRecordingShortcut } from "./shortcuts";
@@ -93,7 +94,7 @@ import { Icon, type IconName, Logo } from "./icons";
 import { SearchView } from "./search";
 import { type DeskView, Sidebar, type SidebarProps, shortPath } from "./sidebar";
 import { SideEdge, useSideSize } from "./side-resize";
-import { type WatchSelection, roomRows, when } from "./side-rows";
+import { type WatchSelection, roomRows } from "./side-rows";
 import { askMention } from "./mention-ask";
 import { useMemoryCount } from "./memory";
 import { UsagePage } from "./usage-page";
@@ -105,9 +106,8 @@ import { DiffPanel } from "./diff";
 import { ScratchPanel } from "./scratch";
 import type { PrInfo } from "./ship";
 import { safeUrl } from "./ship-parse";
-import { statusCounters } from "./status-counts";
 import { CHAT_FIELD_SELECTOR, FIELD_SELECTOR, keyboardInset, keyboardUp, PHONE_QUERY, viewportVars } from "./viewport";
-import { Button, Chip, Dialog, Field, IconButton, Input, Kbd, NavTabs, Pressable, RadioCard, StatusTag, Toast } from "./ui";
+import { Button, Chip, Dialog, Field, IconButton, Input, Kbd, NavTabs, Pressable, RadioCard, Toast } from "./ui";
 
 export function App() {
   const [pairLink, setPairLink] = useState(() => {
@@ -1078,7 +1078,12 @@ function Session({ name, openHome, systemLight, onRetry, onPaired }: SessionProp
     const carded = secretPanes(secrets);
     return items.filter((i) => !carded.has(i.pane.id));
   }, [items, secrets]);
-  const inboxCount = askItems.length + approvals.length + waiting.length + asking.length;
+  // Everything Home lists under Needs you; its length is the one count (#318).
+  const needs = useMemo(
+    () => needsYou({ agents: [...panes.values()].filter((p) => p.agent), items, secrets, proposals, approvals }),
+    [panes, items, secrets, proposals, approvals],
+  );
+  const inboxCount = needs.length;
   const inbox = (
     <Inbox items={askItems} live={live} actions={inboxActions} accounts={accounts}>
       {asking.map((secret) => (
@@ -1139,10 +1144,9 @@ function Session({ name, openHome, systemLight, onRetry, onPaired }: SessionProp
   // The Usage page (#220): token history; a daemon without it gets one line.
   const usagePage = <UsagePage request={request} live={live} supported={features.includes("usage_history")} />;
 
-  const rings = [...panes.values()].filter((p) => p.ring).length;
   useEffect(() => {
-    document.title = rings ? `(${rings}) perch` : "perch";
-  }, [rings]);
+    document.title = windowTitle(inboxCount);
+  }, [inboxCount]);
 
   /** Open the home view with pane's ready brief; nothing is sent from here. */
   const continueIn = useCallback(
@@ -2619,6 +2623,7 @@ function Session({ name, openHome, systemLight, onRetry, onPaired }: SessionProp
     onPane: (_, pane) => openPane(pane),
     archived,
     onRestore: restore,
+    needs: inboxCount,
     onView: (view) => (view === "watchers" ? showWatchers(null) : show(view)),
     onSearch: () => setDialog("palette"),
     onNewTask: () => show("newtask"),
@@ -2712,18 +2717,6 @@ function Session({ name, openHome, systemLight, onRetry, onPaired }: SessionProp
     );
   }
 
-  // A settled thread no longer counts as done, as in the overview. One that
-  // asks for you again still counts: "Needs you" lists it.
-  const allPanes = projects.flatMap((p) =>
-    p.workspaces.flatMap((w) => {
-      const { shown, settled } = splitSettled(w.agents);
-      return [...shown.map((a) => activity(a.pane)), ...settled.map((a) => activity(a.pane)).filter((s) => s !== "done")];
-    }),
-  );
-  const counters = statusCounters(allPanes, approvals.length);
-  const nextRun = (schedules ?? [])
-    .flatMap((schedule) => (schedule.enabled && schedule.next_run !== undefined ? [schedule.next_run] : []))
-    .sort((a, b) => a - b)[0];
   const project = projects.find((p) => p.workspaces.some((w) => w.ws.id === wsId));
 
   return (
@@ -2905,21 +2898,7 @@ function Session({ name, openHome, systemLight, onRetry, onPaired }: SessionProp
           )}
           {status.kind !== "live" && <StatusLine status={status} />}
           <span className="spacer" />
-          {(["needs", "working", "done"] as const).map((kind) => {
-            const c = counters.find((counter) => counter.kind === kind)!;
-            return (
-              <span key={kind} className={`st-count st-${kind}${c.zero ? " zero" : ""}`} title={c.title}>
-                <StatusTag tone={kind === "needs" && !c.zero ? "need" : "work"} icon={<Icon name={COUNTER_ICON[kind]} />}>
-                  {c.count} {c.label}
-                </StatusTag>
-              </span>
-            );
-          })}
-          {nextRun !== undefined && (
-            <span className="st-count" title="The next scheduled automation">
-              <StatusTag tone="work" icon={<Icon name="bolt" />}>Next automation {when(nextRun, now * 1000)}</StatusTag>
-            </span>
-          )}
+          {status.kind === "live" && <StatusLine status={status} />}
         </footer>
         {dialogs}
         {contextOverlay}
@@ -2931,8 +2910,6 @@ function Session({ name, openHome, systemLight, onRetry, onPaired }: SessionProp
     </ThreadTitles.Provider>
   );
 }
-
-const COUNTER_ICON = { needs: "needCircle", working: "arc", done: "doneCircle" } as const;
 
 type DeskTab = "overview" | "inbox" | "automations" | "memory" | "usage";
 

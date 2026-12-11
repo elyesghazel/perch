@@ -78,7 +78,7 @@ export function Phone(props: PhoneProps) {
   // The redesign's tabs (#162), and Usage (#220). New task and History open from the
   // Threads header, a thread from its row.
   const tabs: { id: PhoneView; label: string; icon: IconName; count?: number }[] = [
-    { id: "home", label: "Home", icon: "grid" },
+    { id: "home", label: "Home", icon: "grid", count: props.inboxCount },
     { id: "agents", label: "Threads", icon: "chat" },
     { id: "inbox", label: "Inbox", icon: "inbox", count: props.inboxCount },
     { id: "watchers", label: "Automations", icon: "bolt" },
