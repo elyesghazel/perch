@@ -79,8 +79,8 @@ impl Server {
         Ok(())
     }
 
-    /// The helpers a thread started (#305), theirs too, deepest first.
-    /// Profile panes a mention brought in stay: they keep their own thread.
+    /// The helpers a thread started (#305), theirs too, deepest first. A
+    /// profile pane a mention brought in counts: its next mention resumes it.
     fn helpers_below(&self, pane: PaneId) -> Vec<PaneId> {
         let mut out = Vec::new();
         let mut todo = vec![pane];
@@ -89,7 +89,6 @@ impl Server {
                 .panes
                 .iter()
                 .filter(|(_, p)| p.parent == Some(lead))
-                .filter(|(_, p)| p.agent.as_deref().is_none_or(|a| a.profile.is_none()))
                 .map(|(&id, _)| id)
                 .collect();
             kids.sort_unstable();
