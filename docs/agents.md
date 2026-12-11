@@ -19,6 +19,7 @@ Inside perch, Claude Code starts with an extra MCP server, `perch mcp`. It gives
 | `send_to_agent` | type into an agent: a follow-up task, or the answer to its question |
 | `propose_schedule` | propose a timer or schedule for its own thread; it takes effect only after you confirm it in the inbox ([below](#schedules-an-agent-proposes)) |
 | `close_agent` | stop an agent and close its pane |
+| `request_secret` | ask you for a password, token or code in a private card and get it back as a file path, never as text ([below](#secrets-an-agent-asks-for)) |
 
 So you can just ask:
 
@@ -62,6 +63,19 @@ perch close 4
 ```
 
 Other MCP clients can use the tools too: point them at `perch mcp` as a stdio server.
+
+### Secrets an agent asks for
+
+When a task needs a value the agent must not see or keep in its chat (an API key, a password, a one-time code), it calls `request_secret` with one to four fields (a `name` of `a-z`, `0-9` and `_`, and a label) and a reason. The thread rings like a question, "Asks for a secret: Staging API key", and a card shows in the thread and in the inbox: the reason and labels as plain text, one masked input per field, Submit and Decline.
+
+- **Who can answer.** Only a full device, outside every pane: the same rule as accepting a proposed schedule. A view-only device, a web client opened inside a perch pane and a command run from a pane are refused. The card empties its inputs before the answer is sent, so a failed send means typing it again.
+- **Where the value goes.** Straight to a file, never to the agent's chat: `<state dir>/secrets/<env>/<request id>/<name>`, one file per field. The folders are mode 0700 and the files 0600, created with `O_EXCL` and without following a symlink, so a planted file or link makes the answer fail instead of writing elsewhere. The value is zeroed in the daemon's memory once written.
+- **What the agent gets.** Only the paths, as `{"files": {"api_key": "/…/secrets/…/api_key"}}`, and the instruction to use them in a command as `"$(cat <path>)"`, for example `curl -H "Authorization: Bearer $(cat /…/api_key)" …`. It is told not to print, echo or read the file into the conversation. Claude Code and Codex run that command with their shell tool, which asks for permission as usual. An ACP agent needs a shell tool of its own, since perch offers ACP agents no terminal; the file reads perch serves them stay inside the pane's folder, so reading the secret file that way is refused, on purpose.
+- **How long it stays.** The files are deleted 10 minutes after the answer (the agent is told when), when the thread is archived, purged or closed, and every time the daemon starts. They are deleted, not overwritten first.
+- **Decline and timeout.** Decline tells the agent the person declined and not to ask again unasked; nothing is written. A request waits 10 minutes by default (`timeout_secs`, 10 seconds to 30 minutes); after that the agent is told it timed out. Each thread has at most one request waiting, and the call blocks until it is settled.
+- **What never holds the value.** The thread's history and search, exports and transcripts, the events agents see, notifications (they name the labels only), the daemon's log and its error messages. Each of these has a test that types a marker value into the card and looks for it.
+
+The guardrails above still apply: anything running as you can read the file while it exists, and an agent that ignores the instruction can print the value with a command. The card keeps the value out of the chat; it does not make a careless agent safe.
 
 ## Schedules
 

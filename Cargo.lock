@@ -1054,6 +1054,7 @@ dependencies = [
  "unicode-width",
  "vt100",
  "webpki-roots",
+ "zeroize",
 ]
 
 [[package]]

@@ -157,6 +157,10 @@ pub(super) struct Server {
     pub(super) scratch_swept: Option<Instant>,
     /// The scratch folders reached `[scratch] max_mb` and the threads know.
     pub(super) scratch_full: bool,
+    /// Secret requests of agents and the files of their answers (#184).
+    pub(super) secrets: super::secrets::Secrets,
+    /// `<state>/secrets/<env>`: the private folder those files are in.
+    pub(super) secrets_root: PathBuf,
 }
 
 /// What this daemon can do, for clients to offer.
@@ -185,6 +189,7 @@ fn features() -> Vec<String> {
         "move_pane",
         "appearance",
         "scratch",
+        "secrets",
     ]
     .map(String::from)
     .into();
@@ -211,13 +216,14 @@ impl Server {
         let whisper = super::dictation::setup::Setup::new(&cfg.dictation, &config_file);
         let socket_dir = socket.parent().map(Path::to_path_buf).unwrap_or_default();
         // Tests never touch the user's state folder.
-        let scratch_root = super::scratch::root_for(
-            &match cfg!(test) {
-                true => socket_dir.clone(),
-                false => crate::ipc::state_dir().unwrap_or_else(|_| socket_dir.clone()),
-            },
-            &env,
-        );
+        let state_dir = match cfg!(test) {
+            true => socket_dir.clone(),
+            false => crate::ipc::state_dir().unwrap_or_else(|_| socket_dir.clone()),
+        };
+        let scratch_root = super::scratch::root_for(&state_dir, &env);
+        // What an earlier run of this daemon left behind goes first (#184).
+        let secrets_root = super::secrets::root_for(&state_dir, &env);
+        super::secrets::wipe(&secrets_root);
         Self {
             whisper,
             cfg,
@@ -280,6 +286,8 @@ impl Server {
             )),
             usage_history: Default::default(),
             scratch_root,
+            secrets: Default::default(),
+            secrets_root,
             scratch_swept: None,
             scratch_full: false,
         }
@@ -1999,6 +2007,7 @@ impl Server {
             self.last_info = Instant::now();
             self.threads_due();
             self.proposals_prune(false);
+            self.secrets_prune();
             self.scratch_due();
             self.helpers_tick();
             for p in self.panes.values_mut() {

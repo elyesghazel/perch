@@ -42,7 +42,8 @@ import { BYPASS, ModePicker, modeLabel, modeNote, nextSafeMode } from "./modes";
 import { ModelPicker } from "./model-picker";
 import { PrBar } from "./pr-bar";
 import { type Account, type ModelChoice, accountName, brandName, choiceLabel, rememberChoice } from "./model-choice";
-import type { AgentDecision, AgentEvent, AgentLimit, MemoryAction, PaneId, PaneMeta, PendingPermission, PrAction, QueueAction, ReplyResult, ThreadAction } from "./protocol";
+import type { AgentDecision, AgentEvent, AgentLimit, MemoryAction, PaneId, PaneMeta, PendingPermission, PrAction, QueueAction, ReplyResult, Request, SecretRequestMeta, ThreadAction } from "./protocol";
+import { SecretCard } from "./secrets";
 import { QueueCards } from "./queue-cards";
 import { composerQueues } from "./queue";
 import { PlanCard } from "./plan-card";
@@ -272,6 +273,12 @@ export interface AgentHost {
    * pane's folder is a chat and the daemon can move it. */
   chatMove?: (meta: PaneMeta) => void;
   chatsDir?: string | null;
+  /** Secret requests of a thread (#184) and the way to answer them;
+   * undefined with a daemon that can't, or on a device that may not answer. */
+  secrets?: {
+    of(agent: string): SecretRequestMeta[];
+    send(req: Request): Promise<ReplyResult>;
+  };
   /** Mentioning profiles (#36); undefined with a daemon that can't. */
   room?: RoomHost;
   /** The ports processes in a pane listen on (#47), or null when the
@@ -1190,6 +1197,9 @@ export function ChatView({
       {host.prWatch && (
         <PrBar agent={agent} live={host.live} act={(pr, action, confirm, mode, events) => host.prWatch!(pane, pr, action, confirm, mode, events)} />
       )}
+      {host.secrets?.of(agent.id).map((secret) => (
+        <SecretCard key={secret.id} request={secret} thread={meta.title || "This thread"} live={host.live} send={host.secrets!.send} inThread />
+      ))}
       <QueueCards agent={agent} live={host.live} act={(action) => host.queue(pane, action)} />
       {/* The text has a full-width line of its own, the controls a row under
           it (02, 04): a narrow split pane never squeezes the text field. */}

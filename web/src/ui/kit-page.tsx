@@ -10,7 +10,7 @@ import {
   Badge, Button, ButtonLink, Card, Checkbox, Chip, Count, Dialog, EmptyState, Field, IconButton, Input, Kbd, ListRow, Menu,
   MenuItem, MenuSeparator, Popover, Pressable, Sheet, RadioCard, RingAvatar, RowStatus, Segmented, Select, SettingRow,
   SettingsGroup, Skeleton, SwitchRow, Tabs, Tag, Textarea, Toast, Toggle, Tooltip, MenuButton, MenuCheck, MenuLabel, PaneStrip,
-  Disclosure, FieldRow, FormDialog, FormSection, NumberInput, Suggestions, ToggleField, ImageThumbnail, WorkedRow,
+  Disclosure, FieldRow, FormDialog, FormSection, NumberInput, Suggestions, ToggleField, ImageThumbnail, WorkedRow, SecretInput,
 } from "./index.ts";
 import tokens from "./tokens.css?raw";
 
@@ -126,6 +126,15 @@ function Components({ id }: { id: string }) {
           <Field label="Thread title" hint="Shown in the sidebar and the pane head">
             <Input defaultValue="Fix the login redirect" />
           </Field>
+        </Line>
+        <Line label="secret">
+          <Field label="Staging API key">
+            <SecretInput placeholder="Paste the key" />
+          </Field>
+          <Field label="2FA code">
+            <SecretInput code inputMode="numeric" />
+          </Field>
+          <SecretInput aria-label="Disabled secret" disabled title="Needs full access" />
         </Line>
         <Line label="textarea">
           <Textarea aria-label="Notes" placeholder="Notes" />

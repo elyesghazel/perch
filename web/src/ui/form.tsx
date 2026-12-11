@@ -39,6 +39,28 @@ export function Input({ className, ...rest }: ComponentPropsWithRef<"input">) {
   return <input {...rest} className={cx("k-input", className)} />;
 }
 
+/** A masked field for a password, token or one-time code (#184): no spellcheck,
+ *  no autocorrect or capitals, and nothing for the browser to fill in or keep.
+ *  `code` asks for a one-time code, which a phone may offer from a message. */
+export function SecretInput({ className, code, ...rest }:
+  Omit<ComponentPropsWithRef<"input">, "type" | "autoComplete" | "spellCheck" | "autoCapitalize" | "autoCorrect"> & {
+    code?: boolean;
+  }) {
+  return (
+    <input
+      {...rest}
+      type="password"
+      autoComplete={code ? "one-time-code" : "off"}
+      spellCheck={false}
+      autoCapitalize="off"
+      autoCorrect="off"
+      data-1p-ignore=""
+      data-lpignore="true"
+      className={cx("k-input", className)}
+    />
+  );
+}
+
 /** Choices under a field that fill it when pressed: chips in a wrapping row. */
 export function Suggestions({ label, children }: { label: string; children: ReactNode }) {
   return <div className="k-suggest" role="group" aria-label={label}>{children}</div>;

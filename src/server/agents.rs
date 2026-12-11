@@ -19,6 +19,9 @@ impl Server {
         let (from, token) = match &req {
             Request::Spawn(s) => (s.from, s.token.as_ref()),
             Request::ScheduleProposal { from, token, .. } => (*from, token.as_ref()),
+            Request::SecretAsk { from, token, .. } | Request::SecretStatus { from, token, .. } => {
+                (*from, token.as_ref())
+            }
             Request::DelegateUpdates { from, token, .. }
             | Request::WatchAgents { from, token, .. } => (Some(*from), Some(token)),
             Request::ListAgents { from, token }
@@ -58,6 +61,8 @@ impl Server {
             | Request::ScheduleRun { .. }
             | Request::ScheduleGet { .. }
             | Request::ScheduleEnable { .. }
+            | Request::SecretAnswer { .. }
+            | Request::SecretDecline { .. }
             | Request::NewWorktree { .. }
             | Request::Worktrees
             | Request::WorktreeConflicts
@@ -167,6 +172,25 @@ impl Server {
                     None => err(format!("no schedule {id}")),
                 }
             }
+            Request::SecretAsk {
+                from,
+                fields,
+                reason,
+                timeout_secs,
+                ..
+            } => self
+                .secret_request(from, fields, reason, timeout_secs)
+                .unwrap_or_else(err),
+            Request::SecretStatus { from, id, .. } => {
+                self.secret_status(from, id).unwrap_or_else(err)
+            }
+            Request::SecretAnswer { id, values } => {
+                self.secret_answer(id, values).unwrap_or_else(err)
+            }
+            Request::SecretDecline { id } => match self.secret_decline(id) {
+                Ok(()) => json!({ "ok": true }),
+                Err(e) => err(e),
+            },
             Request::ScheduleSave { schedule } => match self.schedule_save(schedule) {
                 Ok(schedule) => json!({ "ok": true, "schedule": schedule }),
                 Err(e) => err(e),

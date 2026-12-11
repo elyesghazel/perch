@@ -364,7 +364,9 @@ export type ServerMsg =
   | { t: "schedules"; schedules: ScheduleMeta[] }
   | { t: "watchers"; watchers: WatcherMeta[] }
   /** Schedules agents proposed for their own thread (#183), waiting for a person. Full devices outside every pane only. */
-  | { t: "proposals"; proposals: ProposalMeta[] };
+  | { t: "proposals"; proposals: ProposalMeta[] }
+  /** Secret requests of agents waiting for a person (#184): labels and reasons, never a value. Full devices outside every pane only. */
+  | { t: "secrets"; secrets: SecretRequestMeta[] };
 
 /** `proto::ProposalMeta`: a schedule an agent proposed for its own thread. */
 export interface ProposalMeta {
@@ -379,6 +381,25 @@ export interface ProposalMeta {
   cron?: string;
   reason?: string;
   created_ms: number;
+}
+
+/** `proto::SecretField`: one value an agent asks for. */
+export interface SecretField {
+  /** `[a-z0-9_]`, the file name the value is written to. */
+  name: string;
+  label: string;
+}
+
+/** `proto::SecretRequestMeta`: an agent asks the person for secret values (#184). */
+export interface SecretRequestMeta {
+  id: number;
+  /** The asking thread's agent id. */
+  agent: string;
+  pane?: PaneId;
+  fields: SecretField[];
+  reason: string;
+  created_ms: number;
+  expires_ms: number;
 }
 
 /** `proto::ProviderUsage`: where one account's plan stands, by its provider's own report (#65). */
@@ -515,6 +536,9 @@ export type Request =
   | { op: "schedule_enable"; id: number; enabled: boolean; rev: number }
   | { op: "proposal_accept"; id: number; schedule?: ScheduleSpec }
   | { op: "proposal_reject"; id: number }
+  /** Answer a secret request: one value per field name. Full devices outside every pane only. */
+  | { op: "secret_answer"; id: number; values: Record<string, string> }
+  | { op: "secret_decline"; id: number }
   | { op: "pane_folder_trust_info"; pane: PaneId }
   | { op: "agent_reply"; pane: PaneId; agent: string }
   | { op: "watcher_get"; id: number }

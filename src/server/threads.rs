@@ -148,6 +148,8 @@ impl Server {
             // Its scratch files go with it (#113); restoring starts a new folder.
             self.scratch_forget(&id);
             self.proposals_forget(std::slice::from_ref(&id));
+            // Its secret requests and answer files too (#184).
+            self.secrets_forget(std::slice::from_ref(&id));
         }
         if matches!(action, ThreadAction::Settle | ThreadAction::Archive) {
             let session = self
