@@ -8568,7 +8568,7 @@ input[type="radio"] {
 .home-overnight, .home-ask { background: var(--card); padding: 0.5rem 0.8rem 0.8rem; border-radius: var(--r-lg); }
 .home-ask .k-task { margin: 0 -0.4rem; }
 .home-cmd { margin: 0.2rem 0 0.4rem; padding: 0.45rem 0.65rem; border-radius: var(--r); background: var(--inset-on-card); color: var(--text);
-  font-size: var(--code-fs); white-space: pre; overflow: hidden; text-overflow: ellipsis; }
+  font-size: var(--fs-s); white-space: pre; overflow: hidden; text-overflow: ellipsis; }
 .home-ask-b { display: flex; align-items: center; gap: 0.4rem; margin-top: 0.4rem; }
 .home-ask-b .spacer { flex: 1; }
 .home-overnight .k-task-main { min-height: 0; padding-block: 0.4rem; }
