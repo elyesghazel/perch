@@ -14,7 +14,7 @@ test("terminal with no pane keeps the bottom bar (#128)", () => {
 });
 
 test("other views always have the bar and no back arrow", () => {
-  for (const v of ["home", "inbox", "overview", "watchers", "usage", "agents", "search"] as const) {
+  for (const v of ["home", "overview", "watchers", "usage", "agents", "search"] as const) {
     assert.equal(showTabBar(v, false), true);
     assert.equal(showTabBar(v, true), true);
     assert.equal(showBackArrow(v, true), false);

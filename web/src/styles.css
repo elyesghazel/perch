@@ -1177,23 +1177,10 @@ code {
   margin-left: auto;
 }
 
-/* ------------------------------------------------------------------ inbox */
+/* ------------------------------------------------------------ request cards */
 
-/* One card per thread that waits for you, on the card surface (#162). */
-.inbox {
-  flex: 1;
-  min-height: 0;
-  overflow-y: auto;
-  padding: var(--s-6);
-}
-.inbox ul {
-  list-style: none;
-  margin: 0 auto;
-  padding: 0;
-  display: grid;
-  gap: var(--s-3);
-  max-width: 48rem;
-}
+/* One card per request that waits for you, on the card surface (#162), in
+   Home's Needs you (#314). */
 .ask {
   --bgc: var(--card);
   min-width: 0;
@@ -3330,9 +3317,6 @@ code {
 
 .phone .banner {
   padding-inline: 1rem;
-}
-.phone .inbox {
-  padding: var(--s-2) var(--s-3) max(var(--s-3), env(safe-area-inset-bottom));
 }
 .phone .ask {
   padding: var(--s-3) var(--s-3) var(--s-4);
@@ -5842,31 +5826,19 @@ button.auto-run:hover {
   margin: 0;
   font-size: var(--fs);
 }
-.watchers .actions,
-.watcher-approval .actions {
+.watchers .actions {
   display: flex;
   flex-wrap: wrap;
   gap: 0.5rem;
   margin-block: 0.5rem;
 }
-.watchers summary,
-.watcher-approval summary {
+.watchers summary {
   cursor: pointer;
-}
-.watcher-approval .where {
-  white-space: normal;
 }
 .watcher-text {
   min-width: 0;
   overflow-wrap: anywhere;
   white-space: pre-wrap;
-}
-.watcher-approval pre {
-  max-height: 16rem;
-  overflow-y: auto;
-  padding: 0.5rem;
-  border-radius: var(--r-sm);
-  background: var(--inset);
 }
 /* ------------------------------------------------------------- rooms (#36) */
 
@@ -8440,40 +8412,6 @@ input[type="radio"] {
   overflow-y: auto;
   overscroll-behavior: contain;
 }
-/* An agent's proposal in the inbox: a schedule (#183) or a thread (#186). */
-/* Its head wraps instead of cutting what the proposal is: on a phone the
-   thread's name takes one line and "Proposes to archive a thread" the next. */
-.proposal-card .ask-head {
-  flex-wrap: wrap;
-  row-gap: 0;
-}
-.proposal-card .ask-head .where {
-  flex: 0 1 auto;
-  max-width: none;
-  white-space: normal;
-  overflow-wrap: anywhere;
-}
-.proposal-card .actions {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--s-2);
-  margin-block: var(--s-2);
-}
-.proposal-card .proposal-prompt {
-  max-height: 16rem;
-  margin: var(--s-2) 0;
-  padding: var(--s-2);
-  overflow-y: auto;
-  border-radius: var(--r-sm);
-  background: var(--inset);
-}
-.proposal-card .proposal-reason,
-.proposal-card .proposal-folder,
-.proposal-card .proposal-note {
-  margin: var(--s-1) 0 0;
-  font-size: var(--t-s);
-  overflow-wrap: anywhere;
-}
 /* An agent's secret request (#184): in the inbox, and above the composer of
    its thread. One masked field per line, full width, also on a phone. */
 .secret-form {
@@ -8532,28 +8470,22 @@ input[type="radio"] {
 .home-sections { display: grid; gap: 1.5rem; }
 .home-sections .k-lhead { margin-top: 0; }
 .home-briefing { display: grid; grid-template-columns: minmax(0, 3fr) minmax(0, 2fr); gap: 1rem; align-items: start; }
-.home-briefing section, .home-ask { min-width: 0; }
+.home-now, .home-overnight { min-width: 0; }
 .home-needs { display: grid; gap: 0.5rem; }
-.home-overnight, .home-ask { background: var(--card); padding: 0.5rem 0.8rem 0.8rem; border-radius: var(--r-lg); }
-.home-ask .k-task { margin: 0 -0.4rem; }
-.home-cmd { margin: 0.2rem 0 0.4rem; padding: 0.45rem 0.65rem; border-radius: var(--r); background: var(--inset-on-card); color: var(--text);
-  font-size: var(--fs-s); white-space: pre; overflow: hidden; text-overflow: ellipsis; }
-.home-ask-b { display: flex; align-items: center; gap: 0.4rem; margin-top: 0.4rem; }
-.home-ask-b .spacer { flex: 1; }
+/* Every request kind side by side on a wide screen, one column on a phone. */
+.home-needs-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 0.75rem;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 16rem), 1fr)); align-items: start; }
+.phone .home-needs-list { grid-template-columns: minmax(0, 1fr); }
+.home-overnight { background: var(--card); padding: 0.5rem 0.8rem 0.8rem; border-radius: var(--r-lg); }
 .home-overnight .k-task-main { min-height: 0; padding-block: 0.4rem; }
 .home-overnight .k-task-main > .icon { align-self: center; }
 .home-overnight .k-lhead { margin: 0.3rem 0 0.2rem; }
 .home-lines .ok { color: var(--ok); }
 .home-lines .bad { color: var(--bad); }
-.home-note, .home-empty { font-size: var(--fs); color: var(--text-2); }
-.home-note b { margin-right: 0.4rem; color: var(--text); font-size: inherit; font-weight: var(--w-m); }
-.home-empty { margin: 0.65rem 0.75rem; }
+.home-empty { margin: 0.65rem 0.75rem; font-size: var(--fs); color: var(--text-2); }
 .home-err { color: var(--bad); }
 .home-old { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem; color: var(--text-2); }
 @media (max-width: 920px) { .home-briefing { grid-template-columns: minmax(0, 1fr); } }
-/* The phone puts what waits on you first. */
+/* The phone keeps the desktop's order: Needs you, then the rest. */
 .phone .assistant-home { padding: 1.2rem 0.85rem 2rem; }
-.phone .home-briefing { display: contents; }
-.phone .home-needs { order: 1; }
-.phone .home-now { order: 2; }
-.phone .home-overnight { order: 3; }
+.phone .home-briefing { grid-template-columns: minmax(0, 1fr); }

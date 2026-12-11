@@ -48,13 +48,13 @@ export function openMessage(data: unknown): OpenRequest | null {
 }
 
 export type OpenPlace =
-  | { to: "inbox"; pane: PaneId }
+  | { to: "needs"; pane: PaneId }
   | { to: "thread"; pane: PaneId }
   | { to: "gone"; note: string }
   | { to: "elsewhere"; note: string };
 
-/** Where a tapped notification lands: the inbox card while the thread waits
- * for an answer, else the thread, else the inbox with a note. */
+/** Where a tapped notification lands: its card on Home while the thread
+ * waits for an answer, else the thread, else Home with a note. */
 export function openPlace(
   request: OpenRequest,
   here: { env: string; open(pane: PaneId): boolean; waiting(pane: PaneId): boolean },
@@ -65,7 +65,7 @@ export function openPlace(
       note: `That notification is from ${request.env}, and this window shows ${here.env}.`,
     };
   }
-  if (here.waiting(request.pane)) return { to: "inbox", pane: request.pane };
+  if (here.waiting(request.pane)) return { to: "needs", pane: request.pane };
   if (here.open(request.pane)) return { to: "thread", pane: request.pane };
   return { to: "gone", note: "The thread from that notification is gone." };
 }

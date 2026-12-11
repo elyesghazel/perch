@@ -100,7 +100,7 @@ test("each setting adds its part to the menu", () => {
     "Use free reset (1 of 2)…",
     "-",
     "New task",
-    "Open inbox (1)",
+    "Open Home (1)",
     "Pause all agents…",
   ]);
   assert.equal(model.count, null, "the count is off");

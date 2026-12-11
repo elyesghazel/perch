@@ -5,7 +5,7 @@ import test from "node:test";
 import type { ProposalMeta } from "../src/protocol.ts";
 import { buildSpec, initialForm } from "../src/schedule-form.ts";
 import {
-  editedSpec, isScheduleProposal, proposalHeading, proposalName, proposalNote, proposalOutcome, proposalQuestion, proposalSpec, proposalTiming,
+  editedSpec, isScheduleProposal, proposalCode, proposalHeading, proposalName, proposalNote, proposalOutcome, proposalQuestion, proposalSpec, proposalTiming,
   waitingProposals,
 } from "../src/proposal-view.ts";
 
@@ -56,12 +56,13 @@ test("a daemon answer is an error text or null", () => {
   assert.equal(proposalOutcome({ Err: "view-only device" }), "view-only device");
 });
 
-test("the card is plain text with Accept, Edit and Reject, and does not render markup", () => {
+test("the card is plain text with Add or Accept, Edit and Decline, and does not render markup", () => {
   const src = readFileSync(new URL("../src/proposals.tsx", import.meta.url), "utf8");
-  for (const label of ["Accept", "Edit", "Reject"]) assert.match(src, new RegExp(`>\\s*${label}\\s*<`));
+  for (const label of ["Edit", "Decline"]) assert.match(src, new RegExp(`>\\s*${label}\\s*<`));
+  assert.match(src, /\{schedule \? "Add" : "Accept"\}/);
   assert.doesNotMatch(src, /dangerouslySetInnerHTML|Markdown/);
-  // The prompt and reason go through `visible`, as text.
-  assert.match(src, /visible\(proposal\.prompt\)/);
+  // The prompt, timing and reason go through `visible`, as text.
+  assert.match(src, /visible\(proposalCode\(proposal\)\)/);
   assert.match(src, /visible\(proposal\.reason\)/);
   // Accept sends no schedule of its own; only Edit carries one.
   assert.match(src, /op: "proposal_accept", id: proposal\.id \}/);
@@ -104,6 +105,13 @@ test("each kind reads as what accepting it does", () => {
   assert.match(proposalNote(once), /Nothing is scheduled until you accept/);
 });
 
+test("the card's code box says what accepting adds", () => {
+  assert.equal(proposalCode(once), "look at CI\nthen report · Once 2027-01-15 08:00");
+  assert.equal(proposalCode({ ...once, prompt: "" }), "Once 2027-01-15 08:00");
+  assert.equal(proposalCode(newThread), "Release notes · write the release notes");
+  assert.equal(proposalCode(settle), "Settle: Old bug hunt");
+});
+
 test("thread proposals are listed with schedules, newest first", () => {
   assert.deepEqual(waitingProposals([once, settle, newThread, daily]).map((p) => p.id), [4, 3, 2, 1]);
 });
@@ -111,8 +119,8 @@ test("thread proposals are listed with schedules, newest first", () => {
 test("the card shows a thread proposal as text, with Edit only for schedules", () => {
   const src = readFileSync(new URL("../src/proposals.tsx", import.meta.url), "utf8");
   assert.match(src, /visible\(proposal\.folder\)/);
-  assert.match(src, /visible\(proposalQuestion\(proposal\)\)/);
-  assert.match(src, /\{schedule && \(\s*<Button disabled=\{!live \|\| busy\} onClick=\{\(\) => setEditing\(true\)\}>\s*Edit/);
+  assert.match(src, /visible\(proposalCode\(proposal\)\)/);
+  assert.match(src, /\{schedule && openPane !== undefined && \(\s*<Button variant="quiet" size="small" disabled=\{!live \|\| busy\} onClick=\{\(\) => setEditing\(true\)\}>Edit/);
   assert.match(src, /\{schedule && editing && \(/);
   assert.match(src, /Open target/);
   // Accept is the same request for every kind: the daemon tells them apart.
@@ -132,10 +140,9 @@ test("the settings say a closed thread stays readable", () => {
   assert.match(src, /A closed thread is not archived and stays readable/);
 });
 
-test("a proposal card's heading wraps instead of being cut on a phone", () => {
-  const css = readFileSync(new URL("../src/styles.css", import.meta.url), "utf8");
-  const rule = css.match(/\.proposal-card \.ask-head \.where \{([^}]*)\}/)?.[1] ?? "";
+test("a request card's kind line wraps instead of being cut on a phone", () => {
+  const css = readFileSync(new URL("../src/ui/ui.css", import.meta.url), "utf8");
+  const rule = css.match(/\.k-need \.k-task-l2 \{([^}]*)\}/)?.[1] ?? "";
   assert.match(rule, /white-space: normal/);
-  assert.match(rule, /max-width: none/);
-  assert.match(css, /\.proposal-card \.ask-head \{[^}]*flex-wrap: wrap/);
+  assert.match(rule, /flex-wrap: wrap/);
 });

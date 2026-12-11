@@ -13,20 +13,19 @@ import { pruneReopened, settledHidden, shownLeaves } from "./helper-panes";
 import { useHelperFold } from "./use-helper-fold";
 import { ThreadTitles, useTitleOf } from "./thread-titles";
 import { searchHitTitle } from "./thread-title";
-import { type CSSProperties, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { type CSSProperties, type ReactNode, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { titleProblem } from "./title-limit";
 import { type AgentHost, AgentLogs, PermissionAnswer, QuestionAnswer, showsAllInput, visible } from "./agent";
 import { Connection, type Status } from "./connection";
 import { ComposerDrafts } from "./composer-drafts";
 import { type ContinueDraft, continueDraft } from "./continuation";
-import { Inbox, type InboxActions } from "./inbox";
+import { Ask, type InboxActions } from "./inbox";
 import { type OpenRequest, openMessage, openPlace, takeOpenLink } from "./notify-open";
 import { parsePlace, placeHash, placeOf, viewsOf } from "./place";
 import { ProposalCard } from "./proposals";
-import { waitingProposals } from "./proposal-view.ts";
 import { WatcherApproval, type WatcherCreate, waitingWatcherItems } from "./watchers";
 import { SecretCard } from "./secrets";
-import { secretPanes, secretsOf, waitingSecrets } from "./secret-view.ts";
+import { secretsOf } from "./secret-view.ts";
 import { LimitsCard, UsageRing, resetTime, useNow, useSharedUsage } from "./usage-view";
 import { AccountsCard } from "./accounts-card";
 import { usagePeak, usageRows, withEnvironments } from "./usage";
@@ -41,7 +40,7 @@ import { threadChoices as scheduleThreads } from "./schedule-form";
 import { Automations } from "./automations";
 import { automationLine } from "./overview-groups";
 import { useActivityFeed } from "./activity-feed";
-import { needsYou, windowTitle } from "./needs-you";
+import { type Need, needsYou, windowTitle } from "./needs-you";
 import { type HistoryRow, Palette, type PaletteItem, PauseAll } from "./palette";
 import { Settings } from "./settings-dialog";
 import { canOpenSettings, isRecordingShortcut } from "./shortcuts";
@@ -327,6 +326,16 @@ interface SessionProps {
   systemLight: boolean;
   onRetry(): void;
   onPaired(label: string): void;
+}
+
+/** Scroll Home to the card of `pane`, else to Needs you, once it is drawn. */
+function scrollToNeeds(pane?: PaneId) {
+  requestAnimationFrame(() =>
+    requestAnimationFrame(() => {
+      const card = pane === undefined ? null : document.querySelector(`.home-needs [data-pane="${pane}"]`);
+      (card ?? document.querySelector(".home-needs"))?.scrollIntoView({ block: card ? "center" : "start" });
+    }),
+  );
 }
 
 function Session({ name, openHome, systemLight, onRetry, onPaired }: SessionProps) {
@@ -965,13 +974,11 @@ function Session({ name, openHome, systemLight, onRetry, onPaired }: SessionProp
       openPane(place.pane);
       return;
     }
-    show("inbox");
-    if (place.to === "inbox") {
-      const pane = place.pane;
-      requestAnimationFrame(() =>
-        document.querySelector(`.inbox [data-pane="${pane}"]`)?.scrollIntoView({ block: "center" }),
-      );
-    } else setNotice(place.note);
+    if (place.to === "needs") showNeeds(place.pane);
+    else {
+      showNeeds();
+      setNotice(place.note);
+    }
   }, [toOpen, status.kind, stateIn, env, workspaces, items, openPane]);
 
   // Keep the address bar on the place shown (place.ts). Waits for the state
@@ -990,6 +997,14 @@ function Session({ name, openHome, systemLight, onRetry, onPaired }: SessionProp
     if (mode === "replace" || switched || vague) history.replaceState(history.state, "", next);
     else history.pushState(null, "", next);
   }, [stateIn, phone, phoneView, deskView, focused]);
+
+  // An old `#/inbox` link: Home, at Needs you, once there is something to show.
+  const startNeeds = useRef(startPlace?.needs === true);
+  useEffect(() => {
+    if (!startNeeds.current || !stateIn) return;
+    startNeeds.current = false;
+    scrollToNeeds();
+  }, [stateIn]);
 
   useEffect(() => {
     const pane = restorePane.current;
@@ -1015,6 +1030,7 @@ function Session({ name, openHome, systemLight, onRetry, onPaired }: SessionProp
       const views = viewsOf(place);
       setDeskView(views.desk);
       setPhoneView(views.phone === "term" ? "agents" : views.phone);
+      if (place.needs) scrollToNeeds();
     };
     window.addEventListener("popstate", onPop);
     return () => window.removeEventListener("popstate", onPop);
@@ -1066,48 +1082,47 @@ function Session({ name, openHome, systemLight, onRetry, onPaired }: SessionProp
     [request, command],
   );
   const approvals = useMemo(() => waitingWatcherItems(watchers), [watchers]);
-  const waiting = useMemo(() => waitingProposals(proposals), [proposals]);
   const agentPreset = (presets?.presets ?? []).find((p) => p.agent)?.name ?? "";
-  // A thread asking for a secret shows its card instead of a plain item (#184).
-  const asking = useMemo(() => waitingSecrets(secrets), [secrets]);
-  const askItems = useMemo(() => {
-    const carded = secretPanes(secrets);
-    return items.filter((i) => !carded.has(i.pane.id));
-  }, [items, secrets]);
   // Everything Home lists under Needs you; its length is the one count (#318).
   const needs = useMemo(
     () => needsYou({ agents: [...panes.values()].filter((p) => p.agent), items, secrets, proposals, approvals }),
     [panes, items, secrets, proposals, approvals],
   );
   const inboxCount = needs.length;
-  const inbox = (
-    <Inbox items={askItems} live={live} actions={inboxActions} accounts={accounts}>
-      {asking.map((secret) => (
-        <SecretCard
-          key={secret.id}
-          request={secret}
-          thread={(secret.pane !== undefined ? panes.get(secret.pane)?.title : undefined) || "A thread"}
-          live={live}
-          send={request}
-          open={inboxActions.open}
-        />
-      ))}
-      {waiting.map((proposal) => (
-        <ProposalCard
-          key={proposal.id}
-          proposal={proposal}
-          thread={(proposal.pane !== undefined ? panes.get(proposal.pane)?.title : undefined) || "A thread"}
-          preset={agentPreset}
-          live={live}
-          request={request}
-          open={inboxActions.open}
-        />
-      ))}
-      {approvals.map((approval) => (
-        <WatcherApproval key={`${approval.item.id}-${approval.status}`} {...approval} live={live} request={request} open={inboxActions.open} />
-      ))}
-    </Inbox>
-  );
+  // The card for each request Home lists that is not an agent's permission:
+  // the cards the Inbox had (#314).
+  const needCard = (need: Need): ReactNode => {
+    switch (need.kind) {
+      case "secret":
+        return (
+          <SecretCard
+            request={need.secret}
+            thread={(need.secret.pane !== undefined ? panes.get(need.secret.pane)?.title : undefined) || "A thread"}
+            live={live}
+            send={request}
+            open={inboxActions.open}
+          />
+        );
+      case "proposal":
+        return (
+          <ProposalCard
+            proposal={need.proposal}
+            thread={(need.proposal.pane !== undefined ? panes.get(need.proposal.pane)?.title : undefined) || "A thread"}
+            preset={agentPreset}
+            live={live}
+            request={request}
+            open={inboxActions.open}
+          />
+        );
+      case "watcher":
+        return <WatcherApproval {...need.ask} live={live} request={request} open={inboxActions.open} />;
+      case "thread":
+      case "terminal":
+        return <Ask item={need.item} live={live} actions={inboxActions} accounts={accounts} />;
+      default:
+        return null;
+    }
+  };
 
   const now = useNow();
   const ownRows = useMemo(() => usageRows(usage, [...panes.values()], now), [usage, panes, now]);
@@ -1485,6 +1500,13 @@ function Session({ name, openHome, systemLight, onRetry, onPaired }: SessionProp
     if (phone) setPhoneView(next === "panes" ? "term" : next);
   }
 
+  /** Home, scrolled to Needs you, or to the card of `pane` when it has one:
+   * where the Inbox's links, key and notifications land (#314). */
+  function showNeeds(pane?: PaneId) {
+    show("home");
+    scrollToNeeds(pane);
+  }
+
   /** The watchers view: one item's detail, or all of them. */
   function showWatchers(selection: WatchSelection | null) {
     setWatching(selection);
@@ -1658,7 +1680,7 @@ function Session({ name, openHome, systemLight, onRetry, onPaired }: SessionProp
         show("overview");
         return;
       case "inbox":
-        show("inbox");
+        showNeeds();
         return;
       case "search":
         show("search");
@@ -1764,7 +1786,7 @@ function Session({ name, openHome, systemLight, onRetry, onPaired }: SessionProp
           if (panes.has(action.pane)) openPane(action.pane);
           break;
         case "inbox":
-          show("inbox");
+          showNeeds();
           break;
         case "new-task":
           show("newtask");
@@ -2008,7 +2030,7 @@ function Session({ name, openHome, systemLight, onRetry, onPaired }: SessionProp
       ),
     ),
     { id: "overview", icon: "grid" as const, group: "View", label: "Overview", hint: "all agents", keys: kb("overview"), run: () => show("overview") },
-    { id: "home", icon: "logo" as const, group: "View", label: "Home", hint: "what needs you, running, finished", run: () => show("home") },
+    { id: "home", icon: "logo" as const, group: "View", label: "Home", hint: inboxCount ? `${inboxCount} need you` : "what needs you, running, finished", keys: kb("inbox"), run: () => showNeeds() },
     {
       id: "automations", icon: "bolt" as const,
       group: "View",
@@ -2037,7 +2059,6 @@ function Session({ name, openHome, systemLight, onRetry, onPaired }: SessionProp
           })),
         ]
       : []),
-    { id: "inbox", icon: "inbox" as const, group: "View", label: "Inbox", hint: `${inboxCount} waiting`, keys: kb("inbox"), run: () => show("inbox") },
     ...(features.includes("rooms")
       ? [{ id: "new-room", icon: "users" as const, group: "New", label: "New room", hint: "bring a profile into a thread", opens: true, run: () => void newRoom() }]
       : []),
@@ -2477,7 +2498,7 @@ function Session({ name, openHome, systemLight, onRetry, onPaired }: SessionProp
     });
   }
 
-  const assistantHome = <AssistantHome projects={projects} actions={inboxActions} live={live}
+  const assistantHome = <AssistantHome projects={projects} needs={needs} needCard={needCard} actions={inboxActions} live={live}
     automations={schedules && watchers ? schedules.filter(s => s.enabled).length + watchers.filter(w => w.enabled).length : null}
     supported={features.includes("home_assistant")} onNewTask={() => show("newtask")} />;
   const overview = (
@@ -2530,8 +2551,8 @@ function Session({ name, openHome, systemLight, onRetry, onPaired }: SessionProp
             All automations
           </Button>
           {detail.kind === "watcher" && approvals.some((a) => a.watcher.id === detail.id) && (
-            <Button onClick={() => show("inbox")}>
-              Answer in Inbox
+            <Button onClick={() => showNeeds()}>
+              Answer on Home
             </Button>
           )}
         </div>
@@ -2716,7 +2737,6 @@ function Session({ name, openHome, systemLight, onRetry, onPaired }: SessionProp
               attach={files && features.includes("new_task_files")}
             />
           }
-          inbox={inbox}
           overview={overview}
           watchers={watchersView}
           usagePage={usagePage}
@@ -2839,13 +2859,6 @@ function Session({ name, openHome, systemLight, onRetry, onPaired }: SessionProp
                 )}
               </div>
             )}
-            {deskView === "inbox" && (
-              <div className="view-head">
-                <span className="view-title">Inbox</span>
-                <span className="faint">Agent and watcher requests</span>
-              </div>
-            )}
-            {deskView === "inbox" && inbox}
             {deskView === "overview" && overview}
             {deskView === "watchers" && watchersView}
             {deskView === "search" && search}

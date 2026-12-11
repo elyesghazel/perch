@@ -101,7 +101,7 @@ test("New task is one heading and the composer, with no Recent list (#321)", () 
   assert.equal(page.match(/<h1 /g)?.length, 2, "one heading for a new task, one for a continued draft");
 });
 
-test("overview cards and inbox rows name the thread, and the mark names the provider", () => {
+test("overview cards and request cards name the thread, and the mark names the provider", () => {
   for (const file of ["overview.tsx", "inbox.tsx"]) {
     const source = readFileSync(new URL(`../src/${file}`, import.meta.url), "utf8");
     const heads = source.match(/<ProviderAvatar\s+mark=\{(?:pane\.)?agent \?[^]*?\{?titleOf\(pane\)\}?/g) ?? [];

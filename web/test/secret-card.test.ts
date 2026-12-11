@@ -88,7 +88,7 @@ test("the card uses the kit, shows the agent's words as text and empties the inp
   assert.ok(card.includes('variant="primary"') && card.includes('variant="deny"'));
 });
 
-test("the card shows in the inbox and in its thread, only from the daemon's list", () => {
+test("the card shows on Home and in its thread, only from the daemon's list", () => {
   const app = read("../src/App.tsx");
   assert.ok(app.includes('case "secrets":'));
   assert.match(app, /case "proposals":\s*setProposals\(message\.proposals\);\s*break;\s*case "secrets":\s*setSecrets\(message\.secrets\);\s*break;/);

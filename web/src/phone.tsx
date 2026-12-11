@@ -15,7 +15,7 @@ import { useThreadTitle } from "./thread-titles";
 import { emptyTerminalActions, showBackArrow, showTabBar } from "./phone-chrome";
 import { Button, EmptyState, IconButton, Pressable } from "./ui";
 
-export type PhoneView = "newtask" | "home" | "inbox" | "overview" | "watchers" | "usage" | "agents" | "search" | "term";
+export type PhoneView = "newtask" | "home" | "overview" | "watchers" | "usage" | "agents" | "search" | "term";
 
 interface PhoneProps {
   view: PhoneView;
@@ -40,7 +40,6 @@ interface PhoneProps {
   onOpen(pane: PaneId): void;
   home: ReactNode;
   newTask: ReactNode;
-  inbox: ReactNode;
   overview: ReactNode;
   watchers: ReactNode;
   /** The Usage page (#220). */
@@ -86,7 +85,6 @@ export function Phone(props: PhoneProps) {
   const titles: Record<PhoneView, string> = {
     home: "Home",
     newtask: "New task",
-    inbox: "Inbox",
     overview: "Overview",
     watchers: "Automations",
     usage: "Usage",
@@ -150,7 +148,6 @@ export function Phone(props: PhoneProps) {
       ) : (
         <header className="ph-head">
           <span className="ph-title">{titles[view]}</span>
-          {view === "inbox" && props.inboxCount > 0 && <span className="count">{props.inboxCount}</span>}
           <span className="spacer" />
           {view === "agents" ? (
             <>
@@ -174,7 +171,6 @@ export function Phone(props: PhoneProps) {
 
       {view === "home" && props.home}
       {view === "newtask" && props.newTask}
-      {view === "inbox" && props.inbox}
       {view === "overview" && props.overview}
       {view === "watchers" && props.watchers}
       {view === "usage" && props.usagePage}

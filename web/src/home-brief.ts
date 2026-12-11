@@ -1,8 +1,7 @@
-// What the Home screen shows (#258): threads it watches, what runs now,
-// what waits on you and what finished overnight.
+// What the Home screen shows (#258): threads it watches, what runs now and
+// what finished overnight. What waits on you is `needsYou` (#314).
 
 import type { ProjectView } from "./model.ts";
-import type { PendingPermission } from "./protocol.ts";
 import { type RecentThread, recentThreads } from "./home-recent.ts";
 
 export interface HomeBrief {
@@ -12,8 +11,6 @@ export interface HomeBrief {
   threads: RecentThread[];
   /** Working with nothing waiting on you, longest-running first. */
   running: RecentThread[];
-  /** Every open request, the oldest first. */
-  pending: { row: RecentThread; request: PendingPermission }[];
   /** Turns that ended in the last night (18:00 to 08:00), newest first. */
   finished: RecentThread[];
 }
@@ -37,9 +34,6 @@ export function homeBrief(projects: readonly ProjectView[], now: Date): HomeBrie
   const running = threads
     .filter(({ pane }) => pane.agent!.busy && !pane.agent!.pending.length)
     .sort((a, b) => started(a) - started(b));
-  const pending = threads
-    .flatMap((row) => row.pane.agent!.pending.map((request) => ({ row, request })))
-    .sort((a, b) => a.request.event - b.request.event);
   const [from, to] = nightOf(now);
   const finished = threads
     .filter(({ pane }) => {
@@ -47,7 +41,7 @@ export function homeBrief(projects: readonly ProjectView[], now: Date): HomeBrie
       return at !== undefined && !pane.agent!.busy && at >= from && at < to;
     })
     .sort((a, b) => b.pane.agent!.finished_ms! - a.pane.agent!.finished_ms!);
-  return { home, threads, running, pending, finished };
+  return { home, threads, running, finished };
 }
 
 function started(row: RecentThread): number {

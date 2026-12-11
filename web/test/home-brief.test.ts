@@ -43,14 +43,6 @@ test("Now lists working threads with nothing waiting, longest first", () => {
   assert.deepEqual(brief.running.map((r) => r.pane.id), [2, 1]);
 });
 
-test("Needs you lists every open request, oldest first", () => {
-  const brief = homeBrief(
-    projects([pane(1, { busy: true, pending: [ask(9)] }), pane(2, { busy: true, pending: [ask(3), ask(4)] })]),
-    at("2026-12-11T10:00:00"),
-  );
-  assert.deepEqual(brief.pending.map((p) => [p.row.pane.id, p.request.event]), [[2, 3], [2, 4], [1, 9]]);
-});
-
 test("Finished overnight keeps turns from 18:00 to 08:00, newest first", () => {
   const ms = (t: string) => +at(t);
   const brief = homeBrief(

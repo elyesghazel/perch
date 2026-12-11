@@ -66,7 +66,7 @@ export const KEYMAP: readonly Binding[] = [
   { action: "settings", label: "Settings", keys: { mod: true, key: "," }, inTerminal: true, inModal: true },
   { action: "toggle-sidebar", label: "Toggle sidebar", keys: { mod: true, key: "b" } },
   { action: "overview", label: "Overview", keys: { mod: true, shift: true, key: "o" } },
-  { action: "inbox", label: "Inbox", keys: { mod: true, key: "i" } },
+  { action: "inbox", label: "Home: what needs you", keys: { mod: true, key: "i" } },
   { action: "next-needs-you", label: "Next agent that needs you", keys: { mod: true, key: "j" } },
   { action: "prev-thread", label: "Previous thread", keys: { alt: true, key: "arrowup" } },
   { action: "next-thread", label: "Next thread", keys: { alt: true, key: "arrowdown" } },
