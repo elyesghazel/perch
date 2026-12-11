@@ -748,7 +748,16 @@ button.is-loading::after {
   flex: none;
   color: var(--text-3);
 }
+/* A row's label: it wins the room, cut short only before it pushes the
+   right column out. */
+.pop-o .pop-l {
+  flex-shrink: 0;
+  max-width: 65%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
 .pop-o .r {
+  min-width: 0;
   margin-left: auto;
   overflow: hidden;
   text-overflow: ellipsis;
