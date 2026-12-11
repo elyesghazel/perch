@@ -5,11 +5,12 @@
 // says how long the current turn runs.
 
 import { type ReactNode, useContext, useEffect, useState } from "react";
-import { type FeedEvent, type FeedKind, feedLabel } from "./activity-feed";
+import { type FeedEvent, feedLabel } from "./activity-feed";
+import { FEED_LOOK } from "./home-activity";
 import { inputSummary, providerName, quickAllow, visible } from "./agent";
 import { terminalApproves } from "./approve";
 import { type ContextAction, contextTarget, openContextMenu } from "./context-menu";
-import { Icon, type IconName, ProviderMark } from "./icons";
+import { Icon, ProviderMark } from "./icons";
 import { type InboxActions } from "./inbox";
 import { plainText } from "./markdown";
 import { duration } from "./meters";
@@ -41,7 +42,6 @@ import {
   ProgressBar,
   ProviderAvatar,
   StatusTag,
-  type StatusTone,
   TaskRow,
 } from "./ui";
 
@@ -311,17 +311,6 @@ function Row({ item, now, live, actions, context, accounts }: OverviewProps & { 
     />
   );
 }
-
-const FEED_LOOK: Record<FeedKind, { tone: StatusTone; icon: IconName }> = {
-  finished: { tone: "done", icon: "doneCircle" },
-  needs: { tone: "need", icon: "needCircle" },
-  command: { tone: "need", icon: "needCircle" },
-  edit: { tone: "need", icon: "needCircle" },
-  question: { tone: "need", icon: "needCircle" },
-  permission: { tone: "need", icon: "needCircle" },
-  failed: { tone: "bad", icon: "failCircle" },
-  parked: { tone: "pause", icon: "pauseCircle" },
-};
 
 const FEED_SHOWN = 5;
 

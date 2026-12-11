@@ -2,10 +2,12 @@
 // that talks to the Home thread. Needs you lists every open request of every
 // kind (#314), the one place to answer them.
 
-import { Fragment, type ReactNode, useRef, useState } from "react";
+import { Fragment, type ReactNode, useEffect, useRef, useState } from "react";
+import type { FeedEvent } from "./activity-feed";
 import { type Answer, type AnswerQuestion, QuestionAnswer, visible } from "./agent";
 import { useDaemonSettings } from "./daemon-settings";
-import { greeting, homeBrief, turnTime } from "./home-brief";
+import { FINISHED_SHOWN, finishedFrom, greeting, homeBrief, readLooked, turnTime, writeLooked } from "./home-brief";
+import { ActivityToday } from "./home-activity";
 import { Icon, Logo, ProviderMark } from "./icons";
 import type { InboxActions } from "./inbox";
 import { useNow } from "./meters";
@@ -20,8 +22,21 @@ import { Button, IconButton, ListCard, ListHead, NeedCard, RingAvatar, Suggestio
 
 const suggestions = ["What's stuck?", "Summarise today", "Plan tomorrow", "What did this week cost?"];
 
-export function AssistantHome({ projects, needs, needCard, actions, live, automations, supported, onNewTask }: {
+/** This client's storage, or null where it can't be used. */
+function storage(): Storage | null {
+  try {
+    return window.localStorage;
+  } catch {
+    return null;
+  }
+}
+
+const clock = (ms: number) => new Date(ms).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
+
+export function AssistantHome({ projects, needs, needCard, feed, actions, live, automations, supported, onNewTask }: {
   projects: ProjectView[];
+  /** The activity feed, for the "Activity today" fold. */
+  feed: readonly FeedEvent[];
   /** Everything that waits on you, oldest first (`needsYou`). */
   needs: readonly Need[];
   /** The card for a need other than an agent's permission: the secret,
@@ -41,7 +56,23 @@ export function AssistantHome({ projects, needs, needCard, actions, live, automa
   const { settings } = useDaemonSettings(actions.request, live && supported);
   const wakes = settings?.values["agents.home_wakes"];
   const slot = settings?.values["agents.home_morning"];
-  const brief = homeBrief(projects, new Date());
+  // Finished lists what ended since this client last had Home open (#315):
+  // fixed for this visit, moved on when Home closes or the window hides.
+  const [looked] = useState(() => readLooked(storage()));
+  const [since] = useState(() => finishedFrom(looked, Date.now()));
+  const [allFinished, setAllFinished] = useState(false);
+  useEffect(() => {
+    const look = () => writeLooked(storage(), Date.now());
+    const hide = () => {
+      if (document.visibilityState === "hidden") look();
+    };
+    document.addEventListener("visibilitychange", hide);
+    return () => {
+      document.removeEventListener("visibilitychange", hide);
+      look();
+    };
+  }, []);
+  const brief = homeBrief(projects, since);
   const { home, threads, running, finished } = brief;
   const whereOf = new Map([...threads, ...(home ? [home] : [])].map((row) => [row.pane.id, row.where]));
   // Ticks once a second while anything runs, for the turn times.
@@ -65,8 +96,8 @@ export function AssistantHome({ projects, needs, needCard, actions, live, automa
   }
 
   const nowList = (
-    <section className="home-now" aria-label="Running now">
-      <ListHead title="Now" count={running.length} aside={running.length ? "Time in the current turn" : undefined} />
+    <section className="home-now" aria-label="Running">
+      <ListHead title="Running" count={running.length} aside={running.length ? "Time in the current turn" : undefined} />
       <ListCard label="Running threads">
         {running.map(({ pane, where }) => {
           const agent = pane.agent!;
@@ -103,20 +134,31 @@ export function AssistantHome({ projects, needs, needCard, actions, live, automa
     </section>
   );
 
-  const overnight = (
-    <section className="home-overnight" aria-label="Finished overnight">
-      <ListHead title="Finished overnight" count={finished.length} />
-      {finished.map(({ pane, where }) => {
-        const lines = pane.agent?.changed_lines;
-        return (
-          <TaskRow key={pane.id} title={titleOf(pane)} where={where ?? undefined} lead={<Icon name="doneCircle" />}
-            onOpen={() => actions.open(pane.id)}
-            aside={lines && (lines[0] || lines[1])
-              ? <span className="mono home-lines"><span className="ok">+{lines[0]}</span> <span className="bad">−{lines[1]}</span></span>
-              : undefined} />
-        );
-      })}
-      {!finished.length && <p className="home-empty">No threads finished overnight.</p>}
+  const panesById = new Map([...threads, ...(home ? [home] : [])].map((row) => [row.pane.id, row.pane]));
+  const shownFinished = allFinished ? finished : finished.slice(0, FINISHED_SHOWN);
+  const finishedList = (
+    <section className="home-finished" aria-label="Finished">
+      <ListHead title="Finished" count={finished.length}
+        aside={looked !== null ? `Since you looked, ${clock(looked)}` : "In the last day"} />
+      <ListCard label="Finished threads">
+        {shownFinished.map(({ pane, where }) => {
+          const lines = pane.agent?.changed_lines;
+          return (
+            <TaskRow key={pane.id} title={titleOf(pane)} where={where ?? undefined} lead={<Icon name="doneCircle" />}
+              onOpen={() => actions.open(pane.id)}
+              aside={lines && (lines[0] || lines[1])
+                ? <span className="mono home-lines"><span className="ok">+{lines[0]}</span> <span className="bad">−{lines[1]}</span></span>
+                : undefined} />
+          );
+        })}
+        {!finished.length && <p className="home-empty">Nothing finished since you looked.</p>}
+        {finished.length > FINISHED_SHOWN && (
+          <Button variant="quiet" size="small" className="home-all" onClick={() => setAllFinished((all) => !all)}>
+            {allFinished ? "Show fewer" : `Show all ${finished.length}`}
+          </Button>
+        )}
+        <ActivityToday feed={feed} panes={panesById} now={Date.now()} open={actions.open} />
+      </ListCard>
     </section>
   );
 
@@ -153,7 +195,7 @@ export function AssistantHome({ projects, needs, needCard, actions, live, automa
         {needsList}
         <div className="home-briefing">
           {nowList}
-          {overnight}
+          {finishedList}
         </div>
       </div>
     </div></div>

@@ -2498,7 +2498,7 @@ function Session({ name, openHome, systemLight, onRetry, onPaired }: SessionProp
     });
   }
 
-  const assistantHome = <AssistantHome projects={projects} needs={needs} needCard={needCard} actions={inboxActions} live={live}
+  const assistantHome = <AssistantHome projects={projects} needs={needs} needCard={needCard} feed={feed} actions={inboxActions} live={live}
     automations={schedules && watchers ? schedules.filter(s => s.enabled).length + watchers.filter(w => w.enabled).length : null}
     supported={features.includes("home_assistant")} onNewTask={() => show("newtask")} />;
   const overview = (

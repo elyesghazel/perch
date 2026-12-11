@@ -1,4 +1,4 @@
-// The overview's Activity card (#162), from what the app already has: the
+// Home's "Activity today" fold (#162, #315), from what the app already has: the
 // daemon's rings (the notifications, with their time) and the state changes
 // this window sees. Nothing is asked of the daemon, so after a reload the
 // list starts again from the rings still up.
@@ -96,4 +96,11 @@ export function useActivityFeed(panes: Map<PaneId, PaneMeta>, state: (pane: Pane
     return feed.current.events;
     // `state` is a plain function of the pane: only new panes change the feed.
   }, [panes]);
+}
+
+/** The events since local midnight of `now` (Unix ms), newest first. */
+export function todayEvents(events: readonly FeedEvent[], now: number): FeedEvent[] {
+  const midnight = new Date(now);
+  midnight.setHours(0, 0, 0, 0);
+  return events.filter((e) => e.at >= +midnight);
 }

@@ -1,5 +1,6 @@
 // What the Home screen shows (#258): threads it watches, what runs now and
-// what finished overnight. What waits on you is `needsYou` (#314).
+// what finished since you last looked (#315). What waits on you is
+// `needsYou` (#314).
 
 import type { ProjectView } from "./model.ts";
 import { type RecentThread, recentThreads } from "./home-recent.ts";
@@ -11,34 +12,52 @@ export interface HomeBrief {
   threads: RecentThread[];
   /** Working with nothing waiting on you, longest-running first. */
   running: RecentThread[];
-  /** Turns that ended in the last night (18:00 to 08:00), newest first. */
+  /** Turns that ended since `since` and did not start again, newest first. */
   finished: RecentThread[];
 }
 
-/** The night before `now`: from 18:00 the evening before to 08:00. In the
- * evening, the night that has just started. */
-export function nightOf(now: Date): [number, number] {
-  const start = new Date(now);
-  if (now.getHours() < 18) start.setDate(start.getDate() - 1);
-  start.setHours(18, 0, 0, 0);
-  const end = new Date(start);
-  end.setDate(end.getDate() + 1);
-  end.setHours(8, 0, 0, 0);
-  return [+start, +end];
+/** How many Finished rows show before "Show all". */
+export const FINISHED_SHOWN = 5;
+/** Without a last look, Finished covers the last day. */
+export const FIRST_LOOK_MS = 24 * 3_600_000;
+const LOOKED_KEY = "perch.homeLooked";
+
+type Store = Pick<Storage, "getItem" | "setItem">;
+
+/** When this client last had Home open (Unix ms), or null. */
+export function readLooked(store: Store | null): number | null {
+  try {
+    const value = Number(store?.getItem(LOOKED_KEY));
+    return Number.isFinite(value) && value > 0 ? value : null;
+  } catch {
+    return null;
+  }
 }
 
-export function homeBrief(projects: readonly ProjectView[], now: Date): HomeBrief {
+export function writeLooked(store: Store | null, at: number): void {
+  try {
+    store?.setItem(LOOKED_KEY, String(Math.round(at)));
+  } catch {
+    // Private mode or full storage: Finished falls back to the last day.
+  }
+}
+
+/** Where Finished starts: the last look, else a day before `now`. */
+export function finishedFrom(looked: number | null, now: number): number {
+  return looked ?? now - FIRST_LOOK_MS;
+}
+
+export function homeBrief(projects: readonly ProjectView[], since: number): HomeBrief {
   const all = recentThreads(projects);
   const home = all.find(({ pane }) => pane.agent?.home) ?? null;
   const threads = all.filter(({ pane }) => !pane.agent?.home && !pane.agent?.archived && !pane.parent);
   const running = threads
     .filter(({ pane }) => pane.agent!.busy && !pane.agent!.pending.length)
     .sort((a, b) => started(a) - started(b));
-  const [from, to] = nightOf(now);
   const finished = threads
     .filter(({ pane }) => {
       const at = pane.agent!.finished_ms;
-      return at !== undefined && !pane.agent!.busy && at >= from && at < to;
+      return at !== undefined && !pane.agent!.busy && at > since;
     })
     .sort((a, b) => b.pane.agent!.finished_ms! - a.pane.agent!.finished_ms!);
   return { home, threads, running, finished };

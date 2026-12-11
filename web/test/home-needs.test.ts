@@ -62,3 +62,15 @@ test("request cards and notes point to Home, not the inbox", () => {
     assert.doesNotMatch(src(file), /in the inbox|your inbox|in inbox|Open inbox|Answer in Inbox/, file);
   }
 });
+
+test("Home reads Needs you, Running, Finished, with the activity folded under Finished (#315)", () => {
+  const home = src("assistant-home.tsx");
+  assert.match(home, /<ListHead title="Running"/);
+  assert.doesNotMatch(home, /title="Now"|Finished overnight/);
+  assert.match(home, /\{needsList\}\s*<div className="home-briefing">\s*\{nowList\}\s*\{finishedList\}/);
+  assert.match(home, /Since you looked, \$\{clock\(looked\)\}/);
+  assert.match(home, /finished\.slice\(0, FINISHED_SHOWN\)/);
+  assert.match(home, /<ActivityToday feed=\{feed\}/);
+  // The last look moves on when Home closes, not while it is open.
+  assert.match(home, /return \(\) => \{\s*document\.removeEventListener\("visibilitychange", hide\);\s*look\(\);/);
+});

@@ -8470,16 +8470,17 @@ input[type="radio"] {
 .home-sections { display: grid; gap: 1.5rem; }
 .home-sections .k-lhead { margin-top: 0; }
 .home-briefing { display: grid; grid-template-columns: minmax(0, 3fr) minmax(0, 2fr); gap: 1rem; align-items: start; }
-.home-now, .home-overnight { min-width: 0; }
+.home-now, .home-finished { min-width: 0; }
 .home-needs { display: grid; gap: 0.5rem; }
 /* Every request kind side by side on a wide screen, one column on a phone. */
 .home-needs-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 0.75rem;
   grid-template-columns: repeat(auto-fill, minmax(min(100%, 16rem), 1fr)); align-items: start; }
 .phone .home-needs-list { grid-template-columns: minmax(0, 1fr); }
-.home-overnight { background: var(--card); padding: 0.5rem 0.8rem 0.8rem; border-radius: var(--r-lg); }
-.home-overnight .k-task-main { min-height: 0; padding-block: 0.4rem; }
-.home-overnight .k-task-main > .icon { align-self: center; }
-.home-overnight .k-lhead { margin: 0.3rem 0 0.2rem; }
+.home-finished .k-task-main { min-height: 0; padding-block: 0.4rem; }
+.home-finished .k-task-main > .icon { align-self: center; }
+.home-all { justify-self: start; margin: 0.1rem 0.4rem; }
+.home-activity { padding: 0 0.6rem; }
+.home-activity .k-disc-body { padding-bottom: 0.4rem; }
 .home-lines .ok { color: var(--ok); }
 .home-lines .bad { color: var(--bad); }
 .home-empty { margin: 0.65rem 0.75rem; font-size: var(--fs); color: var(--text-2); }
