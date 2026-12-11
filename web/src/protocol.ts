@@ -707,7 +707,14 @@ export interface WatcherMeta extends WatcherSpec {
 export interface ScheduleSpec {
   id?: number;
   name: string;
+  /** Five fields; "" for a one-time schedule (`once`). */
   cron: string;
+  /** Run once at this local date and time, YYYY-MM-DDTHH:MM, instead of on
+   * `cron`. */
+  once?: string;
+  /** An existing thread's agent id: the prompt goes in there as a new turn
+   * instead of starting an agent. */
+  thread?: string;
   preset: string;
   prompt: string;
   cwd: string;
@@ -745,6 +752,8 @@ export interface ScheduleMeta extends ScheduleSpec {
   permission_mode?: string;
   /** An edit put the mode back to Ask. */
   mode_dropped?: boolean;
+  /** A one-time schedule that has fired; it stays listed. */
+  done?: boolean;
   /** Newest first. */
   runs: RunMeta[];
 }

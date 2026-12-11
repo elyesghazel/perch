@@ -73,7 +73,7 @@ pub(super) fn apply(spec: &mut AgentSpec, mode: Option<&str>) -> Result<(), Stri
 }
 
 /// How far a mode lets an agent go without asking.
-fn rank(mode: Option<&str>) -> u8 {
+pub(super) fn rank(mode: Option<&str>) -> u8 {
     match mode {
         Some("bypassPermissions") => 2,
         Some("auto") => 1,
@@ -191,6 +191,8 @@ mod tests {
     fn spec(h: &Harness, prompt: &str) -> ScheduleSpec {
         ScheduleSpec {
             id: None,
+            once: None,
+            thread: None,
             name: "nightly".into(),
             cron: "0 8 * * *".into(),
             preset: "fake-agent".into(),

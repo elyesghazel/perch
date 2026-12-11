@@ -91,3 +91,34 @@ export function placeList(anchor: Box, viewport: { width: number; height: number
     above: flip,
   };
 }
+
+/** Whether a scroll event closes the open list (it is anchored to the
+ *  trigger): not one inside the list, not one elsewhere that leaves the
+ *  trigger where it was (a zero-distance scroll, or a scroll of something
+ *  the trigger is not in), only one that moved the trigger. */
+export function shouldCloseOnScroll(
+  target: { contains(node: unknown): boolean } | null,
+  list: { contains(node: unknown): boolean } | null,
+  opened: { top: number; left: number } | null,
+  now: { top: number; left: number } | undefined,
+): boolean {
+  if (!target || list?.contains(target)) return false;
+  if (!opened || !now) return true;
+  return Math.abs(now.top - opened.top) > 0.5 || Math.abs(now.left - opened.left) > 0.5;
+}
+
+/** The size a list would have without a height cap. The cap is put back
+ *  right away: React does not rewrite a style that did not change in its
+ *  own render, so a "none" left behind would stay and the list would grow
+ *  past the viewport. */
+export function measureNatural(el: {
+  style: { maxHeight: string };
+  scrollWidth: number;
+  scrollHeight: number;
+}): { width: number; height: number } {
+  const cap = el.style.maxHeight;
+  el.style.maxHeight = "none";
+  const natural = { width: el.scrollWidth, height: el.scrollHeight };
+  el.style.maxHeight = cap;
+  return natural;
+}

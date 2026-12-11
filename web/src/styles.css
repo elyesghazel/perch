@@ -5739,7 +5739,7 @@ button.search-hit:hover {
   gap: var(--s-3);
   width: 100%;
   min-height: 2.75rem;
-  padding: 0 var(--s-4);
+  padding: var(--s-2) var(--s-4);
   text-align: left;
 }
 button.auto-run:hover {
@@ -5751,11 +5751,11 @@ button.auto-run:hover {
   text-overflow: ellipsis;
   white-space: nowrap;
 }
+/* A note (why a run was skipped or queued) wraps: it is read in full. */
 .auto-run-text {
-  overflow: hidden;
+  min-width: 0;
   color: var(--text-2);
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  overflow-wrap: anywhere;
 }
 .auto-run-time {
   color: var(--text-2);
@@ -5806,7 +5806,7 @@ button.auto-run:hover {
     padding: 0;
   }
   .auto-row-main {
-    grid-template-columns: 1.75rem auto auto minmax(0, 1fr);
+    grid-template-columns: 1.75rem minmax(0, 1fr) auto auto;
     gap: var(--s-2) var(--s-3);
     padding: var(--s-3) var(--s-4);
   }
@@ -5853,9 +5853,11 @@ button.auto-run:hover {
   }
   .auto-run {
     grid-template-columns: var(--i) minmax(0, 1fr) auto;
+    row-gap: var(--s-1);
   }
   .auto-run-text {
-    display: none;
+    grid-column: 2 / -1;
+    grid-row: 2;
   }
 }
 

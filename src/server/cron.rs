@@ -49,6 +49,63 @@ pub fn utc(secs: i64) -> Tm {
     from_libc(&tm)
 }
 
+/// Days since 1970-01-01 of a civil date.
+fn days_from_civil(y: i64, m: i64, d: i64) -> i64 {
+    let y = if m <= 2 { y - 1 } else { y };
+    let era = y.div_euclid(400);
+    let yoe = y - era * 400;
+    let doy = (153 * (if m > 2 { m - 3 } else { m + 9 }) + 2) / 5 + d - 1;
+    let doe = yoe * 365 + yoe / 4 - yoe / 100 + doy;
+    era * 146_097 + doe - 719_468
+}
+
+/// The Unix second of `YYYY-MM-DDTHH:MM` read as a time in `zone`. A time
+/// that does not exist there (skipped by a clock change) is an error; one
+/// that happens twice gives one of the two.
+pub fn parse_local(zone: Zone, text: &str) -> Result<i64, String> {
+    let bad = || format!("'{text}' is not a date and time like 2027-01-15T08:00");
+    let (date, time) = text.split_once('T').ok_or_else(bad)?;
+    let num = |s: &str, len: usize| -> Result<i64, String> {
+        if s.len() != len || !s.bytes().all(|b| b.is_ascii_digit()) {
+            return Err(bad());
+        }
+        s.parse().map_err(|_| bad())
+    };
+    let mut d = date.split('-');
+    let (y, m, day) = (
+        num(d.next().ok_or_else(bad)?, 4)?,
+        num(d.next().ok_or_else(bad)?, 2)?,
+        num(d.next().ok_or_else(bad)?, 2)?,
+    );
+    let (h, mi) = time.split_once(':').ok_or_else(bad)?;
+    let (h, mi) = (num(h, 2)?, num(mi, 2)?);
+    if d.next().is_some() || !(1..=12).contains(&m) || !(1..=31).contains(&day) || h > 23 || mi > 59
+    {
+        return Err(bad());
+    }
+    let civil = |t: &Tm| {
+        days_from_civil(t.year as i64, t.month as i64, t.day as i64) * 86_400
+            + t.hour as i64 * 3600
+            + t.minute as i64 * 60
+    };
+    let want = days_from_civil(y, m, day) * 86_400 + h * 3600 + mi * 60;
+    let mut t = want;
+    for _ in 0..4 {
+        let got = civil(&zone(t));
+        if got == want {
+            // A day that isn't in the month (31 February) came out as another.
+            let tm = zone(t);
+            return if tm.day as i64 == day && tm.month as i64 == m {
+                Ok(t)
+            } else {
+                Err(bad())
+            };
+        }
+        t -= got - want;
+    }
+    Err(format!("{text} does not exist in local time"))
+}
+
 /// `YYYY-MM-DD HH:MM` in `zone`.
 pub fn format(zone: Zone, secs: i64) -> String {
     let t = zone(secs);
