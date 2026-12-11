@@ -415,8 +415,9 @@ function Components({ id }: { id: string }) {
             <MachinePill off disabled dot={<span className="sd idle" />} name="pc" onClick={noop} />
           </Line>
           <SideAction icon={<Logo />} label="Home" count={1} countLabel="1 waiting on you" onClick={noop} />
+          <SideAction icon={<Icon name="bolt" />} label="Automations" note="next 02:00" onClick={noop} />
+          <SideAction current icon={<Icon name="chart" />} label="Usage (open)" note="42%" onClick={noop} />
           <SideAction strong icon={<Icon name="plus" />} label="New task" keys="Alt N" onClick={noop} />
-          <SideAction icon={<Icon name="search" />} label="Search" keys="Ctrl K" onClick={noop} />
           <SideAction strong current icon={<Icon name="plus" />} label="New task (open)" keys="Alt N" onClick={noop} />
           <SectionLabel actions={<IconButton label="Group and sort" size="small"><Icon name="filter" /></IconButton>}>Threads</SectionLabel>
           <GroupRow icon={<Icon name="folder" />} label="harbor" count={3} open onClick={noop} />

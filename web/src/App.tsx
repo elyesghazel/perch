@@ -27,8 +27,8 @@ import { waitingProposals } from "./proposal-view.ts";
 import { WatcherApproval, type WatcherCreate, waitingWatcherItems } from "./watchers";
 import { SecretCard } from "./secrets";
 import { secretPanes, secretsOf, waitingSecrets } from "./secret-view.ts";
-import { Usage, resetTime, useNow, useSharedUsage } from "./usage-view";
-import { usageRows, withEnvironments } from "./usage";
+import { Usage, UsageRing, resetTime, useNow, useSharedUsage } from "./usage-view";
+import { usagePeak, usageRows, withEnvironments } from "./usage";
 import { desktopNotify } from "./tray";
 import { ringOptions } from "./notify-kinds";
 import { useTray } from "./use-tray";
@@ -94,9 +94,8 @@ import { Icon, type IconName, Logo } from "./icons";
 import { SearchView } from "./search";
 import { type DeskView, Sidebar, type SidebarProps, shortPath } from "./sidebar";
 import { SideEdge, useSideSize } from "./side-resize";
-import { type WatchSelection, roomRows } from "./side-rows";
+import { type WatchSelection, roomRows, when } from "./side-rows";
 import { askMention } from "./mention-ask";
-import { useMemoryCount } from "./memory";
 import { UsagePage } from "./usage-page";
 import { EnvStatus, Machines, useEnvironments } from "./env-view";
 import { environmentLabel } from "./environments";
@@ -107,7 +106,7 @@ import { ScratchPanel } from "./scratch";
 import type { PrInfo } from "./ship";
 import { safeUrl } from "./ship-parse";
 import { CHAT_FIELD_SELECTOR, FIELD_SELECTOR, keyboardInset, keyboardUp, PHONE_QUERY, viewportVars } from "./viewport";
-import { Button, Chip, Dialog, Field, IconButton, Input, Kbd, NavTabs, Pressable, RadioCard, Toast } from "./ui";
+import { Button, Chip, Dialog, Field, IconButton, Input, Kbd, Pressable, RadioCard, Toast } from "./ui";
 
 export function App() {
   const [pairLink, setPairLink] = useState(() => {
@@ -1065,11 +1064,6 @@ function Session({ name, openHome, systemLight, onRetry, onPaired }: SessionProp
     [request, command],
   );
   const approvals = useMemo(() => waitingWatcherItems(watchers), [watchers]);
-  // Asked again after a memory notice changes and after Settings closes.
-  const memoryNotices = [...panes.values()]
-    .map((p) => (p.agent?.memory_notice ? `${p.agent.memory_notice.id}:${p.agent.memory_notice.state}` : ""))
-    .join("");
-  const memories = useMemoryCount(request, live && features.includes("rooms"), `${memoryNotices} ${dialog === "settings"}`);
   const waiting = useMemo(() => waitingProposals(proposals), [proposals]);
   const agentPreset = (presets?.presets ?? []).find((p) => p.agent)?.name ?? "";
   // A thread asking for a secret shows its card instead of a plain item (#184).
@@ -1463,11 +1457,6 @@ function Session({ name, openHome, systemLight, onRetry, onPaired }: SessionProp
   function show(next: DeskView) {
     setDeskView(next);
     if (phone) setPhoneView(next === "panes" ? "term" : next);
-  }
-
-  function openMemory() {
-    setSettingsAt("memory");
-    setDialog("settings");
   }
 
   /** The watchers view: one item's detail, or all of them. */
@@ -2605,6 +2594,10 @@ function Session({ name, openHome, systemLight, onRetry, onPaired }: SessionProp
       Enable notifications
     </Pressable>
   );
+  // The next scheduled run, for the sidebar's Automations row (#316).
+  const nextRun = (schedules ?? [])
+    .flatMap((schedule) => (schedule.enabled && schedule.next_run !== undefined ? [schedule.next_run] : []))
+    .sort((a, b) => a - b)[0];
   const sidebar: SidebarProps = {
     threadContext,
     workspaceContext,
@@ -2625,11 +2618,17 @@ function Session({ name, openHome, systemLight, onRetry, onPaired }: SessionProp
     onRestore: restore,
     needs: inboxCount,
     onView: (view) => (view === "watchers" ? showWatchers(null) : show(view)),
-    onSearch: () => setDialog("palette"),
     onNewTask: () => show("newtask"),
+    nextRun: nextRun !== undefined ? when(nextRun, now * 1000) : undefined,
+    usage: features.includes("usage") ? (
+      <>
+        <UsageRing rows={rows} />
+        {usagePeak(rows) !== null && `${usagePeak(rows)}%`}
+      </>
+    ) : undefined,
     rooms: features.includes("rooms") ? roomRows(projects, activity, moreUrgent) : null,
     onNewRoom: () => void newRoom(),
-    keys: { newTask: kb("new-task"), search: kb("palette") },
+    keys: { newTask: kb("new-task") },
     onSettings: () => setDialog("settings"),
     clients: status.kind === "live" ? clients : null,
     footer: notify,
@@ -2750,29 +2749,13 @@ function Session({ name, openHome, systemLight, onRetry, onPaired }: SessionProp
               perch
             </span>
           </div>
-          <NavTabs
-            label="Views"
-            value={dialog === "settings" ? null : deskTab(deskView)}
-            onChange={(tab) => {
-              if (tab === "memory") return openMemory();
-              setDeskView(tab === "automations" ? "watchers" : tab);
-            }}
-            tabs={[
-              { value: "overview", label: "Overview", icon: <Icon name="grid" /> },
-              { value: "inbox", label: "Inbox", icon: <Icon name="inbox" />, count: inboxCount, need: true },
-              { value: "automations", label: "Automations", icon: <Icon name="bolt" /> },
-              { value: "memory", label: "Memory", icon: <Icon name="book" />, count: memories ?? undefined },
-              { value: "usage", label: "Usage", icon: <Icon name="chart" /> },
-            ]}
-          />
-          <div className="top-right">
-            <Chip className="top-search" onClick={() => setDialog("palette")} title="Search threads and commands">
-              <Icon name="search" />
-              Search
-              <Kbd>{kb("palette")}</Kbd>
-            </Chip>
-            {usagePill}
-          </div>
+          {/* The one way into Search (#316); the places are in the sidebar. */}
+          <Chip className="top-search" onClick={() => setDialog("palette")} title="Search threads, history and commands">
+            <Icon name="search" />
+            <span className="top-search-l">Search threads, history and commands</span>
+            <Kbd>{kb("palette")}</Kbd>
+          </Chip>
+          <div className="top-right" />
         </header>
         <div className={side.hidden ? "body side-hidden" : "body"} style={{ "--side-w": `${side.width}rem` } as CSSProperties}>
           <Sidebar
@@ -2909,13 +2892,6 @@ function Session({ name, openHome, systemLight, onRetry, onPaired }: SessionProp
     </DefaultModes.Provider>
     </ThreadTitles.Provider>
   );
-}
-
-type DeskTab = "overview" | "inbox" | "automations" | "memory" | "usage";
-
-/** The top tab a view belongs to; none while a thread or the new task is open. */
-function deskTab(view: DeskView): DeskTab | null {
-  return view === "overview" || view === "inbox" || view === "usage" ? view : view === "watchers" ? "automations" : null;
 }
 
 export function StatusLine({ status }: { status: Status }) {

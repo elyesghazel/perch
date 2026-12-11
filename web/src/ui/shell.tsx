@@ -91,10 +91,11 @@ export function NavTabs<T extends string>({ label, value, tabs, onChange }: {
   );
 }
 
-/** A one-line action heading the sidebar (New task, Search): a ghost row as
- * tall as a thread row, its shortcut faint until hovered or focused.
- * `strong` is the main one; `current` marks the view it opens as on. */
-export function SideAction({ icon, label, keys, strong, current, count, countLabel, className, ...rest }: Omit<PressProps, "children"> & {
+/** A one-line place or action heading the sidebar (Home, Automations, Usage,
+ * New task): a ghost row as tall as a thread row, its shortcut faint until
+ * hovered or focused. `strong` is the main one; `current` marks the view it
+ * opens as on; `note` is a muted word at the end (the next run, a ring). */
+export function SideAction({ icon, label, keys, strong, current, count, countLabel, note, className, ...rest }: Omit<PressProps, "children"> & {
   icon: ReactNode;
   label: ReactNode;
   keys?: string;
@@ -103,6 +104,7 @@ export function SideAction({ icon, label, keys, strong, current, count, countLab
   /** Something waiting there, as a small count; nothing at 0. */
   count?: number;
   countLabel?: string;
+  note?: ReactNode;
 }) {
   return (
     <Pressable
@@ -112,6 +114,7 @@ export function SideAction({ icon, label, keys, strong, current, count, countLab
     >
       {icon}
       <span className="k-sact-l">{label}</span>
+      {note ? <span className="k-sact-note">{note}</span> : null}
       {count ? <Count value={count} label={countLabel} /> : null}
       {keys && <Kbd>{keys}</Kbd>}
     </Pressable>

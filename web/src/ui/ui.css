@@ -1728,8 +1728,8 @@ summary.act-head:focus-visible > .act-chev,
   height: 0.9375rem;
 }
 
-/* New task and Search head the sidebar: ghost rows as tall as a thread row,
-   the shortcut faint until the row is hovered or focused. */
+/* The places and New task head the sidebar: ghost rows as tall as a thread
+   row, the shortcut faint until the row is hovered or focused. */
 .k-sact {
   display: flex;
   align-items: center;
@@ -1767,6 +1767,19 @@ summary.act-head:focus-visible > .act-chev,
 }
 .k-sact > .count {
   flex: none;
+}
+.k-sact-note {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: var(--s-1);
+  color: var(--text-3);
+  font-size: var(--t-s);
+  font-variant-numeric: tabular-nums;
+}
+.k-sact-note > svg {
+  width: var(--i);
+  height: var(--i);
 }
 .k-sact.is-strong {
   color: var(--text);

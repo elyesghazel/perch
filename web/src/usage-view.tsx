@@ -98,6 +98,18 @@ function Arc({ r, share }: { r: number; share: number | null }) {
   );
 }
 
+/** The limits as two rings, Claude outside and Codex inside: the pill's
+ * picture, now on the sidebar's Usage row (#316). */
+export function UsageRing({ rows }: { rows: UsageRow[] }) {
+  const [outer, inner] = RINGS.map((p) => providerShare(rows, p));
+  return (
+    <svg className={`g2${rows.some((r) => r.atLimit) ? " is-hot" : ""}`} viewBox="0 0 20 20" aria-hidden="true">
+      <Arc r={8} share={outer} />
+      <Arc r={4} share={inner} />
+    </svg>
+  );
+}
+
 /** One limit as a bar: how much is used, how much of the window has passed
  * (the mark), when it resets, and when it runs out at this rate if that is
  * before the reset. */

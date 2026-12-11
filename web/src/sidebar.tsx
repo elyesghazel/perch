@@ -1,4 +1,5 @@
-// Sidebar (#162): New task and Search, one thread list grouped by project,
+// Sidebar (#162, #316): the places (Home, Automations, Usage), New task, one
+// thread list grouped by project,
 // folder or not at all (variant C rows: two lines while a thread wants you,
 // one once seen) with helpers nested under their thread, rooms, and the
 // settings gear and archived threads at the bottom.
@@ -98,15 +99,18 @@ export interface SidebarProps {
   /** What needs you, as Home's Needs you counts it (`needsYou`). */
   needs: number;
   onView(view: DeskView): void;
-  onSearch(): void;
   onNewTask(): void;
+  /** The next scheduled run, as a short time, for the Automations row. */
+  nextRun?: string;
+  /** The Usage row's note: the limit ring and percent; absent without usage. */
+  usage?: ReactNode;
   /** The agent presets, for each thread's account colour. */
   accounts?: Account[];
   /** Threads with profiles in them; null when the daemon has no rooms. */
   rooms: RoomRow[] | null;
   onNewRoom(): void;
-  /** Shortcut labels for the New task button and Search. */
-  keys?: { newTask: string; search: string };
+  /** Shortcut label for the New task row. */
+  keys?: { newTask: string };
   onSettings(): void;
   /** Connections attached to the daemon; null when it does not say. */
   clients: number | null;
@@ -134,10 +138,20 @@ export function Sidebar(props: SidebarProps) {
           />
         </div>
       )}
-      <SideAction icon={<Logo />} label="Home" current={view === "home"} data-view="home"
-        count={waiting} countLabel={`${waiting} waiting on you`} onClick={() => props.onView("home")} />
+      {/* The places (#316), then New task heading the thread list. */}
+      <nav className="side-places" aria-label="Places">
+        <SideAction icon={<Logo />} label="Home" current={view === "home"} data-view="home"
+          count={waiting} countLabel={`${waiting} waiting on you`} onClick={() => props.onView("home")} />
+        <SideAction icon={<Icon name="bolt" />} label="Automations" current={view === "watchers"} data-view="watchers"
+          note={props.nextRun ? `next ${props.nextRun}` : undefined} onClick={() => props.onView("watchers")} />
+        {props.usage && (
+          <SideAction icon={<Icon name="chart" />} label="Usage" current={view === "usage"} data-view="usage"
+            note={props.usage} onClick={() => props.onView("usage")} />
+        )}
+      </nav>
       <SideAction
         strong
+        className="side-new"
         icon={<Icon name="plus" />}
         label="New task"
         keys={props.keys?.newTask}
@@ -145,7 +159,6 @@ export function Sidebar(props: SidebarProps) {
         current={view === "newtask"}
         onClick={props.onNewTask}
       />
-      <SideAction icon={<Icon name="search" />} label="Search" keys={props.keys?.search} onClick={props.onSearch} />
       <div className="side-scroll">
         <ThreadList {...props} />
         {/* Only once there is a room (#323): Search makes the first one. */}
@@ -477,9 +490,6 @@ function ThreadList(props: SidebarProps) {
                 onClick={() => setMenu(!menu)}
               >
                 <Icon name="filter" />
-              </IconButton>
-              <IconButton aria-label="New task" title="New task" onClick={props.onNewTask}>
-                <Icon name="plus" />
               </IconButton>
             </>
           }
