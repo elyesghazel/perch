@@ -2,7 +2,7 @@
 // that talks to the Home thread.
 
 import { useRef, useState } from "react";
-import { PermissionAnswer, PermissionCard, QuestionAnswer, pendingEvent } from "./agent";
+import type { Answer } from "./agent";
 import { useDaemonSettings } from "./daemon-settings";
 import { greeting, homeBrief, turnTime } from "./home-brief";
 import { Icon, Logo, ProviderMark } from "./icons";
@@ -11,6 +11,8 @@ import { useNow } from "./meters";
 import type { ProjectView } from "./model";
 import { planSummary } from "./plan";
 import { panePreview } from "./preview";
+import type { PaneMeta, PendingPermission } from "./protocol";
+import { inputSummary } from "./request-view";
 import { useThreadTitle } from "./thread-titles";
 import { Button, IconButton, ListCard, ListHead, RingAvatar, Suggestions, TaskRow, Textarea } from "./ui";
 
@@ -78,19 +80,8 @@ export function AssistantHome({ projects, actions, live, automations, supported,
     <section className="home-needs" aria-label="Needs you">
       <ListHead title="Needs you" count={pending.length} tone={pending.length ? "need" : undefined} />
       {pending.map(({ row: { pane, where }, request }) => (
-        <div className="home-ask" key={`${pane.agent!.id}:${request.event}`}>
-          <TaskRow title={titleOf(pane)} where={where ?? undefined} onOpen={() => actions.open(pane.id)}
-            lead={<RingAvatar state="needs"><ProviderMark provider={pane.agent!.provider} /></RingAvatar>}
-            preview={request.questions?.length ? "Has a question" : `Wants to run ${request.tool_name}`} />
-          <PermissionCard event={pendingEvent(request)} open answer={<>
-            <p className="home-note"><b>Home</b>{" "}
-              {request.home_note ?? (request.questions?.length ? "This thread is waiting for your answer." : "This step is waiting for your permission.")}
-            </p>
-            {request.questions?.length
-              ? <QuestionAnswer pending={request} live={live} answer={actions.answerQuestion(pane.id, pane.agent!.id)} />
-              : <PermissionAnswer pending={request} live={live} answer={actions.answer(pane.id)} open={() => actions.open(pane.id)} />}
-          </>} />
-        </div>
+        <HomeAsk key={`${pane.agent!.id}:${request.event}`} pane={pane} where={where} title={titleOf(pane)} request={request}
+          live={live} answer={actions.answer(pane.id)} open={() => actions.open(pane.id)} />
       ))}
       {!pending.length && <p className="home-empty">Nothing is waiting on you.</p>}
     </section>
@@ -116,10 +107,10 @@ export function AssistantHome({ projects, actions, live, automations, supported,
   return (
     <div className="home assistant-home"><div className="home-in">
       <h1 className="home-h">{greeting(new Date())}</h1>
-      <p className="home-watching"><Logo /> Watching {threads.length} {threads.length === 1 ? "thread" : "threads"}
+      <p className="home-watching"><Logo /><span>Watching {threads.length} {threads.length === 1 ? "thread" : "threads"}
         {automations !== null && <> · {automations} {automations === 1 ? "automation" : "automations"}</>}
         {wakes === true && typeof slot === "string" && slot && slot !== "off" && <> · next check {slot}</>}
-      </p>
+      </span></p>
       <form className="cmp home-cmp" onSubmit={(e) => { e.preventDefault(); void send(); }}>
         <Textarea className="cmp-t" data-k="composer" ref={input} rows={2} aria-label="Message Home"
           placeholder="Ask about any thread, or tell me what to get done" value={text} onChange={(e) => setText(e.target.value)}
@@ -150,5 +141,49 @@ export function AssistantHome({ projects, actions, live, automations, supported,
         </div>
       </div>
     </div></div>
+  );
+}
+
+/** One open request, small: what it runs, Home's note, Deny and Allow. A
+ * question, or an input a summary could hide part of, opens its thread. */
+function HomeAsk({ pane, where, title, request, live, answer, open }: {
+  pane: PaneMeta;
+  where: string | null;
+  title: string;
+  request: PendingPermission;
+  live: boolean;
+  answer: Answer;
+  open(): void;
+}) {
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  const question = !!request.questions?.length;
+  const review = question || !!request.needs_review || !!request.truncated;
+  async function send(decision: "allow" | "deny") {
+    setBusy(true);
+    setError("");
+    const result = await answer(request, decision);
+    setBusy(false);
+    if ("Err" in result) setError(result.Err);
+  }
+  return (
+    <div className="home-ask">
+      <TaskRow title={title} where={where ?? undefined} onOpen={open}
+        lead={<RingAvatar state="needs"><ProviderMark provider={pane.agent!.provider} /></RingAvatar>}
+        preview={question ? "Has a question" : `Wants to run ${request.tool_name}`} />
+      {!question && <pre className="home-cmd mono">{inputSummary(request.input, request.tool_name)}</pre>}
+      <p className="home-note"><b>Home</b>{" "}
+        {request.home_note ?? (question ? "This thread is waiting for your answer." : request.description ?? "Waiting for your permission.")}
+      </p>
+      {error && <p className="home-err" role="alert">{error}</p>}
+      <div className="home-ask-b">
+        <Button variant="quiet" size="small" onClick={open}>{review ? (question ? "Answer" : "Review") : "Open"}</Button>
+        <span className="spacer" />
+        {!review && <>
+          <Button size="small" disabled={!live || busy} onClick={() => void send("deny")}>Deny</Button>
+          <Button size="small" variant="primary" disabled={!live || busy} onClick={() => void send("allow")}>Allow</Button>
+        </>}
+      </div>
+    </div>
   );
 }
