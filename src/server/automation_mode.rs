@@ -388,12 +388,13 @@ mod tests {
         let made = h.server.schedule_save(schedule).unwrap();
         assert_eq!(made.permission_mode, None);
         assert_eq!(run_mode(&mut h, made.spec.id.unwrap()), "default");
-        // The MCP tools offer nothing that sets it.
+        // The MCP tools offer nothing that sets it. The one schedule tool is
+        // a proposal for the caller's own thread, with no mode in it (#183).
         let tools = crate::mcp::tool_names();
         assert!(
-            tools
-                .iter()
-                .all(|t| !t.contains("mode") && !t.contains("schedule")),
+            tools.iter().all(
+                |t| !t.contains("mode") && (!t.contains("schedule") || t == "propose_schedule")
+            ),
             "{tools:?}"
         );
     }

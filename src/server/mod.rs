@@ -42,6 +42,7 @@ mod reaper;
 mod remote;
 mod remote_access;
 pub(crate) use remote_access::AUTO_STARTED;
+mod proposals;
 mod provider_login;
 mod repo_lookup;
 mod resume;

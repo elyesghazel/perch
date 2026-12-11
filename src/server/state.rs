@@ -105,6 +105,7 @@ pub(super) struct Server {
     pub(super) trust: super::trust::TrustedFolders,
     /// Scheduled agents and their runs (#26).
     pub(super) schedules: super::schedules::Schedules,
+    pub(super) proposals: super::proposals::Proposals,
     /// Watchers and their items (#30).
     pub(super) watchers: super::watchers::Watchers,
     /// Repository lookups per client (#74).
@@ -252,6 +253,7 @@ impl Server {
             warning: None,
             trust: Default::default(),
             schedules: Default::default(),
+            proposals: Default::default(),
             watchers: Default::default(),
             repo_limiter: Default::default(),
             pr: Default::default(),
@@ -1996,6 +1998,7 @@ impl Server {
         if self.last_info.elapsed() >= Duration::from_secs(1) {
             self.last_info = Instant::now();
             self.threads_due();
+            self.proposals_prune(false);
             self.scratch_due();
             self.helpers_tick();
             for p in self.panes.values_mut() {

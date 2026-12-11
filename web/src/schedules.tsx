@@ -357,7 +357,16 @@ function modeWarning(mode: string | null | undefined): string | null {
   return `This preset runs in ${mode} mode, unattended. Check that this is what a scheduled run should do.`;
 }
 
-function ScheduleForm({
+/** Accepting an agent's proposal: the thread is fixed. */
+export interface FormLock {
+  /** The thread it is for, by name. */
+  thread: string;
+  title: string;
+  submit: string;
+}
+
+export function ScheduleForm({
+  lock,
   initial,
   presets,
   modes,
@@ -366,6 +375,7 @@ function ScheduleForm({
   onSave,
   onCancel,
 }: {
+  lock?: FormLock;
   initial: ScheduleSpec;
   presets: string[];
   modes: Record<string, string | null>;
@@ -391,13 +401,13 @@ function ScheduleForm({
     setBusy(false);
   }
   const fresh = initial.id === undefined;
-  const warning = f.target === "agent" ? modeWarning(modes[f.preset]) : null;
+  const warning = f.target === "agent" && !lock ? modeWarning(modes[f.preset]) : null;
   return (
     <FormDialog
-      label={fresh ? "New schedule" : "Edit schedule"}
-      title={fresh ? "New schedule" : "Edit schedule"}
-      description="Send the same prompt at a set time, on a repeat or once, to a new agent or an existing thread."
-      submit={fresh ? "Create schedule" : "Save schedule"}
+      label={lock ? lock.title : fresh ? "New schedule" : "Edit schedule"}
+      title={lock ? lock.title : fresh ? "New schedule" : "Edit schedule"}
+      description={lock ? "Change the prompt or the time. The schedule is for the thread that proposed it, and asks like any turn there." : "Send the same prompt at a set time, on a repeat or once, to a new agent or an existing thread."}
+      submit={lock ? lock.submit : fresh ? "Create schedule" : "Save schedule"}
       onSubmit={(e) => void submit(e)}
       onCancel={onCancel}
       disabled={!live || busy}
@@ -409,6 +419,12 @@ function ScheduleForm({
       </Field>
 
       <FormSection title="Where it runs">
+        {lock ? (
+          <Field label="Thread" hint="Fixed: a proposal can only be for the thread that made it.">
+            <Input value={lock.thread} readOnly disabled />
+          </Field>
+        ) : (
+        <>
         <Field group label="Runs in">
           <Segmented<Target> label="Runs in" value={f.target} options={targetOptions} onChange={(v) => set("target", v)} />
         </Field>
@@ -441,6 +457,8 @@ function ScheduleForm({
               ))}
             </Select>
           </Field>
+        )}
+        </>
         )}
         {warning && <RowStatus>{warning}</RowStatus>}
       </FormSection>
@@ -488,7 +506,7 @@ function ScheduleForm({
         )}
       </FormSection>
 
-      <ToggleField label="Enabled" hint="Disabled schedules stay saved but do not run." checked={f.enabled} onChange={(v) => set("enabled", v)} />
+      {!lock && <ToggleField label="Enabled" hint="Disabled schedules stay saved but do not run." checked={f.enabled} onChange={(v) => set("enabled", v)} />}
     </FormDialog>
   );
 }

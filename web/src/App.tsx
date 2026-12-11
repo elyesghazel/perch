@@ -22,6 +22,8 @@ import { type ContinueDraft, continueDraft } from "./continuation";
 import { Inbox, type InboxActions } from "./inbox";
 import { type OpenRequest, openMessage, openPlace, takeOpenLink } from "./notify-open";
 import { parsePlace, placeHash, placeOf, viewsOf } from "./place";
+import { ProposalCard } from "./proposals";
+import { waitingProposals } from "./proposal-view.ts";
 import { WatcherApproval, type WatcherCreate, waitingWatcherItems } from "./watchers";
 import { Usage, resetTime, useNow, useSharedUsage } from "./usage-view";
 import { usageRows, withEnvironments } from "./usage";
@@ -70,6 +72,7 @@ import {
   type SearchHit,
   type AgentEvent,
   type WorkspaceMeta,
+  type ProposalMeta,
   type WatcherMeta,
   type WorktreeInfo,
   type WorktreeSpec,
@@ -369,6 +372,7 @@ function Session({ name, openHome, systemLight, onRetry, onPaired }: SessionProp
   const [watching, setWatching] = useState<WatchSelection | null>(null);
   const [clients, setClients] = useState<number | null>(null);
   const [watchers, setWatchers] = useState<WatcherMeta[] | null>(null);
+  const [proposals, setProposals] = useState<ProposalMeta[] | null>(null);
   const [dialog, setDialog] = useState<
     "palette" | "settings" | "setup" | "worktree" | "close-ws" | "pause-all" | "dictation" | "shortcuts" | null
   >(null);
@@ -639,13 +643,19 @@ function Session({ name, openHome, systemLight, onRetry, onPaired }: SessionProp
             if (message.features?.includes("schedules")) conn.current?.send({ t: "schedule_subscribe" });
             else setSchedules(null);
             if (message.features?.includes("watchers")) conn.current?.send({ t: "watcher_subscribe" });
-            else setWatchers(null);
+            else {
+              setWatchers(null);
+              setProposals(null);
+            }
             break;
           case "schedules":
             setSchedules(message.schedules);
             break;
           case "watchers":
             setWatchers(message.watchers);
+            break;
+          case "proposals":
+            setProposals(message.proposals);
             break;
           case "state":
             setStateIn(true);
@@ -1049,9 +1059,22 @@ function Session({ name, openHome, systemLight, onRetry, onPaired }: SessionProp
     .map((p) => (p.agent?.memory_notice ? `${p.agent.memory_notice.id}:${p.agent.memory_notice.state}` : ""))
     .join("");
   const memories = useMemoryCount(request, live && features.includes("rooms"), `${memoryNotices} ${dialog === "settings"}`);
-  const inboxCount = items.length + approvals.length;
+  const waiting = useMemo(() => waitingProposals(proposals), [proposals]);
+  const agentPreset = (presets?.presets ?? []).find((p) => p.agent)?.name ?? "";
+  const inboxCount = items.length + approvals.length + waiting.length;
   const inbox = (
     <Inbox items={items} live={live} actions={inboxActions} accounts={accounts}>
+      {waiting.map((proposal) => (
+        <ProposalCard
+          key={proposal.id}
+          proposal={proposal}
+          thread={(proposal.pane !== undefined ? panes.get(proposal.pane)?.title : undefined) || "A thread"}
+          preset={agentPreset}
+          live={live}
+          request={request}
+          open={inboxActions.open}
+        />
+      ))}
       {approvals.map((approval) => (
         <WatcherApproval key={`${approval.item.id}-${approval.status}`} {...approval} live={live} request={request} open={inboxActions.open} />
       ))}

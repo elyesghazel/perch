@@ -18,6 +18,7 @@ impl Server {
     pub fn request(&mut self, req: Request) -> Value {
         let (from, token) = match &req {
             Request::Spawn(s) => (s.from, s.token.as_ref()),
+            Request::ScheduleProposal { from, token, .. } => (*from, token.as_ref()),
             Request::DelegateUpdates { from, token, .. }
             | Request::WatchAgents { from, token, .. } => (Some(*from), Some(token)),
             Request::ListAgents { from, token }
@@ -50,6 +51,8 @@ impl Server {
             | Request::WatcherPoll { .. }
             | Request::WatcherDecide { .. }
             | Request::WatcherDraft { .. }
+            | Request::ProposalAccept { .. }
+            | Request::ProposalReject { .. }
             | Request::ScheduleSave { .. }
             | Request::ScheduleDelete { .. }
             | Request::ScheduleRun { .. }
@@ -166,6 +169,25 @@ impl Server {
             }
             Request::ScheduleSave { schedule } => match self.schedule_save(schedule) {
                 Ok(schedule) => json!({ "ok": true, "schedule": schedule }),
+                Err(e) => err(e),
+            },
+            Request::ScheduleProposal {
+                from,
+                prompt,
+                once,
+                cron,
+                reason,
+                ..
+            } => match self.propose_schedule(from, prompt, once, cron, reason) {
+                Ok(v) => v,
+                Err(e) => err(e),
+            },
+            Request::ProposalAccept { id, schedule } => match self.proposal_accept(id, schedule) {
+                Ok(schedule) => json!({ "ok": true, "schedule": schedule }),
+                Err(e) => err(e),
+            },
+            Request::ProposalReject { id } => match self.proposal_reject(id) {
+                Ok(()) => json!({ "ok": true }),
                 Err(e) => err(e),
             },
             Request::ScheduleDelete { id, rev } => match self.schedule_delete(id, rev) {
