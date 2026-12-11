@@ -91,3 +91,18 @@ export function placeList(anchor: Box, viewport: { width: number; height: number
     above: flip,
   };
 }
+
+/** Whether a scroll event closes the open list (it is anchored to the
+ *  trigger): not one inside the list, not one elsewhere that leaves the
+ *  trigger where it was (a zero-distance scroll, or a scroll of something
+ *  the trigger is not in), only one that moved the trigger. */
+export function shouldCloseOnScroll(
+  target: { contains(node: unknown): boolean } | null,
+  list: { contains(node: unknown): boolean } | null,
+  opened: { top: number; left: number } | null,
+  now: { top: number; left: number } | undefined,
+): boolean {
+  if (!target || list?.contains(target)) return false;
+  if (!opened || !now) return true;
+  return Math.abs(now.top - opened.top) > 0.5 || Math.abs(now.left - opened.left) > 0.5;
+}

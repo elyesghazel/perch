@@ -138,22 +138,31 @@ export function describeTiming(spec: Pick<ScheduleSpec, "cron" | "once">, done =
 export interface ThreadChoice {
   agent: string;
   label: string;
+  /** Not open: only listed so a schedule pointing at it can name it. */
+  state?: "archived" | "gone";
 }
 
 /** The threads a schedule can point at: open, not archived, not a helper
- * profile's session. `current` stays listed when it is gone or archived, so
- * an edit shows what the schedule points at. */
+ * profile's session. Each of `current` (the threads schedules already point
+ * at) is listed too when it is archived or gone, with its state, so a row
+ * reads "(archived)" and an edit shows what the schedule points at. */
 export function threadChoices(
   panes: Iterable<{ title: string; agent?: { id: string; archived?: boolean; profile?: unknown } | null }>,
-  current?: string,
+  current: string | readonly string[] = [],
 ): ThreadChoice[] {
+  const want = new Set(typeof current === "string" ? [current] : current);
   const out: ThreadChoice[] = [];
   for (const p of panes) {
     const a = p.agent;
     if (!a || a.profile) continue;
-    if (a.archived && a.id !== current) continue;
-    out.push({ agent: a.id, label: a.archived ? `${p.title} (archived)` : p.title });
+    if (a.archived) {
+      if (want.has(a.id)) out.push({ agent: a.id, label: `${p.title} (archived)`, state: "archived" });
+      continue;
+    }
+    out.push({ agent: a.id, label: p.title });
   }
-  if (current && !out.some((t) => t.agent === current)) out.push({ agent: current, label: "A thread that is gone" });
+  for (const id of want) {
+    if (id && !out.some((t) => t.agent === id)) out.push({ agent: id, label: "A thread that is gone", state: "gone" });
+  }
   return out;
 }

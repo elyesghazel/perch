@@ -9,7 +9,7 @@ import {
 } from "react";
 import { createPortal } from "react-dom";
 import { cx } from "./cx.ts";
-import { type ListPlace, type SelectOption, moveOption, placeList, typeAhead } from "./select-model.ts";
+import { type ListPlace, type SelectOption, moveOption, placeList, shouldCloseOnScroll, typeAhead } from "./select-model.ts";
 
 export interface SelectChange {
   target: { value: string };
@@ -57,6 +57,8 @@ export function Select({ value, defaultValue, onChange, required, name, children
   const [place, setPlace] = useState<ListPlace | null>(null);
   const trigger = useRef<HTMLButtonElement>(null);
   const list = useRef<HTMLDivElement>(null);
+  /** Where the trigger was when the list opened. */
+  const opened = useRef<{ top: number; left: number } | null>(null);
   const typed = useRef({ text: "", at: 0 });
   const listId = useId();
   const optionId = (i: number) => `${listId}-${i}`;
@@ -84,6 +86,7 @@ export function Select({ value, defaultValue, onChange, required, name, children
     const el = list.current;
     el.style.maxHeight = "none";
     const natural = { width: el.scrollWidth, height: el.scrollHeight };
+    opened.current = { top: a.top, left: a.left };
     const vv = window.visualViewport;
     setPlace(placeList(
       { top: a.top, left: a.left, width: a.width, height: a.height },
@@ -100,7 +103,9 @@ export function Select({ value, defaultValue, onChange, required, name, children
       if (!list.current?.contains(t) && !trigger.current?.contains(t)) setOpen(false);
     };
     const scroll = (e: Event) => {
-      if (!list.current?.contains(e.target as Node)) setOpen(false);
+      if (shouldCloseOnScroll(e.target as Node, list.current, opened.current, trigger.current?.getBoundingClientRect())) {
+        setOpen(false);
+      }
     };
     document.addEventListener("pointerdown", away, true);
     window.addEventListener("scroll", scroll, true);
@@ -113,7 +118,14 @@ export function Select({ value, defaultValue, onChange, required, name, children
   }, [open]);
 
   useEffect(() => {
-    if (open && active >= 0) document.getElementById(optionId(active))?.scrollIntoView({ block: "nearest" });
+    // Only the list scrolls: scrollIntoView would also move the dialog or page.
+    const opt = open && active >= 0 ? document.getElementById(optionId(active)) : null;
+    const box = list.current;
+    if (opt && box) {
+      const from = opt.offsetTop;
+      if (from < box.scrollTop) box.scrollTop = from;
+      else if (from + opt.offsetHeight > box.scrollTop + box.clientHeight) box.scrollTop = from + opt.offsetHeight - box.clientHeight;
+    }
   }, [open, active, place]);
 
   const key = (event: KeyboardEvent<HTMLButtonElement>) => {

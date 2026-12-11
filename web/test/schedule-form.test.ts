@@ -60,5 +60,6 @@ test("the thread picker lists open threads, not archived ones or helpers", () =>
   assert.deepEqual(threadChoices(panes), [{ agent: "a", label: "fix bug" }]);
   // A schedule already pointing at an archived or gone thread still shows it.
   assert.deepEqual(threadChoices(panes, "b").map((t) => t.label), ["fix bug", "old (archived)"]);
+  assert.equal(threadChoices(panes, ["b"]).at(-1)?.state, "archived");
   assert.equal(threadChoices(panes, "zz").at(-1)?.label, "A thread that is gone");
 });

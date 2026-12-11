@@ -2500,7 +2500,7 @@ function Session({ name, openHome, systemLight, onRetry, onPaired }: SessionProp
           modes: Object.fromEntries((presets?.presets ?? []).map((p) => [p.name, p.permission_mode ?? null])),
           providers: presetProviders,
           colors: presetColors,
-          threads: scheduleThreads(panes.values()),
+          threads: scheduleThreads(panes.values(), (schedules ?? []).flatMap((s) => (s.thread ? [s.thread] : []))),
           live,
           actions: scheduleActions,
           create: newSchedule,

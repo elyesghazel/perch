@@ -124,7 +124,7 @@ export function useSchedules({ schedules, presets, modes, providers, colors, thr
         initial={editing}
         presets={presets}
         modes={modes}
-        threads={threads}
+        threads={threads.filter((t) => !t.state || t.agent === editing.thread)}
         live={live}
         onSave={async (spec) => {
           const error = await actions.save(spec);
@@ -234,9 +234,10 @@ function ScheduleRow({
       preset={visible(s.preset)}
       provider={provider}
       color={color}
-      cwd={visible(target ? `In thread: ${target}` : s.cwd)}
+      cwd={visible(s.cwd)}
+      where={target ? visible(`Thread: ${target}`) : undefined}
       mode={s.permission_mode}
-      next={s.done ? "Done" : s.enabled ? (next_run ? `Next ${nearTime(next_run)}` : "No next run") : "Paused"}
+      next={s.done ? "" : s.enabled ? (next_run ? `Next ${nearTime(next_run)}` : "No next run") : "Paused"}
       last={lastRun(runs[0])}
       enabled={s.enabled}
       switchDisabled={!live}
@@ -248,7 +249,7 @@ function ScheduleRow({
       <p className="sched-when">
         <span>{timing}</span>
         <span className="faint">
-          {s.done ? "done" : s.enabled && next_run ? `next ${dateTime(next_run)}` : s.enabled ? "no next run" : "paused"}
+          {s.done ? "" : s.enabled && next_run ? `next ${dateTime(next_run)}` : s.enabled ? "no next run" : "paused"}
         </span>
       </p>
       <p className="sched-where muted">

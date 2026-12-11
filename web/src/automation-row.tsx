@@ -64,7 +64,7 @@ function openMenu(button: HTMLElement) {
 }
 
 export function AutomationRow({
-  kind, id, icon, title, sub, preset, provider, color, cwd, mode, next, last, enabled, switchDisabled, onEnable,
+  kind, id, icon, title, sub, preset, provider, color, cwd, where, mode, next, last, enabled, switchDisabled, onEnable,
   open, onOpen, context, children,
 }: {
   kind: "schedule" | "watcher";
@@ -77,6 +77,8 @@ export function AutomationRow({
   provider: string | undefined;
   color: string | null | undefined;
   cwd: string;
+  /** Shown instead of the folder name (a schedule's target thread). */
+  where?: string;
   mode: string | null | undefined;
   /** First line of the state column: "Next 02:00", "Checks every 2 min". */
   next: ReactNode;
@@ -118,7 +120,7 @@ export function AutomationRow({
           <span className="auto-row-agent">
             {provider && <ProviderAvatar mark={<ProviderMark provider={provider} />} color={color} size="small" />}
             <span className="auto-row-where">
-              <span>{folderName(cwd)}</span>
+              <span>{where ?? folderName(cwd)}</span>
               <span className="auto-row-preset"> · {preset}</span>
             </span>
           </span>
