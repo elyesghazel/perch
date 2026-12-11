@@ -150,8 +150,8 @@ export function hasLimits(row: UsageRow): boolean {
   return !!(row.fiveHour || row.weekly || (row.atLimit && row.paused.length));
 }
 
-/** An account's limits, 5 hours and week, as bars (the Usage popup and the
- * Overview's card). Nothing when neither window was reported. */
+/** An account's limits, 5 hours and week, as bars (the Limits card). Nothing
+ * when neither window was reported. */
 export function UsageLimits({ row, now }: { row: UsageRow; now: number }) {
   // Agents parked at the limit: the 5-hour window is full, whatever it said.
   const parked = row.atLimit && row.paused.length > 0;
@@ -167,8 +167,8 @@ export function UsageLimits({ row, now }: { row: UsageRow; now: number }) {
   );
 }
 
-/** What tells an account from the provider's others, as the Overview's card
- * and the popup show it next to the provider's name ("Work"). */
+/** What tells an account from the provider's others, as the Limits card
+ * shows it next to the provider's name ("Work"). */
 export function usageLabel(row: UsageRow, accounts: Account[]): string {
   const account = accounts.find((a) => a.provider === row.provider && a.preset === row.label);
   return account ? presetLabel(account.provider, account.preset) : presetLabel(row.provider, row.suffix);

@@ -99,9 +99,6 @@ interface HomeProps {
   /** List the sub-folders of a folder on the daemon's machine (#75); undefined
    * with a daemon that can't. */
   browse?: BrowseFn;
-  /** Only the task box, for the top of the overview (#162): no heading or
-   * recent threads, and it takes no focus by itself. */
-  compact?: boolean;
   /** Ask the daemon which model a task needs (#159), with the Claude
    * account `preset`; undefined with a daemon that can't. Resolves to the
    * `route_model` reply. */
@@ -141,11 +138,11 @@ function recentFolders(projects: ProjectView[]): Folder[] {
   return [...seen.values()].slice(0, 8);
 }
 
-/** What was typed in a new-task box (the Overview's or New task) and not sent
- * yet. Both boxes share it, and it stays when a box goes away on a view change. */
+/** What was typed in New task and not sent yet: it stays when the view
+ * changes. */
 let unsent = "";
 
-export function Home({ projects, env, onStart, draft, onDiscard, pickFolder: keyPick, onPickDone, noFolder = false, commands, defaultModes, accounts, onRefreshModels, attach = false, compact = false, routeModel, browse }: HomeProps) {
+export function Home({ projects, env, onStart, draft, onDiscard, pickFolder: keyPick, onPickDone, noFolder = false, commands, defaultModes, accounts, onRefreshModels, attach = false, routeModel, browse }: HomeProps) {
   const folders = useMemo(() => recentFolders(projects), [projects]);
   // The brief goes in as the value of a textarea: text, never markup, with
   // invisible characters shown.
@@ -225,8 +222,8 @@ export function Home({ projects, env, onStart, draft, onDiscard, pickFolder: key
   // keys meant for something else don't land in it. On a touch screen the
   // box waits for a tap: focus there means the keyboard (102).
   useEffect(() => {
-    if (!draft && !compact && !matchMedia("(pointer: coarse)").matches) box.current?.focus();
-  }, [draft, compact]);
+    if (!draft && !matchMedia("(pointer: coarse)").matches) box.current?.focus();
+  }, [draft]);
 
   // Dictated text (#63). A brief is only ever sent by pressing Send.
   const [dictated, setDictated] = useState(false);
@@ -669,15 +666,6 @@ export function Home({ projects, env, onStart, draft, onDiscard, pickFolder: key
       )}
     </>
   );
-  if (compact) {
-    return (
-      <div className="home-box">
-        {composer}
-        {problem}
-      </div>
-    );
-  }
-
   return (
     <div className="home">
       <div className="home-in">

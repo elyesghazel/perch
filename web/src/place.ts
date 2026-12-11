@@ -7,7 +7,7 @@ import type { PaneId } from "./protocol";
 import type { PhoneView } from "./phone";
 import type { DeskView } from "./sidebar";
 
-export type PlaceView = "newtask" | "home" | "overview" | "automations" | "usage" | "search" | "threads" | "thread";
+export type PlaceView = "newtask" | "home" | "automations" | "usage" | "search" | "threads" | "thread";
 
 export interface Place {
   view: PlaceView;
@@ -17,12 +17,13 @@ export interface Place {
   needs?: true;
 }
 
-const VIEWS: readonly PlaceView[] = ["newtask", "home", "overview", "automations", "usage", "search", "threads", "thread"];
+const VIEWS: readonly PlaceView[] = ["newtask", "home", "automations", "usage", "search", "threads", "thread"];
 
 /** Old names of a place, so links from before a rename still land (#313). */
 const ALIASES: Readonly<Record<string, Place>> = {
   watchers: { view: "automations" },
   inbox: { view: "home", needs: true },
+  overview: { view: "home" },
 };
 
 /** Read `#/<view>` or `#/thread/<pane>`; anything else is no place. */

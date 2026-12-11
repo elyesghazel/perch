@@ -74,3 +74,13 @@ test("Home reads Needs you, Running, Finished, with the activity folded under Fi
   // The last look moves on when Home closes, not while it is open.
   assert.match(home, /return \(\) => \{\s*document\.removeEventListener\("visibilitychange", hide\);\s*look\(\);/);
 });
+
+test("the Overview is gone, and its key and links open Home (#324)", () => {
+  for (const file of ["App.tsx", "phone.tsx", "sidebar.tsx", "place.ts"]) {
+    assert.doesNotMatch(src(file).replace(/overview: \{ view: "home" \}/, ""), /"overview"\s*[|,\]]|<Overview|from "\.\/overview/, file);
+  }
+  assert.match(src("App.tsx"), /case "overview":\s*show\("home"\);/);
+  assert.equal(KEYMAP.find((b) => b.action === "overview")?.label, "Home");
+  assert.doesNotMatch(src("home.tsx"), /compact/);
+  assert.doesNotMatch(src("styles.css"), /\.ov-|\.overview \{/);
+});

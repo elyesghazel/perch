@@ -34,11 +34,9 @@ import { ringOptions } from "./notify-kinds";
 import { useTray } from "./use-tray";
 import { accountsOf } from "./model-choice";
 import { type Dismissal, activity, activityLabel, buildTree, panesWithHelperUsage, dismissal, inboxItems, moreUrgent, workspaceOf } from "./model";
-import { Overview } from "./overview";
 import type { ScheduleActions } from "./schedules";
 import { threadChoices as scheduleThreads } from "./schedule-form";
 import { Automations } from "./automations";
-import { automationLine } from "./overview-groups";
 import { useActivityFeed } from "./activity-feed";
 import { type Need, needsYou, windowTitle } from "./needs-you";
 import { type HistoryRow, Palette, type PaletteItem, PauseAll } from "./palette";
@@ -411,7 +409,7 @@ function Session({ name, openHome, systemLight, onRetry, onPaired }: SessionProp
   const refreshModels = useCallback(() => setPresetsRev((n) => n + 1), []);
   const [pendingOpen, setPendingOpen] = useState<PaneId | null>(null);
   const expectSpawn = useRef(false);
-  // Bumped by an explicit pick (palette, inbox, overview): focus that pane.
+  // Bumped by an explicit pick (palette, Home): focus that pane.
   const [picked, setPicked] = useState(0);
   const pickedPane = useRef<PaneId | null>(null);
   const [dismissed, setDismissed] = useState<Map<PaneId, Dismissal>>(new Map());
@@ -931,7 +929,7 @@ function Session({ name, openHome, systemLight, onRetry, onPaired }: SessionProp
   const titleOf = useTitleOf(agentLogs, panes, presets);
   const presetNames = useMemo(() => new Set((presets?.presets ?? []).map((p) => p.name)), [presets]);
   const items = useMemo(() => inboxItems(projects, dismissed), [projects, dismissed]);
-  // Rings and state changes for the overview's Activity card, kept while the
+  // Rings and state changes for Home's "Activity today" fold, kept while the
   // other views are open.
   const feed = useActivityFeed(panes, activity);
 
@@ -1677,7 +1675,7 @@ function Session({ name, openHome, systemLight, onRetry, onPaired }: SessionProp
         side.toggle();
         return;
       case "overview":
-        show("overview");
+        show("home");
         return;
       case "inbox":
         showNeeds();
@@ -2029,7 +2027,6 @@ function Session({ name, openHome, systemLight, onRetry, onPaired }: SessionProp
         })),
       ),
     ),
-    { id: "overview", icon: "grid" as const, group: "View", label: "Overview", hint: "all agents", keys: kb("overview"), run: () => show("overview") },
     { id: "home", icon: "logo" as const, group: "View", label: "Home", hint: inboxCount ? `${inboxCount} need you` : "what needs you, running, finished", keys: kb("inbox"), run: () => showNeeds() },
     {
       id: "automations", icon: "bolt" as const,
@@ -2501,36 +2498,6 @@ function Session({ name, openHome, systemLight, onRetry, onPaired }: SessionProp
   const assistantHome = <AssistantHome projects={projects} needs={needs} needCard={needCard} feed={feed} actions={inboxActions} live={live}
     automations={schedules && watchers ? schedules.filter(s => s.enabled).length + watchers.filter(w => w.enabled).length : null}
     supported={features.includes("home_assistant")} onNewTask={() => show("newtask")} />;
-  const overview = (
-    <Overview
-      projects={projects}
-      live={live}
-      actions={inboxActions}
-      context={threadContext}
-      accounts={accounts}
-      feed={feed}
-      automations={automationLine(schedules, watchers)}
-      onAutomations={() => showWatchers(null)}
-      taskBox={
-        live ? (
-          <Home
-            compact
-            projects={projects}
-            env={env}
-            onStart={startFromHome}
-            noFolder={features.includes("chats")}
-            commands={homeCommands}
-            browse={browseFolders}
-            routeModel={routeModel}
-            defaultModes={defaultModes}
-            accounts={accounts}
-            onRefreshModels={refreshModels}
-            attach={files && features.includes("new_task_files")}
-          />
-        ) : undefined
-      }
-    />
-  );
   // A detail whose watcher or schedule is gone falls back to the list.
   const detail = watching &&
     (watching.kind === "watcher" ? watchers : schedules)?.some((item) => item.id === watching.id)
@@ -2737,7 +2704,6 @@ function Session({ name, openHome, systemLight, onRetry, onPaired }: SessionProp
               attach={files && features.includes("new_task_files")}
             />
           }
-          overview={overview}
           watchers={watchersView}
           usagePage={usagePage}
           search={search}
@@ -2859,7 +2825,6 @@ function Session({ name, openHome, systemLight, onRetry, onPaired }: SessionProp
                 )}
               </div>
             )}
-            {deskView === "overview" && overview}
             {deskView === "watchers" && watchersView}
             {deskView === "search" && search}
             {deskView === "usage" && usagePage}

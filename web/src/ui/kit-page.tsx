@@ -379,11 +379,10 @@ function Components({ id }: { id: string }) {
         <CopyField label="device code" value="ABCD-1234" large />
       </Section>
       <Section title="Shell: tabs, status words, avatars (#162)">
-        <NavTabs label={`Views ${id}`} value="overview" onChange={noop} tabs={[
-          { value: "overview", label: "Overview", icon: <Icon name="grid" /> },
-          { value: "inbox", label: "Inbox", icon: <Icon name="inbox" />, count: 1, need: true },
-          { value: "automations", label: "Automations", icon: <Icon name="bolt" /> },
-          { value: "memory", label: "Memory", icon: <Icon name="book" /> },
+        <NavTabs label={`Kinds ${id}`} value="all" onChange={noop} tabs={[
+          { value: "all", label: "All", icon: <Icon name="grid" /> },
+          { value: "schedules", label: "Schedules", icon: <Icon name="clock" />, count: 1, need: true },
+          { value: "watchers", label: "Watchers", icon: <Icon name="bolt" /> },
         ]} />
         <Line label="Status words">
           <StatusTag tone="need" icon={<Icon name="needCircle" />}>Needs you</StatusTag>
@@ -440,7 +439,7 @@ function Components({ id }: { id: string }) {
           <ListRow lead={<ProviderAvatar mark={<ProviderMark provider="codex" />} />} title="Another row" note="a hairline between" />
         </ListCard>
       </Section>
-      <Section title="Shell: overview lists and cards">
+      <Section title="Shell: lists and cards">
         <ListHead tone="need" title="Needs you" count={1} />
         <ListCard>
           <TaskRow tone="need" onOpen={noop} lead={<ProviderAvatar mark={<ProviderMark provider="claude" />} color="#0090ff" />}

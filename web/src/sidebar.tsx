@@ -56,7 +56,7 @@ export function shortPath(path: string): string {
   return parts.length > 3 ? `…/${parts.slice(-2).join("/")}` : path;
 }
 
-export type DeskView = "newtask" | "home" | "panes" | "overview" | "watchers" | "search" | "usage";
+export type DeskView = "newtask" | "home" | "panes" | "watchers" | "search" | "usage";
 
 /** A round avatar whose ring shows the state: amber needs you, a turning
  * warm arc while working, a closed green ring when done, red after a failed

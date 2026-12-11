@@ -15,7 +15,7 @@ import { useThreadTitle } from "./thread-titles";
 import { emptyTerminalActions, showBackArrow, showTabBar } from "./phone-chrome";
 import { Button, EmptyState, IconButton, Pressable } from "./ui";
 
-export type PhoneView = "newtask" | "home" | "overview" | "watchers" | "usage" | "agents" | "search" | "term";
+export type PhoneView = "newtask" | "home" | "watchers" | "usage" | "agents" | "search" | "term";
 
 interface PhoneProps {
   view: PhoneView;
@@ -40,7 +40,6 @@ interface PhoneProps {
   onOpen(pane: PaneId): void;
   home: ReactNode;
   newTask: ReactNode;
-  overview: ReactNode;
   watchers: ReactNode;
   /** The Usage page (#220). */
   usagePage: ReactNode;
@@ -85,7 +84,6 @@ export function Phone(props: PhoneProps) {
   const titles: Record<PhoneView, string> = {
     home: "Home",
     newtask: "New task",
-    overview: "Overview",
     watchers: "Automations",
     usage: "Usage",
     agents: "Threads",
@@ -171,7 +169,6 @@ export function Phone(props: PhoneProps) {
 
       {view === "home" && props.home}
       {view === "newtask" && props.newTask}
-      {view === "overview" && props.overview}
       {view === "watchers" && props.watchers}
       {view === "usage" && props.usagePage}
       {view === "search" && props.search}

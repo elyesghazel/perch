@@ -1,6 +1,5 @@
 // The Accounts card on the Usage page (#319): one line per agent account,
-// with its default model and how many threads it has open. It was the
-// Overview's Agents card.
+// with its default model and how many threads it has open.
 
 import { type Account, brandName, defaultName, presetLabel } from "./model-choice.ts";
 import type { PaneMeta } from "./protocol";

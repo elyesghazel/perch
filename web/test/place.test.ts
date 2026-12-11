@@ -3,7 +3,7 @@ import { test } from "node:test";
 import { parsePlace, placeHash, placeOf, viewsOf } from "../src/place.ts";
 
 test("a place goes into the address bar and back", () => {
-  for (const place of [{ view: "home" }, { view: "overview" }, { view: "threads" }, { view: "thread", pane: 12 }] as const) {
+  for (const place of [{ view: "home" }, { view: "usage" }, { view: "threads" }, { view: "thread", pane: 12 }] as const) {
     assert.deepEqual(parsePlace(placeHash(place)), place);
   }
   assert.equal(placeHash({ view: "thread", pane: 0 }), "#/thread/0");
@@ -16,7 +16,7 @@ test("pairing and notification links and junk are no place", () => {
 });
 
 test("the phone and the desktop name the same places", () => {
-  assert.deepEqual(placeOf(false, "overview", "panes", 4), { view: "thread", pane: 4 });
+  assert.deepEqual(placeOf(false, "home", "panes", 4), { view: "thread", pane: 4 });
   assert.deepEqual(placeOf(true, "term", "panes", 4), { view: "thread", pane: 4 });
   assert.deepEqual(placeOf(true, "agents", "panes", 4), { view: "threads" });
   assert.deepEqual(placeOf(false, "agents", "home", 4), { view: "home" });
@@ -32,4 +32,9 @@ test("an old Inbox link lands on Home at Needs you (#314)", () => {
   assert.equal(placeHash(parsePlace("#/inbox")!), "#/home");
   assert.equal(parsePlace("#/inbox/3"), null);
   assert.equal(parsePlace("#/constructor"), null, "only the names it knows");
+});
+
+test("an old Overview link lands on Home (#324)", () => {
+  assert.deepEqual(parsePlace("#/overview"), { view: "home" });
+  assert.equal(placeHash(parsePlace("#/overview")!), "#/home");
 });

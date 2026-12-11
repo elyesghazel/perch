@@ -1,5 +1,5 @@
-// Home's "Activity today" fold (#315): the events the Overview's Activity
-// card showed, folded under Finished.
+// Home's "Activity today" fold (#315): the rings and state changes this
+// window saw today, folded under Finished.
 
 import { type FeedEvent, type FeedKind, feedLabel, todayEvents } from "./activity-feed";
 import { Icon, type IconName } from "./icons";

@@ -216,7 +216,7 @@ export function GroupRow({ icon, label, count, open, note, className, ...rest }:
   );
 }
 
-/** Rows on one card, divided by hairlines (overview, automations). */
+/** Rows on one card, divided by hairlines (Home, automations). */
 export function ListCard({ className, children, label }: { className?: string; children: ReactNode; label?: string }) {
   return (
     <div className={cx("k-list", className)} aria-label={label}>
@@ -265,7 +265,7 @@ export interface TaskRowProps extends Omit<ComponentPropsWithRef<"div">, "title"
   onOpen(): void;
 }
 
-/** One agent in a list card (overview): avatar, title and folder, a line of
+/** One agent in a list card (Home): avatar, title and folder, a line of
  * what it does, the time, and its buttons. Pressing the row opens it. */
 export function TaskRow({ lead, title, where, preview, aside, time, actions, tone, hint, onOpen, className, ...rest }: TaskRowProps) {
   return (
