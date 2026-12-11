@@ -1,4 +1,5 @@
 import { contextTarget } from "./context-menu";
+import { terminalMenu } from "./context-menus";
 import type { ITheme } from "@xterm/xterm";
 // The daemon's split tree as nested flex boxes, one xterm.js per leaf, and a
 // draggable divider per split that sends the new ratio to the daemon.
@@ -508,15 +509,11 @@ function TermView({
         box.current = element;
         return contextTarget(() => {
           const terminal = term.current;
-          return terminal ? [
-            { label: "Copy", icon: "copy", disabled: !terminal.term.hasSelection(),
-              run: () => terminal.copySelection() },
-            { label: "Paste", icon: "clipboard", disabled: !hostRef.current.live,
-              run: () => terminal.pasteClipboard() },
-            { label: "Select all", icon: "listCheck", run: () => terminal.selectAll() },
-            { label: "Clear selection", icon: "x", disabled: !terminal.term.hasSelection(),
-              run: () => terminal.term.clearSelection() },
-          ] : [];
+          return terminal ? terminalMenu({
+            hasSelection: terminal.term.hasSelection(), live: hostRef.current.live,
+            copy: () => terminal.copySelection(), paste: () => terminal.pasteClipboard(),
+            selectAll: () => terminal.selectAll(), clear: () => terminal.term.clearSelection(),
+          }) : [];
         })(element);
       }} />
       {footer && (

@@ -3,7 +3,8 @@ import { prName } from "./pr-links";
 import { Dismiss } from "./dismiss";
 import { plainText } from "./markdown";
 import { watcherMenu, scheduleMenu } from "./watch-menu";
-import { type ContextAction, copyContextText } from "./context-menu";
+import type { ContextAction } from "./context-menu";
+import { threadMenu, workspaceMenu } from "./context-menus";
 import { DefaultModes, safeModes } from "./modes";
 import { DictationEnv, DictationOffer, DictationShown } from "./dictate";
 import { DictationInstall } from "./dictate-install";
@@ -2172,8 +2173,6 @@ function Session({ name, openHome, systemLight, onRetry, onPaired }: SessionProp
     </>
   );
   const contextCommands = features.includes("context_commands");
-  const threadIcons = { settle: "check", archive: "archive", restore: "refresh", pin: "pin", unpin: "pin" } as const;
-
   function contextLabel(dialog: NonNullable<typeof contextDialog>): string {
     if (dialog.kind === "confirm") return dialog.title;
     return { mode: "Change mode", pr: "Watch a pull request", rename: "Rename thread" }[dialog.kind];
@@ -2205,52 +2204,33 @@ function Session({ name, openHome, systemLight, onRetry, onPaired }: SessionProp
 
   function threadContext(meta: PaneMeta): ContextAction[] {
     const agent = meta.agent;
-    if (agent?.archived) {
-      return [{ label: "Restore thread", icon: "refresh", disabled: !live, run: () => restore(meta) }];
-    }
     const source = workspaceOf(workspaces, meta.id);
     const target = focused !== null && focused !== meta.id ? workspaceOf(workspaces, focused) : null;
-    const canSplit = !phone && target && (source?.id === target.id || (!source?.worktree && !target.worktree));
-    const actions: ContextAction[] = [
-      { label: "Open", icon: "chat", run: () => openPane(meta.id) },
-      { label: "Open in new pane", icon: "split", disabled: !live || !canMove || !canSplit,
-        run: () => { if (focused !== null) return movePane(meta.id, focused, "Right"); } },
-    ];
-    if (agent && contextCommands) {
-      actions.push({ label: "Rename", icon: "pencil", disabled: !live, run: () => {
+    const instance = daemonInstance.current;
+    return threadMenu({
+      meta, live, commands: contextCommands, threads: !!threads, canMove: !!canMove, instance,
+      canSplit: !!(!phone && target && (source?.id === target.id || (!source?.worktree && !target.worktree))),
+      open: () => openPane(meta.id),
+      split: () => { if (focused !== null) return movePane(meta.id, focused, "Right"); },
+      rename: () => {
         setContextTitle(visible(meta.title));
         showContext({ kind: "rename", pane: meta });
-      } });
-    }
-    if (agent && threads) {
-      actions.push(...threadChoices(agent).map((choice) => ({
-        label: choice.label, icon: threadIcons[choice.action], disabled: !live || choice.disabled,
-        run: () => thread(meta, choice.action),
-      })));
-    }
-    if (agent) {
-      actions.push(
-        { label: "Change mode", icon: "shield", disabled: !live || !agent.running || !contextCommands,
-          run: () => showContext({ kind: "mode", pane: meta }) },
-        { label: "Watch a pull request", icon: "branch", disabled: !live,
-          run: () => { setContextTitle(""); showContext({ kind: "pr", pane: meta }); } },
-        { label: "Copy reply", icon: "copy", disabled: !live || !contextCommands || agent.busy,
-          run: () => copyContextText(request({ op: "agent_reply", pane: meta.id, agent: agent.id }).then((result) => {
-            if ("Err" in result) throw new Error(result.Err);
-            const body = result.Ok as { reply?: string; error?: string } | null;
-            if (typeof body?.reply !== "string") throw new Error(body?.error ?? "The reply is unavailable.");
-            return visible(body.reply);
-          })) },
-        { label: "Fork", icon: "branch", disabled: !live || !contextCommands || agent.provider !== "codex" || agent.busy,
-          run: async () => {
-            const pane = await contextCommand({ op: "agent_fork_latest", pane: meta.id, agent: agent.id });
-            if (typeof pane === "number") setPendingOpen(pane);
-          } },
-      );
-    }
-    const instance = daemonInstance.current;
-    actions.push({ label: "Close", icon: "x", danger: true, disabled: !live || !contextCommands || !instance,
-      run: () => {
+      },
+      choose: (action) => thread(meta, action),
+      mode: () => showContext({ kind: "mode", pane: meta }),
+      watchPr: () => { setContextTitle(""); showContext({ kind: "pr", pane: meta }); },
+      copyReply: () => request({ op: "agent_reply", pane: meta.id, agent: agent!.id }).then((result) => {
+        if ("Err" in result) throw new Error(result.Err);
+        const body = result.Ok as { reply?: string; error?: string } | null;
+        if (typeof body?.reply !== "string") throw new Error(body?.error ?? "The reply is unavailable.");
+        return visible(body.reply);
+      }),
+      fork: async () => {
+        const pane = await contextCommand({ op: "agent_fork_latest", pane: meta.id, agent: agent!.id });
+        if (typeof pane === "number") setPendingOpen(pane);
+      },
+      restore: () => restore(meta),
+      close: () => {
         if (!instance || instance !== daemonInstance.current) return;
         showContext({
           kind: "confirm", title: "Close thread", message: `Close ${visible(meta.title)}?`, danger: true,
@@ -2258,57 +2238,49 @@ function Session({ name, openHome, systemLight, onRetry, onPaired }: SessionProp
             await contextCommand({ op: "pane_context_close", pane: meta.id, instance, agent: agent?.id ?? null });
           },
         });
-      } });
-    return actions;
+      },
+    });
   }
 
   function workspaceContext(ws: WorkspaceMeta): ContextAction[] {
     const meta = panes.get(ws.focus);
-    const folder = meta?.cwd;
-    const actions: ContextAction[] = [
-      { label: "New agent here", icon: "plus", disabled: !live || !folder, run: () => {
-        if (!folder) return;
+    const instance = daemonInstance.current;
+    return workspaceMenu({
+      ws, folder: meta?.cwd, live, diff: features.includes("diff"), hasChanges: !!(ws.worktree || meta?.project),
+      commands: contextCommands, instance,
+      newAgent: (folder) => {
         setDraft(null);
         show("home");
         setHomeKey({ chat: false, path: folder });
-      } },
-      { label: "New terminal", icon: "term", disabled: !live || !folder, run: () => newWorkspace("shell", folder ?? undefined) },
-      { label: "Open diff", icon: "branch", disabled: !live || !features.includes("diff") || !(ws.worktree || meta?.project),
-        run: () => { openPane(ws.focus); setScratchOpen(false); setDiffOpen(true); } },
-      { label: "Reveal path (copy)", icon: "copy", disabled: !folder,
-        run: () => copyContextText(folder ?? "") },
-    ];
-    const instance = daemonInstance.current;
-    if (contextCommands && instance) {
-      for (const trusted of [true, false]) {
+      },
+      newTerminal: (folder) => newWorkspace("shell", folder),
+      openDiff: () => { openPane(ws.focus); setScratchOpen(false); setDiffOpen(true); },
+      trust: async (trusted) => {
         const title = trusted ? "Trust folder" : "Untrust folder";
-        actions.push({ label: title, icon: "shield", disabled: !live, run: async () => {
-          if (instance !== daemonInstance.current) return;
-          const result = await request({ op: "pane_folder_trust_info", pane: ws.focus });
-          if (instance !== daemonInstance.current) return;
-          if ("Err" in result) throw new Error(result.Err);
-          const data = result.Ok as { folder?: string; identity?: string; error?: string } | null;
-          if (typeof data?.folder !== "string" || typeof data.identity !== "string") {
-            throw new Error(data?.error ?? "The folder could not be verified.");
-          }
-          const { folder, identity } = data;
-          const displayed = JSON.stringify(folder)
-            .replace(/[\s\p{Cc}\p{Cf}]/gu, (ch) => `\\u{${ch.codePointAt(0)!.toString(16)}}`);
-          showContext({
-            kind: "confirm", title,
-            message: trusted ? `Allow project settings to load in ${displayed}?` : `Block project settings for future starts in ${displayed}?`,
-            run: async () => {
-              await contextCommand({ op: "pane_folder_trust", pane: ws.focus, folder, identity, instance, trusted });
-            },
-          });
-        } });
-      }
-    }
-    actions.push({ label: "Close workspace", icon: "x", danger: true, disabled: !live, run: () => {
-      setClosingWs(ws.id);
-      setDialog("close-ws");
-    } });
-    return actions;
+        if (!instance || instance !== daemonInstance.current) return;
+        const result = await request({ op: "pane_folder_trust_info", pane: ws.focus });
+        if (instance !== daemonInstance.current) return;
+        if ("Err" in result) throw new Error(result.Err);
+        const data = result.Ok as { folder?: string; identity?: string; error?: string } | null;
+        if (typeof data?.folder !== "string" || typeof data.identity !== "string") {
+          throw new Error(data?.error ?? "The folder could not be verified.");
+        }
+        const { folder, identity } = data;
+        const displayed = JSON.stringify(folder)
+          .replace(/[\s\p{Cc}\p{Cf}]/gu, (ch) => `\\u{${ch.codePointAt(0)!.toString(16)}}`);
+        showContext({
+          kind: "confirm", title,
+          message: trusted ? `Allow project settings to load in ${displayed}?` : `Block project settings for future starts in ${displayed}?`,
+          run: async () => {
+            await contextCommand({ op: "pane_folder_trust", pane: ws.focus, folder, identity, instance, trusted });
+          },
+        });
+      },
+      close: () => {
+        setClosingWs(ws.id);
+        setDialog("close-ws");
+      },
+    });
   }
 
   const contextOverlay = contextDialog && (

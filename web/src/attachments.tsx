@@ -1,4 +1,5 @@
-import { contextTarget, copyContextText } from "./context-menu";
+import { contextTarget } from "./context-menu";
+import { fileCardMenu } from "./context-menus";
 // Files going into an agent: what the composer has attached, and the download
 // links under the tool cards for files coming out.
 
@@ -329,17 +330,12 @@ export function FileLinks({ pane, paths, cards, onPreview }: {
           );
         }
         return (
-          <div key={path} className="file-card" ref={contextTarget((card) => [
-            { label: "Open", icon: "file", run: () => {
-              if (format) card.querySelector<HTMLButtonElement>(".preview-trigger")?.click();
-              else return save(path);
-            } },
-            { label: "Open in browser", icon: "external", run: () => {
-              window.open(fileUrl(pane, path), "_blank", "noopener,noreferrer");
-            } },
-            { label: "Copy link", icon: "link", run: () => copyContextText(new URL(fileUrl(pane, path), location.href).href) },
-            { label: "Download", icon: "download", run: () => save(path) },
-          ])}>
+          <div key={path} className="file-card" ref={contextTarget((card) => fileCardMenu({
+            preview: !!format, url: new URL(fileUrl(pane, path), location.href).href,
+            openPreview: () => card.querySelector<HTMLButtonElement>(".preview-trigger")?.click(),
+            save: () => save(path),
+            openBrowser: () => { window.open(fileUrl(pane, path), "_blank", "noopener,noreferrer"); },
+          }))}>
             <Icon name="file" />
             <div className="file-card-text">
               <span className="file-card-name">{visible(baseName(path))}</span>
