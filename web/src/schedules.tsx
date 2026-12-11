@@ -21,7 +21,7 @@ import {
   type When,
 } from "./schedule-form";
 import { AutomationRow, nearTime, type Outcome, OutcomeTag } from "./automation-row";
-import { Button, Field, FieldRow, FormDialog, FormSection, Input, Pressable, RowStatus, Segmented, Select, Textarea, ToggleField } from "./ui";
+import { Button, Field, FieldRow, FormDialog, FormSection, Input, Pressable, RowStatus, Segmented, Select, Tag, Textarea, ToggleField } from "./ui";
 
 export { describeCron };
 
@@ -223,7 +223,12 @@ function ScheduleRow({
   const { runs, next_run } = s;
   const shown = all || detail ? runs : runs.slice(0, 5);
   const timing = describeTiming(s, s.done);
-  const target = s.thread ? (threads.find((t) => t.agent === s.thread)?.label ?? "A thread that is gone") : null;
+  const choice = s.thread ? threads.find((t) => t.agent === s.thread) : undefined;
+  const target = s.thread ? (choice?.label ?? "A thread that is gone") : null;
+  // The state is its own pill, ahead of the title, so a long title cutting
+  // off on a phone never hides it.
+  const state = s.thread ? (choice?.state ?? (choice ? undefined : "gone")) : undefined;
+  const name = choice?.name ?? choice?.label ?? "Unknown thread";
   return (
     <AutomationRow
       kind="schedule"
@@ -235,7 +240,13 @@ function ScheduleRow({
       provider={provider}
       color={color}
       cwd={visible(s.cwd)}
-      where={target ? visible(`Thread: ${target}`) : undefined}
+      where={
+        target ? (
+          <>
+            {state && <Tag tone="bad-soft">{state}</Tag>} {visible(`Thread: ${name}`)}
+          </>
+        ) : undefined
+      }
       mode={s.permission_mode}
       next={s.done ? "" : s.enabled ? (next_run ? `Next ${nearTime(next_run)}` : "No next run") : "Paused"}
       last={lastRun(runs[0])}

@@ -106,3 +106,19 @@ export function shouldCloseOnScroll(
   if (!opened || !now) return true;
   return Math.abs(now.top - opened.top) > 0.5 || Math.abs(now.left - opened.left) > 0.5;
 }
+
+/** The size a list would have without a height cap. The cap is put back
+ *  right away: React does not rewrite a style that did not change in its
+ *  own render, so a "none" left behind would stay and the list would grow
+ *  past the viewport. */
+export function measureNatural(el: {
+  style: { maxHeight: string };
+  scrollWidth: number;
+  scrollHeight: number;
+}): { width: number; height: number } {
+  const cap = el.style.maxHeight;
+  el.style.maxHeight = "none";
+  const natural = { width: el.scrollWidth, height: el.scrollHeight };
+  el.style.maxHeight = cap;
+  return natural;
+}

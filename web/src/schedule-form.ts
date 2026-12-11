@@ -138,6 +138,8 @@ export function describeTiming(spec: Pick<ScheduleSpec, "cron" | "once">, done =
 export interface ThreadChoice {
   agent: string;
   label: string;
+  /** The title alone, without the state. */
+  name?: string;
   /** Not open: only listed so a schedule pointing at it can name it. */
   state?: "archived" | "gone";
 }
@@ -156,13 +158,13 @@ export function threadChoices(
     const a = p.agent;
     if (!a || a.profile) continue;
     if (a.archived) {
-      if (want.has(a.id)) out.push({ agent: a.id, label: `${p.title} (archived)`, state: "archived" });
+      if (want.has(a.id)) out.push({ agent: a.id, label: `${p.title} (archived)`, name: p.title, state: "archived" });
       continue;
     }
     out.push({ agent: a.id, label: p.title });
   }
   for (const id of want) {
-    if (id && !out.some((t) => t.agent === id)) out.push({ agent: id, label: "A thread that is gone", state: "gone" });
+    if (id && !out.some((t) => t.agent === id)) out.push({ agent: id, label: "A thread that is gone", name: "Unknown thread", state: "gone" });
   }
   return out;
 }

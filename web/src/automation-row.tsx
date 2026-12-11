@@ -78,7 +78,7 @@ export function AutomationRow({
   color: string | null | undefined;
   cwd: string;
   /** Shown instead of the folder name (a schedule's target thread). */
-  where?: string;
+  where?: ReactNode;
   mode: string | null | undefined;
   /** First line of the state column: "Next 02:00", "Checks every 2 min". */
   next: ReactNode;

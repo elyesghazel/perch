@@ -9,7 +9,7 @@ import {
 } from "react";
 import { createPortal } from "react-dom";
 import { cx } from "./cx.ts";
-import { type ListPlace, type SelectOption, moveOption, placeList, shouldCloseOnScroll, typeAhead } from "./select-model.ts";
+import { type ListPlace, type SelectOption, moveOption, measureNatural, placeList, shouldCloseOnScroll, typeAhead } from "./select-model.ts";
 
 export interface SelectChange {
   target: { value: string };
@@ -84,8 +84,7 @@ export function Select({ value, defaultValue, onChange, required, name, children
     if (!open || !trigger.current || !list.current) return;
     const a = trigger.current.getBoundingClientRect();
     const el = list.current;
-    el.style.maxHeight = "none";
-    const natural = { width: el.scrollWidth, height: el.scrollHeight };
+    const natural = measureNatural(el);
     opened.current = { top: a.top, left: a.left };
     const vv = window.visualViewport;
     setPlace(placeList(

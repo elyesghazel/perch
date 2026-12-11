@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { type SelectOption, moveOption, placeList, shouldCloseOnScroll, typeAhead } from "../src/ui/select-model.ts";
+import { type SelectOption, moveOption, measureNatural, placeList, shouldCloseOnScroll, typeAhead } from "../src/ui/select-model.ts";
 
 const o = (label: string, disabled = false): SelectOption => ({ value: label, label, disabled });
 const opts = [o("Apple"), o("Avocado", true), o("Banana"), o("Blueberry"), o("Cherry")];
@@ -86,4 +86,17 @@ test("a scroll closes the list only when it moves the trigger", () => {
   assert.equal(shouldCloseOnScroll("doc", list, at, { top: 60, left: 20 }), true);
   // Nothing known about where it was: close, as before.
   assert.equal(shouldCloseOnScroll("doc", list, null, { top: 100, left: 20 }), true);
+});
+
+test("measuring the natural size puts the height cap back", () => {
+  const seen: string[] = [];
+  let cap = "331.5px";
+  const el = {
+    style: { get maxHeight() { return cap; }, set maxHeight(v: string) { cap = v; seen.push(v); } },
+    get scrollWidth() { return cap === "none" ? 200 : 180; },
+    get scrollHeight() { return cap === "none" ? 612 : 331; },
+  };
+  assert.deepEqual(measureNatural(el), { width: 200, height: 612 });
+  assert.equal(cap, "331.5px");
+  assert.deepEqual(seen, ["none", "331.5px"]);
 });
