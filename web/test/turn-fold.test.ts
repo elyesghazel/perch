@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { type Item, groupSteps, readImages, transcriptRows } from "../src/turn-fold.ts";
+import { type Item, LIVE_TAIL, groupSteps, readImages, transcriptRows } from "../src/turn-fold.ts";
 
 const none = new Set<number>();
 let n = 0;
@@ -34,9 +34,41 @@ test("failed and pending steps stay outside the fold", () => {
   assert.ok(open.some((r) => r === pending));
 });
 
-test("a running turn is not folded", () => {
+test("a short running turn is not folded", () => {
   const rows = transcriptRows([user(), tool("Bash"), tool("Bash"), tool("Bash", {}, false, false)], none, true);
   assert.ok(!rows.some((r) => r.type === "worked"));
+});
+
+test("a running turn folds steps before its latest note (#308)", () => {
+  const latest = note("now the web part");
+  const running = tool("Read", { file_path: "b" }, false, false);
+  const rows = transcriptRows([
+    user(), note("first"), tool("Bash"), tool("Bash"), note("second"), tool("Read", { file_path: "a" }),
+    latest, tool("Bash"), running,
+  ], none, true);
+  assert.deepEqual(rows.map((r) => r.type), ["user", "worked", "note", "tool", "tool"]);
+  const worked = rows[1]!;
+  assert.equal(worked.type === "worked" && worked.label, "3 earlier steps");
+  assert.equal(rows[2]!.type === "note" && rows[2].text, "now the web part");
+  assert.equal(rows[4], running);
+});
+
+test("a long tool burst after the latest note still folds", () => {
+  const items = [user(), note("go")];
+  for (let i = 0; i < 6; i++) items.push(i % 2 ? tool("Bash") : tool("Read", { file_path: `f${i}` }));
+  const rows = transcriptRows(items, none, true);
+  assert.equal(rows[1]!.type, "worked");
+  assert.equal(rows.length, 2 + LIVE_TAIL);
+});
+
+test("a running turn keeps failures and pending requests out of the fold", () => {
+  const failed = tool("Bash", {}, true);
+  const pending: Item = { type: "permission", id: 901, event: {} as never };
+  const rows = transcriptRows([
+    user(), tool("Bash"), failed, tool("Read", { file_path: "a" }), tool("Bash"), pending, note("wait"), tool("Bash"),
+  ], new Set([901]), true);
+  assert.ok(rows.includes(failed) && rows.includes(pending));
+  assert.equal(rows.find((r) => r.type === "worked")?.type, "worked");
 });
 
 test("reads of raster images inside the folder give thumbnails", () => {
