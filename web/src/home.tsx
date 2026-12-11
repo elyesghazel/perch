@@ -627,12 +627,15 @@ export function Home({ projects, env, onStart, onOpen, draft, onDiscard, pickFol
                   role="option"
                   aria-selected={picked}
                   className={`pop-o${i === Math.min(active, folderList.length - 1) ? " active" : ""}`}
+                  title={c.kind === "chat" ? undefined : c.path}
                   onPointerMove={() => i !== active && setActive(i)}
                   onClick={() => choose(c)}
                 >
                   <Icon name={c.kind === "chat" ? "chat" : "folder"} />
-                  {c.kind === "chat" ? "No folder" : c.kind === "path" ? `Use ${basename(c.path)}` : basename(c.path)}
-                  <span className="r mono faint">
+                  <span className="pop-l">
+                    {c.kind === "chat" ? "No folder" : c.kind === "path" ? `Use ${basename(c.path)}` : basename(c.path)}
+                  </span>
+                  <span className={c.kind === "chat" ? "r faint" : "r mono faint"}>
                     {c.kind === "chat" ? "a new empty folder for this chat" : shortPath(c.path)}
                   </span>
                   {picked && <Icon name="check" className="ok" />}
