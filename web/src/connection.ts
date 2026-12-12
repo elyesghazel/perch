@@ -95,7 +95,7 @@ export class Connection {
       // Ask the daemon why before deciding: a cookie it no longer knows (a
       // restart ended a local session, a revoked device) must not loop.
       if (this.everLive) {
-        this.handlers.status({ kind: "offline", reason: "Connection lost, reconnecting…" });
+        this.handlers.status({ kind: "offline", reason: "Lost the connection to perch. Reconnecting…" });
       }
       void endedNotice().then((notice) => {
         if (this.closed || this.socket) return;

@@ -21,7 +21,7 @@ import {
   type When,
 } from "./schedule-form";
 import { AutomationRow, nearTime, type Outcome, OutcomeTag } from "./automation-row";
-import { Button, Field, FieldRow, FormDialog, FormSection, Input, Pressable, RowStatus, Segmented, Select, Tag, Textarea, ToggleField, ErrorText } from "./ui";
+import { Button, Field, FieldRow, FormDialog, FormSection, Input, Pressable, RowStatus, Segmented, Select, Tag, Textarea, ToggleField, toast } from "./ui";
 
 export { describeCron };
 
@@ -198,20 +198,19 @@ function ScheduleRow({
   actions: ScheduleActions;
   onEdit(spec: ScheduleSpec): void;
 }) {
-  const [error, setError] = useState<string | null>(null);
   const [confirm, setConfirm] = useState(false);
   const [all, setAll] = useState(false);
   const [opened, setOpened] = useState(false);
-  async function act(p: Promise<string | null>) {
-    setError(null);
-    setError(await p);
+  /** Runs a row action; one that fails says so in a toast. */
+  async function act(p: Promise<string | null>, failed: string) {
+    const error = await p;
+    if (error) toast.fail(failed, error);
   }
   // Watchers get prompts cut short: edit the whole one.
   async function edit() {
-    setError(null);
     if (!s.prompt_clipped) return onEdit({ ...s });
     const full = await actions.load(s.id);
-    if (typeof full === "string") setError(full);
+    if (typeof full === "string") toast.fail("Couldn't open the schedule", full);
     else onEdit(full);
   }
   useEffect(() => {
@@ -252,7 +251,7 @@ function ScheduleRow({
       last={lastRun(runs[0])}
       enabled={s.enabled}
       switchDisabled={!live}
-      onEnable={(on) => void act(actions.enable(s.id, on, s.rev ?? 0))}
+      onEnable={(on) => void act(actions.enable(s.id, on, s.rev ?? 0), "Couldn't switch the schedule")}
       open={opened || detail}
       onOpen={setOpened}
       context={() => context(s.id, () => void edit())}
@@ -287,14 +286,14 @@ function ScheduleRow({
         onSet={(mode, confirm) => actions.setMode(s.id, s.rev ?? 0, mode, confirm)}
       />
       <div className="actions">
-        <Button variant="quiet" disabled={!live} onClick={() => void act(actions.runNow(s.id, s.rev))}>
+        <Button variant="quiet" disabled={!live} onClick={() => void act(actions.runNow(s.id, s.rev), "Couldn't start the run")}>
           Run now
         </Button>
         <Button variant="quiet" disabled={!live} onClick={() => void edit()}>
           Edit
         </Button>
         {confirm ? (
-          <Button variant="deny" disabled={!live} onClick={() => void act(actions.remove(s.id, s.rev))}>
+          <Button variant="deny" disabled={!live} onClick={() => void act(actions.remove(s.id, s.rev), "Couldn't delete the schedule")}>
             Delete with history
           </Button>
         ) : (
@@ -303,7 +302,6 @@ function ScheduleRow({
           </Button>
         )}
       </div>
-      {error && <ErrorText>{error}</ErrorText>}
       {runs.length > 0 && (
         <ol className="runs" aria-label={`Runs of ${s.name}`}>
           {shown.map((r) => (

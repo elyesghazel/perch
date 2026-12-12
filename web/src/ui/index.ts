@@ -3,7 +3,9 @@ export { cx } from "./cx.ts";
 export { Badge, Card, Count, EmptyState, Kbd, ListRow, RingAvatar, type RingState, Skeleton, Tag } from "./display.tsx";
 export { Checkbox, CopyField, Disclosure, Field, FieldRow, FormSection, Input, NumberInput, RadioCard, SecretInput, Segmented, Slider, Suggestions, Textarea, Toggle, ToggleField } from "./form.tsx";
 export { ActivityRow, ImageThumbnail, WorkedRow, type ActivityRowProps, type ActivityState } from "./activity.tsx";
-export { Dialog, FormDialog, Menu, MenuButton, MenuCheck, MenuItem, MenuLabel, MenuSeparator, Popover, Sheet, Tabs, Toast, Tooltip } from "./overlay.tsx";
+export { Dialog, FormDialog, Menu, MenuButton, MenuCheck, MenuItem, MenuLabel, MenuSeparator, Popover, Sheet, Tabs, Tooltip } from "./overlay.tsx";
+export { type ErrorOptions, toast, type ToastAction, type ToastHandle, type ToastOptions, Toasts, ToastStack, type ToastTone } from "./toast.tsx";
+export { ERROR_MS, OK_MS } from "./toast-queue.ts";
 export { PaneStrip } from "./strip.tsx";
 export { RowStatus, SettingRow, SettingsGroup, SwitchRow } from "./settings.tsx";
 export { SavedContext, useSaved } from "./saved.ts";
@@ -32,6 +34,6 @@ export {
   TaskRow,
   type TaskRowProps,
 } from "./shell.tsx";
-export { ErrorText, Loading, Note } from "./states.tsx";
+export { Banner, ErrorText, Loading, Note } from "./states.tsx";
 export { Select, type SelectChange } from "./select.tsx";
 export { CallAction, CallConfirm, CallOrb, CallPanel, CallPill, type CallPanelProps, type CallState } from "./call.tsx";

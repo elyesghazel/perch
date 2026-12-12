@@ -56,7 +56,7 @@ import type { PanePorts } from "./ports";
 import { visible } from "./visible";
 import { changedPaths, codexChanges, inputSummary, mainKey, mainText, quickAllow, showsAllInput } from "./request-view";
 import { elapsed, waitingLabel, workingSince } from "./working";
-import { ActivityRow, WorkedRow, Badge, Button, Dialog, Checkbox, IconButton, MenuButton, MenuItem, MenuLabel, MenuSeparator, Pressable, RadioCard, Select, StatusTag, Input, Textarea, ErrorText, EmptyState } from "./ui";
+import { ActivityRow, WorkedRow, Badge, Button, Dialog, Checkbox, IconButton, MenuButton, MenuItem, MenuLabel, MenuSeparator, Pressable, RadioCard, Select, StatusTag, Input, Textarea, ErrorText, EmptyState, toast } from "./ui";
 import { type Item, type ToolItem, type StepRow, readImages, requestOf, transcriptRows } from "./turn-fold";
 import { PLAN_TOOL, decisionBadge, foldApprovals, otherFields, planOutcome, planParts } from "./approvals";
 import { runTitle, thoughtLine, toolLabel, toolView } from "./tool-view";
@@ -2142,25 +2142,34 @@ export function PermissionAnswer({
   open?: () => void;
 }) {
   const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string | null>(null);
   const [reason, setReason] = useState("");
   const [denying, setDenying] = useState(false);
   const [pick, setPick] = useState(0);
   const suggestions = pending.suggestions;
+  // Leaving plan mode: the same answers, in the plan's words.
+  const plan = pending.tool_name === PLAN_TOOL;
 
   async function send(decision: AgentDecision, suggestion?: number, message?: string) {
     setBusy(true);
-    setError(null);
     const failed = failure(await answer(pending, decision, suggestion, message, fullView));
     setBusy(false);
-    if (failed) setError(failed);
+    if (failed) {
+      toast.fail("Couldn't send your answer", failed, {
+        id: `answer-${pending.request_id}`,
+        actions: [{ label: "Try again", primary: true, run: () => send(decision, suggestion, message) }],
+      });
+      return;
+    }
+    toast.dismiss(`answer-${pending.request_id}`);
+    const what = requestAsk(pending.tool_name);
+    if (decision === "deny") toast.ok(plan ? "Sent back to planning" : "Denied", { body: plan ? undefined : what });
+    else if (decision === "always") toast.ok("Always allowed", { body: suggestionLabel(suggestions[suggestion ?? 0], pending.tool_name) });
+    else toast.ok(plan ? "Plan approved" : "Allowed", { body: plan ? undefined : what });
   }
 
   const off = !live || busy;
   const canAllow = fullView || quickAllow(pending);
   const toggle = useContext(InputToggle);
-  // Leaving plan mode: the same answers, in the plan's words.
-  const plan = pending.tool_name === PLAN_TOOL;
   return (
     <div className="permission-actions" data-request={pending.request_id}>
       {!canAllow && (
@@ -2244,7 +2253,6 @@ export function PermissionAnswer({
           </Button>
         </form>
       )}
-      {error && <ErrorText>{error}</ErrorText>}
     </div>
   );
 }

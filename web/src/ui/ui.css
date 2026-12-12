@@ -836,36 +836,6 @@ button.is-loading::after {
   border-bottom-color: var(--text);
   color: var(--text);
 }
-.k-toast-region {
-  position: absolute;
-  z-index: var(--z-toast);
-  right: var(--s-4);
-  bottom: var(--s-4);
-  pointer-events: none;
-}
-.k-toast {
-  display: flex;
-  align-items: center;
-  gap: var(--s-2);
-  padding: var(--s-2) var(--s-3);
-  border-radius: var(--r-lg);
-  background: var(--float);
-  box-shadow: var(--shadow);
-  color: var(--text);
-  font-size: var(--fs-s);
-  animation: rise var(--med) var(--ease);
-}
-.k-toast::before {
-  content: "";
-  width: 0.375rem;
-  height: 0.375rem;
-  border-radius: 50%;
-  corner-shape: round;
-  background: var(--ok);
-}
-.k-toast.bad::before {
-  background: var(--bad);
-}
 .k-tip {
   position: relative;
   display: inline-flex;

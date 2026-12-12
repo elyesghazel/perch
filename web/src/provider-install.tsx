@@ -12,7 +12,7 @@ import type {
   ReplyResult,
   Request,
 } from "./protocol";
-import { Button, Input, RowStatus, Select, Skeleton } from "./ui";
+import { Button, Input, RowStatus, Select, Skeleton, toast } from "./ui";
 
 type Ask = (req: Request) => Promise<ReplyResult>;
 
@@ -135,14 +135,16 @@ function Package({
   const install = async () => {
     if (!plan) return;
     setBusy("install");
+    const handle = toast.progress(`Installing ${pkg.name}…`, "You can keep working.");
     const reply = unwrap<{ preset: string; version: string; sha256: string }>(
       await request({ ...ask(), confirm: plan.confirm }),
     );
     setBusy(null);
     if ("error" in reply) {
-      setError(reply.error);
+      handle.fail(`Couldn't install ${pkg.name}`, reply.error);
       return;
     }
+    handle.ok(`${pkg.name} installed`, { body: `Version ${reply.value.version}, as ${reply.value.preset}.` });
     setError(null);
     setPlan(null);
     setDone(

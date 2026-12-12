@@ -29,7 +29,7 @@ import { ShortcutSettings } from "./shortcut-settings";
 import { SmallModelSettings } from "./small-model";
 import { desktopTray } from "./tray";
 import { TraySection } from "./tray-settings";
-import { Button, Dialog, EmptyState, IconButton, Input, Kbd, Pressable, SavedContext, Segmented, SettingRow, SettingsGroup, SwitchRow, Toast, Toggle } from "./ui";
+import { Button, Dialog, EmptyState, IconButton, Input, Kbd, Pressable, SavedContext, Segmented, SettingRow, SettingsGroup, SwitchRow, Toggle, toast, ERROR_MS } from "./ui";
 
 interface SettingsProps {
   prefs: PrefsApi;
@@ -78,19 +78,10 @@ const sections = [
 
 type SectionId = (typeof sections)[number]["id"];
 
-const SAVED_MS = 1800;
-
-/** "Saved", for a moment after anything was kept. */
-function useSavedNote() {
-  const [note, setNote] = useState(0);
-  useEffect(() => {
-    if (!note) return;
-    const timer = window.setTimeout(() => setNote(0), SAVED_MS);
-    return () => window.clearTimeout(timer);
-  }, [note]);
-  const saved = useCallback(() => setNote((n) => n + 1), []);
-  return { shown: note > 0, saved };
-}
+/** "Settings saved", for a moment after anything was kept: one toast, shown
+ * again on every save. */
+const savedToast = () => void toast.ok("Settings saved", { id: "settings-saved" });
+const STAY_TOAST = "settings-stay";
 
 /** Shows the open section, or while searching every row that matches. */
 function applyView(root: HTMLElement, open: SectionId, query: string): number {
@@ -164,8 +155,7 @@ export function Settings({
     main.current?.scrollTo(0, 0);
   }, [open, query]);
 
-  const note = useSavedNote();
-  const [stay, setStay] = useState("");
+  const [stay, setStay] = useState<{ title: string; body: string } | null>(null);
   const asked = useRef(false);
   // Saves on their way: whether each was kept. Closing waits for them.
   const saving = useRef(new Set<Promise<boolean>>());
@@ -179,14 +169,14 @@ export function Settings({
       }
       const reply = await sent;
       if (savesSetting(req, reply)) {
-        note.saved();
+        savedToast();
         // What kept the dialog open is no longer what happened last.
-        setStay("");
+        setStay(null);
         asked.current = false;
       }
       return reply;
     },
-    [request, note.saved],
+    [request],
   );
 
   // Closing keeps the field being edited. It stays open if that fails, or if
@@ -198,20 +188,24 @@ export function Settings({
     asked.current = true;
     const kept = await Promise.all(saving.current);
     const why = kept.includes(false)
-      ? "Not saved. Close again to leave anyway."
+      ? { title: "Not saved", body: "A setting couldn't be kept. Close again to leave anyway." }
       : main.current?.querySelector("[data-unsaved]")
-        ? "A change waits for Apply. Close again to discard it."
-        : "";
+        ? { title: "A change waits for Apply", body: "Press Apply to keep it, or close again to discard it." }
+        : null;
     if (!why) return onClose();
     setStay(why);
   };
   useEffect(() => {
     if (!stay) return;
+    toast.error(stay.title, { id: STAY_TOAST, body: stay.body });
     const timer = window.setTimeout(() => {
-      setStay("");
+      setStay(null);
       asked.current = false;
-    }, 6000);
-    return () => window.clearTimeout(timer);
+    }, ERROR_MS);
+    return () => {
+      window.clearTimeout(timer);
+      toast.dismiss(STAY_TOAST);
+    };
   }, [stay]);
 
   // On the document: a field that saves on leaving can disable what was
@@ -230,7 +224,7 @@ export function Settings({
   const local = useMemo<PrefsApi>(() => {
     const then = <A extends unknown[]>(f: (...args: A) => void) => (...args: A) => {
       f(...args);
-      note.saved();
+      savedToast();
     };
     return {
       ...prefs,
@@ -242,7 +236,7 @@ export function Settings({
       zoomReset: then(prefs.zoomReset),
       setShortcuts: then(prefs.setShortcuts),
     };
-  }, [prefs, note.saved]);
+  }, [prefs]);
 
   const shown = sections.filter((s) => s.id !== "tray" || desktopTray());
   const title = (id: SectionId) => sections.find((s) => s.id === id)!.name;
@@ -318,7 +312,7 @@ export function Settings({
               </Button>
             </div>
           </div>
-          <SavedContext.Provider value={note.saved}>
+          <SavedContext.Provider value={savedToast}>
             <div className="set-main" ref={main}>
               <section data-sec="appearance" data-title="Appearance">
                 {head("appearance")}
@@ -467,7 +461,6 @@ export function Settings({
             </div>
           </SavedContext.Provider>
         </div>
-        <Toast tone={stay ? "bad" : undefined}>{stay || (note.shown && "Saved")}</Toast>
       </div>
     </Dialog>
   );

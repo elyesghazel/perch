@@ -105,7 +105,7 @@ import { ScratchPanel } from "./scratch";
 import type { PrInfo } from "./ship";
 import { safeUrl } from "./ship-parse";
 import { CHAT_FIELD_SELECTOR, FIELD_SELECTOR, keyboardInset, keyboardUp, PHONE_QUERY, viewportVars } from "./viewport";
-import { Button, Chip, Dialog, Field, IconButton, Input, Kbd, Pressable, RadioCard, Toast, ErrorText } from "./ui";
+import { Banner, Button, Chip, Dialog, Field, IconButton, Input, Kbd, Pressable, RadioCard, ErrorText, toast } from "./ui";
 
 export function App() {
   const [pairLink, setPairLink] = useState(() => {
@@ -337,15 +337,26 @@ function scrollToNeeds(pane?: PaneId) {
   );
 }
 
+/** "Fix the login redirect · app": a started thread's first line and folder. */
+function startedWhat(start: HomeStart): string {
+  const line = start.prompt.trim().split("\n")[0];
+  const said = line.length > 60 ? `${line.slice(0, 59)}…` : line;
+  const folder = start.cwd ? start.cwd.replace(/\/+$/, "").split("/").pop() : null;
+  return visible([said, folder].filter(Boolean).join(" · "));
+}
+
+/** What a failed thread action says it could not do. */
+const THREAD_FAILED: Record<ThreadAction, string> = {
+  settle: "Couldn't settle the thread",
+  archive: "Couldn't archive the thread",
+  restore: "Couldn't restore the thread",
+  pin: "Couldn't pin the thread",
+  unpin: "Couldn't unpin the thread",
+};
+
 function Session({ name, openHome, systemLight, onRetry, onPaired }: SessionProps) {
   const phone = usePhone();
   const prefs = usePrefs();
-  const [clipboardNotice, setClipboardNotice] = useState<{ message: string; tone?: "bad" } | null>(null);
-  useEffect(() => {
-    if (!clipboardNotice) return;
-    const timer = window.setTimeout(() => setClipboardNotice(null), 1800);
-    return () => window.clearTimeout(timer);
-  }, [clipboardNotice]);
   const [appearance, setAppearance] = useState(DEFAULT_APPEARANCE);
   const light = appearance.mode === "system" ? systemLight : appearance.mode === "light";
   const terminalTheme = useMemo(() => termTheme(light, appearance.theme), [light, appearance.theme]);
@@ -432,7 +443,6 @@ function Session({ name, openHome, systemLight, onRetry, onPaired }: SessionProp
   const [wsId, setWsId] = useState<number | null>(null);
   const [focusByWs, setFocusByWs] = useState<Map<number, PaneId>>(new Map());
   const [permission, setPermission] = useState(notificationPermission);
-  const [notice, setNotice] = useState<string | null>(null);
   // The daemon's own standing warning: it stays as long as the daemon says so.
   const [warning, setWarning] = useState<string | null>(null);
   // The home view's draft for continuing a thread (#57), and the panes whose
@@ -545,9 +555,15 @@ function Session({ name, openHome, systemLight, onRetry, onPaired }: SessionProp
       const value = result.Ok as { ok?: boolean; error?: string } | null;
       return value?.ok ? null : (value?.error ?? "failed");
     };
+    // Done: say so. A failure goes back to the caller, which shows it.
+    const said = (error: string | null, title: string, body?: string) => {
+      if (!error) toast.ok(title, { body: body && visible(body) });
+      return error;
+    };
     return {
-      save: async (schedule) => outcome(await request({ op: "schedule_save", schedule })),
-      remove: async (id, rev) => outcome(await request({ op: "schedule_delete", id, rev })),
+      save: async (schedule) =>
+        said(outcome(await request({ op: "schedule_save", schedule })), schedule.id === undefined ? "Schedule created" : "Schedule saved", schedule.name),
+      remove: async (id, rev) => said(outcome(await request({ op: "schedule_delete", id, rev })), "Schedule deleted"),
       load: async (id) => {
         const result = await request({ op: "schedule_get", id });
         const error = outcome(result);
@@ -555,7 +571,8 @@ function Session({ name, openHome, systemLight, onRetry, onPaired }: SessionProp
         const schedule = (result.Ok as { schedule?: ScheduleSpec }).schedule;
         return schedule ?? "failed";
       },
-      enable: async (id, enabled, rev) => outcome(await request({ op: "schedule_enable", id, enabled, rev })),
+      enable: async (id, enabled, rev) =>
+        said(outcome(await request({ op: "schedule_enable", id, enabled, rev })), enabled ? "Schedule turned on" : "Schedule paused"),
       setMode: async (id, rev, mode, confirm) => {
         const result = await command({ op: "automation_mode", kind: "schedule", automation: id, rev, mode, confirm: confirm || undefined });
         return "Err" in result ? result.Err : null;
@@ -564,8 +581,13 @@ function Session({ name, openHome, systemLight, onRetry, onPaired }: SessionProp
         const result = await request({ op: "schedule_run", id, rev });
         const error = outcome(result);
         if (error || !("Ok" in result)) return error;
-        const run = (result.Ok as { run?: { status?: string; reason?: string } }).run;
-        return run?.status === "skipped" || run?.status === "failed" ? `Not started: ${run.reason ?? run.status}` : null;
+        const run = (result.Ok as { run?: { status?: string; reason?: string; pane?: PaneId } }).run;
+        if (run?.status === "skipped" || run?.status === "failed") return run.reason ?? run.status;
+        const pane = run?.pane;
+        toast.ok("Run started", {
+          actions: pane === undefined ? undefined : [{ label: "Open", run: () => openPaneRef.current(pane) }],
+        });
+        return null;
       },
       open: (pane) => openPaneRef.current(pane),
     };
@@ -618,7 +640,6 @@ function Session({ name, openHome, systemLight, onRetry, onPaired }: SessionProp
         conn.current?.sendBinary(inputFrame(id, data));
       },
       resync: (id) => conn.current?.send({ t: "subscribe", panes: [{ id }] }),
-      clipboardNotice: (message, tone) => setClipboardNotice({ message, tone }),
     }),
     [],
   );
@@ -725,11 +746,11 @@ function Session({ name, openHome, systemLight, onRetry, onPaired }: SessionProp
             const resolve = pending.current.get(message.id);
             pending.current.delete(message.id);
             resolve?.(message.result);
-            if (!resolve && "Err" in message.result) setNotice(message.result.Err);
+            if (!resolve && "Err" in message.result) toast.fail("Something didn't work", message.result.Err);
             break;
           }
           case "error":
-            setNotice(message.message);
+            toast.fail("The server ran into a problem", message.message);
             break;
         }
       },
@@ -815,7 +836,7 @@ function Session({ name, openHome, systemLight, onRetry, onPaired }: SessionProp
       // An archived thread is in no workspace: bring it back first.
       if (meta?.agent?.id === hit.agent && meta.agent.archived) {
         void command({ op: "agent_thread", pane: hit.pane, agent: hit.agent, action: "restore" }).then((r) => {
-          if ("Err" in r) setNotice(r.Err);
+          if ("Err" in r) toast.fail("Couldn't open the archived thread", r.Err);
           else setPendingOpen(meta.id);
         });
       } else openPane(hit.pane);
@@ -976,7 +997,7 @@ function Session({ name, openHome, systemLight, onRetry, onPaired }: SessionProp
     if (place.to === "needs") showNeeds(place.pane);
     else {
       showNeeds();
-      setNotice(place.note);
+      toast.info(place.note);
     }
   }, [toOpen, status.kind, stateIn, env, workspaces, items, openPane]);
 
@@ -1188,7 +1209,7 @@ function Session({ name, openHome, systemLight, onRetry, onPaired }: SessionProp
       const meta = panesRef.current.get(pane);
       const next = meta ? continueDraft(meta) : null;
       if (!next) {
-        setNotice("The handoff brief is not ready");
+        toast.info("The handoff brief isn't ready yet");
         return;
       }
       setDraft(next);
@@ -1208,7 +1229,7 @@ function Session({ name, openHome, systemLight, onRetry, onPaired }: SessionProp
       if (brief?.state === "ready") {
         askedBrief.current.delete(pane);
         if (draftFrom === undefined || draftFrom === pane) continueIn(pane);
-        else setNotice("A handoff brief is ready: open it from its pane");
+        else toast.info("A handoff brief is ready", { actions: [{ label: "Open", primary: true, run: () => continueIn(pane) }] });
       } else if (!brief) askedBrief.current.delete(pane);
     }
   }, [panes, continueIn, draftFrom]);
@@ -1219,11 +1240,19 @@ function Session({ name, openHome, systemLight, onRetry, onPaired }: SessionProp
     async (meta: PaneMeta, action: ThreadAction) => {
       if (!meta.agent) return;
       const opens = action === "restore" && meta.agent.archived;
-      const result = await command({ op: "agent_thread", pane: meta.id, agent: meta.agent.id, action });
-      if ("Err" in result) setNotice(result.Err);
-      else if (opens) setPendingOpen(meta.id);
+      const agent = meta.agent.id;
+      const result = await command({ op: "agent_thread", pane: meta.id, agent, action });
+      if ("Err" in result) return void toast.fail(THREAD_FAILED[action], result.Err);
+      if (opens) setPendingOpen(meta.id);
+      if (action !== "settle" && action !== "archive") return;
+      // Restore takes a thread out of the archive and out of settled alike.
+      const undo = () =>
+        void command({ op: "agent_thread", pane: meta.id, agent, action: "restore" }).then((back) => {
+          if ("Err" in back) toast.fail("Couldn't bring the thread back", back.Err);
+        });
+      toast.ok(action === "archive" ? "Thread archived" : "Thread settled", { body: titleOf(meta), undo });
     },
-    [command],
+    [command, titleOf],
   );
   const threads = features.includes("threads") ? thread : undefined;
   const archived = useMemo(() => archivedThreads(panes.values()), [panes]);
@@ -1395,7 +1424,7 @@ function Session({ name, openHome, systemLight, onRetry, onPaired }: SessionProp
   async function setRatio(path: string, ratio: number) {
     if (!workspace) return;
     const result = await command({ op: "set_ratio", ws: workspace.id, path, ratio });
-    if ("Err" in result) setNotice(result.Err);
+    if ("Err" in result) toast.fail("Couldn't resize the split", result.Err);
   }
 
   function pressKey(key: Key) {
@@ -1426,7 +1455,7 @@ function Session({ name, openHome, systemLight, onRetry, onPaired }: SessionProp
     const result = await command({ op: "new_workspace", preset, cwd_from: focused, cwd, area: newArea() });
     if ("Err" in result) {
       expectSpawn.current = false;
-      setNotice(result.Err);
+      toast.fail("Couldn't open the workspace", result.Err);
     }
   }
 
@@ -1468,7 +1497,7 @@ function Session({ name, openHome, systemLight, onRetry, onPaired }: SessionProp
     const result = await command({ op: "new_agent", provider, cwd_from: focused, area: newArea() });
     if ("Err" in result) {
       expectSpawn.current = false;
-      setNotice(result.Err);
+      toast.fail("Couldn't start the thread", result.Err);
     }
   }
 
@@ -1499,6 +1528,7 @@ function Session({ name, openHome, systemLight, onRetry, onPaired }: SessionProp
       return result.Err;
     }
     if (start.continueFrom !== undefined) setDraft(null);
+    toast.ok("Thread started", { body: startedWhat(start) });
     setDeskView("panes");
     if (phone) setPhoneView("term");
     return null;
@@ -1533,17 +1563,17 @@ function Session({ name, openHome, systemLight, onRetry, onPaired }: SessionProp
   async function newRoom() {
     // With no profile yet, the way into a room is to make one (#120).
     const result = await request({ op: "profiles" });
-    if ("Err" in result) return setNotice(result.Err);
+    if ("Err" in result) return void toast.fail("Couldn't start a room", result.Err);
     if (!profilesOf(result.Ok).length) {
       if (canEditProfiles) newProfile();
-      else setNotice("No agent profiles yet: add one to bring it into a room");
+      else toast.info("No agent profiles yet", { body: "Add one in Settings to bring it into a room." });
       return;
     }
     const meta = focused === null ? undefined : panesRef.current.get(focused);
     const thread = meta?.agent && !meta.agent.profile && !meta.agent.settled ? meta : undefined;
     if (!thread) {
       show("newtask");
-      setNotice("A room starts in a thread: open or start one, then pick New room again or type @name on a new line");
+      toast.info("A room starts in a thread", { body: "Open or start one, then pick New room again, or type @name on a new line." });
       return;
     }
     openPane(thread.id);
@@ -1597,7 +1627,7 @@ function Session({ name, openHome, systemLight, onRetry, onPaired }: SessionProp
     });
     if ("Err" in result) {
       expectSpawn.current = false;
-      setNotice(result.Err);
+      toast.fail("Couldn't split the pane", result.Err);
     }
   }
 
@@ -1625,15 +1655,15 @@ function Session({ name, openHome, systemLight, onRetry, onPaired }: SessionProp
     const started = await command({ op: "new_agent", provider, cwd: reply.path, cwd_from: null, area: newArea() });
     if ("Err" in started) {
       expectSpawn.current = false;
-      setNotice(`Moved to ${reply.path}, but no thread started there: ${started.Err}`);
-    } else setNotice(`Moved the chat to ${reply.path}`);
+      toast.fail("Moved the chat, but no thread started there", started.Err);
+    } else toast.ok("Chat moved", { body: <code>{visible(reply.path)}</code> });
     return null;
   }
 
   /** Puts an open pane on one side of another, from the sidebar (#123). */
   async function movePane(pane: PaneId, target: PaneId, side: Side) {
     const result = await command({ op: "move_pane", pane, target, side });
-    if ("Err" in result) setNotice(result.Err);
+    if ("Err" in result) toast.fail("Couldn't move the pane", result.Err);
     else focusPane(pane);
   }
   const canMove = features.includes("move_pane");
@@ -1666,10 +1696,10 @@ function Session({ name, openHome, systemLight, onRetry, onPaired }: SessionProp
         const onThread = phone ? phoneView === "term" : deskView === "panes";
         const meta = onThread && focused !== null ? panesRef.current.get(focused) : undefined;
         const steer = steerQueued(meta?.agent);
-        if ("notice" in steer) return setNotice(steer.notice);
-        if (!live) return setNotice("Not connected: the message stays queued");
+        if ("notice" in steer) return void toast.info(steer.notice);
+        if (!live) return void toast.info("Not connected", { body: "The message stays queued and goes out once perch is back." });
         void command({ op: "agent_queue", pane: meta!.id, action: "send", item: steer.item }).then((result) => {
-          if ("Err" in result) setNotice(result.Err);
+          if ("Err" in result) toast.fail("Couldn't send the queued message", result.Err);
         });
         return;
       }
@@ -1697,7 +1727,7 @@ function Session({ name, openHome, systemLight, onRetry, onPaired }: SessionProp
       case "next-needs-you": {
         const next = stepThread(items.map((i) => i.pane.id), focused, 1);
         if (next !== null) openPane(next);
-        else setNotice("No agent needs you right now");
+        else toast.info("No agent needs you right now");
         return;
       }
       case "prev-thread":
@@ -2003,7 +2033,7 @@ function Session({ name, openHome, systemLight, onRetry, onPaired }: SessionProp
                 label: "Continue in new thread",
                 hint: current.agent.brief ? "the handoff brief is on its way" : "asks the agent for a handoff brief first",
                 run: () => {
-                  if (!current.agent?.brief) void agents.brief(current.id).then((r) => "Err" in r && setNotice(r.Err));
+                  if (!current.agent?.brief) void agents.brief(current.id).then((r) => "Err" in r && toast.fail("Couldn't ask for a handoff brief", r.Err));
                 },
               },
         ]
@@ -2069,7 +2099,7 @@ function Session({ name, openHome, systemLight, onRetry, onPaired }: SessionProp
             group: "Schedules",
             label: `Run ${s.name} now`,
             hint: s.cron,
-            run: () => void scheduleActions.runNow(s.id, s.rev).then((e) => e && setNotice(e)),
+            run: () => void scheduleActions.runNow(s.id, s.rev).then((e) => e && toast.fail("Couldn't start the run", e)),
           })),
         ]
       : []),
@@ -2215,7 +2245,7 @@ function Session({ name, openHome, systemLight, onRetry, onPaired }: SessionProp
             }
             setSetupAt(target === "tailscale" ? "Remote access" : "Accounts");
             setDialog(null);
-            setNotice("Finish signing in in the new terminal, then open Set up perch again from Ctrl+K.");
+            toast.info("Finish signing in in the new terminal", { body: "Then open Set up perch again from Ctrl+K." });
             return null;
           }}
           onDefaults={() => setPresetsRev((n) => n + 1)}
@@ -2247,7 +2277,7 @@ function Session({ name, openHome, systemLight, onRetry, onPaired }: SessionProp
             }
             setSettingsAt("providers");
             setDialog(null);
-            setNotice("Finish signing in in the new terminal, then check again in Settings, Accounts.");
+            toast.info("Finish signing in in the new terminal", { body: "Then check again in Settings, Accounts." });
             return null;
           }}
           onSetup={(step) => {
@@ -2503,6 +2533,9 @@ function Session({ name, openHome, systemLight, onRetry, onPaired }: SessionProp
       if ("Err" in result) throw new Error(result.Err);
       const outcome = result.Ok as { ok?: boolean; error?: string } | null;
       if (!outcome?.ok) throw new Error(outcome?.error ?? "The watcher action failed.");
+      if (op.op === "watcher_delete") toast.ok("Watcher deleted", { body: visible(row!.name) });
+      else if (op.op === "watcher_enable") toast.ok(op.enabled ? "Watcher turned on" : "Watcher paused", { body: visible(row!.name) });
+      else if (op.op === "watcher_poll") toast.ok("Checking now", { body: visible(row!.name) });
     }
     return watcherMenu(row, available, {
       edit: chooseEdit,
@@ -2599,21 +2632,14 @@ function Session({ name, openHome, systemLight, onRetry, onPaired }: SessionProp
   // Remounted with what Search's last row carried in (#320).
   const search = <SearchView key={historyAsk.n} initial={historyAsk.text} projects={projects} live={live} request={request} onJump={jump} titleOf={hitTitle} />;
 
-  const clipboardToast = <Toast tone={clipboardNotice?.tone}>{clipboardNotice?.message}</Toast>;
   const banners = (
     <>
       {status.kind !== "live" && (
-        <div className="banner">
-          <StatusLine status={status} />
-        </div>
+        <Banner tone={status.kind === "connecting" ? undefined : "bad"} busy={status.kind === "connecting" || status.kind === "offline"}>
+          {status.kind === "connecting" ? "Connecting…" : status.reason}
+        </Banner>
       )}
       {warning && <div className="banner error" role="alert">{visible(warning)}</div>}
-      {notice && (
-        <div className="banner error dismissable" role="alert">
-          <span>{notice}</span>
-          <Dismiss onClick={() => setNotice(null)} />
-        </div>
-      )}
     </>
   );
   const notify = permission === "default" && (
@@ -2732,7 +2758,7 @@ function Session({ name, openHome, systemLight, onRetry, onPaired }: SessionProp
           onPalette={() => setDialog("palette")}
           onSettings={() => setDialog("settings")}
           banners={banners}
-          dialogs={<>{dialogs}{contextOverlay}{clipboardToast}</>}
+          dialogs={<>{dialogs}{contextOverlay}</>}
         />
         </DictationOffer.Provider>
       </DictationEnv.Provider>
@@ -2903,7 +2929,6 @@ function Session({ name, openHome, systemLight, onRetry, onPaired }: SessionProp
         </footer>
         {dialogs}
         {contextOverlay}
-        {clipboardToast}
       </div>
       </DictationOffer.Provider>
     </DictationEnv.Provider>

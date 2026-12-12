@@ -9,7 +9,7 @@ import {
   MachinePill, ProviderCard, CopyField, SectionLabel, SideAction, StatusTag, TaskRow, ThreadRow,
   Badge, Button, ButtonLink, Card, Checkbox, Chip, Count, Dialog, EmptyState, Field, IconButton, Input, Kbd, ListRow, Menu,
   MenuItem, MenuSeparator, Popover, Pressable, Sheet, RadioCard, RingAvatar, RowStatus, Segmented, Select, SettingRow,
-  SettingsGroup, ErrorText, Loading, Note, Skeleton, Slider, SwitchRow, Tabs, Tag, Textarea, Toast, Toggle, Tooltip, MenuButton, MenuCheck, MenuLabel, PaneStrip,
+  SettingsGroup, ErrorText, Loading, Note, Skeleton, Slider, SwitchRow, Tabs, Tag, Textarea, Toggle, Tooltip, Banner, ToastStack, Toasts, toast, MenuButton, MenuCheck, MenuLabel, PaneStrip,
   Disclosure, FieldRow, FormDialog, FormSection, NumberInput, Suggestions, ToggleField, ImageThumbnail, WorkedRow, SecretInput,
 } from "./index.ts";
 import tokens from "./tokens.css?raw";
@@ -375,12 +375,6 @@ function Components({ id }: { id: string }) {
             <ToggleField label="Enabled" hint="Disabled schedules stay saved but do not run." checked onChange={noop} />
           </FormDialog>
         </div>
-        <div className="kit-toasts">
-          <Toast tone="ok">Saved</Toast>
-        </div>
-        <div className="kit-toasts">
-          <Toast tone="bad">Could not save</Toast>
-        </div>
       </Section>
       <Section title="Badge, count, avatar, keys">
         <Line label="badge">
@@ -410,6 +404,36 @@ function Components({ id }: { id: string }) {
         <Skeleton />
         <Loading />
         <Loading>Loading profiles…</Loading>
+      </Section>
+      <Section title="Toasts (#107)">
+        <p className="kit-note">What happened after a press: what, why, what to do. The ring around the X runs down (success 4 s, errors 6 s); hover or focus holds it. An error with a way out stays; work in progress has no timeout. A phone shows them at the top, newest first, swiped up to go.</p>
+        <div className="kit-toast-row">
+          <ToastStack items={[
+            { tone: "bad", title: "Couldn't save the schedule", body: <>The time <code>25:00</code> isn't a real time. Nothing was changed.</>, duration: 6000 },
+            { tone: "bad", title: "Couldn't start the thread", body: <><code>~/app</code> isn't a git repository, so perch can't make a worktree there.</>,
+              actions: [{ label: "Start without worktree", primary: true, run: noop }, { label: "Pick folder", run: noop }], details: "not a git repository: /home/me/app" },
+          ]} />
+          <ToastStack items={[
+            { tone: "ok", title: "Thread started", body: "Fix the login redirect · app", actions: [{ label: "Open", run: noop }, { label: "Undo", quiet: true, run: noop }], duration: 4000 },
+            { tone: "work", title: "Installing dictation…", body: "60 MB to download. You can keep working." },
+            { tone: "info", title: "No agent needs you right now", duration: 4000 },
+          ]} />
+          <ToastStack phone items={[
+            { tone: "ok", title: "Allowed", body: "Run a command", duration: 4000 },
+            { tone: "bad", title: "Couldn't send your answer", body: "perch isn't connected right now. Wait until it is back, then try again.", actions: [{ label: "Try again", primary: true, run: noop }] },
+          ]} />
+        </div>
+        <Line label="live">
+          <Button size="small" onClick={() => toast.ok("Settings saved")}>Success</Button>
+          <Button size="small" onClick={() => toast.ok("Thread archived", { body: "Fix the login redirect", undo: noop })}>With undo</Button>
+          <Button size="small" onClick={() => toast.fail("Couldn't archive the thread", "wait for the thread to finish or resume it before putting it aside")}>Error</Button>
+          <Button size="small" onClick={() => toast.fail("Couldn't send your answer", "not connected", { actions: [{ label: "Try again", primary: true, run: noop }] })}>Error with action</Button>
+          <Button size="small" onClick={() => {
+            const handle = toast.progress("Installing dictation…", "60 MB to download. You can keep working.");
+            window.setTimeout(() => handle.ok("Dictation ready", { body: "The mic works now." }), 2500);
+          }}>Progress</Button>
+        </Line>
+        <Banner tone="bad" busy>Lost the connection to perch. Reconnecting…</Banner>
       </Section>
       <Section title="Errors and notes">
         <ErrorText>Could not reach the server. Check the address and try again.</ErrorText>
@@ -567,6 +591,8 @@ export function KitPage() {
           </div>
         ))}
       </div>
+      {/* Where the live buttons' toasts appear; the app mounts one at its root. */}
+      <Toasts />
     </div>
   );
 }
@@ -603,7 +629,8 @@ body { margin: 0; }
 .kit-sheet-row { display: flex; align-items: center; min-height: var(--h); padding: 0 var(--s-3); border-radius: var(--r-lg); text-align: left; }
 .kit-stage.is-form { height: 34rem; }
 .kit-stage .backdrop { position: absolute; padding-top: var(--s-6); }
-.kit-toasts { position: relative; height: 3rem; }
+.kit-toast-row { display: flex; flex-wrap: wrap; align-items: flex-start; gap: var(--s-4); }
+.kit-note { max-width: 40rem; margin: 0; color: var(--text-3); font-size: var(--fs-s); }
 .kit-strips { display: flex; gap: 1px; height: 13rem; border-radius: var(--r-lg); overflow: hidden; background: var(--canvas); }
 .kit-strips.is-flat { flex-direction: column; height: auto; }
 `;

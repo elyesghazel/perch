@@ -10,7 +10,7 @@ import { outsideSource, whoStarts } from "./automation-mode";
 import { AutomationMode } from "./modes";
 import { RepoField } from "./repo-field";
 import { AutomationRow, folderName, nearTime, type Outcome, OutcomeTag } from "./automation-row";
-import { Button, Disclosure, Field, FieldRow, FormDialog, FormSection, Input, NeedCard, NumberInput, Pressable, RingAvatar, RowStatus, Segmented, Select, Textarea, ToggleField, ErrorText, Loading } from "./ui";
+import { Button, Disclosure, Field, FieldRow, FormDialog, FormSection, Input, NeedCard, NumberInput, Pressable, RingAvatar, RowStatus, Segmented, Select, Textarea, ToggleField, ErrorText, Loading, toast } from "./ui";
 
 const sources = {
   github_issues: "GitHub issues",
@@ -157,6 +157,12 @@ export interface WatcherListProps {
   repoLookup?: boolean;
 }
 
+const WATCHER_FAILED: Partial<Record<Request["op"], string>> = {
+  watcher_delete: "Couldn't delete the watcher",
+  watcher_enable: "Couldn't switch the watcher",
+  watcher_poll: "Couldn't check the watcher",
+};
+
 /** The watchers for the Automations page: the open form, draft, error or
  * new secret (`panel`), one row per watcher, and ways to start a new one. */
 export function useWatchers({ watchers, presets, repoLookup, providers, colors, setMode, live, request, open, only, create, onCreated, editId, onEditDone, context }: WatcherListProps) {
@@ -216,14 +222,19 @@ export function useWatchers({ watchers, presets, repoLookup, providers, colors, 
     setBusy(true);
     const answer = result<{ hook?: string; secret?: string }>(await request(req));
     setBusy(false);
+    // A save that failed stays in its form; a row's action says so in a toast.
     if (typeof answer === "string") {
-      setError(answer);
+      if (req.op === "watcher_save") setError(answer);
+      else toast.fail(WATCHER_FAILED[req.op] ?? "Couldn't change the watcher", answer);
       return;
     }
     if (req.op === "watcher_save") {
       setEditing(null);
+      toast.ok(req.watcher.id === undefined ? "Watcher created" : "Watcher saved", { body: visible(req.watcher.name) });
       if (answer.hook && answer.secret) setHook({ path: answer.hook, secret: answer.secret });
-    }
+    } else if (req.op === "watcher_delete") toast.ok("Watcher deleted");
+    else if (req.op === "watcher_enable") toast.ok(req.enabled ? "Watcher turned on" : "Watcher paused");
+    else if (req.op === "watcher_poll") toast.ok("Checking now");
   }
 
   async function edit(watcher: WatcherMeta) {
@@ -236,7 +247,7 @@ export function useWatchers({ watchers, presets, repoLookup, providers, colors, 
     setBusy(true);
     const answer = result<{ watcher: WatcherSpec }>(await request({ op: "watcher_get", id: watcher.id }));
     setBusy(false);
-    if (typeof answer === "string") setError(answer);
+    if (typeof answer === "string") toast.fail("Couldn't open the watcher", answer);
     else setEditing(answer.watcher);
   }
 
@@ -282,7 +293,6 @@ export function useWatchers({ watchers, presets, repoLookup, providers, colors, 
           save={(watcher, new_secret) => void act({ op: "watcher_save", watcher, new_secret })}
           cancel={() => { setEditing(null); setError(""); }} />
       )}
-      {error && !editing && !drafting && <ErrorText role="alert">{visible(error)}</ErrorText>}
       {hook && (
         <div className="sched-card">
           <p>Copy this webhook secret now. It appears only once.</p>

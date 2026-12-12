@@ -38,3 +38,21 @@
   font-size: var(--fs-s);
   font-weight: var(--w-body);
 }
+.k-banner {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: var(--s-2);
+  padding: var(--s-2) var(--s-4);
+  background: var(--raised);
+  color: var(--text-2);
+  font-size: var(--fs-s);
+  overflow-wrap: anywhere;
+}
+.k-banner.is-bad {
+  background: var(--bad-soft);
+  color: var(--text);
+}
+.k-banner.is-bad .icon {
+  color: var(--bad);
+}
