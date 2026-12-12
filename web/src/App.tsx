@@ -1234,6 +1234,7 @@ function Session({ name, openHome, systemLight, onRetry, onPaired }: SessionProp
   const shownEnv = envs.list.find((e) => e.current)?.name;
   const machine = shownEnv ? environmentLabel(shownEnv) : env;
 
+  const agentReaders = useRef(new Map<number, number>());
   const agents: AgentHost = useMemo(
     () => ({
       accounts,
@@ -1243,9 +1244,18 @@ function Session({ name, openHome, systemLight, onRetry, onPaired }: SessionProp
       live,
       files,
       toolSteps: prefs.toolSteps,
-      subscribe: (id) =>
-        conn.current?.send({ t: "agent_subscribe", panes: [{ id, ...agentLogs.cursor(id) }] }),
-      unsubscribe: (id) => conn.current?.send({ t: "agent_unsubscribe", panes: [id] }),
+      subscribe: (id) => {
+        agentReaders.current.set(id, (agentReaders.current.get(id) ?? 0) + 1);
+        conn.current?.send({ t: "agent_subscribe", panes: [{ id, ...agentLogs.cursor(id) }] });
+      },
+      unsubscribe: (id) => {
+        const readers = (agentReaders.current.get(id) ?? 1) - 1;
+        if (readers) agentReaders.current.set(id, readers);
+        else {
+          agentReaders.current.delete(id);
+          conn.current?.send({ t: "agent_unsubscribe", panes: [id] });
+        }
+      },
       prompt: (pane, text) => command({ op: "agent_prompt", pane, text }),
       interrupt: (pane) => command({ op: "agent_interrupt", pane }),
       queue: (pane, action) => command({ op: "agent_queue", pane, ...action }),
