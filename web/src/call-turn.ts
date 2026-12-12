@@ -1,0 +1,132 @@
+import type { AgentEvent } from "./protocol.ts";
+
+/** One short, whole utterance. Additional words or punctuation are speech. */
+export function voiceDecision(text: string): "allow" | "deny" | null {
+  switch (text.trim().toLowerCase()) {
+    case "yes": case "allow": case "ja": return "allow";
+    case "no": case "deny": case "nein": return "deny";
+    default: return null;
+  }
+}
+
+/** Home's reply as something worth hearing: no markdown, code blocks and
+ * links named rather than read out, paths shortened to their file name. */
+export function spokenText(markdown: string): string {
+  return markdown
+    .replace(/(?:\x60{3}|~{3})[^\n]*\n[\s\S]*?(?:\n(?:\x60{3}|~{3})[^\n]*|$)/g, " (code) ")
+    .replace(/<[^>\n]+>/g, " ")
+    .replace(/!?\[([^\]]*)\]\([^)]+\)/g, "$1")
+    .replace(/https?:\/\/\S+/gi, "a link")
+    .replace(PATH, (path) => path.replace(/\/+$/, "").split("/").pop() || "a folder")
+    .replace(/^\s*(?:#{1,6}\s+|>\s*|[-*+]\s+|\d+[.)]\s+)/gm, "")
+    .replace(/^\s*\|?(?:\s*:?-{3,}:?\s*\|)+\s*:?-*:?\s*$/gm, "")
+    .replace(/\s*\|\s*/g, ", ")
+    .replace(/[*_\x60~]+/g, "")
+    .replace(/(?:,\s*){2,}/g, ", ")
+    .replace(/\s+/g, " ")
+    .replace(/^[,\s]+|[,\s]+$/g, "");
+}
+/** Absolute, home or relative paths, and nested ones with an extension. A
+ * single slash between words ("yes/no") stays. */
+const PATH = /(?<![\w/])(?:(?:~|\.{1,2})?\/[\w.@+-]+(?:\/[\w.@+-]+)*\/?|[\w.@+-]+(?:\/[\w.@+-]+)+\.\w+|[\w.@+-]+(?:\/[\w.@+-]+){2,})/g;
+
+export const SILENCE_MS = 700;
+const MIN_VOICE_MS = 100;
+const RMS_FLOOR = 0.015;
+
+/** Buffers only one utterance and a short lead-in. Duration follows the
+ * sample clock even when the browser's main thread is briefly busy. */
+export class VoiceSegmenter {
+  private frames: Float32Array[] = [];
+  private lead: Float32Array[] = [];
+  private count = 0;
+  private quiet = 0;
+  private voiced = 0;
+  constructor(rate: number, maxSeconds: number) {
+    this.rate = rate;
+    this.limit = Math.floor(maxSeconds * rate);
+  }
+  private readonly rate: number;
+  private readonly limit: number;
+  reset() {
+    this.frames = [];
+    this.lead = [];
+    this.count = this.quiet = this.voiced = 0;
+  }
+  push(frame: Float32Array): { began?: boolean; utterance?: Float32Array } {
+    let energy = 0;
+    for (const sample of frame) energy += sample * sample;
+    const loud = energy > frame.length * RMS_FLOOR ** 2;
+    if (!this.frames.length && !loud) {
+      this.lead = [...this.lead.slice(-1), frame.slice()];
+      return {};
+    }
+    const began = this.frames.length === 0;
+    if (began) {
+      this.frames = this.lead;
+      this.count = this.frames.reduce((n, f) => n + f.length, 0);
+    }
+    const next = frame.slice(0, this.limit - this.count);
+    this.frames.push(next);
+    this.count += next.length;
+    this.quiet = loud ? 0 : this.quiet + next.length;
+    if (loud) this.voiced += next.length;
+    if (this.quiet * 1000 < SILENCE_MS * this.rate && this.count < this.limit) return { began };
+    let utterance: Float32Array | undefined;
+    if (this.voiced * 1000 >= MIN_VOICE_MS * this.rate) {
+      utterance = new Float32Array(this.count);
+      let offset = 0;
+      for (const f of this.frames) { utterance.set(f, offset); offset += f.length; }
+    }
+    this.reset();
+    return { began, utterance };
+  }
+}
+
+export interface CallLine {
+  id: number;
+  who: "You" | "Home" | "Action";
+  /** What was said, or for an action its verb ("Started"). */
+  text: string;
+  /** An action's object: the thread or tool it acted on. */
+  title?: string;
+  /** Where it acted: a folder, or the thread a request came from. */
+  where?: string;
+  started?: { pane: number; agent: string };
+}
+
+/** Keep just the turns this call actually submitted. An intervening prompt
+ * (including a wake or another device) ends the current selection. */
+export function callTranscript(events: readonly AgentEvent[], turns: ReadonlySet<number>) {
+  const lines: CallLine[] = [];
+  const replies: { id: number; text: string }[] = [];
+  let active = false;
+  let final = "";
+  for (const event of events) {
+    if (event.kind === "user" || event.kind === "room_user") {
+      active = turns.has(event.id) && event.kind === "user";
+      final = "";
+    }
+    if (!active) continue;
+    if ((event.kind === "user" || event.kind === "text") && typeof event.text === "string") {
+      lines.push({ id: event.id, who: event.kind === "user" ? "You" : "Home", text: event.text });
+      if (event.kind === "text") final = final ? final + "\n" + event.text : event.text;
+    } else if (event.kind === "home_action") {
+      const title = String(event.title);
+      if (event.action === "started" && typeof event.agent === "string" && typeof event.pane === "number") {
+        const where = typeof event.folder === "string" ? event.folder : undefined;
+        lines.push({ id: event.id, who: "Action", text: "Started", title, where, started: { pane: event.pane, agent: event.agent } });
+      } else if (event.action === "answered") {
+        const where = typeof event.thread === "string" ? event.thread : undefined;
+        lines.push({ id: event.id, who: "Action", text: event.allow === false ? "Denied" : "Allowed", title, where });
+      }
+      final = "";
+    } else if (event.kind === "tool_use") final = "";
+    else if (event.kind === "turn_end") {
+      if (final) replies.push({id: event.id, text: final});
+      active = false;
+    }
+  }
+  return {lines, replies};
+}
+
