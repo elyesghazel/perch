@@ -162,6 +162,8 @@ The waiting replies survive a daemon restart, read back from the thread's own hi
 
 ## Watchers
 
+<p align="center"><img src="../assets/readme/watchers.jpg" width="560" alt="A nightly test schedule with its run history"></p>
+
 **Watchers** are in **Schedules** in the web client. Start with **New watcher** or turn a plain-language description into an editable draft with **Describe a watcher**. Choose a GitHub issue, review comment, CI failure, Maildir message, native webhook, cron schedule or file change as the source. Set the agent preset, working folder, prompt template, filters and run limits before enabling the watcher.
 
 GitHub and Maildir watchers require an author allowlist. Maildir, GitHub issue and review comment watchers always ask before starting, since who wrote the current text cannot be verified. A run gets the cost limit (Claude) and a limit of 0 sub-agents at launch; the cost is the provider's estimate, which a running turn can overshoot, and a higher sub-agent limit stops the run once it is passed. Watchers and their items are hidden from view-only devices and from processes inside panes. The default **Ask in inbox** setting shows the complete prompt for each matching item. For a GitHub pull request, select **Open pull request** and use a local checkout of the watched repository that is trusted in perch (open an agent in it and press **Trust folder**). The agent commits in a separate worktree; only committed work is published, and only to a `github.com` origin that names the watched repository. With **Ask before publishing** enabled, the inbox shows the proposed result before perch pushes that commit. GitHub polling and publishing use the daemon user's authenticated `gh`.
