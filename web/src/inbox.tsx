@@ -14,7 +14,7 @@ import { type InboxItem, basename } from "./model";
 import type { Account } from "./model-choice";
 import { panePreview } from "./preview";
 import type { PaneId, PaneMeta, ReplyResult, Request } from "./protocol";
-import { Button, ProviderAvatar, StatusTag } from "./ui";
+import { Button, ProviderAvatar, StatusTag, Input } from "./ui";
 
 export interface InboxActions {
   request(req: Request): Promise<ReplyResult>;
@@ -223,7 +223,7 @@ function TerminalAsk({ item, live, actions, accounts }: AskProps) {
       <p className="question">{asked}</p>
       {screen && <pre className="screen">{screen}</pre>}
       <form className="reply" onSubmit={send}>
-        <input
+        <Input bare
           value={text}
           onChange={(event) => setText(event.target.value)}
           placeholder="Reply"

@@ -5,7 +5,7 @@
 import { useEffect, useId, useRef, useState } from "react";
 import { Icon } from "./icons";
 import { parseTime, TIME_ERROR } from "./time";
-import { IconButton, Pressable } from "./ui";
+import { IconButton, Pressable, Input } from "./ui";
 
 const HOURS = Array.from({ length: 24 }, (_, h) => String(h).padStart(2, "0"));
 const MINUTES = Array.from({ length: 12 }, (_, i) => String(i * 5).padStart(2, "0"));
@@ -57,7 +57,7 @@ export function TimeField({ value, onChange, label }: {
   return (
     <span className="time-field" ref={box}>
       <span className={bad ? "time-in is-bad" : "time-in"}>
-        <input
+        <Input bare
           ref={input}
           value={raw}
           inputMode="numeric"

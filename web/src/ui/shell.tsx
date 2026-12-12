@@ -335,10 +335,12 @@ export function NeedCard({ lead, title, where, kind, time, onOpen, openLabel = "
 /** How far something is, as a thin bar: a plan's steps, a usage window.
  * `mark`: a thin mark at that point (how much of a usage window has passed);
  * `valueText` says what the bar shows, the mark included. */
-export function ProgressBar({ value, max = 100, tone, label, mark, valueText }: {
+export function ProgressBar({ value, max = 100, tone, label, mark, valueText, indeterminate }: {
   value: number;
   max?: number;
-  tone?: "warn" | "bad";
+  tone?: "ok" | "warn" | "bad";
+  /** Work of unknown length: the bar sweeps instead of filling. */
+  indeterminate?: boolean;
   label?: string;
   mark?: number | null;
   valueText?: string;
@@ -346,16 +348,16 @@ export function ProgressBar({ value, max = 100, tone, label, mark, valueText }: 
   const share = (n: number) => (max > 0 ? Math.max(0, Math.min(1, n / max)) : 0);
   return (
     <span
-      className={cx("k-bar", tone && `is-${tone}`)}
+      className={cx("k-bar", tone && `is-${tone}`, indeterminate && "is-busy")}
       role="progressbar"
       aria-label={label}
       aria-valuemin={0}
       aria-valuemax={max}
-      aria-valuenow={value}
+      aria-valuenow={indeterminate ? undefined : value}
       aria-valuetext={valueText}
       title={valueText}
     >
-      <i style={{ width: `${share(value) * 100}%` }} />
+      <i style={indeterminate ? undefined : { width: `${share(value) * 100}%` }} />
       {mark !== undefined && mark !== null && <b style={{ left: `${share(mark) * 100}%` }} />}
     </span>
   );

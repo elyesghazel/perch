@@ -3,7 +3,7 @@ import { cleanCode, CODE_LENGTH } from "./pair-code";
 import { Logo } from "./icons";
 import { type FormEvent, Fragment, type ReactNode, useEffect, useRef, useState } from "react";
 import { Machines, useEnvironments } from "./env-view";
-import { Pressable } from "./ui";
+import { Pressable, Input } from "./ui";
 
 /** The one-time code from a `perch pair` QR link (`/#pair=CODE`). It is taken
  * out of the address bar at once, so it never stays in history. */
@@ -32,7 +32,7 @@ function CodeBoxes({ value, onChange }: { value: string; onChange(next: string):
           </span>
         </Fragment>
       ))}
-      <input
+      <Input bare
         aria-label="Pairing code"
         value={value}
         autoFocus={!value}
@@ -154,7 +154,7 @@ export function PairForm({ code: linked = "", autoSubmit = false, notice, onPair
           }}
         />
         <label htmlFor="label">Name this device</label>
-        <input
+        <Input bare
           id="label"
           value={label}
           maxLength={64}

@@ -30,6 +30,14 @@ test("no screen has a raw <select>", () => {
   assert.deepEqual(offenders(/<select(\s|>|$)|createElement\(\s*["'`]select/), []);
 });
 
+test("no screen has a raw <input>, <textarea> or <progress>", () => {
+  // Fields, checks, sliders and bars come from the kit: Input (bare inside a
+  // box the screen draws), Textarea, Checkbox, Toggle, Slider, ProgressBar.
+  // Exceptions: comments, and the terminal's own hidden helper textarea.
+  const raw = offenders(/<(input|textarea|progress)(\s|>|$)|createElement\(\s*["'`](input|textarea|progress)/);
+  assert.deepEqual(raw.filter((l) => !/^terminal\.ts:/.test(l) && !/^[^:]+:\d+: \/\//.test(l)), []);
+});
+
 test("button, icon button and chip styles come from the kit's components", () => {
   // className="button …", className={`icon-btn …`} and the like.
   assert.deepEqual(offenders(/className=(\{\s*)?["'`]([^"'`]*\s)?(button|icon-btn|chip|a-switch)(\s[^"'`]*)?["'`$]/), []);

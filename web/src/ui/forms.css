@@ -1,0 +1,34 @@
+/* Form controls beyond the basic field: the slider and the bar's variants (#141). */
+.k-slider {
+  flex: 1;
+  min-width: 0;
+  margin: 0;
+  accent-color: var(--btn);
+  cursor: pointer;
+}
+.k-slider:disabled {
+  cursor: not-allowed;
+}
+.k-bar.is-ok > i {
+  background: var(--ok);
+}
+.k-bar.is-busy > i {
+  inset: 0 auto 0 0;
+  width: 35%;
+  animation: k-sweep 1.4s var(--ease) infinite alternate;
+}
+@keyframes k-sweep {
+  from {
+    transform: translateX(0);
+  }
+  to {
+    transform: translateX(185%);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .k-bar.is-busy > i {
+    width: 100%;
+    animation: none;
+    opacity: 0.5;
+  }
+}

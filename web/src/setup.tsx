@@ -18,7 +18,7 @@ import type {
 import { SuggestedProviders } from "./provider-install";
 import { Qr, RemoteSetup, useRemote } from "./remote";
 import { leaveRemoteWarning, pairOffer, shareablePairUrl, type RemoteChoice } from "./remote-pair";
-import { Button, Dialog, Pressable, RadioCard, Select } from "./ui";
+import { Button, Dialog, Pressable, RadioCard, Select, Input } from "./ui";
 import { MemoryImport } from "./memory";
 
 type Ask = (req: Request) => Promise<ReplyResult>;
@@ -430,7 +430,7 @@ function Defaults({
             <>
               <label className="set-field">
                 <span>Model</span>
-                <input
+                <Input bare
                   className="mono"
                   value={model}
                   maxLength={64}
@@ -616,7 +616,7 @@ function Notifications({
         <div className="wzd-fields">
           <label className="set-field">
             <span>Topic URL</span>
-            <input
+            <Input bare
               className="mono"
               type="url"
               placeholder="https://ntfy.sh/your-topic"
@@ -627,7 +627,7 @@ function Notifications({
           </label>
           <label className="set-field">
             <span>Access token {status?.ntfy.token ? "(set)" : "(optional)"}</span>
-            <input
+            <Input bare
               className="mono"
               type="password"
               autoComplete="off"

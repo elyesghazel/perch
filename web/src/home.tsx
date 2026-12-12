@@ -32,7 +32,7 @@ import type { ContinueDraft } from "./continuation";
 import type { PaneId } from "./protocol";
 import { shortPath } from "./sidebar";
 import { visible } from "./agent";
-import { Button, Chip, IconButton, Pressable } from "./ui";
+import { Button, Chip, IconButton, Pressable, Input, Textarea } from "./ui";
 import { type BrowseFn, listedDirs, wanted } from "./folder-browse";
 import { FolderBrowser, useFit, useListing } from "./folder-browser";
 
@@ -382,7 +382,7 @@ export function Home({ projects, env, onStart, draft, onDiscard, pickFolder: key
     >
       {dictation.active && <DictationPanel dictation={dictation} />}
       {canAttach && <StagedList list={staged.list} onRemove={(key) => staged.remove([key])} />}
-      <textarea
+      <Textarea bare
         hidden={dictation.active}
         ref={box}
         data-k="composer"
@@ -506,7 +506,7 @@ export function Home({ projects, env, onStart, draft, onDiscard, pickFolder: key
               <Icon name="paperclip" />
             </IconButton>
             {/* No accept filter: a phone offers its photo library and camera with the files. */}
-            <input
+            <Input bare
               ref={picker}
               type="file"
               multiple
@@ -570,7 +570,7 @@ export function Home({ projects, env, onStart, draft, onDiscard, pickFolder: key
             }}
           >
             <Icon name="search" />
-            <input
+            <Input bare
               value={typed}
               onChange={(e) => {
                 setTyped(e.target.value);

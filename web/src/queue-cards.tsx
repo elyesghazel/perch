@@ -5,7 +5,7 @@ import { useState } from "react";
 import { Icon } from "./icons";
 import type { AgentMeta, QueueAction, QueuedPrompt, ReplyResult } from "./protocol";
 import { sendNowLabel, stepTo } from "./queue";
-import { Button, IconButton } from "./ui";
+import { Button, IconButton, Textarea } from "./ui";
 
 export function QueueCards({
   agent,
@@ -95,7 +95,7 @@ function QueueCard({
     };
     return (
       <li className="queue-card editing" data-queued={item.id}>
-        <textarea
+        <Textarea bare
           value={editing}
           rows={Math.min(6, Math.max(2, editing.split("\n").length))}
           onChange={(e) => setEditing(e.target.value)}

@@ -8,7 +8,7 @@ import type { CloseRefusal, Presets, ReplyResult, Request, WorkspaceMeta, Worktr
 import { basename } from "./model";
 import { generateText, useSmallModel } from "./small-model";
 import { shortPath } from "./sidebar";
-import { Button, Dialog, IconButton } from "./ui";
+import { Button, Dialog, IconButton, Input } from "./ui";
 
 /** A quick client-side check; the daemon runs `git check-ref-format`. */
 function branchProblem(name: string): string | null {
@@ -101,7 +101,7 @@ export function NewWorktree({ repo, presets, defaultPreset, trusted, request, on
             <div className="tiles">
               {presets.map((p) => (
                 <label key={p.name} className="tile">
-                  <input type="radio" name="preset" checked={p.name === preset} onChange={() => setPreset(p.name)} />
+                  <Input bare type="radio" name="preset" checked={p.name === preset} onChange={() => setPreset(p.name)} />
                   <b>
                     {p.agent ? <ProviderMark provider={p.agent} /> : <Icon name="term" />}
                     <span>{p.name}</span>
@@ -122,7 +122,7 @@ export function NewWorktree({ repo, presets, defaultPreset, trusted, request, on
             <div className="dlg-field">
               <label className="dlg-l" htmlFor="branch-purpose">Task summary</label>
               <span className="dlg-in">
-                <input id="branch-purpose" value={purpose} maxLength={1024} disabled={suggesting}
+                <Input bare id="branch-purpose" value={purpose} maxLength={1024} disabled={suggesting}
                   onChange={(e) => setPurpose(e.target.value)} />
                 <Button size="small" disabled={!purpose.trim() || busy || suggesting}
                   onClick={() => void suggestBranch()}>
@@ -137,7 +137,7 @@ export function NewWorktree({ repo, presets, defaultPreset, trusted, request, on
               <span className="dlg-l">Worktree branch</span>
               <span className="dlg-in">
                 <Icon name="branch" />
-                <input
+                <Input bare
                   ref={first}
                   value={branch}
                   disabled={suggesting}
@@ -157,7 +157,7 @@ export function NewWorktree({ repo, presets, defaultPreset, trusted, request, on
               <span className="dlg-l">From</span>
               <span className="dlg-in">
                 <Icon name="branch" />
-                <input
+                <Input bare
                   value={base}
                   onChange={(e) => setBase(e.target.value)}
                   placeholder="HEAD"

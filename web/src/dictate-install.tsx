@@ -18,7 +18,7 @@ import {
 } from "./dictation-install";
 import { usePrefsDictation } from "./dictate";
 import type { ReplyResult, Request } from "./protocol";
-import { Button, RowStatus, Select, Skeleton } from "./ui";
+import { Button, RowStatus, Select, Skeleton, ProgressBar } from "./ui";
 
 type Ask = (req: Request) => Promise<ReplyResult>;
 
@@ -168,7 +168,7 @@ export function DictationInstall({
           <p className="small" role="status">
             {progressText(job)}
           </p>
-          <progress max={100} value={job.state === "checking" ? undefined : percent(job)} aria-label="Install progress" />
+          <ProgressBar max={100} value={job.state === "checking" ? 0 : percent(job)} indeterminate={job.state === "checking"} label="Install progress" />
           <div className="dict-act">
             <Button variant="quiet" disabled={!live} onClick={() => void send({ op: "dictation_cancel" })}>
               Cancel

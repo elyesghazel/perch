@@ -9,7 +9,7 @@ import {
   MachinePill, ProviderCard, CopyField, SectionLabel, SideAction, StatusTag, TaskRow, ThreadRow,
   Badge, Button, ButtonLink, Card, Checkbox, Chip, Count, Dialog, EmptyState, Field, IconButton, Input, Kbd, ListRow, Menu,
   MenuItem, MenuSeparator, Popover, Pressable, Sheet, RadioCard, RingAvatar, RowStatus, Segmented, Select, SettingRow,
-  SettingsGroup, Skeleton, SwitchRow, Tabs, Tag, Textarea, Toast, Toggle, Tooltip, MenuButton, MenuCheck, MenuLabel, PaneStrip,
+  SettingsGroup, Skeleton, Slider, SwitchRow, Tabs, Tag, Textarea, Toast, Toggle, Tooltip, MenuButton, MenuCheck, MenuLabel, PaneStrip,
   Disclosure, FieldRow, FormDialog, FormSection, NumberInput, Suggestions, ToggleField, ImageThumbnail, WorkedRow, SecretInput,
 } from "./index.ts";
 import tokens from "./tokens.css?raw";
@@ -139,6 +139,19 @@ function Components({ id }: { id: string }) {
         <Line label="textarea">
           <Textarea aria-label="Notes" placeholder="Notes" />
           <Textarea aria-label="Disabled notes" disabled title="Needs full access" placeholder="Disabled" />
+        </Line>
+        <Line label="bare input (inside a box the screen draws)">
+          <span className="dlg-in"><Input bare aria-label="Path" placeholder="output/report.pdf" /><Button size="small">Open</Button></span>
+        </Line>
+        <Line label="slider">
+          <Slider aria-label="Size" min={0} max={10} defaultValue={4} />
+          <Slider aria-label="Disabled size" min={0} max={10} defaultValue={7} disabled title="Needs full access" />
+        </Line>
+        <Line label="progress">
+          <ProgressBar value={3} max={5} label="Plan" />
+          <ProgressBar value={5} max={5} tone="ok" label="Done" />
+          <ProgressBar value={70} tone="warn" label="Warm" />
+          <ProgressBar value={0} indeterminate label="Checking" />
         </Line>
         <Line label="select">
           <Select aria-label="Size" defaultValue="">

@@ -7,7 +7,7 @@ import { providerName, visible } from "./agent";
 import { Icon } from "./icons";
 import type { ProjectView } from "./model";
 import type { ReplyResult, Request, SearchHit, SearchQuery, SearchReply } from "./protocol";
-import { Button, Pressable, Select } from "./ui";
+import { Button, Pressable, Select, Input } from "./ui";
 
 const kindLabel: Record<string, string> = {
   user: "Prompt",
@@ -164,7 +164,7 @@ export function SearchView({
       <form className="search-form" role="search" onSubmit={submit}>
         <div className="search-box">
           <Icon name="search" />
-          <input
+          <Input bare
             ref={input}
             type="search"
             value={text}
@@ -213,11 +213,11 @@ export function SearchView({
           </Select>
           <label className="search-date">
             <span className="faint">From</span>
-            <input type="date" value={filters.from} max={filters.to || undefined} onChange={(e) => set({ from: e.target.value })} />
+            <Input bare type="date" value={filters.from} max={filters.to || undefined} onChange={(e) => set({ from: e.target.value })} />
           </label>
           <label className="search-date">
             <span className="faint">To</span>
-            <input type="date" value={filters.to} min={filters.from || undefined} onChange={(e) => set({ to: e.target.value })} />
+            <Input bare type="date" value={filters.to} min={filters.from || undefined} onChange={(e) => set({ to: e.target.value })} />
           </label>
           {filtered && (
             <Button variant="quiet" onClick={() => setFilters((f) => ({ ...none, mode: f.mode }))}>

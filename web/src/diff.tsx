@@ -3,7 +3,7 @@ import { Icon } from "./icons";
 import { type DiffFile, type WorkspaceDiff, parseHunk, tally } from "./diff-parse";
 import type { ReplyResult, Request } from "./protocol";
 import { type PrInfo, ShipBar } from "./ship";
-import { Button, IconButton, Pressable } from "./ui";
+import { Button, IconButton, Pressable, Textarea } from "./ui";
 
 export type HunkAction = "stage" | "unstage" | "revert" | "stage_file";
 
@@ -95,7 +95,7 @@ function Hunk({
                   void onSend(commenting, text).then((sent) => sent && setText(""));
                 }}
               >
-                <textarea
+                <Textarea bare
                   autoFocus
                   rows={3}
                   maxLength={8000}

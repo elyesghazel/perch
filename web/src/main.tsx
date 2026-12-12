@@ -3,6 +3,7 @@ import "./fonts/fonts.css";
 import "@xterm/xterm/css/xterm.css";
 import "./ui/tokens.css";
 import "./ui/ui.css";
+import "./ui/forms.css";
 import "./styles.css";
 import "./ui/squircle.css";
 import { App } from "./App";

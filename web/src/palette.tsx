@@ -4,7 +4,7 @@ import { Fragment, type KeyboardEvent, useEffect, useMemo, useRef, useState } fr
 import { agents } from "./usage";
 import { Icon, Logo, ProviderMark } from "./icons";
 import { Avatar } from "./sidebar";
-import { Button, Dialog } from "./ui";
+import { Button, Dialog, Input } from "./ui";
 import { type HistoryRow, type PaletteItem, historyItem, ordered } from "./palette-order";
 
 export type { HistoryRow, PaletteItem } from "./palette-order";
@@ -111,7 +111,7 @@ export function Palette({ items, history, onClose }: { items: PaletteItem[]; his
     <Dialog label="Command palette" onClose={onClose} className="palette" restore={restore}>
       <div className="pal-in">
         <Icon name="search" />
-        <input
+        <Input bare
           ref={input}
           value={query}
           onChange={(event) => {
