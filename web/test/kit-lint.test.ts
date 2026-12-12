@@ -188,3 +188,26 @@ test("every bare element or Pressable with a class has a rule for it", () => {
     [],
   );
 });
+
+/** A value with every var(…) and env(…) taken out, innermost first. */
+function bare(value: string): string {
+  let v = value;
+  for (let prev = ""; prev !== v; ) {
+    prev = v;
+    v = v.replace(/\b(?:var|env)\([^()]*\)/g, "");
+  }
+  return v;
+}
+
+test("padding, gap and margin sit on the spacing scale", () => {
+  // Lengths come from --s-* (a 4px grid), or a calc of them. A 1px nudge
+  // against a hairline is the one raw length allowed.
+  const raw = /(?:^|[^\w.-])-?(?:\d*\.)?\d+(?:px|rem|em)\b/g;
+  assert.deepEqual(
+    declarations()
+      .filter((d) => /^(?:padding|margin)(?:-[a-z]+)*$|^(?:row-|column-)?gap$/.test(d.prop))
+      .filter((d) => (bare(d.value).match(raw) ?? []).some((m) => !/^[^\d-]?-?1px$/.test(m)))
+      .map((d) => `${d.at}: ${d.prop}: ${d.value}`),
+    [],
+  );
+});

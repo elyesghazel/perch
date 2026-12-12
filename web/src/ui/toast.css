@@ -74,7 +74,7 @@
   overflow-wrap: anywhere;
 }
 .k-toast-b {
-  margin-top: 2px;
+  margin-top: var(--s-half);
   color: var(--text-2);
   font-size: var(--fs);
   overflow-wrap: anywhere;

@@ -326,13 +326,21 @@
   /* Text fields on a phone: below 16px iOS zooms the page on focus. */
   --t-input: 16px;
   --t-root: 16px; /* 1rem before the UI zoom */
+  /* Spacing: every padding, gap and margin is one of these (or a calc of
+     them); test/kit-lint.test.ts fails on a raw length. --s-half is for
+     hairline nudges only. */
+  --s-half: 0.125rem;
   --s-1: 0.25rem;
   --s-2: 0.5rem;
   --s-3: 0.75rem;
   --s-4: 1rem;
   --s-5: 1.25rem;
   --s-6: 1.5rem;
+  --s-7: 1.75rem;
   --s-8: 2rem;
+  --s-10: 2.5rem;
+  --s-12: 3rem;
+  --s-16: 4rem;
   /* Corner radii as an iOS designer means them; squircle.css turns them into
      continuous (G2) corners where the engine can draw them. */
   --r-tiny: 2px; /* chart swatches */
