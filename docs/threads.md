@@ -1,0 +1,40 @@
+# Threads and approvals
+
+[Back to the README](../README.md)
+
+A **thread** is one conversation with one agent in one folder. Claude Code, Codex and ACP agents run side by side, each with its plan, tool calls, diff and cost. The agent's work lives in a git worktree when you ask for one, so threads do not trip over each other.
+
+## Rings and the inbox
+
+**perch rings when an agent needs you.** A permission prompt or a question lights up the thread, lands in the inbox, and reaches your phone as a notification. Approve, deny or answer from wherever you are. What counts as a ring in the terminal client is in [Rings](terminal.md#rings).
+
+<p align="center">
+  <img src="../assets/readme/rings.jpg" width="640" alt="An agent waits for approval to run npm test, its row in the sidebar is marked as needing you">
+  <img src="../assets/readme/phone-inbox.jpg" width="196" alt="The same approval in the phone inbox, next to an agent parked at its usage limit">
+</p>
+
+Nothing approves by itself. Scheduled and watcher runs wait in the inbox too: see [what an unattended run does at a permission prompt](agents.md#what-an-unattended-run-does-at-a-permission-prompt).
+
+## Review, commit and open the pull request
+
+The diff panel shows what an agent changed in its worktree. Stage, commit with the repository's hooks, push and open a PR through `gh`.
+
+<p align="center"><img src="../assets/readme/ship.jpg" width="840" alt="The diff panel after a commit and push, with the opened pull request link"></p>
+
+## Agents that work together
+
+An agent can start sub-agents and wait for them. Mention a profile such as `@reviewer` in a thread and it answers there; agents can bring each other back in for a few turns. See [Agents that run agents](agents.md#agents-that-run-agents) and [profiles and rooms](agents.md#agent-profiles-and-rooms).
+
+<p align="center"><img src="../assets/readme/rooms.jpg" width="840" alt="A thread where a reviewer profile checks the last commit, asks for a change and approves it"></p>
+
+## Usage limits
+
+When a provider hits its usage limit, the thread continues on another provider or resumes when the limit resets (`fallback`, `auto_resume` in [the guardrails](agents.md#agents-that-run-agents)).
+
+<p align="center"><img src="../assets/readme/handoff.jpg" width="640" alt="A Claude thread at its usage limit continued on Codex"></p>
+
+## One daemon, every client
+
+The browser and phone client (a PWA), the desktop app and the terminal client all attach to the same daemon. The terminal client works over ssh like tmux.
+
+<p align="center"><img src="../assets/readme/tui.jpg" width="840" alt="The terminal client with the sidebar, a thread and a reviewer pane"></p>
