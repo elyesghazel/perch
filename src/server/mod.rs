@@ -320,7 +320,10 @@ fn serve_at(
     let files = Arc::new(
         files::Files::new(&cfg.server)
             .with_staging(Arc::clone(&staging))
-            .with_dictation(dictation::Dictation::open(&cfg.dictation, scratch, &config)),
+            .with_dictation(
+                dictation::Dictation::open(&cfg.dictation, scratch, &config)
+                    .with_speech(&cfg.speech),
+            ),
     );
     let mut shared = listen::Shared {
         files: Arc::clone(&files),

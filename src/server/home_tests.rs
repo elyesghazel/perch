@@ -168,10 +168,68 @@ fn home_acts_only_in_a_turn_the_person_started() {
     );
     let started = start(&mut h, home).unwrap();
     assert!(started["pane"].as_u64().is_some(), "{started}");
+    let receipts: Vec<_> = h
+        .events(home)
+        .into_iter()
+        .filter(|e| e["kind"] == "home_action")
+        .collect();
+    assert_eq!(receipts.len(), 2);
+    assert_eq!(receipts[0]["action"], "answered");
+    assert_eq!(receipts[0]["allow"], false);
+    assert!(receipts[0]["thread"].is_string());
+    assert_eq!(receipts[1]["pane"], started["pane"]);
     // The turn ends: the right to act ends with it.
     h.server.home_prompt("done").unwrap();
     idle(&mut h, home);
     assert_eq!(start(&mut h, home).unwrap_err(), refused);
+}
+
+#[test]
+fn a_call_turn_is_a_person_turn_with_its_own_event() {
+    // The call sends what it heard as the same request the composer uses,
+    // and keys captions and playback to the event it gets back.
+    let mut h = harness("home-call");
+    let home = home(&mut h);
+    let refused = "This action requires a message from the person in Home.";
+    // "hold" keeps the fake agent's turn open until the next message.
+    let said = h.server.request(crate::proto::Request::HomePrompt {
+        text: "hold".into(),
+    });
+    assert_eq!(said["ok"], true, "{said}");
+    assert_eq!(said["pane"], home);
+    assert_eq!(said["agent"], id_of(&h, home));
+    let event = said["event"].as_u64().unwrap();
+    let user = h
+        .events(home)
+        .into_iter()
+        .find(|e| e["id"] == event)
+        .unwrap();
+    assert_eq!(
+        (user["kind"].as_str(), user["text"].as_str()),
+        (Some("user"), Some("hold"))
+    );
+    // The gate is the one every person turn passes: the turn may act...
+    let started = start(&mut h, home).unwrap();
+    let receipt = h
+        .events(home)
+        .into_iter()
+        .find(|e| e["kind"] == "home_action")
+        .unwrap();
+    assert!(receipt["id"].as_u64().unwrap() > event);
+    assert_eq!(receipt["action"], "started");
+    assert_eq!(receipt["pane"], started["pane"]);
+    assert!(receipt["agent"].is_string());
+    h.server.agent_prompt(home, "go on").unwrap();
+    idle(&mut h, home);
+    // ...and a prompt that is not the person's (a wake) may not.
+    h.server.agent_prompt(home, "hold").unwrap();
+    assert_eq!(start(&mut h, home).unwrap_err(), refused);
+    // Nothing else can be heard as the person: an empty or oversized turn
+    // is refused before Home sees it.
+    for text in [String::new(), "a".repeat(agent::MAX_PROMPT + 1)] {
+        let refused = h.server.request(crate::proto::Request::HomePrompt { text });
+        assert_eq!(refused["ok"], false, "{refused}");
+    }
 }
 
 #[test]

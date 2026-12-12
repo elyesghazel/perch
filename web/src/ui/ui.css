@@ -2743,3 +2743,474 @@ button.k-machine:not(.is-on):hover:enabled {
   letter-spacing: 0.12em;
   text-align: center;
 }
+
+/* The call with Home (#258): a panel docked right of Home on a wide screen,
+   in the sidebar's tone, so what Home does shows up in its lists at once. */
+.home-call-layout {
+  display: flex;
+  flex: 1;
+  min-width: 0;
+  min-height: 0;
+}
+.home-call-layout > .home {
+  flex: 1;
+  min-width: 0;
+}
+.call-panel {
+  display: flex;
+  flex-direction: column;
+  flex: none;
+  width: clamp(20rem, 30vw, 24rem);
+  min-height: 0;
+  background: var(--chrome);
+  color: var(--text);
+}
+.call-head {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  flex: none;
+  height: 3rem;
+  padding: 0 0.5rem 0 1rem;
+}
+.call-head strong {
+  font-weight: var(--w-m);
+}
+.call-head time,
+.call-title span,
+.call-pill time {
+  color: var(--text-3);
+  font-size: var(--t-s);
+  font-variant-numeric: tabular-nums;
+}
+.call-live {
+  display: inline-block;
+  flex: none;
+  width: 0.4375rem;
+  height: 0.4375rem;
+  border-radius: 50%;
+  corner-shape: round;
+  background: var(--ok);
+}
+
+/* The speaking indicator is perch's ring: it thickens and its dot swells with
+   Home's voice, two faint rings ride out; slower while it listens. */
+.call-orb {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: var(--orb, 7rem);
+  height: var(--orb, 7rem);
+  margin: 0 auto;
+  flex: none;
+}
+.call-orb::before {
+  content: "";
+  position: absolute;
+  inset: 16%;
+  border-radius: 50%;
+  corner-shape: round;
+  background: var(--raised);
+}
+.call-orb .logo {
+  position: relative;
+  width: 62%;
+  height: 62%;
+}
+.call-orb .logo path {
+  stroke: var(--text);
+}
+.call-orb .logo circle {
+  fill: var(--text);
+  transform-box: fill-box;
+  transform-origin: center;
+}
+.call-orb i {
+  position: absolute;
+  inset: 12%;
+  border-radius: 50%;
+  corner-shape: round;
+  border: 1.5px solid color-mix(in srgb, var(--text) 16%, transparent);
+  opacity: 0;
+}
+.call-orb[data-state="speaking"] .logo path {
+  animation: call-voice 1.9s linear infinite;
+}
+.call-orb[data-state="speaking"] .logo circle {
+  animation: call-dot 1.9s linear infinite;
+}
+.call-orb[data-state="speaking"] i,
+.call-orb[data-state="listening"] i {
+  animation: call-ripple 1.9s var(--ease) infinite;
+}
+.call-orb i:nth-of-type(2) {
+  animation-delay: -0.95s;
+}
+.call-orb[data-state="listening"] i {
+  animation-duration: 3.2s;
+}
+@keyframes call-voice {
+  0%, 55%, 100% { stroke-width: 7; }
+  9%, 88% { stroke-width: 9.5; }
+  17%, 78% { stroke-width: 7.5; }
+  26% { stroke-width: 10; }
+  38% { stroke-width: 8; }
+  66% { stroke-width: 9; }
+}
+@keyframes call-dot {
+  0%, 55%, 100% { transform: scale(1); }
+  9%, 88% { transform: scale(1.25); }
+  26% { transform: scale(1.32); }
+  38% { transform: scale(1.1); }
+  66% { transform: scale(1.2); }
+}
+@keyframes call-ripple {
+  0% { opacity: 0.9; transform: scale(1); }
+  100% { opacity: 0; transform: scale(1.45); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .call-orb .logo path,
+  .call-orb .logo circle,
+  .call-orb i {
+    animation: none !important;
+  }
+}
+.call-stage {
+  display: grid;
+  align-content: center;
+  flex: 1 0 auto;
+  padding: 0.5rem 0;
+}
+.call-panel:not(.is-full) .call-orb {
+  --orb: 5.5rem;
+}
+.call-state {
+  margin: 0.375rem 0 0;
+  color: var(--text-3);
+  font-size: var(--t-s);
+  text-align: center;
+}
+
+/* Captions: the newest line large, older lines step back; under them Home's
+   own request and what was settled. */
+.call-capt {
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+  flex: 0 1 auto;
+  min-height: 0;
+  padding: 0.75rem 1rem;
+  overflow-y: auto;
+  overflow-wrap: anywhere;
+}
+.call-lines {
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+}
+.call-line {
+  display: grid;
+  gap: 2px;
+  margin: 0;
+  color: var(--text-2);
+  font-size: var(--fs);
+  line-height: 1.5;
+  white-space: pre-wrap;
+}
+.call-line > small {
+  color: var(--text-3);
+  font-size: var(--t-xs);
+  font-weight: var(--w-m);
+}
+.call-line.is-you {
+  color: var(--text-3);
+}
+.call-line.is-now {
+  color: var(--text);
+  font-size: var(--t-l);
+  line-height: 1.45;
+}
+.call-act {
+  display: inline-flex;
+  align-items: center;
+  align-self: flex-start;
+  gap: 0.4375rem;
+  max-width: 100%;
+  min-height: var(--h-sm);
+  padding: 0.1875rem 0.5rem 0.1875rem 0.4375rem;
+  border-radius: var(--r);
+  background: var(--field);
+  color: var(--text-2);
+  font-size: var(--t-s);
+  line-height: 1.35;
+  text-align: left;
+}
+.call-act > .icon {
+  width: var(--i-sm);
+  height: var(--i-sm);
+  flex: none;
+}
+.call-act > .icon.is-work {
+  color: var(--work);
+}
+.call-act > .icon.is-ok,
+.call-settled-row > .icon {
+  color: var(--ok);
+}
+.call-act b,
+.call-settled-row b {
+  color: var(--text);
+  font-weight: var(--w-m);
+}
+.call-act > .cv {
+  width: 0.75rem;
+  height: 0.75rem;
+  color: var(--text-3);
+}
+.call-confirm {
+  display: grid;
+  gap: 0.5rem;
+  padding: 0.625rem 0.75rem 0.75rem;
+  border-radius: var(--r-lg);
+  background: var(--need-soft);
+  box-shadow: inset 0 0 0 1px var(--need-edge);
+}
+.call-confirm-t,
+.call-confirm-note {
+  margin: 0;
+  color: var(--text);
+  font-size: var(--fs-s);
+  line-height: 1.45;
+}
+.call-confirm-note {
+  color: var(--text-2);
+}
+.call-confirm-code {
+  margin: 0;
+  max-height: 8rem;
+  overflow: auto;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  font-size: var(--t-xs);
+}
+.call-confirm-acts {
+  display: flex;
+  gap: 0.5rem;
+}
+.call-confirm-acts > .button {
+  flex: 1;
+}
+.call-settled {
+  display: grid;
+  gap: 0.375rem;
+  padding-top: 0.5rem;
+}
+.call-settled h3 {
+  margin: 0 0 0.125rem;
+  font-size: var(--fs-s);
+  font-weight: var(--w-m);
+}
+.call-settled h3 span {
+  color: var(--text-3);
+}
+.call-settled-row {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  min-height: var(--h);
+  padding: 0.25rem 0.375rem 0.25rem 0.625rem;
+  border-radius: var(--r);
+  background: var(--raised);
+  color: var(--text-2);
+  font-size: var(--t-s);
+}
+.call-settled-row > .icon {
+  width: var(--i-sm);
+  height: var(--i-sm);
+  flex: none;
+}
+.call-settled-row > .button {
+  margin-left: auto;
+}
+.call-note {
+  flex: none;
+  margin: 0;
+  padding: 0 1rem 0.5rem;
+  color: var(--text-2);
+  font-size: var(--t-s);
+  text-align: center;
+}
+.call-ctrl {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.75rem;
+  flex: none;
+  padding: 0.75rem 1rem 0.5rem;
+}
+.icon-btn.call-round {
+  width: 2.75rem;
+  height: 2.75rem;
+  border-radius: 50%;
+  corner-shape: round;
+  background: var(--btn-2);
+  color: var(--text);
+}
+.icon-btn.call-round.is-on {
+  background: var(--btn);
+  color: var(--btn-ink);
+}
+.icon-btn.call-round .icon {
+  width: 1.125rem;
+  height: 1.125rem;
+}
+.icon-btn.call-end {
+  background: var(--bad);
+  color: var(--bad-ink);
+}
+.icon-btn.call-round.call-end {
+  width: 3.5rem;
+  border-radius: var(--r-pill);
+  corner-shape: round;
+}
+.icon-btn.call-end:hover:enabled {
+  background: color-mix(in srgb, var(--bad) 88%, var(--text));
+  color: var(--bad-ink);
+}
+.call-hint {
+  flex: none;
+  margin: 0;
+  padding: 0 1rem 0.875rem;
+  color: var(--text-3);
+  font-size: var(--t-xs);
+  text-align: center;
+}
+
+/* Phone: the call takes the whole screen, like a phone call. */
+.call-panel.is-full {
+  position: fixed;
+  inset: 0;
+  z-index: var(--z-float);
+  width: auto;
+  background: var(--canvas);
+  padding: env(safe-area-inset-top) 0 env(safe-area-inset-bottom);
+}
+.is-full .call-head {
+  display: grid;
+  grid-template-columns: 3rem minmax(0, 1fr) 3rem;
+  justify-items: center;
+  padding: 0 0.25rem;
+}
+.call-title {
+  display: grid;
+  justify-items: center;
+  line-height: 1.3;
+}
+.call-title strong {
+  font-size: var(--t-l);
+  font-weight: var(--w-h);
+  letter-spacing: var(--track-h);
+}
+.call-title span {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.375rem;
+}
+.is-full .call-orb {
+  --orb: 8.5rem;
+}
+.is-full .call-capt {
+  padding: 0 1.25rem 0.75rem;
+}
+.is-full .call-line.is-now {
+  font-size: var(--t-h);
+}
+.is-full .call-ctrl {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  justify-items: center;
+  padding: 0.5rem 1.75rem 2.25rem;
+}
+.call-ctl {
+  display: grid;
+  justify-items: center;
+  gap: 0.375rem;
+  color: var(--text-2);
+  font-size: var(--t-xs);
+}
+.is-full .icon-btn.call-round,
+.is-full .icon-btn.call-round.call-end {
+  width: 4rem;
+  height: 4rem;
+  border-radius: 50%;
+  corner-shape: round;
+}
+.is-full .icon-btn.call-round .icon {
+  width: 1.5rem;
+  height: 1.5rem;
+}
+
+/* A call you left: a pill in the top bar, or under the status bar on a phone. */
+.call-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.125rem;
+  height: 1.875rem;
+  padding: 0 0.1875rem 0 0.5rem;
+  border-radius: var(--r-pill);
+  corner-shape: round;
+  background: var(--raised-2);
+  color: var(--text);
+  font-size: var(--t-s);
+  font-weight: var(--w-m);
+  white-space: nowrap;
+  flex: none;
+}
+.call-pill-open {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4375rem;
+  height: 100%;
+  padding-right: 0.375rem;
+  background: transparent;
+  color: inherit;
+}
+.call-pill time {
+  font-weight: var(--w-body);
+}
+.call-pill .icon-btn {
+  width: 1.5rem;
+  height: 1.5rem;
+  border-radius: 50%;
+  corner-shape: round;
+}
+.call-pill .icon-btn .icon {
+  width: 0.875rem;
+  height: 0.875rem;
+}
+.call-pill .call-orb {
+  --orb: 1.125rem;
+  margin: 0;
+}
+.call-pill .call-orb .logo {
+  width: 100%;
+  height: 100%;
+}
+.call-pill .call-orb::before,
+.call-pill .call-orb i {
+  display: none;
+}
+.phone > .call-pill {
+  align-self: center;
+  margin: 0.375rem auto 0.25rem;
+}
+/* The call button in the Home composer while a call runs. */
+.chip.call-chip {
+  gap: 0.375rem;
+  color: var(--text);
+  background: var(--sel);
+}
+.call-chip .call-live {
+  width: 0.375rem;
+  height: 0.375rem;
+}

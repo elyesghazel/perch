@@ -5,6 +5,8 @@
 import { Fragment, type ReactNode, useEffect, useRef, useState } from "react";
 import type { FeedEvent } from "./activity-feed";
 import { type Answer, type AnswerQuestion, QuestionAnswer, visible } from "./agent";
+import { DictationPanel, InstallOffer, MicButton, useDictation, useDictationKeys } from "./dictate";
+import { appended } from "./dictation";
 import { useDaemonSettings } from "./daemon-settings";
 import { FINISHED_SHOWN, finishedFrom, greeting, homeBrief, readLooked, turnTime, writeLooked } from "./home-brief";
 import { ActivityToday } from "./home-activity";
@@ -18,7 +20,7 @@ import { panePreview } from "./preview";
 import type { PaneMeta, PendingPermission } from "./protocol";
 import { inputSummary } from "./request-view";
 import { useThreadTitle } from "./thread-titles";
-import { Button, IconButton, ListCard, ListHead, NeedCard, RingAvatar, Suggestions, TaskRow, Textarea } from "./ui";
+import { Button, Chip, IconButton, ListCard, ListHead, NeedCard, RingAvatar, Suggestions, TaskRow, Textarea } from "./ui";
 
 const suggestions = ["What's stuck?", "Summarise today", "Plan tomorrow", "What did this week cost?"];
 
@@ -33,7 +35,7 @@ function storage(): Storage | null {
 
 const clock = (ms: number) => new Date(ms).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
 
-export function AssistantHome({ projects, needs, needCard, feed, actions, live, automations, supported, onNewTask }: {
+export function AssistantHome({ projects, needs, needCard, feed, actions, live, automations, supported, call, onNewTask }: {
   projects: ProjectView[];
   /** The activity feed, for the "Activity today" fold. */
   feed: readonly FeedEvent[];
@@ -46,12 +48,15 @@ export function AssistantHome({ projects, needs, needCard, feed, actions, live, 
   live: boolean;
   automations: number | null;
   supported: boolean;
+  call?: { active: boolean; start(): void; error: string };
   onNewTask(): void;
 }) {
   const titleOf = useThreadTitle();
   const [text, setText] = useState("");
   const [sending, setSending] = useState(false);
   const [error, setError] = useState("");
+  const dictation = useDictation(live && supported, words => setText(value => appended(value, words)));
+  const dictationKey = useDictationKeys(dictation);
   const input = useRef<HTMLTextAreaElement>(null);
   const { settings } = useDaemonSettings(actions.request, live && supported);
   const wakes = settings?.values["agents.home_wakes"];
@@ -170,9 +175,11 @@ export function AssistantHome({ projects, needs, needCard, feed, actions, live, 
         {wakes === true && typeof slot === "string" && slot && slot !== "off" && <> · next check {slot}</>}
       </span></p>
       <form className="cmp home-cmp" onSubmit={(e) => { e.preventDefault(); void send(); }}>
-        <Textarea className="cmp-t" data-k="composer" ref={input} rows={2} aria-label="Message Home"
+        {dictation.active && <DictationPanel dictation={dictation} />}
+        <Textarea hidden={dictation.active} className="cmp-t" data-k="composer" ref={input} rows={2} aria-label="Message Home"
           placeholder="Ask about any thread, or tell me what to get done" value={text} onChange={(e) => setText(e.target.value)}
           onKeyDown={(e) => {
+            if (!call?.active && dictationKey(e)) return;
             if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) {
               e.preventDefault();
               void send();
@@ -181,12 +188,17 @@ export function AssistantHome({ projects, needs, needCard, feed, actions, live, 
         <div className="cmp-b">
           {home && <Button variant="quiet" size="small" onClick={() => actions.open(home.pane.id)}>Open Home thread</Button>}
           <span className="spacer" />
+          <MicButton dictation={dictation} disabled={!live || call?.active} />
+          {call && (call.active
+            ? <Chip className="call-chip" title="Back to the call with Home" onClick={call.start}><span className="call-live" />On call</Chip>
+            : <IconButton label="Call Home" disabled={!live || !supported || dictation.active} onClick={call.start}><Icon name="waveform" /></IconButton>)}
           <IconButton label="Send to Home" className="send" type="submit" disabled={!live || !supported || !text.trim() || sending}>
             <Icon name="arrowUp" />
           </IconButton>
         </div>
       </form>
-      {error && <p className="home-err" role="alert">{error}</p>}
+      {(error || call?.error || dictation.error) && <p className="home-err" role="alert">{error || call?.error || dictation.error}
+        {dictation.error && <InstallOffer dictation={dictation} />}</p>}
       {live && !supported && <p className="home-old">Update the daemon to use Home. <Button size="small" onClick={onNewTask}>New task</Button></p>}
       <Suggestions label="Ask Home">
         {suggestions.map((s) => <Button size="small" key={s} onClick={() => { setText(s); input.current?.focus(); }}>{s}</Button>)}

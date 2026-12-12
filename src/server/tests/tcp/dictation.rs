@@ -44,11 +44,21 @@ fn setup() -> Setup {
     ]
     .map(str::to_owned)
     .to_vec();
+    let sample = dir.join("sample.wav");
+    std::fs::write(&sample, wav("abcd")).unwrap();
     let daemon = TestDaemon::start_inner(
         |_| {
             let mut cfg = Config::default();
             cfg.server.exit_when_empty = false;
             cfg.server.listen = Some("127.0.0.1:0".into());
+            cfg.speech.command = vec![
+                "/bin/sh".into(),
+                "-c".into(),
+                r#"read -r words; test "$words" = "say hello" && cp "$1" "$2""#.into(),
+                "speech".into(),
+                sample.display().to_string(),
+                "{audio}".into(),
+            ];
             cfg.dictation.command = command;
             cfg.dictation.max_seconds = 2;
             cfg
@@ -357,4 +367,77 @@ fn an_engine_that_takes_too_long_is_killed() {
     wait_gone(&s.log()[5]);
     s.wait_nothing_kept();
     assert!(s.dir.join("engine.log").exists());
+}
+
+#[test]
+fn speech_checks_device_scope_input_and_removes_private_files() {
+    let s = setup();
+    let auth = bearer(&s.token);
+    let (view, _) = pair(&s.daemon, "viewer", "view");
+    let send = |target: &str, headers: &str, body: &str| {
+        let head = format!(
+            "POST {target} HTTP/1.1\r\nHost: {}\r\n{headers}Content-Length: {}\r\n\r\n",
+            s.authority,
+            body.len()
+        );
+        let mut sock = TcpStream::connect(&s.authority).unwrap();
+        sock.set_read_timeout(Some(TIMEOUT)).unwrap();
+        sock.write_all(head.as_bytes()).unwrap();
+        let _ = sock.write_all(body.as_bytes());
+        let mut response = Vec::new();
+        let _ = sock.read_to_end(&mut response);
+        response
+    };
+    for (target, headers, body, code) in [
+        ("/speak", "", "hi", 401),
+        ("/speak", &bearer(&view), "hi", 403),
+        ("/speak?command=other", &auth, "hi", 400),
+        ("/speak", &auth, &"a".repeat(8193), 413),
+        ("/speak", &auth, "wrong words", 502),
+    ] {
+        let response = send(target, headers, body);
+        assert!(
+            response.starts_with(format!("HTTP/1.1 {code}").as_bytes()),
+            "{:?}",
+            String::from_utf8_lossy(&response)
+        );
+        assert!(s.kept().is_empty());
+    }
+    let response = send("/speak", &auth, "say hello");
+    assert!(response.starts_with(b"HTTP/1.1 200"));
+    assert!(response.ends_with(&wav("abcd")));
+    assert!(s.kept().is_empty());
+    // Whether speech is there is also only for a full device.
+    let status = |headers: &str| {
+        let mut sock = TcpStream::connect(&s.authority).unwrap();
+        sock.set_read_timeout(Some(TIMEOUT)).unwrap();
+        write!(
+            sock,
+            "GET /speak HTTP/1.1\r\nHost: {}\r\n{headers}\r\n",
+            s.authority
+        )
+        .unwrap();
+        let mut response = Vec::new();
+        let _ = sock.read_to_end(&mut response);
+        String::from_utf8_lossy(&response).into_owned()
+    };
+    let full = status(&auth);
+    assert!(full.starts_with("HTTP/1.1 200"), "{full}");
+    assert!(full.ends_with(r#"{"available":true}"#), "{full}");
+    assert!(status(&bearer(&view)).starts_with("HTTP/1.1 403"));
+    assert!(status("").starts_with("HTTP/1.1 401"));
+    // The local socket is no device: nothing is spoken there.
+    let mut unix = UnixStream::connect(&s.daemon.socket).unwrap();
+    unix.set_read_timeout(Some(TIMEOUT)).unwrap();
+    unix.write_all(b"POST /speak HTTP/1.1\r\nContent-Length: 9\r\n\r\nsay hello")
+        .unwrap();
+    let mut response = Vec::new();
+    let _ = unix.read_to_end(&mut response);
+    assert!(
+        !response.starts_with(b"HTTP/1.1 200"),
+        "{:?}",
+        String::from_utf8_lossy(&response)
+    );
+    assert!(!response.ends_with(&wav("abcd")));
+    assert!(s.kept().is_empty());
 }

@@ -39,6 +39,7 @@ pub struct Config {
     pub server: ServerConfig,
     pub connector: ConnectorConfig,
     pub dictation: DictationConfig,
+    pub speech: SpeechConfig,
     pub small_model: SmallModelConfig,
     pub worktrees: WorktreesConfig,
     pub chats: ChatsConfig,
@@ -228,6 +229,15 @@ impl Default for ServerConfig {
             allow_non_loopback_listen: false,
         }
     }
+}
+
+/// Local text to speech. Configure an absolute voice model path for piper,
+/// or a command that reads plain text on stdin and writes a WAV to {audio}.
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[serde(default)]
+pub struct SpeechConfig {
+    pub voice: Option<PathBuf>,
+    pub command: Vec<String>,
 }
 
 /// Dictation (#63): speech to text on the daemon's host. Read at daemon start,
@@ -682,6 +692,7 @@ impl Default for Config {
             server: ServerConfig::default(),
             connector: ConnectorConfig::default(),
             dictation: DictationConfig::default(),
+            speech: SpeechConfig::default(),
             small_model: SmallModelConfig::default(),
             worktrees: WorktreesConfig::default(),
             chats: ChatsConfig::default(),

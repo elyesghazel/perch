@@ -39,6 +39,7 @@ interface PhoneProps {
   onKey(key: Key): void;
   onOpen(pane: PaneId): void;
   home: ReactNode;
+  call: ReactNode;
   newTask: ReactNode;
   watchers: ReactNode;
   /** The Usage page (#220). */
@@ -117,6 +118,7 @@ export function Phone(props: PhoneProps) {
   );
   return (
     <div className={`phone view-${view}`} ref={root}>
+      {props.call}
       {current && showBackArrow(view, true) ? (
         <header className="ph-head ph-head-term">
           <IconButton aria-label="Back to threads" onClick={() => props.onView("agents")}>
