@@ -188,3 +188,81 @@ test("every bare element or Pressable with a class has a rule for it", () => {
     [],
   );
 });
+
+/** A value with every var(…) and env(…) taken out, innermost first. */
+function bare(value: string): string {
+  let v = value;
+  for (let prev = ""; prev !== v; ) {
+    prev = v;
+    v = v.replace(/\b(?:var|env)\([^()]*\)/g, "");
+  }
+  return v;
+}
+
+test("padding, gap and margin sit on the spacing scale", () => {
+  // Lengths come from --s-* (a 4px grid), or a calc of them. A 1px nudge
+  // against a hairline is the one raw length allowed.
+  const raw = /(?:^|[^\w.-])-?(?:\d*\.)?\d+(?:px|rem|em)\b/g;
+  assert.deepEqual(
+    declarations()
+      .filter((d) => /^(?:padding|margin)(?:-[a-z]+)*$|^(?:row-|column-)?gap$/.test(d.prop))
+      .filter((d) => (bare(d.value).match(raw) ?? []).some((m) => !/^[^\d-]?-?1px$/.test(m)))
+      .map((d) => `${d.at}: ${d.prop}: ${d.value}`),
+    [],
+  );
+});
+
+test("control heights come from the height tokens", () => {
+  // A height or min-height from 20 to 44px is a control, a badge or a row:
+  // --h-sm, --h, --h-lg (and --h-touch on a touch screen), --h-badge,
+  // --h-row. Icons, logos, avatars, swatches, keycaps and thumbnails are
+  // objects with their own size, and bars are layout.
+  const object = /(?:\.icon(?![\w-])|\.logo|svg|\.av\b|-av\b|pav\b|thumb|swatch|-ic\b|kbd|menu-key|\.cv\b|dot|\.wave|code-boxes|\.g2\b)/;
+  const layout = new Set([".wsbar"]);
+  const raw = /^(-?(?:\d*\.)?\d+)(px|rem)(?: !important)?$/;
+  assert.deepEqual(
+    declarations()
+      .filter((d) => /^(?:min-)?height$/.test(d.prop))
+      .filter((d) => {
+        const m = raw.exec(d.value);
+        if (!m) return false;
+        const px = Number(m[1]) * (m[2] === "rem" ? 16 : 1);
+        if (px < 20 || px > 44) return false;
+        const selectors = d.at.replace(/^\S+ /, "").split(",").map((s) => s.trim());
+        return !selectors.every((s) => object.test(s.split(/\s+/).at(-1) ?? "") || layout.has(s));
+      })
+      .map((d) => `${d.at}: ${d.prop}: ${d.value}`),
+    [],
+  );
+});
+
+test("shadows are built from tokens", () => {
+  // --shadow, --shadow-sm, --shadow-edge and --card-shadow, or a hairline of
+  // --ring / --ring-strong (offsets on the spacing scale) in a colour token.
+  const raw = /(?:^|[^\w.-])-?(?:\d*\.)?\d+(?:px|rem|em)\b/;
+  assert.deepEqual(
+    declarations()
+      .filter((d) => d.prop === "box-shadow" && raw.test(bare(d.value).replace(/color-mix\([^()]*\)/g, "")))
+      .map((d) => `${d.at}: ${d.value}`),
+    [],
+  );
+});
+
+test("transitions and animations take their durations from the motion tokens", () => {
+  assert.deepEqual(
+    declarations()
+      .filter((d) => /^(?:transition|animation)(?:-duration|-delay)?$/.test(d.prop) && /(?:^|[^\w.-])(?:\d*\.)?\d+m?s\b/.test(bare(d.value)))
+      .map((d) => `${d.at}: ${d.prop}: ${d.value}`),
+    [],
+  );
+});
+
+test("the token scales stay small", () => {
+  // #141: at most five radii, about six type sizes (plus the glyph size), and
+  // three control heights.
+  const tokens = readFileSync(new URL("ui/tokens.css", root), "utf8");
+  const names = (re: RegExp) => [...new Set([...tokens.matchAll(re)].map((m) => m[1]))];
+  assert.deepEqual(names(/(--r(?:-[a-z]+)?):/g), ["--r-xs", "--r", "--r-lg", "--r-xl", "--r-pill"]);
+  assert.deepEqual(names(/(--t-[a-z0-9]+):\s*[\d.]+rem/g), ["--t-2xs", "--t-xs", "--t-m", "--t-l", "--t-h", "--t-xl", "--t-fig"]);
+  assert.deepEqual(names(/(--h(?:-sm|-lg)?):/g), ["--h-sm", "--h", "--h-lg"]);
+});

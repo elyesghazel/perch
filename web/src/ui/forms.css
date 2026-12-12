@@ -15,7 +15,7 @@
 .k-bar.is-busy > i {
   inset: 0 auto 0 0;
   width: 35%;
-  animation: k-sweep 1.4s var(--ease) infinite alternate;
+  animation: k-sweep var(--dur-pulse) var(--ease) infinite alternate;
 }
 @keyframes k-sweep {
   from {
