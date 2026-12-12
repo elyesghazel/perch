@@ -192,7 +192,7 @@ export function AssistantHome({ projects, needs, needCard, feed, actions, live, 
           {call && (call.active
             ? <Chip className="call-chip" title="Back to the call with Home" onClick={call.start}><span className="call-live" />On call</Chip>
             : <IconButton label="Call Home" disabled={!live || !supported || dictation.active} onClick={call.start}><Icon name="waveform" /></IconButton>)}
-          <IconButton label="Send to Home" className="send" type="submit" disabled={!live || !supported || !text.trim() || sending}>
+          <IconButton variant="primary" label="Send to Home" className="send" type="submit" disabled={!live || !supported || !text.trim() || sending}>
             <Icon name="arrowUp" />
           </IconButton>
         </div>

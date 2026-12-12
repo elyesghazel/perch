@@ -333,6 +333,7 @@ export function ModelPicker({ accounts: given, preset, provider, choice, named, 
             <div className="model-effort">
               <span>Effort</span>
               <Segmented
+                size="small"
                 label="Reasoning effort"
                 value={choice.effort ?? ""}
                 options={[{ value: "", label: "Default" }, ...efforts.map((e) => ({ value: e, label: effortLabel(e) }))]}

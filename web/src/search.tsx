@@ -7,7 +7,7 @@ import { providerName, visible } from "./agent";
 import { Icon } from "./icons";
 import type { ProjectView } from "./model";
 import type { ReplyResult, Request, SearchHit, SearchQuery, SearchReply } from "./protocol";
-import { Button, Pressable, Select, Input, ErrorText, EmptyState } from "./ui";
+import { Button, Pressable, RowButton, Select, Input, ErrorText, EmptyState } from "./ui";
 
 const kindLabel: Record<string, string> = {
   user: "Prompt",
@@ -246,14 +246,15 @@ export function SearchView({
           return (
             <li key={`${hit.agent}-${hit.event}`}>
               {hit.pane !== null ? (
-                <Pressable
+                <RowButton
+                  size="large"
                   className="search-hit"
                   title={hit.archived ? "Restore this thread and open it at this event" : "Open this event in its pane"}
                   onClick={() => onJump(hit)}
                 >
                   {head}
                   {hit.archived && <span className="search-restore">Restore and open</span>}
-                </Pressable>
+                </RowButton>
               ) : (
                 <div className="search-hit closed" title="This agent's pane is closed">
                   {head}

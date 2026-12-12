@@ -30,7 +30,7 @@ import {
   totals,
   utcOffsets,
 } from "./usage-history";
-import { Pressable, cx } from "./ui";
+import { Pressable, Segmented, cx } from "./ui";
 
 /** How often the page reads again while a scan runs. */
 const POLL_MS = 4000;
@@ -186,40 +186,32 @@ export function UsagePage({ request, live, supported, top }: UsagePageProps) {
     <header className="uh-head">
       <h1>Usage</h1>
       {scanning && history?.since && <span className="uh-note" role="status">Reading new log lines</span>}
-      <nav className="uh-periods" aria-label="Period">
-        {PERIODS.map((p) => (
-          <Pressable
-            key={p.id}
-            className="uh-period"
-            aria-pressed={period === p.id}
-            onClick={() => {
-              setPeriod(p.id);
-              setHover(null);
-            }}
-          >
-            {p.label}
-          </Pressable>
-        ))}
-      </nav>
+      <Segmented
+        className="uh-periods"
+        label="Period"
+        value={period}
+        options={PERIODS.map((p) => ({ value: p.id, label: p.label }))}
+        onChange={(id) => {
+          setPeriod(id);
+          setHover(null);
+        }}
+      />
     </header>
   );
   const envs = options.length > 0 && choice && (
     <>
-      <nav className="uh-envs" aria-label="Environment">
-        {options.map((o) => (
-          <Pressable
-            key={"all" in o ? "all:" : `env:${o.env}`}
-            className="uh-period"
-            aria-pressed={sameChoice(o, choice)}
-            onClick={() => {
-              setPicked(o);
-              setHover(null);
-            }}
-          >
-            {"all" in o ? "All environments" : o.env}
-          </Pressable>
-        ))}
-      </nav>
+      <Segmented
+        className="uh-envs"
+        label="Environment"
+        value={String(options.findIndex((o) => sameChoice(o, choice)))}
+        options={options.map((o, i) => ({ value: String(i), label: "all" in o ? "All environments" : o.env }))}
+        onChange={(i) => {
+          const o = options[Number(i)];
+          if (!o) return;
+          setPicked(o);
+          setHover(null);
+        }}
+      />
       {notes.map((n) => (
         <p key={n} className="uh-envnote" role="status">
           {n}

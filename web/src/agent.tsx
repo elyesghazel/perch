@@ -56,7 +56,7 @@ import type { PanePorts } from "./ports";
 import { visible } from "./visible";
 import { changedPaths, codexChanges, inputSummary, mainKey, mainText, quickAllow, showsAllInput } from "./request-view";
 import { elapsed, waitingLabel, workingSince } from "./working";
-import { ActivityRow, WorkedRow, Badge, Button, Dialog, Checkbox, IconButton, MenuButton, MenuItem, MenuLabel, MenuSeparator, Pressable, RadioCard, Select, StatusTag, Input, Textarea, ErrorText, EmptyState, toast } from "./ui";
+import { ActivityRow, WorkedRow, Badge, Button, Dialog, Checkbox, IconButton, LinkButton, LongPath, MenuButton, MenuItem, MenuLabel, MenuSeparator, RadioCard, Select, StatusTag, Input, Textarea, ErrorText, EmptyState, toast } from "./ui";
 import { type Item, type ToolItem, type StepRow, readImages, requestOf, transcriptRows } from "./turn-fold";
 import { PLAN_TOOL, decisionBadge, foldApprovals, otherFields, planOutcome, planParts } from "./approvals";
 import { runTitle, thoughtLine, toolLabel, toolView } from "./tool-view";
@@ -1319,15 +1319,15 @@ export function ChatView({
           </IconButton>
         )}
         {agent.busy && !sendable ? (
-          <Pressable className="send is-stop" aria-label="Stop" title="Stop (Esc)" disabled={!host.live}
+          <IconButton variant="primary" round className="send is-stop" label="Stop" title="Stop (Esc)" disabled={!host.live}
             onClick={() => void host.interrupt(pane)}>
             <Icon name="stop" />
-          </Pressable>
+          </IconButton>
         ) : (
-          <Pressable type="submit" className="send" aria-label={queues ? "Queue" : "Send"} title={queues ? "Queue (Enter)" : "Send (Enter)"}
+          <IconButton type="submit" variant="primary" className="send" label={queues ? "Queue" : "Send"} title={queues ? "Queue (Enter)" : "Send (Enter)"}
             disabled={!host.live || sending || !sendable || dictation.active}>
             <Icon name="arrowUp" />
-          </Pressable>
+          </IconButton>
         )}
         </div>
       </form>
@@ -1412,9 +1412,9 @@ function ThreadLink({ item, host }: { item: Extract<Item, { type: "link" }>; hos
   const at = typeof e.ts === "number" ? new Date(e.ts).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }) : "";
   const link =
     other !== null ? (
-      <Pressable className="link-btn" onClick={() => host.openPane(other)}>
+      <LinkButton onClick={() => host.openPane(other)}>
         {name}
-      </Pressable>
+      </LinkButton>
     ) : (
       <b title="That thread is closed">{name}</b>
     );
@@ -1464,9 +1464,9 @@ function SideBar({ meta, host, answer }: { meta: PaneMeta; host: AgentHost; answ
       <span className="continue-note">
         of{" "}
         {parent !== null ? (
-          <Pressable className="link-btn" onClick={() => host.openPane(parent)}>
+          <LinkButton onClick={() => host.openPane(parent)}>
             {visible(link.title)}
-          </Pressable>
+          </LinkButton>
         ) : (
           <b title="That thread is closed">{visible(link.title)}</b>
         )}
@@ -1672,9 +1672,9 @@ function ChatItem({
             <span className="strong">{visible(item.title)}</span>
             <span className="faint">{visible(item.status)}</span>
             {pane !== null && (
-              <Pressable className="link-btn" onClick={() => host.openPane(pane)}>
+              <LinkButton onClick={() => host.openPane(pane)}>
                 Open helper
-              </Pressable>
+              </LinkButton>
             )}
           </div>
           <div className="msg assistant md" ref={menuRef} tabIndex={0}><Markdown text={visible(item.text)} /></div>
@@ -2338,24 +2338,6 @@ function RequestBody({ event }: { event: AgentEvent }) {
   );
 }
 
-/** A path on one line with its start cut, so the file name stays in view;
- * a tap shows all of it. A path that climbs with ".." is always shown whole. */
-function LongPath({ path }: { path: string }) {
-  const [whole, setWhole] = useState(false);
-  if (/(^|\/)\.\.(\/|$)/.test(path)) return <code>{path}</code>;
-  return (
-    <Pressable
-      className={`long-path${whole ? " is-whole" : ""}`}
-      title={whole ? undefined : path}
-      aria-expanded={whole}
-      aria-label={whole ? undefined : `Path ${path}, show all of it`}
-      onClick={() => setWhole(!whole)}
-    >
-      <bdi>{path}</bdi>
-    </Pressable>
-  );
-}
-
 /** Claude's plan, rendered as markdown, and whatever else its request asks. */
 function PlanBody({ input }: { input: unknown }) {
   const { plan, rest } = planParts(input);
@@ -2442,10 +2424,10 @@ export function PermissionCard({
     );
   }
   const toggle = (
-    <Pressable className="input-toggle" aria-expanded={raw} aria-controls={rawId} onClick={() => setRaw(!raw)}>
+    <Button variant="quiet" size="small" className="input-toggle" aria-expanded={raw} aria-controls={rawId} onClick={() => setRaw(!raw)}>
       input
       <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m9 18 6-6-6-6" /></svg>
-    </Pressable>
+    </Button>
   );
   return (
     <div className={`permission open${plan ? " is-plan" : ""}`} data-event={event.id} data-request={str(event.request_id)}>

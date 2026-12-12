@@ -21,7 +21,7 @@ import {
   type When,
 } from "./schedule-form";
 import { AutomationRow, nearTime, type Outcome, OutcomeTag } from "./automation-row";
-import { Button, Field, FieldRow, FormDialog, FormSection, Input, Pressable, RowStatus, Segmented, Select, Tag, Textarea, ToggleField, toast } from "./ui";
+import { Button, Field, FieldRow, FormDialog, FormSection, Input, Pressable, RowButton, RowStatus, Segmented, Select, Tag, Textarea, ToggleField, toast } from "./ui";
 
 export { describeCron };
 
@@ -333,9 +333,9 @@ function RunRow({ run, open }: { run: RunMeta; open(pane: PaneId): void }) {
   return (
     <li>
       {run.pane !== undefined ? (
-        <Pressable className="run" title="Open its pane" onClick={() => open(run.pane as PaneId)}>
+        <RowButton className="run" title="Open its pane" onClick={() => open(run.pane as PaneId)}>
           {body}
-        </Pressable>
+        </RowButton>
       ) : (
         <div className="run" title={run.agent ? "Its pane was closed" : undefined}>
           {body}

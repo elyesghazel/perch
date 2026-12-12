@@ -5,7 +5,7 @@
 import { useEffect, useRef, useState } from "react";
 import { providerName } from "./agent";
 import type { AgentMeta, AgentMeters } from "./protocol";
-import { Popover, Pressable } from "./ui";
+import { Chip, Popover } from "./ui";
 
 export function tokenCount(n: number): string {
   if (n < 1000) return String(n);
@@ -237,11 +237,11 @@ export function MetersToggle({ agent }: { agent: AgentMeta }) {
   const label = used !== null ? `ctx ${used}%` : m?.context_tokens !== undefined ? `ctx ${tokenCount(m.context_tokens)}` : "usage";
   return (
     <span className="m-toggle" ref={box}>
-      <Pressable className={`m-toggle-b${warn ? " warn" : ""}`} aria-haspopup="dialog" aria-expanded={open}
+      <Chip className={`m-toggle-b${warn ? " warn" : ""}`} aria-haspopup="dialog" aria-expanded={open}
         aria-label={`Context and usage: ${label}`} onClick={() => setOpen(!open)}>
         <span>{label}</span>
         {m && <Bar meters={m} warn={warn} />}
-      </Pressable>
+      </Chip>
       {open && (
         <Popover className="m-pop" role="dialog" aria-label="Context and usage">
           <Meters agent={agent} className="m-list" />

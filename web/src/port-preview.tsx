@@ -9,7 +9,7 @@ import { Icon } from "./icons";
 import type { ForwardedPort, PaneId } from "./protocol";
 import { type PanePorts, normalPath, portAddress, portUrl, samePorts } from "./ports";
 import { visible } from "./visible";
-import { Button, IconButton, Pressable, Select, Input, ErrorText } from "./ui";
+import { Button, IconButton, Select, Input, ErrorText } from "./ui";
 
 /** How often a shown pane's ports are listed. */
 const POLL_MS = 3_000;
@@ -135,7 +135,9 @@ export function PortTab({ ports, open, onToggle }: { ports: ForwardedPort[]; ope
   const more = open === null ? ports.length - 1 : 0;
   const listening = ports.some((p) => p.port === port);
   return (
-    <Pressable
+    <Button
+      variant="quiet"
+      size="small"
       className="port-tab"
       aria-pressed={open !== null}
       title={open !== null ? "Close the preview" : `Preview ${ports.map(portLabel).join(", ")}`}
@@ -146,7 +148,7 @@ export function PortTab({ ports, open, onToggle }: { ports: ForwardedPort[]; ope
       Preview
       <span className="mono">:{port}</span>
       {more > 0 && <span className="faint">+{more}</span>}
-    </Pressable>
+    </Button>
   );
 }
 

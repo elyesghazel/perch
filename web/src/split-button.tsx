@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import { Icon } from "./icons";
 import type { Split } from "./protocol";
-import { Menu, MenuItem, Pressable } from "./ui";
+import { IconButton, Menu, MenuItem } from "./ui";
 
 export const splitChoices: { split: Split; label: string; note: string; icon: "split" | "splitDown" }[] = [
   { split: "Horizontal", label: "Split right", note: "a new pane beside this one", icon: "split" },
@@ -41,10 +41,10 @@ export function SplitButton({
 
   return (
     <span className="thread-menu split-menu" ref={box}>
-      <Pressable
-        type="button"
+      <IconButton
+        size="small"
         className="thread-more split-more"
-        aria-label="Split pane"
+        label="Split pane"
         title={keys ? `Split pane (${keys} splits right)` : "Split pane"}
         aria-haspopup="menu"
         aria-expanded={open}
@@ -52,7 +52,7 @@ export function SplitButton({
         onClick={() => setOpen(!open)}
       >
         <Icon name="split" />
-      </Pressable>
+      </IconButton>
       {open && (
         <Menu className="thread-pop" label="Split pane">
           {splitChoices.map((c) => (
