@@ -100,6 +100,7 @@ function Components({ id }: { id: string }) {
         </Line>
         <Line label="link button">
           <span>Started by <LinkButton>the parent thread</LinkButton>.</span>
+          <LinkButton quiet>Manage</LinkButton>
         </Line>
       </Section>
       <Section title="Home call">

@@ -105,7 +105,7 @@ import { ScratchPanel } from "./scratch";
 import type { PrInfo } from "./ship";
 import { safeUrl } from "./ship-parse";
 import { CHAT_FIELD_SELECTOR, FIELD_SELECTOR, keyboardInset, keyboardUp, PHONE_QUERY, viewportVars } from "./viewport";
-import { Banner, Button, Chip, Dialog, Field, IconButton, Input, Kbd, Pressable, RadioCard, ErrorText, toast } from "./ui";
+import { Banner, Button, Chip, Dialog, Field, IconButton, Input, Kbd, LinkButton, RadioCard, ErrorText, toast } from "./ui";
 
 export function App() {
   const [pairLink, setPairLink] = useState(() => {
@@ -2643,9 +2643,9 @@ function Session({ name, openHome, systemLight, onRetry, onPaired }: SessionProp
     </>
   );
   const notify = permission === "default" && (
-    <Pressable className="link" onClick={enableNotifications}>
+    <LinkButton quiet onClick={enableNotifications}>
       Enable notifications
-    </Pressable>
+    </LinkButton>
   );
   // The next scheduled run, for the sidebar's Automations row (#316).
   const nextRun = (schedules ?? [])

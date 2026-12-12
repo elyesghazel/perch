@@ -237,18 +237,6 @@ code {
   animation: spin var(--dur-breath) linear infinite;
 }
 
-.link {
-  color: var(--text-2);
-  font-size: var(--fs-s);
-  text-align: left;
-  text-decoration: underline;
-  text-decoration-color: var(--line-2);
-  text-underline-offset: 3px;
-}
-.link:hover {
-  color: var(--text);
-}
-
 .status {
   color: var(--text-2);
 }

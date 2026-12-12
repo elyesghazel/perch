@@ -265,6 +265,16 @@ kbd {
   text-decoration: underline;
   text-underline-offset: 3px;
 }
+.link-btn.is-quiet {
+  color: var(--text-2);
+  font-size: var(--fs-s);
+  font-weight: inherit;
+  text-align: left;
+  text-decoration-color: var(--line-2);
+}
+.link-btn.is-quiet:hover {
+  color: var(--text);
+}
 /* A chip in a state that needs care, e.g. Bypass. */
 .chip.is-bad,
 .chip.is-bad:not(:disabled):hover,
@@ -2727,7 +2737,7 @@ button.k-machine:not(.is-on):hover:enabled {
   text-overflow: ellipsis;
   white-space: nowrap;
 }
-.k-card-h-aside .link,
+.k-card-h-aside .link-btn,
 .k-card-h-aside button {
   color: inherit;
 }

@@ -5,7 +5,7 @@ import { accountLines } from "./account-lines.ts";
 import { ProviderMark } from "./icons";
 import type { Account } from "./model-choice";
 import type { PaneMeta } from "./protocol";
-import { Card, CardHead, ListRow, Pressable, ProviderAvatar } from "./ui";
+import { Card, CardHead, ListRow, LinkButton, ProviderAvatar } from "./ui";
 
 export function AccountsCard({ accounts, panes, compact, onManage }: {
   accounts: Account[];
@@ -20,9 +20,9 @@ export function AccountsCard({ accounts, panes, compact, onManage }: {
       <CardHead
         title="Accounts"
         aside={
-          <Pressable className="link" onClick={onManage}>
+          <LinkButton quiet onClick={onManage}>
             {compact ? "Manage" : "Manage in Settings"}
-          </Pressable>
+          </LinkButton>
         }
       />
       {lines.length === 0 && <p className="u-pop-f">No agent account is set up yet.</p>}

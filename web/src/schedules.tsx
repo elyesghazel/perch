@@ -21,7 +21,7 @@ import {
   type When,
 } from "./schedule-form";
 import { AutomationRow, nearTime, type Outcome, OutcomeTag } from "./automation-row";
-import { Button, Field, FieldRow, FormDialog, FormSection, Input, Pressable, RowButton, RowStatus, Segmented, Select, Tag, Textarea, ToggleField, toast } from "./ui";
+import { Button, Field, FieldRow, FormDialog, FormSection, Input, LinkButton, RowButton, RowStatus, Segmented, Select, Tag, Textarea, ToggleField, toast } from "./ui";
 
 export { describeCron };
 
@@ -310,9 +310,9 @@ function ScheduleRow({
         </ol>
       )}
       {runs.length > 5 && (
-        <Pressable className="link" onClick={() => setAll(!all)}>
+        <LinkButton quiet onClick={() => setAll(!all)}>
           {all ? "Fewer runs" : `All ${runs.length} runs`}
-        </Pressable>
+        </LinkButton>
       )}
     </AutomationRow>
   );

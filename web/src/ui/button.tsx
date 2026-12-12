@@ -61,9 +61,10 @@ export function IconButton({ label, size = "medium", variant = "quiet", round, c
   );
 }
 
-/** A Pressable that reads as a link inside a sentence: "open its pane". */
-export function LinkButton({ className, ...rest }: PressProps) {
-  return <Pressable {...rest} className={cx("link-btn", className)} />;
+/** A Pressable that reads as a link inside a sentence: "open its pane".
+ *  `quiet` is a smaller, muted link beside a heading or in a footer. */
+export function LinkButton({ quiet, className, ...rest }: PressProps & { quiet?: boolean }) {
+  return <Pressable {...rest} className={cx("link-btn", quiet && "is-quiet", className)} />;
 }
 
 /** A key on an on-screen keyboard row (the phone's terminal keys). A
