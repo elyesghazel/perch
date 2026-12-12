@@ -2,36 +2,142 @@
 
 [Back to the README](../README.md)
 
-## The installer
+perch runs your coding agents (like Claude Code or Codex) in the background and lets you steer them from any device. This page helps you pick a setup and gives you the steps for it.
+
+## Which setup do you want?
+
+| Pick this | If you want | Steps |
+|---|---|---|
+| **Just my computer** | perch and the agents on one machine, with a desktop app | [Linux](#linux-desktop-app) or [Windows](#windows) |
+| **A server I reach from anywhere** | agents that keep working when your laptop is closed. perch runs on a VPS or a home server, and you connect from the desktop app, a browser or your phone | [Server](#server-linux) |
+| **Phone** | to approve and answer from your phone. Nothing to install: you open perch from your server | [Phone](#phone) |
+
+macOS is not supported yet.
+
+## Before you start
+
+Until version 0.3.0 is released, the installer needs the version in the command. Every command below includes it as `PERCH_VERSION=v0.3.0-rc.9`. When 0.3.0 is out you can drop that part.
+
+You also need an agent to run, such as Claude Code or Codex, installed and signed in as the same user that installs perch. perch uses their sign-in and never sees your password or token.
+
+## Linux desktop app
+
+1. Run the installer in a terminal:
+
+   ```sh
+   curl -fsSL https://raw.githubusercontent.com/elyesghazel/perch/main/get.sh | PERCH_VERSION=v0.3.0-rc.9 sh
+   ```
+
+   It asks what to install. Choose **1) Desktop app**, then confirm. It ends with a line saying the desktop app is installed.
+2. Open **perch** from your app launcher. The first time, it starts perch in the background and connects to it by itself. You do not need a code.
+3. Sign in to an agent: open **Settings, Providers**. Each provider shows whether it is installed and signed in. **Sign in** shows a page and a code to enter in your browser. If a provider is not installed, **Install** shows the command to run.
+4. Press **New thread**, pick a folder, describe the task and send. You should see the agent's plan and tool calls appear.
+
+It worked if the app opens and the Providers page shows your agent as signed in.
+
+The desktop app needs WebKitGTK 4.1 on your system. If the installer says it skipped the app, it names the packages to install (Debian and Ubuntu: `libwebkit2gtk-4.1-0 libayatana-appindicator3-1`, Arch: `webkit2gtk-4.1 libayatana-appindicator`). Install them and run the installer again.
+
+Prefer the terminal? Choose **2) CLI and TUI only** and then run `perch`. Keys are in [CLI and terminal client](cli.md).
+
+## Windows
+
+The Windows desktop app connects to perch running on a server. It does not install the agents for you.
+
+1. Open the [latest release](https://github.com/elyesghazel/perch/releases) and download `perch-desktop-x86_64-windows.msi`. Releases marked "Pre-release" are fine for now.
+2. Run the file and finish the installer. Open **perch** from the Start menu.
+3. [Set up a server](#server-linux), then create a pairing code there with `perch pair --label windows`.
+4. The easiest way in is your browser: open the pairing link from step 3. To use the desktop app instead, start it with that link, as shown in [Desktop app](desktop.md).
+
+It worked if you see your threads from the server.
+
+## Server (Linux)
+
+Use this on a VPS or a home server. You need a Linux machine with systemd, an agent installed and signed in on it, and [Tailscale](https://tailscale.com) if you want to reach it from outside your home.
+
+1. Install perch as a server. "Server" means perch starts with the machine and keeps running after you log out:
+
+   ```sh
+   curl -fsSL https://raw.githubusercontent.com/elyesghazel/perch/main/get.sh | PERCH_VERSION=v0.3.0-rc.9 sh -s -- --server
+   ```
+
+   When it is done, `systemctl --user status perch` shows **active (running)**.
+2. Sign in to your agent on the server, as the same user. For example `claude auth login` or `codex login --device-auth`.
+3. Let other devices connect. This turns on a private HTTPS address through Tailscale:
+
+   ```sh
+   perch remote on
+   perch remote
+   ```
+
+   The second command shows whether other devices can connect, and how.
+4. Create a pairing code for your first device (see below).
+
+To keep the server running after you log out of ssh, run `loginctl enable-linger "$USER"` once. More about the service is in [Running the daemon as a service](server.md).
+
+## Connect another device
+
+A pairing code connects one device to your server. Each code works once and lasts 5 minutes.
+
+1. On the server, run:
+
+   ```sh
+   perch pair --label laptop
+   ```
+
+   It prints a link and a QR code.
+2. On the new device, open the link, or scan the QR code with its camera. The page pairs itself and shows perch.
+3. On another computer's terminal, you can instead use the code with `perch pair --redeem CODE --url https://YOUR-SERVER-ADDRESS -e myserver` and then `perch -e myserver`.
+
+It worked if the new device shows your threads. Name each device with `--label` so you can tell them apart in `perch devices ls`. Remove one with `perch devices revoke NAME`.
+
+## Phone
+
+You do not install anything from a store. You open perch from your server and add it to your home screen.
+
+1. Finish the [server setup](#server-linux) above.
+2. On the server, run `perch pair --label phone`. Open the link on your phone, or scan the QR code.
+3. Add it to your home screen:
+   - **iPhone** (Safari): tap Share, then **Add to Home Screen**.
+   - **Android** (Chrome): open the menu, then **Install app** or **Add to Home screen**.
+
+It worked if perch opens from its own icon and shows your threads. When an agent needs you, it shows on Home.
+
+## Update
+
+Run the installer again. Then restart perch so the new version runs: `systemctl --user restart perch`, or `perch kill-server` if you use it from a terminal.
+
+## Uninstall
 
 ```sh
-curl -fsSL https://raw.githubusercontent.com/elyesghazel/perch/main/get.sh | sh
-perch                         # start the daemon and attach in this terminal
+curl -fsSL https://raw.githubusercontent.com/elyesghazel/perch/main/get.sh | sh -s -- --uninstall
 ```
 
-`get.sh` installs to `~/.local/bin` on Linux. In a terminal, choose the desktop app,
-CLI and TUI, or a server with a systemd user service and a loopback listener.
-For unattended installs, pass `--desktop`, `--cli`, or `--server` to `sh -s --`.
-Without a terminal, or with `--yes` or `PERCH_YES=1`, the default installs the
-CLI and desktop app when available. Ready-built releases cover x86_64 and
-aarch64. The installer uses cargo when no ready-built CLI is available.
-Run it again to update, or use `... | sh -s -- --uninstall` to remove the
-installed files and keep your config. To install with cargo, run
-`cargo install --git https://github.com/elyesghazel/perch`.
+This removes the program and keeps your settings in `~/.config/perch`.
 
-`get.sh` downloads the latest release, which never is a pre-release. To install
-one release by its tag, set `PERCH_VERSION`, for example `PERCH_VERSION=v0.3.0-rc.9`.
+## Advanced
 
-Install and run perch as your own user, using the systemd user service for a
-background daemon. Install and sign in to your agent CLIs under that same
-account. A separate system user has its own home directory and may have a
-different PATH. Docker uses a dedicated account inside the container.
+### Installer options
 
-## First run
+Add these after `sh -s --`:
 
-With the desktop app, open **perch** from your app launcher: the first launch starts the daemon, pairs itself and walks you through setup (see [Desktop app](desktop.md)). In a terminal, run `perch`.
+| Option | What it does |
+|---|---|
+| `--desktop` | install the command and the desktop app, without asking |
+| `--cli` | install the command and terminal client only |
+| `--server` | install the command and start a systemd user service on 127.0.0.1 |
+| `--yes` | use the default without asking (command and desktop app). Same as `PERCH_YES=1` |
+| `--source` | build from source instead of downloading |
+| `--uninstall` | remove perch and keep your config |
 
-For the browser, phone and desktop app on another machine, give the daemon a listen address in `~/.config/perch/config.toml`, run it, and pair a device:
+`PERCH_VERSION=vX.Y.Z` installs one release instead of the latest. The installer downloads the latest stable release and never a pre-release, which is why it is needed until 0.3.0. Without a terminal and without `--yes`, the installer uses the unattended default.
+
+Files go to `~/.local/bin` (and `~/.local/share` for the launcher and icons). Releases are ready-built for x86_64 and aarch64 Linux. Elsewhere the installer builds with cargo. To install with cargo yourself: `cargo install --git https://github.com/elyesghazel/perch`.
+
+Run perch as your own user, the one that signs in to your agent CLIs. A separate system user has its own home and may have a different PATH.
+
+### Settings for the browser and phone client
+
+The server install already opens a local address. If you run `perch serve` yourself, set this in `~/.config/perch/config.toml`:
 
 ```toml
 [server]
@@ -41,12 +147,11 @@ exit_when_empty = false
 
 ```sh
 perch serve                   # or the systemd user service in contrib/systemd/
-perch pair --label phone      # single-use link and QR code, valid for 5 minutes
 ```
 
-The daemon listens on loopback only and never speaks TLS itself. To reach it from your phone, put `tailscale serve` (or another TLS proxy) in front: see [Phone and remote](remote.md). To keep it running across logouts, see [Running the daemon as a service](server.md).
+perch never speaks HTTPS itself. For another way to put HTTPS in front of it, see [Phone and remote](remote.md).
 
-## Docker
+### Docker
 
 The image runs the daemon (`perch serve`) as a non-root user (uid 1000). Publish the port on the host's loopback only:
 
@@ -102,9 +207,9 @@ volumes:
 
 - Build it yourself with `docker build -t perch .` (on a small machine add `--build-arg CARGO_BUILD_JOBS=2`).
 
-## Build from source
+### Build from source
 
-You need Rust (edition 2024, so a recent stable toolchain) and Node 22 or newer for the web client.
+You need Rust (a recent stable toolchain) and Node 22 or newer for the web client.
 
 ```sh
 # web client first, so the binary embeds it (without it you get a placeholder page)
@@ -112,4 +217,4 @@ cd web && npm ci && npm run build && cd ..
 cargo build --release
 ```
 
-On a small machine, cap the parallel jobs: `cargo build -j 2`. The desktop app is a separate workspace: `cd desktop && cargo build --release` (see [Desktop app](desktop.md) for its requirements). More in [CONTRIBUTING.md](../CONTRIBUTING.md).
+On a small machine, cap the parallel jobs: `cargo build -j 2`. The desktop app is a separate workspace: `cd desktop && cargo build --release` (see [Desktop app](desktop.md)). More in [CONTRIBUTING.md](../CONTRIBUTING.md).

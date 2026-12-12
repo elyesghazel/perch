@@ -21,15 +21,23 @@
   <img src="assets/perch-demo.gif" width="880" alt="A task goes to an agent, perch rings when it needs approval, the change is approved from a phone, committed and opened as a pull request, a reviewer agent replies, a watcher starts a test run">
 </p>
 
-A daemon on your machine or server owns the agents. Start a thread at your desk, close the laptop, and pick it up later from any device. perch rings when an agent needs you.
+perch runs your coding agents in the background, on your computer or a server. Start a thread at your desk, close the laptop, and pick it up later from any device. perch rings when an agent needs you.
 
 ## Install
 
-```sh
-curl -fsSL https://raw.githubusercontent.com/elyesghazel/perch/main/get.sh | sh
-```
+Pick one:
 
-In a terminal the installer asks what to set up: the **desktop app** (with the CLI), the CLI and terminal client, or a **server** with a systemd user service. Pass `--desktop`, `--cli` or `--server` to skip the question. Run it again to update. More in [Install](docs/install.md).
+- **Just my computer** (Linux desktop app):
+
+  ```sh
+  curl -fsSL https://raw.githubusercontent.com/elyesghazel/perch/main/get.sh | PERCH_VERSION=v0.3.0-rc.9 sh
+  ```
+
+  Choose "Desktop app" when it asks, then open **perch** from your app launcher. Windows: download the `.msi` from [Releases](https://github.com/elyesghazel/perch/releases).
+- **A server I reach from anywhere:** add `-s -- --server` after `sh`, then pair your devices.
+- **Phone:** nothing to install. Open perch from your server and add it to your home screen.
+
+Until 0.3.0 is released, the installer needs the `PERCH_VERSION` part. Steps for every setup, updating and uninstalling are in [Install](docs/install.md).
 
 ## What you get
 

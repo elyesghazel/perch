@@ -2,17 +2,44 @@
 
 [Back to the README](../README.md)
 
-perch is a daemon that owns your coding agents, plus clients that attach to it: a desktop app, a browser and phone client, and a terminal client. Close a client and the agents keep working.
+perch runs your coding agents (like Claude Code or Codex) in the background. You steer them from a desktop app, a browser, your phone or a terminal. If you close the app, the agents keep working.
 
-1. **Install.** Run the installer and choose the desktop app, or the CLI and terminal client. See [Install](install.md).
-2. **Sign in to an agent.** Install and sign in to Claude Code or Codex as you normally would. perch drives those CLIs and never sees your token. The first-run setup and Settings, Providers show which ones it found: see [Providers](providers.md).
-3. **Start a thread.** Pick a folder, write what you want done and send it. The thread shows the agent's plan, tool calls, diff and cost.
-4. **Answer when it rings.** A permission prompt or a question marks the thread as needing you, shows it on Home and sends a notification. See [Threads and approvals](threads.md).
-5. **Add your phone.** Run `perch pair --label phone` and open the link or scan the QR code. See [Phone and remote](remote.md).
-6. **Let it work without you.** Add a schedule or a watcher: see [Automations](agents.md#schedules).
+## 1. Pick a setup
 
-Where to go next:
+- **Just my computer.** The desktop app on Linux, or on Windows connected to a server. Pick this to try perch.
+- **A server I reach from anywhere.** perch runs on a VPS or home server, and you connect from any device. Pick this for agents that keep working when your laptop is closed.
+- **Phone.** Nothing to install. You open perch from your server and add it to your home screen.
 
-- Ask the [Home assistant](home.md) what is running, or call it.
-- Learn the [terminal client keys](terminal.md) if you work over ssh.
-- Look up a command in the [CLI reference](cli.md), or a key in [Settings](settings.md).
+The steps for each are in [Install and first run](install.md).
+
+## 2. Install
+
+On Linux, one command (until version 0.3.0 is released, it needs the version):
+
+```sh
+curl -fsSL https://raw.githubusercontent.com/elyesghazel/perch/main/get.sh | PERCH_VERSION=v0.3.0-rc.9 sh
+```
+
+Choose the desktop app when it asks, then open **perch** from your app launcher.
+
+## 3. Sign in to an agent
+
+Open **Settings, Providers**. Sign in to Claude Code or Codex there. perch uses the agent's own sign-in and never sees your password or token. See [Providers](providers.md).
+
+## 4. Start a thread
+
+A thread is one conversation with one agent in one folder. Press **New thread**, pick a folder, describe the task and send. You see the plan, the tool calls and the changes as they happen.
+
+## 5. Answer when it rings
+
+When an agent needs a yes or an answer, perch rings. The thread shows on **Home** and sends a notification. Approve, deny or answer from there. See [Threads and approvals](threads.md).
+
+## 6. Add your phone
+
+On the server, run `perch pair --label phone` and open the link on your phone. See [Phone](install.md#phone).
+
+## Next
+
+- Ask the [Home assistant](home.md) what is running.
+- Let agents start on their own with [schedules and watchers](agents.md#schedules).
+- Work in a terminal: [CLI and terminal client](cli.md).
