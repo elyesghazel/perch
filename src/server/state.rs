@@ -169,6 +169,7 @@ fn features() -> Vec<String> {
     let mut features: Vec<String> = [
         "agents",
         "home_assistant",
+        "home_call",
         "schedules",
         "watchers",
         "files",

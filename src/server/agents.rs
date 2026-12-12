@@ -233,7 +233,10 @@ impl Server {
             }
             Request::HomePrompt { text } => self
                 .home_prompt(&text)
-                .map(|p| json!({"ok":true,"pane":p}))
+                .map(|p| {
+                    let agent = self.panes[&p].agent.as_ref().unwrap();
+                    json!({"ok":true,"pane":p,"agent":agent.id,"event":agent.last_id})
+                })
                 .unwrap_or_else(err),
             Request::HomeList { from, token } => {
                 self.home_list(from, token.as_ref()).unwrap_or_else(err)
