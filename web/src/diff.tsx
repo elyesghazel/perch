@@ -3,7 +3,7 @@ import { Icon } from "./icons";
 import { type DiffFile, type WorkspaceDiff, parseHunk, tally } from "./diff-parse";
 import type { ReplyResult, Request } from "./protocol";
 import { type PrInfo, ShipBar } from "./ship";
-import { Button, IconButton, Pressable, Textarea, Note, ErrorText } from "./ui";
+import { Button, IconButton, Pressable, RowButton, Textarea, Note, ErrorText } from "./ui";
 
 export type HunkAction = "stage" | "unstage" | "revert" | "stage_file";
 
@@ -297,11 +297,13 @@ export function DiffPanel({
         {files.length > 0 && (
           <div className="dp-files" role="listbox" aria-label="Changed files">
             {files.map((f) => (
-              <Pressable
+              <RowButton
                 key={f.path}
+                size="small"
                 role="option"
                 aria-selected={f === file}
-                className={`dp-f${f === file ? " is-on" : ""}`}
+                selected={f === file}
+                className="dp-f"
                 onClick={() => {
                   setSelected(f.path);
                   setCommenting(null);
@@ -309,7 +311,7 @@ export function DiffPanel({
               >
                 <span className={`dp-st ${f.status}`}>{f.status[0].toUpperCase()}</span>
                 <span className="mono">{f.path}</span>
-              </Pressable>
+              </RowButton>
             ))}
             {!!diff?.more_files && <p className="faint">{diff.more_files} more files not listed</p>}
           </div>

@@ -135,7 +135,7 @@ kbd {
 }
 .button:active,
 .icon-btn:active,
-.key:active {
+.k-key:active {
   transform: scale(0.97);
 }
 .button.primary {
@@ -277,6 +277,7 @@ kbd {
 }
 .segmented {
   display: inline-flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: var(--s-half);
   padding: var(--s-half);
@@ -291,6 +292,9 @@ kbd {
   background: transparent;
   color: var(--text-2);
   font-size: var(--fs-s);
+}
+.segmented.is-small .button {
+  padding: 0 var(--s-2);
 }
 .segmented .button:hover {
   background: transparent;
@@ -646,6 +650,151 @@ button:disabled {
 }
 .icon-btn:disabled:hover {
   background: transparent;
+}
+.icon-btn[aria-expanded="true"] {
+  background: var(--hover);
+  color: var(--text);
+}
+/* The filled one sends; the round one stops. */
+.icon-btn.is-primary,
+.icon-btn.is-primary:hover,
+.icon-btn.is-primary:disabled:hover {
+  background: var(--btn);
+  color: var(--btn-ink);
+}
+.icon-btn.is-primary {
+  transition: opacity var(--dur-fast) var(--ease);
+}
+.icon-btn.is-primary:hover {
+  opacity: 0.88;
+}
+.icon-btn.is-primary:disabled {
+  opacity: 0.4;
+}
+.icon-btn.is-round {
+  border-radius: 50%;
+  corner-shape: round;
+}
+
+/* A whole row that is pressed (RowButton): the screen lays out what is in
+   it, the row draws hover, selection and focus. */
+.k-rowbtn {
+  display: flex;
+  align-items: center;
+  gap: var(--s-2);
+  width: 100%;
+  min-width: 0;
+  min-height: var(--row);
+  padding: var(--s-half) var(--s-2);
+  border-radius: var(--r);
+  text-align: left;
+  transition: background-color var(--dur-fast) var(--ease);
+}
+.k-rowbtn:not(:disabled):hover {
+  background: var(--hover);
+}
+.k-rowbtn:not(:disabled):active {
+  background: var(--sel);
+}
+.k-rowbtn.is-on {
+  background: var(--sel);
+  color: var(--text);
+}
+.k-rowbtn:disabled {
+  opacity: 0.5;
+}
+.k-rowbtn.is-small {
+  min-height: var(--h-sm);
+  padding: 0 var(--s-2);
+  font-size: var(--t-xs);
+}
+.k-rowbtn.is-large {
+  padding: var(--s-3);
+}
+
+/* A key on an on-screen keyboard row; aria-pressed holds a modifier on. */
+.k-key {
+  min-width: 0;
+  height: var(--h-lg);
+  padding: 0;
+  border-radius: var(--r);
+  background: var(--raised-2);
+  box-shadow: inset 0 calc(var(--ring) * -1) 0 var(--edge);
+  color: var(--text);
+  font-size: var(--fs);
+  touch-action: manipulation;
+  -webkit-user-select: none;
+  user-select: none;
+  transition: transform var(--dur-fast) var(--ease);
+}
+.k-key:not(:disabled):hover {
+  background: color-mix(in srgb, var(--raised-2) 88%, var(--text));
+}
+.k-key[aria-pressed="true"] {
+  background: var(--btn);
+  color: var(--btn-ink);
+  box-shadow: none;
+  font-weight: var(--w-m);
+}
+.k-key:disabled {
+  opacity: 0.5;
+}
+
+/* One colour to choose; the chosen one has a ring around it. */
+.k-swatch {
+  flex: none;
+  width: 1.25rem;
+  height: 1.25rem;
+  border-radius: 50%;
+  corner-shape: round;
+  background: var(--sw);
+  box-shadow: inset 0 0 0 var(--ring) var(--line-2);
+  transition: transform var(--dur-fast) var(--ease);
+}
+.k-swatch.is-none {
+  background: transparent;
+}
+.k-swatch:not(:disabled):hover {
+  transform: scale(1.1);
+}
+.k-swatch:not(:disabled):active {
+  transform: scale(0.92);
+}
+.k-swatch[aria-pressed="true"] {
+  box-shadow: 0 0 0 var(--s-half) var(--raised), 0 0 0 var(--s-1) var(--text-2);
+}
+.k-swatch:disabled {
+  opacity: 0.5;
+}
+
+/* A long path on one line, its start cut; pressed, it shows all of it. */
+.k-path {
+  display: block;
+  flex: 0 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  padding: 0 var(--s-1);
+  border-radius: var(--r);
+  background: var(--inset);
+  color: var(--text);
+  font: var(--t-xs) / 1.6 var(--f-mono);
+  text-align: left;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  direction: rtl;
+  cursor: pointer;
+}
+.k-path:hover {
+  background: var(--hover);
+}
+.k-path > bdi {
+  direction: ltr;
+  unicode-bidi: isolate;
+}
+.k-path.is-whole {
+  white-space: normal;
+  overflow-wrap: anywhere;
+  direction: ltr;
 }
 .button.danger {
   border-color: var(--bad);
@@ -1305,6 +1454,9 @@ button.is-loading::after {
   }
   .icon-btn.is-small {
     min-width: var(--h-lg);
+  }
+  .k-rowbtn.is-small {
+    min-height: var(--h-lg);
   }
   .k-select {
     line-height: var(--h-touch);

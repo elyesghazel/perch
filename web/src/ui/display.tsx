@@ -1,6 +1,7 @@
 // Things that show rather than do (#109).
 
-import type { ComponentPropsWithRef, ReactNode } from "react";
+import { type ComponentPropsWithRef, type ReactNode, useState } from "react";
+import { Pressable } from "./button.tsx";
 import { cx } from "./cx.ts";
 
 export function Badge({ tone, children }: { tone?: "need" | "work" | "ok" | "bad"; children: ReactNode }) {
@@ -87,4 +88,22 @@ export function Tag({ tone, icon, title, children }: {
 
 export function Kbd({ children }: { children: ReactNode }) {
   return <kbd>{children}</kbd>;
+}
+
+/** A path on one line with its start cut, so the file name stays in view;
+ * a press shows all of it. A path that climbs with ".." is always shown whole. */
+export function LongPath({ path }: { path: string }) {
+  const [whole, setWhole] = useState(false);
+  if (/(^|\/)\.\.(\/|$)/.test(path)) return <code>{path}</code>;
+  return (
+    <Pressable
+      className={cx("k-path", whole && "is-whole")}
+      title={whole ? undefined : path}
+      aria-expanded={whole}
+      aria-label={whole ? undefined : `Path ${path}, show all of it`}
+      onClick={() => setWhole(!whole)}
+    >
+      <bdi>{path}</bdi>
+    </Pressable>
+  );
 }

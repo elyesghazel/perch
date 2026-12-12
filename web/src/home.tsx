@@ -32,7 +32,7 @@ import type { ContinueDraft } from "./continuation";
 import type { PaneId } from "./protocol";
 import { shortPath } from "./sidebar";
 import { visible } from "./agent";
-import { Button, Chip, IconButton, MenuHead, MenuItem, MenuLabel, MenuNote, Popover, Pressable, Input, Textarea, ErrorText } from "./ui";
+import { Button, Chip, IconButton, MenuHead, MenuItem, MenuLabel, MenuNote, Popover, Input, Textarea, ErrorText } from "./ui";
 import { type BrowseFn, listedDirs, wanted } from "./folder-browse";
 import { FolderBrowser, useFit, useListing } from "./folder-browser";
 
@@ -519,9 +519,10 @@ export function Home({ projects, env, onStart, draft, onDiscard, pickFolder: key
           </>
         )}
         <MicButton dictation={dictation} />
-        <Pressable
+        <IconButton
+          variant="primary"
           className="send"
-          aria-label="Send"
+          label="Send"
           title={
             !folder
               ? "Pick a folder before sending"
@@ -535,7 +536,7 @@ export function Home({ projects, env, onStart, draft, onDiscard, pickFolder: key
           onClick={() => void send()}
         >
           <Icon name="arrowUp" />
-        </Pressable>
+        </IconButton>
       </div>
       {canAttach && provider === "acp" && hasImages && (
         <p className="home-file-note faint" role="status">

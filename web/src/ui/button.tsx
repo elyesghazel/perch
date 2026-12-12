@@ -2,7 +2,7 @@
 // on a raw <button> anywhere else. `Pressable` is the bare one for rows, tabs
 // and other things that are pressed but don't look like a button.
 
-import type { ComponentPropsWithRef } from "react";
+import type { ComponentPropsWithRef, CSSProperties } from "react";
 import { cx } from "./cx.ts";
 
 export interface PressProps extends ComponentPropsWithRef<"button"> {
@@ -43,11 +43,55 @@ export function Button({ variant = "secondary", size = "medium", className, ...r
   return <Pressable {...rest} className={button(variant, size, className)} />;
 }
 
-/** A square button holding one icon; `label` names it for screen readers and the tooltip. */
-export function IconButton({ label, size = "medium", className, title, ...rest }: PressProps & { label?: string; size?: ControlSize }) {
+/** A square button holding one icon; `label` names it for screen readers and the tooltip.
+ * `primary` fills it (Send), `round` makes it a circle (Stop). */
+export function IconButton({ label, size = "medium", variant = "quiet", round, className, title, ...rest }: PressProps & {
+  label?: string;
+  size?: ControlSize;
+  variant?: "quiet" | "primary";
+  round?: boolean;
+}) {
   return (
-    <Pressable {...rest} aria-label={label ?? rest["aria-label"]} title={title ?? label} className={cx("icon-btn", sized(size), className)} />
+    <Pressable
+      {...rest}
+      aria-label={label ?? rest["aria-label"]}
+      title={title ?? label}
+      className={cx("icon-btn", sized(size), variant === "primary" && "is-primary", round && "is-round", className)}
+    />
   );
+}
+
+/** A Pressable that reads as a link inside a sentence: "open its pane". */
+export function LinkButton({ className, ...rest }: PressProps) {
+  return <Pressable {...rest} className={cx("link-btn", className)} />;
+}
+
+/** A key on an on-screen keyboard row (the phone's terminal keys). A
+ * modifier that stays on until the next key passes `aria-pressed`. */
+export function KeyButton({ className, ...rest }: PressProps) {
+  return <Pressable {...rest} className={cx("k-key", className)} />;
+}
+
+/** One colour to choose, as a round swatch; `color` null is "no colour".
+ * `aria-pressed` marks the chosen one. */
+export function Swatch({ color, label, className, style, ...rest }: Omit<PressProps, "children" | "color"> & { color: string | null; label: string }) {
+  return (
+    <Pressable
+      {...rest}
+      aria-label={label}
+      title={rest.title ?? label}
+      className={cx("k-swatch", color === null && "is-none", className)}
+      style={color === null ? style : ({ ...style, "--sw": color } as CSSProperties)}
+    />
+  );
+}
+
+/** A whole row that is pressed: a file in a list, a run, a search hit, a
+ * count that opens more. The screen lays out what is inside; the row draws
+ * its hover, selection and focus. `small` is a dense one-line row, `large` a
+ * roomy one for a few lines. `selected` marks the one that is open. */
+export function RowButton({ size = "medium", selected, className, ...rest }: PressProps & { size?: ControlSize; selected?: boolean }) {
+  return <Pressable {...rest} className={cx("k-rowbtn", sized(size), selected && "is-on", className)} />;
 }
 
 /** A pill that opens a picker or states a choice; `small` is the badge in a pane header. */

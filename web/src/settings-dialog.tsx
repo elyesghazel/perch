@@ -29,7 +29,7 @@ import { ShortcutSettings } from "./shortcut-settings";
 import { SmallModelSettings } from "./small-model";
 import { desktopTray } from "./tray";
 import { TraySection } from "./tray-settings";
-import { Button, Dialog, EmptyState, IconButton, Input, Kbd, Pressable, SavedContext, Segmented, SettingRow, SettingsGroup, SwitchRow, Toggle, toast, ERROR_MS } from "./ui";
+import { Button, Dialog, EmptyState, IconButton, Input, Pressable, SavedContext, Segmented, SettingRow, SettingsGroup, SideAction, SwitchRow, Toggle, toast, ERROR_MS } from "./ui";
 
 interface SettingsProps {
   prefs: PrefsApi;
@@ -268,11 +268,7 @@ export function Settings({
         </div>
         <div className="set-body">
           <div className="set-side">
-            <Pressable className="set-leave" onClick={() => void leave()}>
-              <Icon name="chevLeft" />
-              <span>Back to app</span>
-              <Kbd>Esc</Kbd>
-            </Pressable>
+            <SideAction className="set-leave" icon={<Icon name="chevLeft" />} label="Back to app" keys="Esc" onClick={() => void leave()} />
             <Input
               type="search"
               className="set-search"

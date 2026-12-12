@@ -33,7 +33,7 @@ import type { RoomRow } from "./side-rows";
 import { workspaceName } from "./side-tree";
 import { PANE_DRAG, dragged } from "./splits";
 import { useThreadTitle } from "./thread-titles";
-import { AccountDot, Button, GroupRow, IconButton, MachinePill, Menu, MenuItem, MenuLabel, MenuSeparator, Pressable, SectionLabel, SideAction, StatusTag, type StatusTone, ThreadRow, EmptyState } from "./ui";
+import { AccountDot, Button, GroupRow, IconButton, MachinePill, Menu, MenuItem, MenuLabel, MenuSeparator, RowButton, SectionLabel, SideAction, StatusTag, type StatusTone, ThreadRow, EmptyState } from "./ui";
 
 /** The last two folders of a path: "~/src/perch" stays, "/a/b/c/d" is "…/c/d". */
 export function shortPath(path: string): string {
@@ -291,7 +291,8 @@ function ThreadList(props: SidebarProps) {
     const pad = depth > 0 ? { paddingLeft: `${1.25 + depth * 0.875}rem` } : undefined;
     return (
       <>
-        <Pressable
+        <RowButton
+          size="small"
           className="side-subs"
           style={pad}
           aria-expanded={open}
@@ -302,7 +303,7 @@ function ThreadList(props: SidebarProps) {
           {total} {total === 1 ? "sub-agent" : "sub-agents"}
           {waiting > 0 && <span className="side-subs-n need">{waiting} need you</span>}
           {busy > 0 && <span className="side-subs-n">{busy} working</span>}
-        </Pressable>
+        </RowButton>
         {open && (
           <div className="side-sublist" role="group" aria-label={`Sub-agents of ${titleOf(t.pane)}`}>
             {t.helpers.map((h) => {
@@ -398,7 +399,8 @@ function ThreadList(props: SidebarProps) {
   };
 
   const wsHead = (w: WorkspaceView) => (
-    <Pressable
+    <RowButton
+      size="small"
       key={`ws-${w.ws.id}`}
       className="side-ws"
       ref={contextTarget(() => props.workspaceContext(w.ws))}
@@ -409,7 +411,7 @@ function ThreadList(props: SidebarProps) {
       <span className="side-ws-name">{workspaceName(w)}</span>
       {w.ws.worktree && w.ws.name && <span className="side-ws-meta">{w.ws.worktree.branch}</span>}
       {prs?.[w.ws.id] && <PrBadge pr={prs[w.ws.id]} />}
-    </Pressable>
+    </RowButton>
   );
 
   const settledList = (group: ListGroup) => {
@@ -417,7 +419,8 @@ function ThreadList(props: SidebarProps) {
     const open = openSettled.has(group.key);
     return (
       <>
-        <Pressable
+        <RowButton
+          size="small"
           className="side-subs side-settled"
           aria-expanded={open}
           onClick={() =>
@@ -432,7 +435,7 @@ function ThreadList(props: SidebarProps) {
           <Icon name="chevDown" className="cv" />
           Settled
           <span className="side-subs-n">{group.settled.length}</span>
-        </Pressable>
+        </RowButton>
         {open && (
           <div className="side-sublist" role="group" aria-label="Settled threads">
             {group.settled.map(({ ws, pane }) => (

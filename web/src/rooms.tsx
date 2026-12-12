@@ -6,7 +6,7 @@ import type { Profile, Running } from "./mentions";
 import { activity, activityLabel } from "./model";
 import type { PaneId, PaneMeta } from "./protocol";
 import { visible } from "./visible";
-import { Pressable } from "./ui";
+import { LinkButton, MachinePill } from "./ui";
 
 export interface RoomHost {
   profiles(): Promise<Profile[]>;
@@ -60,9 +60,9 @@ export function RoomReply({
         <span className="faint">@{visible(from.handle)}{failed ? " · turn failed" : ""}</span>
         <span className="spacer" />
         {open && (
-          <Pressable className="link-btn" onClick={open}>
+          <LinkButton onClick={open}>
             Open
-          </Pressable>
+          </LinkButton>
         )}
       </div>
       <div className="msg assistant md">
@@ -79,11 +79,14 @@ export function RoomStatus({ members, open }: { members: PaneMeta[]; open(pane: 
   return (
     <div className="room-status" role="status">
       {active.map((m) => (
-        <Pressable key={m.id} className="room-member" onClick={() => open(m.id)}>
-          <span className={`sd ${activity(m)}`} aria-hidden="true" />
-          <span className="strong">@{visible(m.agent!.profile!.handle)}</span>
-          <span className="faint">{activityLabel[activity(m)]}</span>
-        </Pressable>
+        <MachinePill
+          key={m.id}
+          className="room-member"
+          dot={<span className={`sd ${activity(m)}`} aria-hidden="true" />}
+          name={`@${visible(m.agent!.profile!.handle)}`}
+          note={activityLabel[activity(m)]}
+          onClick={() => open(m.id)}
+        />
       ))}
     </div>
   );

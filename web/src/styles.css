@@ -1706,11 +1706,6 @@ code {
 .plan-card.is-done .plan-head {
   cursor: pointer;
 }
-.plan-head:focus-visible {
-  outline: 2px solid var(--focus);
-  outline-offset: 2px;
-  border-radius: var(--r);
-}
 .plan-title {
   font-weight: var(--w-m);
 }
@@ -2204,25 +2199,7 @@ code {
   white-space: nowrap;
 }
 .port-tab {
-  display: inline-flex;
   flex: none;
-  align-items: center;
-  gap: var(--s-2);
-  height: var(--h-sm);
-  padding: 0 var(--s-2);
-  border-radius: var(--r);
-  color: var(--text-2);
-  font-size: var(--fs-s);
-  white-space: nowrap;
-  transition: background-color var(--dur-fast) var(--ease);
-}
-.port-tab:hover,
-.port-tab[aria-pressed="true"] {
-  background: var(--hover);
-  color: var(--text);
-}
-.port-tab[aria-pressed="true"] {
-  background: var(--raised-2);
 }
 .port-tab .mono {
   font-size: var(--t-xs);
@@ -2400,19 +2377,7 @@ code {
   gap: var(--s-2);
 }
 .permission .input-toggle {
-  display: inline-flex;
   margin-left: auto;
-  align-items: center;
-  gap: var(--s-1);
-  height: var(--h-sm);
-  padding: 0 var(--s-1);
-  border-radius: var(--r);
-  color: var(--text-3);
-  font-size: var(--fs-s);
-}
-.permission .input-toggle:hover {
-  background: var(--hover);
-  color: var(--text-2);
 }
 .permission .input-toggle svg {
   width: 0.75rem;
@@ -2548,35 +2513,6 @@ code {
 }
 .blocked-path > span {
   flex: none;
-}
-.long-path {
-  display: block;
-  flex: 0 1 auto;
-  min-width: 0;
-  overflow: hidden;
-  padding: 0 var(--s-1);
-  border-radius: var(--r);
-  background: var(--inset);
-  color: var(--text);
-  font: var(--t-xs) / 1.6 var(--f-mono);
-  text-align: left;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  direction: rtl;
-  cursor: pointer;
-}
-.long-path > bdi {
-  direction: ltr;
-  unicode-bidi: isolate;
-}
-.long-path.is-whole {
-  white-space: normal;
-  overflow-wrap: anywhere;
-  direction: ltr;
-}
-.long-path:focus-visible {
-  outline: 2px solid var(--focus);
-  outline-offset: 1px;
 }
 .permission-actions {
   display: grid;
@@ -3178,26 +3114,6 @@ code {
   border-top: 1px solid var(--rule);
   background: var(--chrome);
 }
-.key {
-  min-width: 0;
-  height: var(--h-lg);
-  padding: 0;
-  border-radius: var(--r);
-  background: var(--raised-2);
-  box-shadow: inset 0 calc(var(--ring) * -1) 0 var(--edge);
-  color: var(--text);
-  font-size: var(--fs);
-  touch-action: manipulation;
-  -webkit-user-select: none;
-  user-select: none;
-  transition: transform var(--dur-fast) var(--ease);
-}
-.key.armed {
-  background: var(--btn);
-  color: var(--btn-ink);
-  box-shadow: none;
-  font-weight: var(--w-m);
-}
 
 @media (max-width: 720px), (pointer: coarse) and (max-height: 500px) {
   .backdrop {
@@ -3348,15 +3264,12 @@ code {
   grid-template-columns: auto auto minmax(0, 1fr);
   align-items: center;
   gap: var(--s-2);
-  width: 100%;
-  min-height: var(--row);
-  padding: var(--s-half) var(--s-2);
-  border-radius: var(--r);
-  text-align: left;
   font-size: var(--fs-s);
 }
-button.run:hover {
-  background: var(--hover);
+/* A run whose pane is gone is not pressed; it lines up with those that are. */
+div.run {
+  min-height: var(--row);
+  padding: var(--s-half) var(--s-2);
 }
 .run-time {
   color: var(--text-3);
@@ -3473,18 +3386,11 @@ button.run:hover {
 .search-hit {
   display: grid;
   gap: var(--s-1);
-  width: 100%;
-  min-width: 0;
-  padding: var(--s-3) var(--s-3);
-  border-radius: var(--r);
-  text-align: left;
   font-size: var(--fs);
-  transition: background-color var(--dur-fast) var(--ease);
 }
-button.search-hit:hover {
-  background: var(--hover);
-}
+/* A hit whose pane is closed is not pressed; it lines up with those that are. */
 .search-hit.closed {
+  padding: var(--s-3);
   opacity: 0.75;
 }
 .search-meta {
@@ -3629,25 +3535,6 @@ button.search-hit:hover {
 .chip-branch .icon {
   width: 0.6875rem;
   height: 0.6875rem;
-}
-.send {
-  display: inline-grid;
-  place-items: center;
-  width: 2rem;
-  height: var(--h);
-  border-radius: 50%;
-  corner-shape: round;
-  background: var(--btn);
-  color: var(--btn-ink);
-  transition: opacity var(--dur-fast) var(--ease);
-}
-.send:disabled {
-  opacity: 0.4;
-  cursor: default;
-}
-.send .icon {
-  width: 1rem;
-  height: 1rem;
 }
 .pop {
   position: absolute;
@@ -4357,27 +4244,7 @@ button.search-hit:hover {
   background: var(--chrome);
 }
 .set-leave {
-  display: flex;
-  align-items: center;
-  gap: var(--s-2);
-  min-height: var(--h-lg);
   margin-bottom: var(--s-2);
-  padding: 0 var(--s-2);
-  border-radius: var(--r);
-  color: var(--text-2);
-  font-size: var(--fs);
-}
-.set-leave:hover {
-  background: var(--hover);
-  color: var(--text);
-}
-.set-leave > span {
-  flex: 1;
-  text-align: left;
-}
-.set-leave .icon {
-  width: var(--i);
-  height: var(--i);
 }
 .app-settings .set-search {
   margin-bottom: var(--s-2);
@@ -5124,19 +4991,6 @@ button.search-hit:hover {
   display: inline-flex;
   flex: none;
 }
-.thread-more {
-  display: grid;
-  place-items: center;
-  width: 1.5rem;
-  height: var(--h-sm);
-  border-radius: var(--r);
-  color: var(--text-3);
-}
-.thread-more:hover,
-.thread-more[aria-expanded="true"] {
-  background: var(--hover);
-  color: var(--text);
-}
 .pop.thread-pop {
   top: calc(100% + 0.375rem);
   right: 0;
@@ -5545,8 +5399,7 @@ button.auto-run:hover {
 .mention-menu button:hover {
   background: var(--raised-2);
 }
-.mention-menu .faint,
-.room-member .faint {
+.mention-menu .faint {
   overflow: hidden;
   white-space: nowrap;
   text-overflow: ellipsis;
@@ -5599,29 +5452,6 @@ button.auto-run:hover {
   gap: var(--s-2);
   padding: 0 var(--s-3) var(--s-2);
 }
-.room-member {
-  display: inline-flex;
-  align-items: center;
-  gap: var(--s-2);
-  max-width: 100%;
-  padding: var(--s-1) var(--s-3);
-  border: 0;
-  border-radius: var(--r-pill);
-  corner-shape: round;
-  background: var(--field);
-  box-shadow: var(--shadow-edge);
-  color: inherit;
-  font: inherit;
-  font-size: var(--fs);
-  cursor: pointer;
-}
-.room-member .sd {
-  width: 0.5rem;
-  height: 0.5rem;
-  border-radius: var(--r-pill);
-  corner-shape: round;
-}
-
 /* First-run setup wizard (#35). */
 .set-field {
   display: grid;
@@ -5689,23 +5519,15 @@ button.auto-run:hover {
   gap: 1px;
   overflow-y: auto;
 }
-.time-col button {
-  height: var(--h-sm);
-  border-radius: var(--r);
+.time-col > .k-rowbtn {
+  justify-content: center;
   color: var(--text-2);
+  font-size: var(--fs);
   font-variant-numeric: tabular-nums;
 }
-.time-col button:hover {
-  background: var(--hover);
-  color: var(--text);
-}
-.time-col button.is-on {
-  background: var(--sel);
+.time-col > .k-rowbtn.is-on {
   color: var(--text);
   font-weight: var(--w-m);
-}
-.phone .time-col button {
-  height: var(--h-lg);
 }
 .phone .pop.time-pop {
   height: 15rem;
@@ -5847,23 +5669,7 @@ input[type="radio"] {
   gap: 1px;
 }
 .dp-f {
-  display: flex;
-  align-items: center;
-  gap: var(--s-2);
-  height: var(--h-sm);
-  padding: 0 var(--s-2);
-  border-radius: var(--r);
-  font-size: var(--fs-s);
   color: var(--text-2);
-  text-align: left;
-  min-width: 0;
-}
-.dp-f:hover {
-  background: var(--hover);
-}
-.dp-f.is-on {
-  background: var(--sel);
-  color: var(--text);
 }
 .dp-f .mono {
   font-size: var(--t-xs);
@@ -6323,21 +6129,6 @@ input[type="radio"] {
 .prov-colors > .faint {
   margin-right: var(--s-1);
 }
-.swatch {
-  width: 1.25rem;
-  height: 1.25rem;
-  border-radius: 50%;
-  corner-shape: round;
-  background: var(--sw);
-  box-shadow: inset 0 0 0 var(--ring) var(--line-2);
-}
-.swatch.none {
-  background: transparent;
-  box-shadow: inset 0 0 0 var(--ring) var(--line-2);
-}
-.swatch[aria-pressed="true"] {
-  box-shadow: 0 0 0 var(--s-half) var(--raised), 0 0 0 var(--s-1) var(--text-2);
-}
 .model-chip-name {
   overflow: hidden;
   text-overflow: ellipsis;
@@ -6580,20 +6371,8 @@ input[type="radio"] {
 /* A workspace inside a project that says more than the project's name: a
    worktree, a named workspace. Its menu has the workspace's actions. */
 .side-ws {
-  display: flex;
-  align-items: center;
-  gap: var(--s-2);
-  width: 100%;
-  height: var(--h-sm);
   margin-top: var(--s-1);
-  padding: 0 var(--s-2);
-  border-radius: var(--r);
   color: var(--text-2);
-  font-size: var(--t-xs);
-  text-align: left;
-}
-.side-ws:hover {
-  background: var(--hover);
 }
 .side-ws .icon {
   flex: none;
@@ -6620,20 +6399,11 @@ input[type="radio"] {
 
 /* A thread's sub-agents, as in Orca: a count that opens an indented list. */
 .side-subs {
-  display: flex;
-  align-items: center;
-  gap: var(--s-2);
-  width: 100%;
-  height: var(--h-sm);
   margin: calc(var(--s-half) * -1) 0 var(--s-half);
-  padding: 0 var(--s-2) 0 var(--s-5);
-  border-radius: var(--r);
+  padding-left: var(--s-5);
   color: var(--text-3);
-  font-size: var(--t-xs);
-  text-align: left;
 }
 .side-subs:hover {
-  background: var(--hover);
   color: var(--text-2);
 }
 .side-subs .cv {
@@ -6990,10 +6760,6 @@ input[type="radio"] {
 .phone > .ph-head-term {
   background: var(--chrome);
 }
-.ph-head-term .thread-more {
-  width: 2.5rem;
-  height: var(--h-touch);
-}
 
 /* Under the composer: on a desktop the full status line, on a phone only
    the context gauge, which opens the rest. */
@@ -7010,20 +6776,10 @@ input[type="radio"] {
   display: inline-flex;
 }
 .m-toggle-b {
-  display: inline-flex;
-  align-items: center;
-  gap: var(--s-2);
-  min-height: var(--h);
-  padding: 0 var(--s-1);
-  margin-left: calc(-1 * var(--s-1));
-  border-radius: var(--r);
+  margin-left: calc(-1 * var(--s-2));
   color: var(--text-3);
   font-size: var(--t-xs);
   font-variant-numeric: tabular-nums;
-}
-.m-toggle-b[aria-expanded="true"] {
-  background: var(--hover);
-  color: var(--text-2);
 }
 .m-toggle-b.warn {
   color: var(--need);
@@ -7168,7 +6924,6 @@ input[type="radio"] {
 }
 .composer-bar > .mode-pick > .chip {
   max-width: 100%;
-  height: var(--h);
   overflow: hidden;
 }
 .composer-bar > .mode-pick > .chip > :not(.icon, .k-pav) {
@@ -7189,18 +6944,14 @@ input[type="radio"] {
   height: var(--h);
   padding: 0;
 }
-/* Send is a rounded square, Stop a circle (04, 05). */
+/* Send is a rounded square, a little wider than tall; Stop a circle (04, 05). */
 .composer .send {
   flex: none;
   width: 2.125rem;
-  height: var(--h);
   margin-left: var(--s-1);
-  border-radius: var(--r);
 }
 .composer .send.is-stop {
-  width: 2rem;
-  border-radius: 50%;
-  corner-shape: round;
+  width: var(--h);
 }
 .composer .send.is-stop .icon,
 .composer .stop-btn .icon {
@@ -7217,8 +6968,7 @@ input[type="radio"] {
   padding: var(--s-2) var(--s-1) var(--s-1) var(--s-2);
 }
 .phone .composer-bar > .icon-btn,
-.phone .composer-bar > .mic,
-.phone .composer .send {
+.phone .composer-bar > .mic {
   width: 2.5rem;
   height: var(--h-touch);
 }
@@ -7258,6 +7008,10 @@ input[type="radio"] {
     min-width: 2.25rem;
     height: var(--h-lg);
   }
+  /* Send and Stop keep their shape: no touch-size floor taller than wide. */
+  .phone .composer .send {
+    min-height: var(--h-lg);
+  }
   .phone .composer-bar > .composer-more {
     flex: none;
   }
@@ -7281,6 +7035,9 @@ input[type="radio"] {
     width: 1.75rem;
     min-width: 1.75rem;
     height: var(--h);
+  }
+  .phone .composer .send {
+    min-height: var(--h);
   }
 }
 
@@ -7370,9 +7127,6 @@ input[type="radio"] {
   margin-left: auto;
   background: var(--hover);
   box-shadow: var(--shadow-edge);
-}
-.model-effort .segmented .button {
-  padding: 0 var(--s-2);
 }
 /* On a phone the list is a sheet from the bottom edge. */
 .sheet-scrim {
@@ -7590,20 +7344,10 @@ input[type="radio"] {
   gap: var(--s-half);
   padding: var(--s-1) var(--s-3) var(--s-3);
 }
-.home-cmp .cmp-b > .chip,
-.home-cmp .cmp-b > .mode-pick > .chip {
-  height: var(--h);
-}
 .home-cmp .send {
   flex: none;
   width: 2.25rem;
-  height: var(--h);
   margin-left: var(--s-1);
-  border-radius: var(--r);
-}
-.phone .home-cmp .send {
-  width: 2.5rem;
-  height: var(--h-touch);
 }
 
 /* Auto model (#159): its entry above the accounts in the model picker, and
@@ -7675,33 +7419,15 @@ input[type="radio"] {
   white-space: nowrap;
 }
 .uh-periods {
-  display: flex;
-  gap: var(--s-half);
   margin-left: auto;
 }
 .uh-envs {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--s-half);
   margin: var(--s-1) 0 0;
 }
 .uh-envnote {
   margin: var(--s-1) 0 0;
   color: var(--text-3);
   font-size: var(--t-xs);
-}
-.uh-period {
-  padding: var(--s-1) var(--s-2);
-  border-radius: var(--r);
-  color: var(--text-3);
-  font-size: var(--t-xs);
-}
-.uh-period:hover {
-  color: var(--text-2);
-}
-.uh-period[aria-pressed="true"] {
-  background: var(--sel);
-  color: var(--text);
 }
 .uh-quiet {
   margin: var(--s-6) 0 0;

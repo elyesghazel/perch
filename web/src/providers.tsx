@@ -2,7 +2,7 @@
 // Each card says whether its CLI is installed and signed in, with the next
 // step, and edits the preset in the daemon's config.toml.
 
-import { type CSSProperties, useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 
 import { Icon, ProviderMark } from "./icons";
 import { COLOR } from "./model-choice";
@@ -14,7 +14,7 @@ import type {
   ReplyResult,
   Request,
 } from "./protocol";
-import { Button, Disclosure, IconButton, Input, Pressable, ProviderAvatar, RowStatus, Skeleton, Toggle } from "./ui";
+import { Button, Disclosure, IconButton, Input, ProviderAvatar, RowStatus, Skeleton, Swatch, Toggle } from "./ui";
 
 /** Colours an account can take in the model picker (#174): distinct from
  * each other in light and dark, none of them a provider's own. */
@@ -230,22 +230,19 @@ function Card({
       {s.next && <p className="muted small prov-help">{s.next}</p>}
       <div className="prov-colors" role="group" aria-label={`Colour of ${card.preset} in the model picker`}>
         <span className="prov-label">Colour</span>
-        <Pressable
-          className="swatch none"
+        <Swatch
+          color={null}
+          label="No colour"
           aria-pressed={color === null}
-          aria-label="No colour"
-          title="No colour"
           disabled={busy}
           onClick={() => void run(() => onSave(card.preset, { color: "" }))}
         />
         {COLORS.map((c) => (
-          <Pressable
+          <Swatch
             key={c.color}
-            className="swatch"
-            style={{ "--sw": c.color } as CSSProperties}
+            color={c.color}
+            label={c.name}
             aria-pressed={color === c.color}
-            aria-label={c.name}
-            title={c.name}
             disabled={busy}
             onClick={() => void run(() => onSave(card.preset, { color: c.color }))}
           />

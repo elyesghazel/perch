@@ -5,7 +5,7 @@ import { Icon } from "./icons";
 import type { PaneMeta, Split, ThreadAction } from "./protocol";
 import { splitChoices } from "./split-button";
 import { threadChoices } from "./threads";
-import { Menu, MenuItem, MenuSeparator, Pressable } from "./ui";
+import { IconButton, Menu, MenuItem, MenuSeparator } from "./ui";
 
 const icons = { settle: "check", archive: "archive", restore: "refresh", pin: "pin", unpin: "pin" } as const;
 
@@ -17,6 +17,7 @@ export function ThreadMenu({
   onSplit,
   preview,
   scratch,
+  size = "small",
 }: {
   meta: PaneMeta;
   live: boolean;
@@ -29,6 +30,8 @@ export function ThreadMenu({
   preview?: { label: string; open: boolean; onToggle(): void };
   /** Opens or closes the Scratch tab where there is no button for it (#113). */
   scratch?: { open: boolean; onToggle(): void };
+  /** The trigger's size: small in a pane's header, medium in the phone's. */
+  size?: "small" | "medium";
 }) {
   const [open, setOpen] = useState(false);
   const box = useRef<HTMLSpanElement>(null);
@@ -52,9 +55,10 @@ export function ThreadMenu({
   if (!meta.agent) return null;
   return (
     <span className="thread-menu" ref={box}>
-      <Pressable
+      <IconButton
+        size={size}
         className="thread-more"
-        aria-label="Thread actions"
+        label="Thread actions"
         title={meta.agent.pinned ? "Thread actions (pinned)" : "Thread actions"}
         aria-haspopup="menu"
         aria-expanded={open}
@@ -62,7 +66,7 @@ export function ThreadMenu({
         onClick={() => setOpen(!open)}
       >
         <Icon name={meta.agent.pinned ? "pin" : "more"} />
-      </Pressable>
+      </IconButton>
       {open && (
         <Menu className="thread-pop" label="Thread actions">
           {threadChoices(meta.agent).map((c) => (

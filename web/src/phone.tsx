@@ -13,7 +13,7 @@ import { type SubagentFamily, familySize } from "./threads";
 import { ThreadModeBadge } from "./modes";
 import { useThreadTitle } from "./thread-titles";
 import { emptyTerminalActions, showBackArrow, showTabBar } from "./phone-chrome";
-import { Button, EmptyState, IconButton, Pressable } from "./ui";
+import { Button, EmptyState, IconButton, KeyButton, Pressable } from "./ui";
 
 export type PhoneView = "newtask" | "home" | "watchers" | "usage" | "agents" | "search" | "term";
 
@@ -143,7 +143,7 @@ export function Phone(props: PhoneProps) {
           </div>
           <span className={`pill ${state}`}>{activityLabel[state]}</span>
           {menu}
-          <PaneThreadMenu meta={current} host={props.host} preview={!linked ? port : undefined} scratch={props.scratch} />
+          <PaneThreadMenu meta={current} host={props.host} preview={!linked ? port : undefined} scratch={props.scratch} size="medium" />
         </header>
       ) : (
         <header className="ph-head">
@@ -193,24 +193,22 @@ export function Phone(props: PhoneProps) {
               />
               {!current.agent && (
               <div className="keybar" role="toolbar" aria-label="Terminal keys">
-                <Pressable
-                  className={`key${props.ctrl ? " armed" : ""}`}
+                <KeyButton
                   aria-pressed={props.ctrl}
                   onPointerDown={keepFocus}
                   onClick={() => props.onCtrl(!props.ctrl)}
                 >
                   Ctrl
-                </Pressable>
+                </KeyButton>
                 {keys.map((k) => (
-                  <Pressable
+                  <KeyButton
                     key={k.key}
-                    className="key"
                     aria-label={k.aria}
                     onPointerDown={keepFocus}
                     onClick={() => props.onKey(k.key)}
                   >
                     {k.label}
-                  </Pressable>
+                  </KeyButton>
                 ))}
               </div>
               )}

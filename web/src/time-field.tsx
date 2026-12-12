@@ -5,7 +5,7 @@
 import { useEffect, useId, useRef, useState } from "react";
 import { Icon } from "./icons";
 import { parseTime, TIME_ERROR } from "./time";
-import { IconButton, Popover, Pressable, Input, ErrorText } from "./ui";
+import { IconButton, Input, Popover, RowButton, ErrorText } from "./ui";
 
 const HOURS = Array.from({ length: 24 }, (_, h) => String(h).padStart(2, "0"));
 const MINUTES = Array.from({ length: 12 }, (_, i) => String(i * 5).padStart(2, "0"));
@@ -109,23 +109,21 @@ export function TimeField({ value, onChange, label }: {
         >
           <span className="time-col" role="listbox" aria-label="Hour">
             {HOURS.map((x) => (
-              <Pressable key={x} role="option" aria-selected={x === h}
-                className={x === h ? "is-on" : undefined} onClick={() => pick(x, m)}>
+              <RowButton key={x} size="small" role="option" aria-selected={x === h} selected={x === h} onClick={() => pick(x, m)}>
                 {x}
-              </Pressable>
+              </RowButton>
             ))}
           </span>
           <span className="time-col" role="listbox" aria-label="Minute">
             {MINUTES.map((x) => (
-              <Pressable key={x} role="option" aria-selected={x === m}
-                className={x === m ? "is-on" : undefined}
+              <RowButton key={x} size="small" role="option" aria-selected={x === m} selected={x === m}
                 onClick={() => {
                   pick(h, x);
                   setOpen(false);
                   input.current?.focus();
                 }}>
                 {x}
-              </Pressable>
+              </RowButton>
             ))}
           </span>
         </Popover>
