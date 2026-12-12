@@ -38,6 +38,11 @@ test("no screen has a raw <input>, <textarea> or <progress>", () => {
   assert.deepEqual(raw.filter((l) => !/^terminal\.ts:/.test(l) && !/^[^:]+:\d+: \/\//.test(l)), []);
 });
 
+test("no screen has a raw <details> or <summary>", () => {
+  // A fold is the kit's Disclosure, or an ActivityRow in a thread (#141).
+  assert.deepEqual(offenders(/<(details|summary)(\s|>|$)|createElement\(\s*["'`](details|summary)/).filter((l) => !/^[^:]+:\d+: \/\//.test(l)), []);
+});
+
 test("button, icon button and chip styles come from the kit's components", () => {
   // className="button …", className={`icon-btn …`} and the like.
   assert.deepEqual(offenders(/className=(\{\s*)?["'`]([^"'`]*\s)?(button|icon-btn|chip|a-switch)(\s[^"'`]*)?["'`$]/), []);
@@ -323,4 +328,27 @@ test("the token scales stay small", () => {
   assert.deepEqual(names(/(--r(?:-[a-z]+)?):/g), ["--r-xs", "--r", "--r-lg", "--r-xl", "--r-pill"]);
   assert.deepEqual(names(/(--t-[a-z0-9]+):\s*[\d.]+rem/g), ["--t-2xs", "--t-xs", "--t-m", "--t-l", "--t-h", "--t-xl", "--t-fig"]);
   assert.deepEqual(names(/(--h(?:-sm|-lg)?):/g), ["--h-sm", "--h", "--h-lg"]);
+});
+
+// Surfaces that moved into the kit (#141): Card, Panel, CodeBlock, SearchField,
+// RadioCard, ActivityRow. Their screen classes are layout hooks now, so
+// styles.css may not draw a surface on them again.
+const kitSurfaces = [
+  "prov-card", "sched-card", "done-card", "memory-card", "widget", "ship", "ship-out", "file-card",
+  "tile", "tile-name", "search-box", "brief-card", "brief-text", "permission-body", "prov-more", "warning",
+];
+
+test("styles.css draws no surface on a class the kit now draws", () => {
+  const text = readFileSync(new URL("styles.css", root), "utf8").replace(/\/\*[\s\S]*?\*\//g, "");
+  const found: string[] = [];
+  for (const m of text.matchAll(/([^{}]*)\{([^{}]*)\}/g)) {
+    if (!/(?:^|;)\s*(?:background(?:-color)?|border-radius|box-shadow)\s*:/.test(m[2])) continue;
+    for (const selector of m[1].split(",").map((s) => s.trim())) {
+      const last = selector.split(/[\s>+~]+/).at(-1) ?? "";
+      if (/:(?:hover|focus|active)|\[/.test(last)) continue;
+      const classes = [...last.matchAll(/\.(-?[_a-zA-Z][\w-]*)/g)].map((c) => c[1]);
+      if (classes.length === 1 && kitSurfaces.includes(classes[0])) found.push(selector);
+    }
+  }
+  assert.deepEqual(found, []);
 });

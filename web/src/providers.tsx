@@ -14,7 +14,7 @@ import type {
   ReplyResult,
   Request,
 } from "./protocol";
-import { Button, Disclosure, IconButton, Input, ProviderAvatar, RowStatus, Skeleton, Swatch, Toggle } from "./ui";
+import { Button, Card as KitCard, Disclosure, IconButton, Input, ProviderAvatar, RowStatus, Skeleton, Swatch, Toggle } from "./ui";
 
 /** Colours an account can take in the model picker (#174): distinct from
  * each other in light and dark, none of them a provider's own. */
@@ -188,7 +188,7 @@ function Card({
   const id = `prov-${card.preset}`;
   const color = typeof card.color === "string" && COLOR.test(card.color) ? card.color.toLowerCase() : null;
   return (
-    <section className="prov-card prov-acct" aria-labelledby={id} data-row="">
+    <KitCard className="prov-card prov-acct" aria-labelledby={id} data-row="">
       <div className="prov-head">
         <ProviderAvatar mark={<ProviderMark provider={card.provider} />} color={color} size="large" />
         <span className="prov-title">
@@ -248,8 +248,7 @@ function Card({
           />
         ))}
       </div>
-      <details className="prov-more">
-        <summary>Details</summary>
+      <Disclosure title="Details" quiet>
         <form
           className="prov-form"
           onSubmit={(e) => e.preventDefault()}
@@ -373,12 +372,12 @@ function Card({
             </Button>
           </form>
         </div>
-      </details>
+      </Disclosure>
       {error && (
         <RowStatus tone="bad">{error}</RowStatus>
       )}
       </div>
-    </section>
+    </KitCard>
   );
 }
 

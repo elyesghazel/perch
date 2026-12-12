@@ -4,10 +4,9 @@
 
 import { type FormEvent, type ReactNode, useEffect, useRef, useState } from "react";
 import { providerName, visible } from "./agent";
-import { Icon } from "./icons";
 import type { ProjectView } from "./model";
 import type { ReplyResult, Request, SearchHit, SearchQuery, SearchReply } from "./protocol";
-import { Button, Pressable, RowButton, Select, Input, ErrorText, EmptyState } from "./ui";
+import { Button, Input, Pressable, RowButton, SearchField, Select, ErrorText, EmptyState } from "./ui";
 
 const kindLabel: Record<string, string> = {
   user: "Prompt",
@@ -162,19 +161,15 @@ export function SearchView({
         <span className="faint">Prompts, replies and tool calls of every agent, closed ones too</span>
       </div>
       <form className="search-form" role="search" onSubmit={submit}>
-        <div className="search-box">
-          <Icon name="search" />
-          <Input bare
-            ref={input}
-            type="search"
-            value={text}
-            onChange={(e) => setText(e.target.value)}
-            placeholder={filters.mode === "fts" ? 'FTS5 query, e.g. "exact phrase" OR word*' : "Words to find"}
-            aria-label="Search agent history"
-            maxLength={512}
-            enterKeyHint="search"
-          />
-        </div>
+        <SearchField large
+          ref={input}
+          value={text}
+          onChange={(e) => setText(e.target.value)}
+          placeholder={filters.mode === "fts" ? 'FTS5 query, e.g. "exact phrase" OR word*' : "Words to find"}
+          aria-label="Search agent history"
+          maxLength={512}
+          enterKeyHint="search"
+        />
         <div className="search-filters">
           <div className="seg" role="group" aria-label="Query syntax">
             <Pressable aria-pressed={filters.mode === "words"} onClick={() => set({ mode: "words" })}>

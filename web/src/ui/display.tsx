@@ -1,6 +1,6 @@
 // Things that show rather than do (#109).
 
-import { type ComponentPropsWithRef, type ReactNode, useState } from "react";
+import { type ComponentPropsWithRef, type ReactNode, type Ref, useState } from "react";
 import { Pressable } from "./button.tsx";
 import { cx } from "./cx.ts";
 
@@ -45,8 +45,29 @@ export function ListRow({ lead, title, note, end }: { lead?: ReactNode; title: R
   );
 }
 
-export function Card({ className, ...rest }: ComponentPropsWithRef<"section">) {
-  return <section {...rest} className={cx("k-card", className)} />;
+/** A raised card that groups what belongs together. `as="form"` when the
+ *  card is a form of its own. */
+export function Card({ as = "section", className, ...rest }: ComponentPropsWithRef<"section"> & { as?: "section" | "form" | "div" }) {
+  const Tag = as as "section";
+  return <Tag {...rest} className={cx("k-card", className)} />;
+}
+
+/** A quiet raised block inside a thread or a card: a finished turn, an
+ *  agent's widget, the commit form, a file the agent made. The screen lays
+ *  out what is inside; `compact` makes it a one-line row. */
+export function Panel({ as = "div", compact, className, ref, ...rest }: Omit<ComponentPropsWithRef<"div">, "ref"> & {
+  as?: "div" | "section" | "li";
+  compact?: boolean;
+  ref?: Ref<HTMLElement>;
+}) {
+  const Tag = as as "div";
+  return <Tag {...rest} ref={ref as Ref<HTMLDivElement>} className={cx("k-panel", compact && "is-compact", className)} />;
+}
+
+/** What a command printed, or a value to copy: mono text on the inset tone.
+ *  A screen may cap its height through className. */
+export function CodeBlock({ className, ...rest }: ComponentPropsWithRef<"pre">) {
+  return <pre {...rest} className={cx("k-code", className)} />;
 }
 
 export function EmptyState({ title, children, action, compact }: { title: string; children?: ReactNode; action?: ReactNode; compact?: boolean }) {

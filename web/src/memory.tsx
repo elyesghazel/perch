@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import type { MemoryAction, MemoryMode, MemoryNotice, PaneId, ReplyResult, Request } from "./protocol";
 import { visible } from "./visible";
-import { Button, Checkbox, Disclosure, Input, RowStatus, Segmented, SettingRow, ErrorText } from "./ui";
+import { Button, Checkbox, Disclosure, Input, Panel, RowStatus, Segmented, SettingRow, ErrorText } from "./ui";
 
 interface Entry {
   id: string;
@@ -164,7 +164,7 @@ export function MemoryCard({ notice, pane, live, send }: {
     setBusy(false);
   }
   return (
-    <div className="memory-card done-card" role="status">
+    <Panel className="memory-card done-card" role="status">
       <strong>{notice.state === "offer" ? "Save to memory?" : "Saved to memory"}</strong>
       {notice.state === "offer" && <div>{visible(notice.text)}</div>}
       <div className="done-actions">
@@ -178,7 +178,7 @@ export function MemoryCard({ notice, pane, live, send }: {
         )}
       </div>
       {error && <ErrorText>{error}</ErrorText>}
-    </div>
+    </Panel>
   );
 }
 

@@ -10,7 +10,7 @@ import {
   Badge, Button, ButtonLink, Card, Checkbox, Chip, Count, Dialog, EmptyState, Field, IconButton, Input, Kbd, KeyButton, LinkButton, ListRow, LongPath, Menu, RowButton, Swatch,
   MenuHead, MenuItem, MenuNote, MenuSeparator, Popover, Pressable, Sheet, RadioCard, RingAvatar, RowStatus, Segmented, Select, SettingRow,
   SettingsGroup, ErrorText, Loading, Note, Skeleton, Slider, SwitchRow, Tabs, Tag, Textarea, Toggle, Tooltip, Banner, ToastStack, Toasts, toast, MenuButton, MenuCheck, MenuLabel, PaneStrip,
-  Disclosure, FieldRow, FormDialog, FormSection, NumberInput, Suggestions, ToggleField, ImageThumbnail, WorkedRow, SecretInput,
+  Disclosure, FieldRow, Panel, CodeBlock, SearchField, FormDialog, FormSection, NumberInput, Suggestions, ToggleField, ImageThumbnail, WorkedRow, SecretInput,
 } from "./index.ts";
 import tokens from "./tokens.css?raw";
 
@@ -153,6 +153,8 @@ function Components({ id }: { id: string }) {
           <Input aria-label="Invalid" aria-invalid defaultValue="Not a path" />
           <Input aria-label="Disabled" disabled title="Needs full access" placeholder="Disabled" />
           <Input aria-label="Loading" aria-busy readOnly defaultValue="Loading" />
+          <SearchField aria-label="Search" placeholder="Search" />
+          <SearchField large aria-label="Find in past threads" placeholder="Words to find" />
         </Line>
         <Line label="field">
           <Field label="Thread title" hint="Shown in the sidebar and the pane head">
@@ -253,6 +255,9 @@ function Components({ id }: { id: string }) {
             <Field label="Minutes per run"><NumberInput min={1} max={1440} unit="min" value={60} onValue={noop} /></Field>
           </FieldRow>
         </Disclosure>
+        <Disclosure title="Details" quiet>
+          <Field label="Command or URL"><Input className="mono" defaultValue="npx server" /></Field>
+        </Disclosure>
         <div className="set-opts">
           <RadioCard name={`${id}-radio`} title="Selected" checked onSelect={noop}>One sentence about this choice.</RadioCard>
           <RadioCard name={`${id}-radio`} title="Not selected" checked={false} onSelect={noop}>One sentence about this one.</RadioCard>
@@ -278,6 +283,9 @@ function Components({ id }: { id: string }) {
         <ActivityRow icon={<Icon name="term" />} title="Ran" detail="npm test" state="running" />
         <ActivityRow icon={<Icon name="term" />} title="Ran" detail="cargo build" state="failed" meta="12.4s">
           <pre>error[E0308]: mismatched types</pre>
+        </ActivityRow>
+        <ActivityRow icon={<Icon name="file" />} title="Bash" detail="touch notes.txt" badge={<Badge tone="ok">Allowed</Badge>} data-request="r1">
+          <pre>touch notes.txt</pre>
         </ActivityRow>
         <ActivityRow icon={<Icon name="users" />} title="Inspect Hugging Face repo page" sub="Running · web-fetch" state="running" meta="2s" />
       </Section>
@@ -440,6 +448,9 @@ function Components({ id }: { id: string }) {
           </span>
         </Line>
         <Card>A card groups what belongs together.</Card>
+        <Panel>A panel: a quiet raised block in a thread or on a card, like a finished turn or an agent's widget.</Panel>
+        <Panel compact>A compact panel: one row, like a file the agent made.</Panel>
+        <CodeBlock>{"$ git push\nEverything up-to-date"}</CodeBlock>
         <EmptyState title="Nothing here yet" action={<Button>New task</Button>}>Say what would fill it.</EmptyState>
         <EmptyState compact title="No threads yet" />
         <Skeleton />

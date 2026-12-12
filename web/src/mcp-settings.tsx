@@ -14,7 +14,7 @@ import type {
   ReplyResult,
   Request,
 } from "./protocol";
-import { Button, IconButton, Input, RowStatus, Skeleton, Textarea, Toggle } from "./ui";
+import { Button, Card, Disclosure, IconButton, Input, RowStatus, Skeleton, Textarea, Toggle } from "./ui";
 
 type Ask = (req: Request) => Promise<ReplyResult>;
 type Save = (name: string, change: McpChange) => Promise<string | null>;
@@ -155,7 +155,7 @@ function ServerCard({
   };
   const id = `mcp-${server.name}`;
   return (
-    <section className="prov-card" aria-labelledby={id} data-row="">
+    <Card className="prov-card" aria-labelledby={id} data-row="">
       <div className="prov-head">
         <Icon name={server.kind === "url" ? "globe" : "term"} />
         <span className="prov-title">
@@ -185,8 +185,7 @@ function ServerCard({
           <span className="mono">codex mcp login {server.name}</span>.
         </p>
       )}
-      <details className="prov-more">
-        <summary>Details</summary>
+      <Disclosure title="Details" quiet>
         <form
           className="prov-form"
           onSubmit={(e) => e.preventDefault()}
@@ -285,11 +284,11 @@ function ServerCard({
             )
           }
         />
-      </details>
+      </Disclosure>
       {error && (
         <RowStatus tone="bad">{error}</RowStatus>
       )}
-    </section>
+    </Card>
   );
 }
 
@@ -380,7 +379,8 @@ function AddServer({ onSave }: { onSave: Save }) {
   const [folders, setFolders] = useState("");
   const [error, setError] = useState<string | null>(null);
   return (
-    <form
+    <Card
+      as="form"
       className="prov-card mcp-add"
       data-row=""
       aria-label="Add an MCP server"
@@ -446,6 +446,6 @@ function AddServer({ onSave }: { onSave: Save }) {
       {error && (
         <RowStatus tone="bad">{error}</RowStatus>
       )}
-    </form>
+    </Card>
   );
 }

@@ -3,7 +3,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import type { ReplyResult, Request } from "./protocol";
 import { generateText, useSmallModel } from "./small-model";
 import { safeUrl, unpushed as hasUnpushed } from "./ship-parse";
-import { Button, Checkbox, Input, Textarea, Note, ErrorText } from "./ui";
+import { Button, Checkbox, CodeBlock, Input, Panel, Textarea, Note, ErrorText } from "./ui";
 
 export interface WorkspaceGit {
   ok: boolean;
@@ -200,7 +200,7 @@ export function ShipBar({
   const prUrl = safeUrl(pr?.url);
 
   return (
-    <section className="ship" aria-label="Commit and push">
+    <Panel as="section" className="ship" aria-label="Commit and push">
       <div className="ship-h">
         <span className="mono" title={git.branch ?? "detached HEAD"}>{git.branch ?? "detached HEAD"}</span>
         {git.upstream_sha && (
@@ -293,7 +293,7 @@ export function ShipBar({
       {error && (
         <ErrorText as="div" box role="alert">
           {error}
-          {output && <pre className="ship-out">{output}</pre>}
+          {output && <CodeBlock className="ship-out">{output}</CodeBlock>}
           {error.includes("replace it with a lease") && !rejected && (
             <Button variant="quiet" size="small" onClick={() => setRejected(true)}>
               Replace the remote branch…
@@ -435,6 +435,6 @@ export function ShipBar({
           </div>
         </form>
       )}
-    </section>
+    </Panel>
   );
 }

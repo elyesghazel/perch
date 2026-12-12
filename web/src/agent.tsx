@@ -1876,16 +1876,15 @@ function ChatItem({
       const e = item.event;
       if (e.state === "ready") {
         return (
-          <details className="brief-card" data-event={item.id}>
-            <summary>
-              <Icon name="file" />
-              <span className="brief-label">Handoff brief</span>
-              <span className="faint">
-                {e.truncated === true ? "cut to its first 16 KB, " : ""}written by the agent, opens as the new thread's draft
-              </span>
-            </summary>
+          <ActivityRow
+            className="brief-card"
+            icon={<Icon name="file" />}
+            title="Handoff brief"
+            detail={`${e.truncated === true ? "cut to its first 16 KB, " : ""}written by the agent, opens as the new thread's draft`}
+            data-event={item.id}
+          >
             <pre className="brief-text">{visible(str(e.text))}</pre>
-          </details>
+          </ActivityRow>
         );
       }
       return (
@@ -2413,14 +2412,16 @@ export function PermissionCard({
   if (!open) {
     const badge = decisionBadge(decision);
     return (
-      <details className="permission done" data-event={event.id} data-request={str(event.request_id)}>
-        <summary>
-          <span className="tool-name">{plan ? planOutcome(decision) : requestTool(tool)}</span>
-          <span className="tool-what">{plan ? visible(thoughtLine(planParts(event.input).plan)) : inputSummary(event.input, tool)}</span>
-          {!plan && <Badge tone={badge?.tone}>{badge?.label ?? "Answered"}</Badge>}
-        </summary>
+      <ActivityRow
+        className={plan ? "permission done act-plan" : "permission done"}
+        title={plan ? planOutcome(decision) : requestTool(tool)}
+        detail={plan ? visible(thoughtLine(planParts(event.input).plan)) : inputSummary(event.input, tool)}
+        badge={!plan && <Badge tone={badge?.tone}>{badge?.label ?? "Answered"}</Badge>}
+        data-event={event.id}
+        data-request={str(event.request_id)}
+      >
         <div className="permission-body">{body}</div>
-      </details>
+      </ActivityRow>
     );
   }
   const toggle = (

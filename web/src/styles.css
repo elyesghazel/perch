@@ -189,13 +189,6 @@ code {
 .error {
   color: var(--bad);
 }
-.warning {
-  margin: 0;
-  padding: var(--s-2) var(--s-3);
-  border-radius: var(--r);
-  background: var(--need-soft);
-  color: var(--need);
-}
 .sr {
   position: absolute;
   width: 1px;
@@ -1168,8 +1161,7 @@ code {
 }
 /* Fields and code on these cards take the card's field tone, as on .k-card. */
 .ask,
-.permission.open,
-.prov-card {
+.permission.open {
   --field: var(--field-on-card);
   --field-hover: var(--field-on-card-hover);
   --inset: var(--inset-on-card);
@@ -1497,52 +1489,23 @@ code {
   grid-template-columns: repeat(auto-fill, minmax(9.5rem, 1fr));
   gap: var(--s-2);
 }
-.tile {
-  position: relative;
-  display: grid;
-  gap: var(--s-2);
-  min-width: 0;
-  padding: var(--s-3);
-  border-radius: var(--r);
-  background: var(--field);
-  box-shadow: var(--shadow-edge);
-  cursor: pointer;
-}
-.tile input {
-  position: absolute;
-  opacity: 0;
-  pointer-events: none;
-}
-.tile:has(input:checked) {
-  background: var(--raised-2);
-  box-shadow: inset 0 0 0 var(--ring-strong) var(--focus);
-}
-.tile:has(input:focus-visible) {
-  outline: 1.5px solid var(--focus);
-  outline-offset: 2px;
-}
-.tile b {
+/* A preset's mark beside its name, in the new worktree's choices. */
+.tile-name {
   display: flex;
   align-items: center;
   gap: var(--s-2);
   min-width: 0;
-  font-weight: var(--w-m);
 }
-.tile b > span,
-.tile > span {
+.tile-name > span {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
-.tile b .icon,
-.tile b svg {
+.tile-name .icon,
+.tile-name svg {
   flex: none;
   width: 0.875rem;
   height: 0.875rem;
-}
-.tile > span {
-  color: var(--text-2);
-  font-size: var(--fs-s);
 }
 .dlg-two {
   display: grid;
@@ -1864,10 +1827,6 @@ code {
   display: flex;
   align-items: center;
   gap: var(--s-3);
-  min-width: 0;
-  padding: var(--s-2) var(--s-2) var(--s-2) var(--s-3);
-  border-radius: var(--r);
-  background: var(--raised);
 }
 .file-card > .icon {
   flex: none;
@@ -1954,10 +1913,6 @@ code {
   display: grid;
   gap: var(--s-2);
   margin: var(--s-2) 0;
-  padding: var(--s-3) var(--s-4);
-  border-radius: var(--r-lg);
-  background: var(--raised);
-  box-shadow: var(--shadow-edge);
 }
 .widget p {
   margin: 0;
@@ -2215,7 +2170,7 @@ code {
   background: var(--ok);
 }
 
-.permission {
+.permission:not(:where(.done)) {
   min-width: 0;
   border-radius: var(--r);
   background: var(--raised);
@@ -2287,7 +2242,7 @@ code {
   font-size: var(--t-xs);
 }
 
-.permission {
+.permission:not(:where(.done)) {
   display: grid;
   gap: var(--s-2);
   padding: var(--s-3);
@@ -2414,45 +2369,10 @@ code {
   gap: var(--s-2);
   min-width: 0;
 }
-/* Answered: one line like a tool row, opening into the details. */
-.permission.done {
-  display: block;
-  padding: 0;
-  flex-shrink: 0;
-}
-.permission.done > summary {
-  display: flex;
-  align-items: center;
-  gap: var(--s-2);
-  min-width: 0;
-  min-height: var(--h);
-  padding: var(--s-1) var(--s-3);
-  border-radius: var(--r);
-  color: var(--text-2);
-  font-size: var(--fs-s);
-  cursor: pointer;
-  list-style: none;
-}
-.permission.done > summary::-webkit-details-marker {
-  display: none;
-}
-.permission.done > summary:hover {
-  background: var(--hover);
-}
-.permission.done > summary .tool-what {
-  flex: 1;
-  overflow: hidden;
-  white-space: nowrap;
-  text-overflow: ellipsis;
-  color: var(--text-2);
-}
-.permission.done > summary .k-badge {
-  flex: none;
-}
+/* Answered, it is an activity row (ui/activity.tsx) that opens into this. */
 .permission-body {
   display: grid;
   gap: var(--s-2);
-  padding: var(--s-1) var(--s-3) var(--s-3);
 }
 .permission.open .tool-name {
   color: var(--need);
@@ -2692,9 +2612,6 @@ code {
 .done-card {
   display: grid;
   gap: var(--s-2);
-  padding: var(--s-3);
-  border-radius: var(--r-lg);
-  background: var(--raised);
   font-size: var(--t-xs);
 }
 .done-head {
@@ -3196,15 +3113,7 @@ code {
 }
 /* Schedule and watcher cards sit on the kit's card surface (#162). */
 .sched-card {
-  --bgc: var(--card);
-  padding: var(--pad);
-  border-radius: var(--r-lg);
-  background: var(--card);
-  box-shadow: var(--shadow-edge), var(--card-shadow);
   min-width: 0;
-}
-.sched-card.off {
-  opacity: 0.72;
 }
 .sched-card p {
   margin: var(--s-1) 0 0;
@@ -3315,30 +3224,6 @@ div.run {
   gap: var(--s-2);
   padding: var(--s-3) var(--s-4);
   border-bottom: 1px solid var(--rule);
-}
-.search-box {
-  display: flex;
-  align-items: center;
-  gap: var(--s-2);
-  min-width: 0;
-  height: var(--h-lg);
-  padding: 0 var(--s-3);
-  border-radius: var(--r);
-  background: var(--field);
-  box-shadow: var(--shadow-edge);
-  color: var(--text-3);
-}
-.search-box:focus-within {
-  box-shadow: inset 0 0 0 var(--ring) var(--focus);
-}
-.search-box input {
-  flex: 1;
-  min-width: 0;
-  height: 100%;
-  border: 0;
-  outline: 0;
-  background: none;
-  color: var(--text);
 }
 .search-filters {
   display: flex;
@@ -4746,35 +4631,12 @@ div.run {
   color: var(--text);
   font-weight: var(--w-m);
 }
-.brief-card summary {
-  display: flex;
-  align-items: center;
-  gap: var(--s-2);
-  min-height: var(--h);
-  padding: 0 var(--s-2);
-  border-radius: var(--r);
-  color: var(--text-2);
-  font-size: var(--fs-s);
-  cursor: pointer;
-}
-.brief-card summary .icon {
-  width: 0.875rem;
-  height: 0.875rem;
-}
-.brief-card summary .faint {
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  font-size: var(--t-xs);
-}
-.brief-card[open] {
-  background: var(--raised);
-  border-radius: var(--r);
+/* The brief is prose, not a path. */
+.brief-card .act-detail {
+  font-family: inherit;
 }
 .brief-text {
   margin: 0;
-  padding: var(--s-1) var(--s-3) var(--s-3);
   white-space: pre-wrap;
   overflow-wrap: anywhere;
   font-size: var(--fs-s);
@@ -4798,9 +4660,6 @@ div.run {
   line-height: 1.6;
 }
 
-.brief-label {
-  flex: none;
-}
 /* The slash menu (#122) sits under the start screen's text: floating above
  * the box it would cover the question, and on a short phone leave the screen. */
 .home-cmp .mention-menu {
@@ -5355,9 +5214,6 @@ button.auto-run:hover {
   gap: var(--s-2);
   margin-block: var(--s-2);
 }
-.watchers summary {
-  cursor: pointer;
-}
 .watcher-text {
   min-width: 0;
   overflow-wrap: anywhere;
@@ -5895,13 +5751,8 @@ input[type="radio"] {
   margin-bottom: calc(-1 * var(--s-2));
 }
 .prov-card {
-  --bgc: var(--card);
   display: grid;
   gap: var(--s-2);
-  padding: var(--s-3) var(--s-4);
-  border-radius: var(--r-lg);
-  background: var(--card);
-  box-shadow: var(--shadow-edge), var(--card-shadow);
 }
 /* An account (06): its head, then colour and details under a hairline. */
 .prov-acct {
@@ -5967,11 +5818,6 @@ input[type="radio"] {
 }
 .prov-help {
   overflow-wrap: anywhere;
-}
-.prov-more summary {
-  cursor: pointer;
-  font-size: var(--fs-s);
-  color: var(--text-2);
 }
 .prov-form {
   display: grid;
@@ -6227,10 +6073,6 @@ input[type="radio"] {
 .ship {
   display: grid;
   gap: var(--s-2);
-  padding: var(--s-3);
-  border-radius: var(--r);
-  background: var(--raised);
-  box-shadow: var(--shadow-edge);
 }
 .ship-h,
 .ship-row {
@@ -6273,15 +6115,6 @@ input[type="radio"] {
 .ship-out {
   margin: var(--s-2) 0 0;
   max-height: 14rem;
-  overflow: auto;
-  padding: var(--s-2);
-  border-radius: var(--r);
-  background: var(--inset);
-  color: var(--text);
-  font-family: var(--f-mono);
-  font-size: var(--t-xs);
-  white-space: pre-wrap;
-  overflow-wrap: anywhere;
 }
 .ship-lease {
   display: grid;
