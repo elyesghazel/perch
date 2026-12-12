@@ -1301,7 +1301,7 @@ export function ChatView({
                 e.target.value = "";
               }}
             />
-            <IconButton className="preview-button" aria-label="Preview a file"
+            <IconButton aria-label="Preview a file"
               title="Preview a file from this folder" onClick={(event) => showPreview(null, event.currentTarget)}>
               <Icon name="eye" />
             </IconButton>

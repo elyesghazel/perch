@@ -223,17 +223,17 @@ export function FilePreview({
           <span className="preview-live" title="Updates when the agent changes this file">Live</span>
         )}
         {file && content && (
-          <IconButton className="preview-button" aria-label={`Reload ${name}`} title="Reload"
+          <IconButton aria-label={`Reload ${name}`} title="Reload"
             onClick={() => setRevision((r) => r + 1)}>
             <Icon name="refresh" />
           </IconButton>
         )}
         {file && (
-          <IconButton className="preview-button" aria-label={`Download ${name}`} onClick={() => void save()}>
+          <IconButton aria-label={`Download ${name}`} onClick={() => void save()}>
             <Icon name="download" />
           </IconButton>
         )}
-        <IconButton className="preview-button" aria-label="Close preview" ref={closeButton} onClick={onClose}>
+        <IconButton aria-label="Close preview" ref={closeButton} onClick={onClose}>
           <Icon name="x" />
         </IconButton>
       </header>

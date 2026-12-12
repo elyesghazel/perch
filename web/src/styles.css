@@ -630,14 +630,6 @@ code {
   padding-left: 0.5rem;
 }
 
-.ag-msg {
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  color: var(--text-3);
-  font-size: var(--fs-s);
-}
-
 .ag.selected {
   background: var(--sel);
 }
@@ -1067,13 +1059,6 @@ code {
 .chat-foot-mode {
   white-space: nowrap;
 }
-.m-card {
-  flex-wrap: wrap;
-  font-size: var(--fs-s);
-}
-.m-card .m-ctx {
-  flex: 1 0 100%;
-}
 .m-compacted {
   color: var(--work);
 }
@@ -1094,9 +1079,6 @@ code {
   border-radius: var(--r-pill);
   corner-shape: round;
   background: var(--line-2);
-}
-.m-card .m-bar {
-  flex: 1;
 }
 /* High contrast: a grey track reads as filled next to the fill, so the
    track is only outlined. */
@@ -2284,10 +2266,6 @@ code {
   font-family: var(--f-mono);
   font-size: var(--t-xs);
 }
-.tool-state {
-  color: var(--text-3);
-  font-size: var(--t-xs);
-}
 .tool-input,
 .tool-output {
   margin: 0;
@@ -3186,9 +3164,6 @@ code {
   height: 1.75rem;
 }
 
-.phone-agents .ag-msg {
-  font-size: var(--t-s);
-}
 .phone-agents li + li > .ag {
   box-shadow: 0 -1px 0 var(--rule);
 }
@@ -3315,23 +3290,6 @@ code {
   max-width: 45rem;
   margin-inline: auto;
 }
-.sched-bar {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 0.75rem;
-  margin-bottom: 0.75rem;
-}
-.sched-bar .button .icon {
-  width: 0.875rem;
-  height: 0.875rem;
-}
-.sched-list {
-  list-style: none;
-  padding: 0;
-  display: grid;
-  gap: var(--gap);
-}
 /* Schedule and watcher cards sit on the kit's card surface (#162). */
 .sched-card {
   --bgc: var(--card);
@@ -3346,24 +3304,6 @@ code {
 }
 .sched-card p {
   margin: 0.25rem 0 0;
-}
-.sched-head {
-  display: flex;
-  align-items: center;
-  gap: 0.5rem;
-  min-width: 0;
-}
-.sched-head .icon {
-  flex: none;
-  color: var(--text-3);
-}
-.sched-head .title {
-  flex: 1;
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  font-weight: var(--w-m);
 }
 .switch {
   display: inline-flex;
@@ -4236,25 +4176,6 @@ button.search-hit:hover {
 .tray-icons > .is-on .logo circle {
   fill: var(--need);
 }
-.tray-menu {
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  margin: 0;
-  border-width: 1px 0 0;
-  border-style: solid;
-  border-color: var(--line);
-}
-.tray-menu legend {
-  float: left;
-  grid-column: 1 / -1;
-  width: 100%;
-  padding: 0;
-}
-@media (max-width: 40rem) {
-  .tray-menu {
-    grid-template-columns: 1fr;
-  }
-}
-
 /* Pane header (05): avatar with its ring, mode chip, model, then the meters. */
 .pane-tab .av {
   --av: 1.125rem;
@@ -4726,10 +4647,6 @@ button.search-hit:hover {
 }
 .set-r > span .faint {
   font-size: var(--fs-s);
-}
-.set-sw {
-  min-height: 2.25rem;
-  cursor: pointer;
 }
 .set-note {
   display: flex;
@@ -5627,13 +5544,6 @@ button.auto-run:hover {
   padding-bottom: 1rem;
   border-bottom: 1px solid var(--rule);
 }
-.watcher-bar {
-  flex-wrap: wrap;
-}
-.watcher-bar h2 {
-  margin: 0;
-  font-size: var(--fs);
-}
 .watchers .actions {
   display: flex;
   flex-wrap: wrap;
@@ -6444,36 +6354,8 @@ input[type="radio"] {
 .prov-plan code {
   overflow-wrap: anywhere;
 }
-.prov-done {
-  color: var(--ok);
-  overflow-wrap: anywhere;
-}
 
 /* Model and effort picker (#77). */
-.effort-row {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 0.25rem;
-  padding: 0.25rem 0.5rem 0.5rem;
-}
-.effort-o {
-  height: 1.5rem;
-  padding: 0 0.5rem;
-  border: 1px solid var(--edge);
-  border-radius: var(--r-sm);
-  background: var(--field);
-  color: var(--text-2);
-  font-size: var(--t-s);
-}
-.effort-o:hover {
-  background: var(--hover);
-  color: var(--text);
-}
-.effort-o[aria-pressed="true"] {
-  border-color: var(--text-3);
-  background: var(--hover);
-  color: var(--text);
-}
 /* Opened up from a chip at the right of a phone composer: stay on screen.
    Several accounts make a long list: it scrolls rather than leave the page. */
 .pop.mode-pop.model-pop {
@@ -6509,17 +6391,6 @@ input[type="radio"] {
 .chip .acct-mark.has-dot::after,
 .prov-head .acct-mark.has-dot::after {
   box-shadow: 0 0 0 0.125rem var(--raised);
-}
-.model-head {
-  display: flex;
-  align-items: center;
-  gap: var(--s-2);
-}
-.pop-o.model-acct .r-end {
-  margin-left: auto;
-}
-.model-rows {
-  padding-left: var(--s-4);
 }
 .prov-colors {
   display: flex;
@@ -6979,10 +6850,6 @@ input[type="radio"] {
 
 /* Collapsible groups and sub-agents (#121). */
 
-.phone-agents .ag .ag-msg {
-  grid-column: 2;
-  grid-row: 2;
-}
 .phone-agents .ag .ag-ctx {
   grid-column: 2;
   grid-row: 1;
@@ -7167,37 +7034,6 @@ input[type="radio"] {
 }
 .drop-down {
   top: 50%;
-}
-.split-note {
-  display: flex;
-  align-items: center;
-  gap: 0.5rem;
-  min-width: 0;
-  padding: 0;
-  font-size: var(--t-s);
-  text-align: left;
-}
-.split-note:hover {
-  color: var(--text);
-}
-.split-map {
-  position: relative;
-  flex: none;
-  width: 1.75rem;
-  height: 1.125rem;
-}
-.split-map > span {
-  position: absolute;
-  border: 1px solid var(--canvas);
-  background: var(--raised-2);
-}
-.split-map > span.here {
-  background: var(--text-2);
-}
-.split-with {
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
 }
 
 .context-menu.pop {
