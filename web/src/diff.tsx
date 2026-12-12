@@ -3,7 +3,7 @@ import { Icon } from "./icons";
 import { type DiffFile, type WorkspaceDiff, parseHunk, tally } from "./diff-parse";
 import type { ReplyResult, Request } from "./protocol";
 import { type PrInfo, ShipBar } from "./ship";
-import { Button, IconButton, Pressable, Textarea } from "./ui";
+import { Button, IconButton, Pressable, Textarea, Note, ErrorText } from "./ui";
 
 export type HunkAction = "stage" | "unstage" | "revert" | "stage_file";
 
@@ -284,11 +284,11 @@ export function DiffPanel({
             {!diff.trusted && <span> · not trusted in perch</span>}
           </p>
         )}
-        {error && <p className="dp-err">{error}</p>}
+        {error && <ErrorText box>{error}</ErrorText>}
         {note && (
-          <p className="dp-note" onClick={() => setNote(null)}>
+          <Note onClick={() => setNote(null)}>
             {note}
-          </p>
+          </Note>
         )}
         {diff && (
           <ShipBar key={ws} ws={ws} live={live} version={version} request={request} onChanged={() => void load()} onPr={onPr} />

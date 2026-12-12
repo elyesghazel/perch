@@ -2,7 +2,7 @@
 // chats dir, then start a new thread there with the same provider.
 import { useState } from "react";
 import { basename } from "./model";
-import { Button, Dialog, Field, Input } from "./ui";
+import { Button, Dialog, Field, Input, ErrorText } from "./ui";
 
 export function ChatMove({
   cwd,
@@ -51,7 +51,7 @@ export function ChatMove({
             autoFocus
           />
         </Field>
-        {error && <p className="error small" role="alert">{error}</p>}
+        {error && <ErrorText role="alert">{error}</ErrorText>}
         <div className="dialog-actions">
           <Button variant="quiet" onClick={onClose}>
             Cancel

@@ -3,7 +3,7 @@ import { createPortal } from "react-dom";
 import { Icon, type IconName } from "./icons";
 import { copyContextText, fieldActions, linkActions, routeContextMenu, selectionMenu } from "./context-menus";
 import { menuKeyAction, menuKeyAria, menuKeyLabel, menuKeys } from "./menu-keys";
-import { Menu, MenuItem } from "./ui";
+import { Menu, MenuItem, ErrorText } from "./ui";
 import { visible } from "./visible";
 import { PHONE_QUERY } from "./viewport";
 
@@ -267,6 +267,6 @@ export function ContextMenus() {
         </Menu>
       </>
     )}
-    {error && <div className="context-error" role="alert">{error}</div>}
+    {error && <ErrorText as="div" className="context-error" role="alert">{error}</ErrorText>}
   </>, document.body);
 }

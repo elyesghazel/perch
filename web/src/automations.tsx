@@ -135,7 +135,7 @@ export function Automations({ schedules, watchers, detail, open }: {
       )}
       {s.panel}
       {w.panel}
-      {schedules.schedules === null && <p className="empty muted">This perch has no schedules (update perch).</p>}
+      {schedules.schedules === null && <EmptyState compact title="This perch has no schedules (update perch)." />}
       {rows.length > 0 ? (
         <ListCard className="auto-list" label="Automations">
           {rows.map((row) => row.node)}

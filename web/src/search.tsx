@@ -7,7 +7,7 @@ import { providerName, visible } from "./agent";
 import { Icon } from "./icons";
 import type { ProjectView } from "./model";
 import type { ReplyResult, Request, SearchHit, SearchQuery, SearchReply } from "./protocol";
-import { Button, Pressable, Select, Input } from "./ui";
+import { Button, Pressable, Select, Input, ErrorText, EmptyState } from "./ui";
 
 const kindLabel: Record<string, string> = {
   user: "Prompt",
@@ -226,7 +226,7 @@ export function SearchView({
           )}
         </div>
       </form>
-      {error && <p className="error search-error">{error}</p>}
+      {error && <ErrorText className="search-error">{error}</ErrorText>}
       <ol className="search-results" aria-busy={busy}>
         {hits.map((hit) => {
           const where = hit.closed ? "closed" : hit.archived ? "archived" : (hit.workspace?.name ?? "");
@@ -263,11 +263,9 @@ export function SearchView({
           );
         })}
       </ol>
-      {searched && !error && hits.length === 0 && !busy && <p className="empty muted">Nothing found.</p>}
+      {searched && !error && hits.length === 0 && !busy && <EmptyState compact title="Nothing found." />}
       {!searched && !error && (
-        <p className="empty muted">
-          {live ? "Type to search what agents were asked, said and ran." : "Not connected."}
-        </p>
+        <EmptyState compact title={live ? "Type to search what agents were asked, said and ran." : "Not connected."} />
       )}
       {next && (
         <div className="search-more">

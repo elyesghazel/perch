@@ -9,7 +9,7 @@ import {
   MachinePill, ProviderCard, CopyField, SectionLabel, SideAction, StatusTag, TaskRow, ThreadRow,
   Badge, Button, ButtonLink, Card, Checkbox, Chip, Count, Dialog, EmptyState, Field, IconButton, Input, Kbd, ListRow, Menu,
   MenuItem, MenuSeparator, Popover, Pressable, Sheet, RadioCard, RingAvatar, RowStatus, Segmented, Select, SettingRow,
-  SettingsGroup, Skeleton, Slider, SwitchRow, Tabs, Tag, Textarea, Toast, Toggle, Tooltip, MenuButton, MenuCheck, MenuLabel, PaneStrip,
+  SettingsGroup, ErrorText, Loading, Note, Skeleton, Slider, SwitchRow, Tabs, Tag, Textarea, Toast, Toggle, Tooltip, MenuButton, MenuCheck, MenuLabel, PaneStrip,
   Disclosure, FieldRow, FormDialog, FormSection, NumberInput, Suggestions, ToggleField, ImageThumbnail, WorkedRow, SecretInput,
 } from "./index.ts";
 import tokens from "./tokens.css?raw";
@@ -380,7 +380,15 @@ function Components({ id }: { id: string }) {
         <ListRow lead={<Icon name="folder" />} title="A folder" note="two agents" end={<Button size="small">Open</Button>} />
         <Card>A card groups what belongs together.</Card>
         <EmptyState title="Nothing here yet" action={<Button>New task</Button>}>Say what would fill it.</EmptyState>
+        <EmptyState compact title="No threads yet" />
         <Skeleton />
+        <Loading />
+        <Loading>Loading profiles…</Loading>
+      </Section>
+      <Section title="Errors and notes">
+        <ErrorText>Could not reach the server. Check the address and try again.</ErrorText>
+        <ErrorText box role="alert">The branch already exists.</ErrorText>
+        <Note>Saved to the clipboard.</Note>
       </Section>
       <Section title="Provider cards and copy fields (#248)">
         <ProviderCard mark={<ProviderMark provider="claude" />} name="Claude" status={<StatusTag tone="done" icon={<Icon name="doneCircle" />}>Signed in</StatusTag>}

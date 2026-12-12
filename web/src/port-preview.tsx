@@ -9,7 +9,7 @@ import { Icon } from "./icons";
 import type { ForwardedPort, PaneId } from "./protocol";
 import { type PanePorts, normalPath, portAddress, portUrl, samePorts } from "./ports";
 import { visible } from "./visible";
-import { Button, IconButton, Pressable, Select, Input } from "./ui";
+import { Button, IconButton, Pressable, Select, Input, ErrorText } from "./ui";
 
 /** How often a shown pane's ports are listed. */
 const POLL_MS = 3_000;
@@ -241,7 +241,7 @@ export function PortPreview({
         ) : !listening ? (
           <p className="preview-status muted" role="status">Port {port} closed</p>
         ) : !url ? (
-          <p className="preview-status error" role="status">This path can't be opened in the preview.</p>
+          <ErrorText className="preview-status" role="status">This path can't be opened in the preview.</ErrorText>
         ) : (
           <iframe
             key={`${port}-${load}`}

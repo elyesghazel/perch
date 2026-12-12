@@ -10,10 +10,7 @@ import { outsideSource, whoStarts } from "./automation-mode";
 import { AutomationMode } from "./modes";
 import { RepoField } from "./repo-field";
 import { AutomationRow, folderName, nearTime, type Outcome, OutcomeTag } from "./automation-row";
-import {
-  Button, Disclosure, Field, FieldRow, FormDialog, FormSection, Input, NeedCard, NumberInput, Pressable, RingAvatar, RowStatus, Segmented,
-  Select, Textarea, ToggleField,
-} from "./ui";
+import { Button, Disclosure, Field, FieldRow, FormDialog, FormSection, Input, NeedCard, NumberInput, Pressable, RingAvatar, RowStatus, Segmented, Select, Textarea, ToggleField, ErrorText, Loading } from "./ui";
 
 const sources = {
   github_issues: "GitHub issues",
@@ -127,7 +124,7 @@ export function WatcherApproval({
           {review ? publish : "Start"}
         </Button>
       </>}>
-      {expanded && loading && <p className="k-need-note" role="status">Loading…</p>}
+      {expanded && loading && <Loading className="k-need-note" />}
       {expanded && detail && <pre className="k-need-code is-long">{visible(review ? detail.summary ?? "No summary" : detail.prompt)}</pre>}
     </NeedCard>
   );
@@ -285,7 +282,7 @@ export function useWatchers({ watchers, presets, repoLookup, providers, colors, 
           save={(watcher, new_secret) => void act({ op: "watcher_save", watcher, new_secret })}
           cancel={() => { setEditing(null); setError(""); }} />
       )}
-      {error && !editing && !drafting && <p className="error" role="alert">{visible(error)}</p>}
+      {error && !editing && !drafting && <ErrorText role="alert">{visible(error)}</ErrorText>}
       {hook && (
         <div className="sched-card">
           <p>Copy this webhook secret now. It appears only once.</p>
@@ -415,7 +412,7 @@ function WatcherRow({ watcher, provider, color, setMode, disabled, act, edit, op
       </p>
       {watcher.last_poll !== undefined && <p className="muted">Last checked {new Date(watcher.last_poll).toLocaleString()}</p>}
       {watcher.ignored > 0 && <p className="muted">{watcher.ignored} ignored · {visible(watcher.last_ignored ?? "")}</p>}
-      {watcher.error && <p className="error">{visible(watcher.error)}</p>}
+      {watcher.error && <ErrorText>{visible(watcher.error)}</ErrorText>}
       <AutomationMode
         kind="watcher"
         provider={provider}

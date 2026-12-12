@@ -48,9 +48,9 @@ export function Card({ className, ...rest }: ComponentPropsWithRef<"section">) {
   return <section {...rest} className={cx("k-card", className)} />;
 }
 
-export function EmptyState({ title, children, action }: { title: string; children?: ReactNode; action?: ReactNode }) {
+export function EmptyState({ title, children, action, compact }: { title: string; children?: ReactNode; action?: ReactNode; compact?: boolean }) {
   return (
-    <div className="k-empty">
+    <div className={cx("k-empty", compact && "is-compact")}>
       <b>{title}</b>
       {children && <p>{children}</p>}
       {action}

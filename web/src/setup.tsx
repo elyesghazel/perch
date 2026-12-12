@@ -18,7 +18,7 @@ import type {
 import { SuggestedProviders } from "./provider-install";
 import { Qr, RemoteSetup, useRemote } from "./remote";
 import { leaveRemoteWarning, pairOffer, shareablePairUrl, type RemoteChoice } from "./remote-pair";
-import { Button, Dialog, Pressable, RadioCard, Select, Input } from "./ui";
+import { Button, Dialog, Pressable, RadioCard, Select, Input, ErrorText, Loading } from "./ui";
 import { MemoryImport } from "./memory";
 
 type Ask = (req: Request) => Promise<ReplyResult>;
@@ -163,9 +163,9 @@ function Accounts({
           </div>
         ))}
         {status && error && (
-          <p className="remote-error" role="alert">
+          <ErrorText role="alert">
             {error}
-          </p>
+          </ErrorText>
         )}
       </div>
       <div>
@@ -210,7 +210,7 @@ function Pair({
     <div className="wzd-m">
       <h2>Pair your phone</h2>
       {!status || !offer ? (
-        <p className="muted small">{remote.error ?? "Loading…"}</p>
+        remote.error ? <ErrorText>{remote.error}</ErrorText> : <Loading />
       ) : offer.kind === "off" ? (
         <>
           <p className={warning ? "remote-error" : "muted"} role={warning ? "alert" : undefined}>
@@ -244,9 +244,9 @@ function Pair({
                 </>
               )}
               {code && !shown && (
-                <p className="remote-error" role="alert">
+                <ErrorText role="alert">
                   perch answered with a link only this machine can open. Check remote access, then try again.
-                </p>
+                </ErrorText>
               )}
               <div className="pair-act">
                 <Button
@@ -266,9 +266,9 @@ function Pair({
         </>
       )}
       {remote.error && (
-        <p className="remote-error" role="alert">
+        <ErrorText role="alert">
           {remote.error}
-        </p>
+        </ErrorText>
       )}
       <Foot onBack={onBack} onNext={onNext} next={shown ? "Continue" : "Skip"} />
     </div>
@@ -336,9 +336,9 @@ function Memory({ request, live, onBack, onNext }: { request: Ask; live: boolean
       </div>
       {available && <MemoryImport request={request} live={live} mode={mode ?? undefined} quiet />}
       {error && (
-        <p className="remote-error" role="alert">
+        <ErrorText role="alert">
           {error}
-        </p>
+        </ErrorText>
       )}
       <Foot onBack={onBack} onNext={onNext} />
     </div>
@@ -413,7 +413,7 @@ function Defaults({
         What a new workspace starts with. perch writes this to config.toml. Change it and everything else later in Settings.
       </p>
       {!presets ? (
-        <p className="muted small">Loading presets…</p>
+        <Loading>Loading presets…</Loading>
       ) : (
         <div className="wzd-fields">
           <label className="set-field">
@@ -460,9 +460,9 @@ function Defaults({
         </p>
       )}
       {error && (
-        <p className="remote-error" role="alert">
+        <ErrorText role="alert">
           {error}
-        </p>
+        </ErrorText>
       )}
       <Foot onBack={onBack} onNext={() => void save()} next={busy ? "Saving…" : "Save"} disabled={busy || !preset} />
     </div>
@@ -647,9 +647,9 @@ function Notifications({
       </div>
       {note && <p className="muted small">{note}</p>}
       {error && (
-        <p className="remote-error" role="alert">
+        <ErrorText role="alert">
           {error}
-        </p>
+        </ErrorText>
       )}
       <Foot onBack={onBack} onNext={onDone} next="Finish" />
     </div>
@@ -726,9 +726,9 @@ export function SetupWizard({
         </ol>
         <div>
           {signInError && (
-            <p className="remote-error wzd-err" role="alert">
+            <ErrorText className="wzd-err" role="alert">
               {signInError}
-            </p>
+            </ErrorText>
           )}
           {step === 0 && <Accounts setup={setup} request={request} live={live} onSignIn={(t) => void signIn(t)} onNext={next} />}
           {step === 1 && (

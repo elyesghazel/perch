@@ -11,7 +11,7 @@ import {
 import type { PreviewSelection } from "./file-preview";
 import { Icon } from "./icons";
 import type { PaneId } from "./protocol";
-import { Button, ButtonLink, IconButton, ImageThumbnail } from "./ui";
+import { Button, ButtonLink, IconButton, ImageThumbnail, ErrorText } from "./ui";
 
 export interface Attachment {
   key: number;
@@ -357,9 +357,9 @@ export function FileLinks({ pane, paths, cards, onPreview }: {
         );
       })}
       {error && (
-        <span className="error" role="status">
+        <ErrorText as="span" role="status">
           {error}
-        </span>
+        </ErrorText>
       )}
     </div>
   );

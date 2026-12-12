@@ -14,7 +14,7 @@ import { type InboxItem, basename } from "./model";
 import type { Account } from "./model-choice";
 import { panePreview } from "./preview";
 import type { PaneId, PaneMeta, ReplyResult, Request } from "./protocol";
-import { Button, ProviderAvatar, StatusTag, Input } from "./ui";
+import { Button, ProviderAvatar, StatusTag, Input, ErrorText } from "./ui";
 
 export interface InboxActions {
   request(req: Request): Promise<ReplyResult>;
@@ -166,7 +166,7 @@ function AgentAsk({ item, live, actions, accounts }: AskProps) {
           </Button>
         )}
       </div>
-      {error && <p className="error">{error}</p>}
+      {error && <ErrorText>{error}</ErrorText>}
     </li>
   );
 }
@@ -268,7 +268,7 @@ function TerminalAsk({ item, live, actions, accounts }: AskProps) {
           Dismiss
         </Button>
       </div>
-      {error && <p className="error">{error}</p>}
+      {error && <ErrorText>{error}</ErrorText>}
     </li>
   );
 }

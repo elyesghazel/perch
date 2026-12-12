@@ -4,7 +4,7 @@
 
 import { createContext, useContext, useState } from "react";
 import { type FieldValue, MAX_TEXT, type Widget, checklistAnswer, formAnswer, initialValue } from "./widgets";
-import { Button, Select, ProgressBar, Checkbox, Input, Slider } from "./ui";
+import { Button, Select, ProgressBar, Checkbox, Input, Slider, ErrorText } from "./ui";
 
 export interface WidgetAnswer {
   /** Sends text as the person's next prompt; resolves to an error, or null. */
@@ -44,7 +44,7 @@ export function WidgetView({ widget }: { widget: Widget }) {
       {sent !== null ? (
         <p className="widget-note faint" role="status">Sent</p>
       ) : error ? (
-        <p className="widget-note error" role="status">{error}</p>
+        <ErrorText className="widget-note" role="status">{error}</ErrorText>
       ) : (
         !answer && interactive(widget) && <p className="widget-note faint">Only the latest reply's widgets answer, while the agent waits.</p>
       )}

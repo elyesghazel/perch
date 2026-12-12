@@ -4,7 +4,7 @@ import { Fragment, type KeyboardEvent, useEffect, useMemo, useRef, useState } fr
 import { agents } from "./usage";
 import { Icon, Logo, ProviderMark } from "./icons";
 import { Avatar } from "./sidebar";
-import { Button, Dialog, Input } from "./ui";
+import { Button, Dialog, Input, EmptyState } from "./ui";
 import { type HistoryRow, type PaletteItem, historyItem, ordered } from "./palette-order";
 
 export type { HistoryRow, PaletteItem } from "./palette-order";
@@ -166,7 +166,7 @@ export function Palette({ items, history, onClose }: { items: PaletteItem[]; his
             </li>
           </Fragment>
         ))}
-        {!shown.length && <li className="none muted">Nothing matches.</li>}
+        {!shown.length && <li className="none"><EmptyState compact title="Nothing matches." /></li>}
       </ul>
       <div className="pal-foot" aria-hidden="true">
         <kbd>↑</kbd>

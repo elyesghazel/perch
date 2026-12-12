@@ -5,6 +5,7 @@ import { type ComponentPropsWithRef, type FormEvent, type KeyboardEvent, type Re
 import { Button, type ButtonVariant, Chip, type PressProps, Pressable } from "./button.tsx";
 import { cx } from "./cx.ts";
 import { keepInside } from "./keep-inside.ts";
+import { ErrorText } from "./states.tsx";
 
 /** A modal panel over a scrim; on a phone the same panel is a sheet. With a
  *  `title` the kit draws the heading and pads the body; without one the
@@ -127,7 +128,7 @@ export function FormDialog({ label, title, description, submit, onSubmit, onCanc
         </header>
         <div className="k-formdlg-body">{children}</div>
         <footer className="k-formdlg-foot">
-          {error && <p className="k-formdlg-err" role="alert">{error}</p>}
+          {error && <ErrorText className="k-formdlg-err" role="alert">{error}</ErrorText>}
           <Button disabled={busy} onClick={onCancel}>Cancel</Button>
           <Button type="submit" variant="primary" disabled={disabled} loading={busy}>{submit}</Button>
         </footer>

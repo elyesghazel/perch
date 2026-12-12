@@ -7,7 +7,7 @@ import {
   deleteError, formatSize, modifiedText, parseListing, scratchSources, splitPath, usageText, usageTone,
   type ScratchFile, type ScratchListing,
 } from "./scratch-view";
-import { Button, Dialog, EmptyState, IconButton, ListRow, Pressable, ProgressBar } from "./ui";
+import { Button, Dialog, EmptyState, IconButton, ListRow, Pressable, ProgressBar, Note, ErrorText, Loading } from "./ui";
 import { visible } from "./visible";
 
 /** How often an open tab asks again, so files an agent writes show up. */
@@ -26,7 +26,7 @@ function Files({
   onDelete(pane: PaneId, file: ScratchFile): void;
 }) {
   if (listing.files.length === 0) {
-    return <p className="faint sc-empty">No files yet. Anything the agent puts in $PERCH_SCRATCH shows up here.</p>;
+    return <EmptyState compact title="No files yet">Anything the agent puts in $PERCH_SCRATCH shows up here.</EmptyState>;
   }
   return (
     <div className="sc-files" role="list" aria-label="Scratch files">
@@ -64,7 +64,7 @@ function Files({
           </div>
         );
       })}
-      {listing.more && <p className="faint sc-empty">More files than are listed here.</p>}
+      {listing.more && <EmptyState compact title="More files than are listed here." />}
     </div>
   );
 }
@@ -171,14 +171,14 @@ export function ScratchPanel({
             />
             <span className={usage.full ? "sc-full" : "faint"}>{usageText(usage)}</span>
             {usage.full && (
-              <p className="dp-err" role="status">
+              <ErrorText box role="status">
                 Scratch space is full. Delete files here, or raise [scratch] max_mb; perch refuses new scratch writes it handles itself until then.
-              </p>
+              </ErrorText>
             )}
             {usage.keep_days > 0 && <span className="faint">Files go after {usage.keep_days} days without a change.</span>}
           </div>
         )}
-        {note && <p className="dp-note" role="status" onClick={() => setNote(null)}>{visible(note)}</p>}
+        {note && <Note role="status" onClick={() => setNote(null)}>{visible(note)}</Note>}
         {sources.map((s) => {
           const state = loaded.get(s.pane);
           const meta = panes.get(s.pane);
@@ -186,7 +186,7 @@ export function ScratchPanel({
             <section key={s.pane} className="sc-group" aria-label={s.own ? "This thread" : `Delegate ${meta ? visible(titleOf(meta)) : s.pane}`}>
               {!s.own && <h3 className="sc-h">{meta ? visible(titleOf(meta)) : `Pane ${s.pane}`}</h3>}
               {!state ? (
-                <p className="faint sc-empty">{live ? "Loading…" : "Not connected."}</p>
+                live ? <Loading /> : <EmptyState compact title="Not connected." />
               ) : "error" in state ? (
                 <EmptyState title="No scratch folder">{visible(state.error)}</EmptyState>
               ) : (

@@ -8,7 +8,7 @@ import { type Profile, profilesOf } from "./mentions";
 import { emptyForm, fieldsFrom, fieldsOf, formOf, HANDLE, handleFrom, type ProfileForm } from "./profiles";
 import type { ReplyResult, Request } from "./protocol";
 import { Avatar } from "./rooms";
-import { Button, Checkbox, Input, Textarea } from "./ui";
+import { Button, Checkbox, Input, Textarea, ErrorText, Loading } from "./ui";
 import { visible } from "./visible";
 
 type Ask = (req: Request) => Promise<ReplyResult>;
@@ -90,7 +90,7 @@ export function ProfilesSettings({
         A profile is a named Claude persona. Start a line with @handle in a thread to bring it into
         the room. Profiles on other providers come later.
       </p>
-      {!profiles && !error && <p className="muted small">Loading…</p>}
+      {!profiles && !error && <Loading>Loading profiles…</Loading>}
       {profiles?.length === 0 && <p className="faint small">No profiles yet.</p>}
       {profiles?.map((p) => (
         <section key={p.handle} className="prov-card" aria-label={`Profile ${p.handle}`}>
@@ -316,7 +316,7 @@ function Editor({
         </Button>
       </div>
       {form.handle !== "" && !HANDLE.test(form.handle) && (
-        <p className="remote-error">A handle starts with a letter and uses a-z, 0-9 and -.</p>
+        <ErrorText>A handle starts with a letter and uses a-z, 0-9 and -.</ErrorText>
       )}
       {error && (
         <div className="remote-error dismissable" role="alert">

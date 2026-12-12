@@ -3,7 +3,7 @@ import { cleanCode, CODE_LENGTH } from "./pair-code";
 import { Logo } from "./icons";
 import { type FormEvent, Fragment, type ReactNode, useEffect, useRef, useState } from "react";
 import { Machines, useEnvironments } from "./env-view";
-import { Pressable, Input } from "./ui";
+import { Pressable, Input, ErrorText } from "./ui";
 
 /** The one-time code from a `perch pair` QR link (`/#pair=CODE`). It is taken
  * out of the address bar at once, so it never stays in history. */
@@ -137,9 +137,9 @@ export function PairForm({ code: linked = "", autoSubmit = false, notice, onPair
     <Shell>
       <h1>{notice ? "Pair this device again" : "Pair this device"}</h1>
       {notice && (
-        <p className="error" role="status">
+        <ErrorText role="status">
           {notice}
-        </p>
+        </ErrorText>
       )}
       <p className="muted">
         On the server run <code>perch pair --label NAME</code> and type the code it shows, or scan
@@ -166,9 +166,9 @@ export function PairForm({ code: linked = "", autoSubmit = false, notice, onPair
         </Pressable>
       </form>
       {error && (
-        <p className="error" role="alert">
+        <ErrorText role="alert">
           {error}
-        </p>
+        </ErrorText>
       )}
       <p className="faint card-foot">
         Codes last 5 minutes. Revoke devices later in Settings or with <code>perch devices revoke</code>.
