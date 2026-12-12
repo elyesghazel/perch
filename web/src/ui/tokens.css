@@ -355,6 +355,7 @@
   --i-sm: 0.875rem; /* icons in status words and small chips */
   --fast: 140ms;
   --med: 180ms;
+  --slow: 320ms; /* a toast coming in */
   --z-sticky: 2;
   --z-backdrop: 10;
   --z-float: 30;

@@ -18,7 +18,7 @@ import {
 } from "./dictation-install";
 import { usePrefsDictation } from "./dictate";
 import type { ReplyResult, Request } from "./protocol";
-import { Button, RowStatus, Select, Skeleton, ProgressBar } from "./ui";
+import { Button, RowStatus, Select, Skeleton, ProgressBar, toast, type ToastHandle } from "./ui";
 
 type Ask = (req: Request) => Promise<ReplyResult>;
 
@@ -29,6 +29,21 @@ function unwrap<T>(result: ReplyResult): { value: T } | { error: string } {
   const value = result.Ok as { ok?: boolean; error?: string };
   if (value?.ok !== true) return { error: value?.error ?? "perch did not answer" };
   return { value: result.Ok as T };
+}
+
+/** Follows an install the server runs, in a toast that outlives Settings:
+ * work in progress, then ready or what went wrong. */
+async function follow(request: Ask, handle: ToastHandle) {
+  for (;;) {
+    await new Promise((done) => window.setTimeout(done, POLL_MS * 2));
+    const reply = unwrap<DictationSetup>(await request({ op: "dictation_setup" }));
+    if ("error" in reply) return handle.fail("Couldn't follow the install", reply.error);
+    const job = reply.value.job;
+    if (job && working(job)) continue;
+    if (job?.state === "failed") return handle.fail("Couldn't install dictation", job.error);
+    if (job?.state === "cancelled") return handle.dismiss();
+    return handle.ok("Dictation ready", { body: "The mic works now." });
+  }
 }
 
 export function DictationInstall({
@@ -109,9 +124,11 @@ export function DictationInstall({
     if (!plan) return;
     setBusy(true);
     const wanted = plan.plan.model;
+    const handle = toast.progress("Installing dictation…", `${size(plan.plan.bytes)} to download. You can keep working.`);
     if (await send({ op: "dictation_install", model: wanted, confirm: plan.confirm })) {
       dictationPrefs.set({ model: wanted });
-    }
+      void follow(request, handle);
+    } else handle.dismiss();
     setPlan(null);
     setBusy(false);
   };

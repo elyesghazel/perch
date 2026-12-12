@@ -3,8 +3,7 @@ import { createPortal } from "react-dom";
 import { Icon, type IconName } from "./icons";
 import { copyContextText, fieldActions, linkActions, routeContextMenu, selectionMenu } from "./context-menus";
 import { menuKeyAction, menuKeyAria, menuKeyLabel, menuKeys } from "./menu-keys";
-import { Menu, MenuItem, ErrorText } from "./ui";
-import { visible } from "./visible";
+import { Menu, MenuItem, toast } from "./ui";
 import { PHONE_QUERY } from "./viewport";
 
 export interface ContextAction {
@@ -90,7 +89,6 @@ interface OpenMenu {
 
 export function ContextMenus() {
   const [menu, setMenu] = useState<OpenMenu | null>(null);
-  const [error, setError] = useState("");
   const surface = useRef<HTMLDivElement>(null);
   const shown = useRef<OpenMenu | null>(null);
 
@@ -131,7 +129,6 @@ export function ContextMenus() {
         touch,
       };
       shown.current = next;
-      setError("");
       setMenu(next);
       return true;
     }
@@ -255,8 +252,9 @@ export function ContextMenus() {
               void (async () => {
                 try {
                   await item.run();
+                  if (item.icon === "copy" || item.label.startsWith("Copy")) toast.ok("Copied", { id: "copied" });
                 } catch (err) {
-                  setError(err instanceof Error ? visible(err.message) : "The action failed.");
+                  toast.fail(`Couldn't ${item.label.replace(/…$/, "").toLowerCase()}`, err instanceof Error ? err.message : null);
                 }
               })();
             }}>
@@ -267,6 +265,5 @@ export function ContextMenus() {
         </Menu>
       </>
     )}
-    {error && <ErrorText as="div" className="context-error" role="alert">{error}</ErrorText>}
   </>, document.body);
 }

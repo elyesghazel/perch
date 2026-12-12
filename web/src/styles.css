@@ -7013,17 +7013,6 @@ input[type="radio"] {
   padding-bottom: max(8px, env(safe-area-inset-bottom));
 }
 
-.context-error {
-  position: fixed;
-  right: 12px;
-  bottom: 12px;
-  z-index: 302;
-  border: 1px solid var(--line);
-  border-radius: var(--r);
-  background: var(--panel);
-  padding: 8px 12px;
-}
-
 /* ------------------------------------------------------- phone thread view */
 /* The header of an open thread is one row: back, title, state, commands and
    the thread menu. It is sticky and opaque, so an installed iOS 26+ web app

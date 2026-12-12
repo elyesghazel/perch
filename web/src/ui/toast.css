@@ -1,0 +1,208 @@
+/* Toasts (#107): bottom right on a desktop, newest nearest the corner; on a
+   phone across the top, newest on top. */
+.k-toasts {
+  position: fixed;
+  z-index: var(--z-toast);
+  right: var(--s-4);
+  bottom: calc(2.25rem + var(--s-3)); /* clears the status bar */
+  display: flex;
+  flex-direction: column;
+  gap: var(--s-2);
+  width: min(22.5rem, calc(100vw - var(--s-8)));
+  pointer-events: none;
+}
+.k-toasts:empty {
+  display: none;
+}
+.k-toasts.is-inline {
+  position: static;
+  width: 22.5rem;
+  max-width: 100%;
+}
+.k-toast {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: start;
+  gap: var(--s-3);
+  padding: var(--s-3);
+  border-radius: var(--r-lg);
+  background: var(--float);
+  box-shadow: var(--shadow);
+  color: var(--text);
+  pointer-events: auto;
+  touch-action: pan-x;
+  animation: k-toast-in var(--slow) var(--ease);
+}
+.k-toast.is-dragging {
+  transition: none;
+}
+.k-toast-ic {
+  display: grid;
+  place-items: center;
+  width: var(--h);
+  height: var(--h);
+  border-radius: 50%;
+  corner-shape: round;
+}
+.k-toast-ic .icon {
+  stroke-width: 2.4;
+}
+.k-toast.is-ok .k-toast-ic {
+  background: var(--ok-soft);
+  color: var(--ok);
+}
+.k-toast.is-bad .k-toast-ic {
+  background: var(--bad-soft);
+  color: var(--bad);
+}
+.k-toast.is-work .k-toast-ic {
+  background: var(--work-soft);
+  color: var(--work);
+}
+.k-toast.is-info .k-toast-ic {
+  background: var(--btn-2);
+  color: var(--text-2);
+}
+.k-toast-main {
+  min-width: 0;
+  padding-top: var(--s-1);
+}
+.k-toast-t {
+  margin: 0;
+  font-size: var(--fs-read);
+  font-weight: var(--w-h);
+  overflow-wrap: anywhere;
+}
+.k-toast-b {
+  margin-top: 2px;
+  color: var(--text-2);
+  font-size: var(--fs);
+  overflow-wrap: anywhere;
+}
+.k-toast-b code {
+  padding: 1px var(--s-1);
+  border-radius: var(--r-xs);
+  background: var(--field);
+  font-family: var(--f-mono);
+  font-size: var(--t-code);
+}
+.k-toast-acts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--s-1) var(--s-2);
+  margin-top: var(--s-3);
+}
+.k-toast-more {
+  height: var(--h-sm);
+  padding: 0 var(--s-1);
+  border-radius: var(--r-sm);
+  color: var(--text-3);
+  font-size: var(--fs-s);
+}
+.k-toast-more:hover {
+  color: var(--text);
+}
+.k-toast-details {
+  max-height: 10rem;
+  margin: var(--s-2) 0 0;
+  padding: var(--s-2) var(--s-3);
+  overflow: auto;
+  border-radius: var(--r);
+  background: var(--field);
+  color: var(--text-3);
+  font-family: var(--f-mono);
+  font-size: var(--t-xs);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+/* The X with its countdown ring. */
+.k-toast-x {
+  position: relative;
+  border-radius: 50%;
+  corner-shape: round;
+  color: var(--text-3);
+}
+.k-toast-x .icon {
+  width: var(--s-3);
+  height: var(--s-3);
+  stroke-width: 2.6;
+}
+.k-toast-ring {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  rotate: -90deg;
+  pointer-events: none;
+}
+.k-toast-ring circle {
+  fill: none;
+  stroke-width: 2;
+}
+.k-toast-track {
+  stroke: var(--line);
+}
+.k-toast-left {
+  stroke: var(--text-3);
+  stroke-linecap: round;
+  stroke-dasharray: 100;
+  animation-name: k-toast-count;
+  animation-timing-function: linear;
+  animation-fill-mode: forwards;
+}
+.k-toast.is-paused .k-toast-left {
+  animation-play-state: paused;
+}
+@keyframes k-toast-count {
+  to {
+    stroke-dashoffset: 100;
+  }
+}
+@keyframes k-toast-in {
+  from {
+    opacity: 0;
+    transform: translateY(var(--s-2)) scale(0.98);
+  }
+}
+
+/* The phone: across the top, under the notch, newest on top. */
+@media (max-width: 720px), (pointer: coarse) and (max-height: 500px) {
+  /* A tray in the page colour, so the gaps between cards never show the
+     screen underneath: whole cards, even gaps. */
+  .k-toasts {
+    top: calc(env(safe-area-inset-top) + var(--s-1));
+    right: var(--s-1);
+    bottom: auto;
+    left: var(--s-1);
+    flex-direction: column-reverse;
+    width: auto;
+    padding: var(--s-2);
+    border-radius: var(--r-xl);
+    background: var(--canvas);
+  }
+  .k-toast {
+    animation-name: k-toast-down;
+  }
+}
+.k-toasts.is-inline.is-phone {
+  flex-direction: column-reverse;
+  width: 100%;
+}
+@keyframes k-toast-down {
+  from {
+    opacity: 0;
+    transform: translateY(calc(var(--s-2) * -1)) scale(0.98);
+  }
+}
+
+/* A countdown is motion too: the ring stays full and nothing slides. */
+@media (prefers-reduced-motion: reduce) {
+  .k-toast,
+  .k-toast-ic .k-spin {
+    animation: none;
+  }
+  .k-toast-left {
+    animation: none;
+    stroke-dashoffset: 0;
+  }
+}

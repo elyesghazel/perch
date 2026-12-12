@@ -11,6 +11,7 @@ import type { ColorTheme } from "./appearance";
 import { detectMac } from "./keymap";
 import type { Frame, PaneId } from "./protocol";
 import { clipboardKey, selectedText, type TerminalClipboardPrefs } from "./terminal-clipboard";
+import { toast } from "./ui";
 
 interface Position {
   epoch: number;
@@ -22,8 +23,9 @@ export interface TermEvents {
   input(pane: PaneId, data: string | Uint8Array): void;
   /** The output had a gap: subscribe again for a fresh snapshot. */
   resync(pane: PaneId): void;
-  clipboardNotice(message: string, tone?: "bad"): void;
 }
+
+const copied = () => toast.ok("Copied", { id: "copied" });
 
 export type Renderer = "webgl" | "dom";
 
@@ -202,7 +204,8 @@ export class PaneTerminal {
         window.clearTimeout(this.pasteTimer);
         this.pasteTimer = window.setTimeout(() => {
           if (pasted === this.pasteEvents && this.term.textarea === this.host.ownerDocument.activeElement) {
-            void this.pasteClipboard().catch(() => this.events.clipboardNotice("Use the system Paste command.", "bad"));
+            void this.pasteClipboard().catch(() =>
+              toast.error("Couldn't paste", { id: "paste", body: "This browser doesn't let perch read the clipboard here. Use the system Paste command instead." }));
           }
         }, 0);
         return false;
@@ -229,7 +232,7 @@ export class PaneTerminal {
       const text = this.selectionText();
       if (!text) return;
       event.clipboardData.setData("text/plain", text);
-      this.events.clipboardNotice("Copied");
+      copied();
     }, capture);
     // A drag changes the selection on every move: copy once it settles.
     let selectTimer: number | undefined;
@@ -271,12 +274,14 @@ export class PaneTerminal {
     if (clear) this.term.clearSelection();
     if (!text) return;
     await writeClipboard(this.host.ownerDocument, text);
-    if (this.host.isConnected) this.events.clipboardNotice("Copied");
+    if (this.host.isConnected) copied();
   }
 
   private copyWithFeedback(clear: boolean) {
     void this.copySelection(clear).catch(() => {
-      if (this.host.isConnected) this.events.clipboardNotice("Could not copy to the clipboard.", "bad");
+      if (this.host.isConnected) {
+        toast.error("Couldn't copy", { id: "copied", body: "This browser doesn't let perch use the clipboard here. Select the text and use the system Copy command." });
+      }
     });
   }
 

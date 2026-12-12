@@ -140,6 +140,9 @@ const paths = {
     </>
   ),
   check: <path d="M20 6 9 17l-5-5" />,
+  // The marks inside a toast's circle: something failed, a neutral note.
+  bang: <path d="M12 7v6M12 17h.01" />,
+  info: <path d="M12 11v6M12 7h.01" />,
   clock: (
     <>
       <circle cx="12" cy="12" r="10" />

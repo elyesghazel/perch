@@ -292,15 +292,6 @@ export function Tabs<T extends string>({ label, value, tabs, onChange }: {
   );
 }
 
-/** A short confirmation that goes away by itself; the caller owns the timer. */
-export function Toast({ children, tone }: { children: ReactNode; tone?: "ok" | "bad" }) {
-  return (
-    <div className="k-toast-region" role="status" aria-live="polite">
-      {children && <div className={cx("k-toast", tone)}>{children}</div>}
-    </div>
-  );
-}
-
 /** A hint on hover and keyboard focus, for what has no room to say it. */
 export function Tooltip({ text, children }: { text: string; children: ReactNode }) {
   return (
