@@ -196,6 +196,57 @@ test("every bare element or Pressable with a class has a rule for it", () => {
   );
 });
 
+// A Pressable is the bare press: a row, a tab, text. Once a screen's rule
+// gives it a fill, an outline, corners or a control's height it has drawn its
+// own control (#141), and the kit has one for that: Button, IconButton, Chip,
+// RowButton, KeyButton, Swatch, Segmented, SideAction... A screen's rule may
+// still lay a Pressable out (grid, gap, margin, the colour of its text).
+const chrome = /^(?:background(?:-color)?|border(?:-(?:top|right|bottom|left|block|inline)(?:-(?:start|end))?)?(?:-(?:width|color|style))?|border(?:-[a-z]+)*-radius|(?:min-)?height)$/;
+// Pressables that are not controls, for which the kit has nothing: whole
+// areas of a row or a header that open what they belong to.
+const notControls = new Set([
+  "auto-row-main", // the body of an automation's row
+  "auto-run", // a past run in the automations list, a row of its card
+  "sheet-row-main", // the body of a row in the phone's sub-agent sheet
+  "pane-tab-main", // the body of a pane's tab, beside its close button
+  "ph-up", // the phone header's title, back to the parent thread
+  "ph-switch", // the phone header's title, opens the sub-agent sheet
+  "dp-l", // a line of a diff, pressed to comment on it
+]);
+const kitClasses = new Set(
+  readdirSync(new URL("ui/", root))
+    .filter((f) => f.endsWith(".css"))
+    .flatMap((f) => [...readFileSync(new URL(`ui/${f}`, root), "utf8").matchAll(/\.(-?[_a-zA-Z][\w-]*)/g)].map((m) => m[1])),
+);
+
+test("no screen draws a control on a bare Pressable", () => {
+  const css = readFileSync(new URL("styles.css", root), "utf8").replace(/\/\*[\s\S]*?\*\//g, "");
+  // What a rule styles is its selectors' last compounds: `.a .b:hover` styles
+  // a `.b`. A pseudo-element (::after) is a decoration, not the control.
+  const rules = [...css.matchAll(/([^{}]*)\{([^{}]*)\}/g)].flatMap((m) => {
+    const props = m[2].split(";").map((d) => d.slice(0, d.indexOf(":")).trim()).filter((p) => chrome.test(p));
+    if (!props.length) return [];
+    return m[1].split(",").flatMap((sel) => {
+      const last = sel.trim().split(/[\s>+~]+/).at(-1) ?? "";
+      if (last.includes("::")) return [];
+      const plain = last.replace(/:not\([^)]*\)|\[[^\]]*\]/g, "");
+      const tag = /^[a-z][\w-]*/.exec(plain)?.[0] ?? "";
+      const classes = [...plain.matchAll(/\.(-?[_a-zA-Z][\w-]*)/g)].map((c) => c[1]);
+      return classes.length && (!tag || tag === "button") ? [{ sel: sel.trim(), classes, props }] : [];
+    });
+  });
+  const pressables = classLists().filter((l) => l.at.includes("<Pressable ") && !l.at.startsWith("ui/"));
+  assert.ok(pressables.length > 10, `found ${pressables.length}`);
+  const drawn = pressables.flatMap((l) => {
+    if (l.classes.some((c) => notControls.has(c))) return [];
+    const own = new Set(l.classes);
+    return rules
+      .filter((r) => r.classes.every((c) => own.has(c)) && r.classes.some((c) => !kitClasses.has(c)))
+      .map((r) => `${l.at}: ${r.sel} { ${r.props.join(", ")} }`);
+  });
+  assert.deepEqual(drawn, []);
+});
+
 /** A value with every var(…) and env(…) taken out, innermost first. */
 function bare(value: string): string {
   let v = value;
