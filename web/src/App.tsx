@@ -1294,7 +1294,7 @@ function Session({ name, openHome, systemLight, onRetry, onPaired }: SessionProp
             keep: (pane, agent) => command({ op: "agent_side_keep", pane, agent }),
             close: async (pane) => {
               const instance = daemonInstance.current;
-              if (!instance) return "The daemon is not ready.";
+              if (!instance) return "perch is not ready.";
               const agent = panesRef.current.get(pane)?.agent?.id ?? null;
               const result = await command({ op: "pane_context_close", pane, instance, agent });
               return "Err" in result ? result.Err : null;
@@ -1852,7 +1852,7 @@ function Session({ name, openHome, systemLight, onRetry, onPaired }: SessionProp
         const result = await request({ op: "browse_folders", path, prefix, hidden });
         if ("Err" in result) return { error: result.Err };
         const listing = listingOf(result.Ok);
-        return listing ? { listing } : { error: "The daemon sent a folder list perch could not read." };
+        return listing ? { listing } : { error: "The server sent a folder list perch could not read." };
       }
     : undefined;
   /** Auto model in the new-task box (#159). */
@@ -2898,7 +2898,7 @@ export function StatusLine({ status }: { status: Status }) {
     case "live":
       return <span className="status live">connected</span>;
     case "connecting":
-      return <span className="status">connecting...</span>;
+      return <span className="status">connecting…</span>;
     case "offline":
     case "unpaired":
     case "failed":

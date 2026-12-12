@@ -98,7 +98,7 @@ const EXPIRED =
   "Pair it again with a new code.";
 
 const LOCAL_ENDED =
-  "This session ended with the daemon: a browser paired on the local address is kept in " +
+  "This session ended with perch: a browser paired on the local address is kept in " +
   "memory only, so a restart signs it out. Pair it again with a new code.";
 
 type Place = Pick<Location, "protocol" | "hostname">;

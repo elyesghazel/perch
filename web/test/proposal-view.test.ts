@@ -56,9 +56,9 @@ test("a daemon answer is an error text or null", () => {
   assert.equal(proposalOutcome({ Err: "view-only device" }), "view-only device");
 });
 
-test("the card is plain text with Add or Accept, Edit and Decline, and does not render markup", () => {
+test("the card is plain text with Add or Accept, Edit and Deny, and does not render markup", () => {
   const src = readFileSync(new URL("../src/proposals.tsx", import.meta.url), "utf8");
-  for (const label of ["Edit", "Decline"]) assert.match(src, new RegExp(`>\\s*${label}\\s*<`));
+  for (const label of ["Edit", "Deny"]) assert.match(src, new RegExp(`>\\s*${label}\\s*<`));
   assert.match(src, /\{schedule \? "Add" : "Accept"\}/);
   assert.doesNotMatch(src, /dangerouslySetInnerHTML|Markdown/);
   // The prompt, timing and reason go through `visible`, as text.

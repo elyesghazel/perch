@@ -247,9 +247,9 @@ export function MemorySettings({ request, live, sourceTitle, openSource }: {
         Saved memories are sent to the provider in future prompts from the same folder.
       </p>
       {!live && <RowStatus tone="info">Connect to manage memory.</RowStatus>}
-      {view?.available === false && <RowStatus tone="bad">Memory storage is unavailable on this daemon.</RowStatus>}
+      {view?.available === false && <RowStatus tone="bad">Memory storage is unavailable on this perch.</RowStatus>}
       {error && <RowStatus tone="bad">{error}</RowStatus>}
-      {!!view?.skipped && <RowStatus>{view.skipped} memory file(s) could not be read. The daemon log names them.</RowStatus>}
+      {!!view?.skipped && <RowStatus>{view.skipped} memory file(s) could not be read. The server log names them.</RowStatus>}
       {view?.available && <MemoryImport request={request} live={live} mode={view.mode} onImported={setView} />}
       {(view?.available || error) && (
         <div className="memory-search">

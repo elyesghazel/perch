@@ -276,7 +276,7 @@ function Package({
               disabled={busy !== null}
               onClick={() => void install()}
             >
-              {busy === "install" ? "Installing..." : "Confirm and install"}
+              {busy === "install" ? "Installing…" : "Confirm and install"}
             </Button>
           </>
         ) : (
@@ -286,10 +286,10 @@ function Package({
             onClick={() => void review()}
           >
             {busy === "plan"
-              ? "Preparing..."
+              ? "Preparing…"
               : pkg.installed
-                ? "Set up again..."
-                : "Install..."}
+                ? "Set up again…"
+                : "Install…"}
           </Button>
         )}
       </div>

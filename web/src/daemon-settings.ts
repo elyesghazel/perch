@@ -50,7 +50,7 @@ export function readSettings(result: ReplyResult): DaemonSettings | { error: str
   const body = result.Ok as Partial<DaemonSettings> & { ok?: boolean; error?: string; key_dropped?: boolean; agent_presets?: string[] } | null;
   if (body?.ok !== true) return { error: body?.error ?? "perch did not answer" };
   if (!body.values || typeof body.values !== "object") {
-    return { error: "Update the daemon to change these settings here." };
+    return { error: "Update perch to change these settings here." };
   }
   return {
     values: body.values,

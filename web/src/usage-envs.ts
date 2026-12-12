@@ -111,7 +111,7 @@ export function envNotes(shared: Shared, choice: Choice, when: (unixSeconds: num
   if ("all" in choice) {
     const unchecked = shown.filter((e) => e.loaded && !e.checked).map((e) => e.name);
     if (unchecked.length > 0 && shown.filter((e) => e.loaded).length > 1)
-      out.push(`${unchecked.join(", ")} cannot tell its sessions apart (an older daemon), so a session also held elsewhere counts there too.`);
+      out.push(`${unchecked.join(", ")} cannot tell its sessions apart (an older perch), so a session also held elsewhere counts there too.`);
   }
   return out;
 }

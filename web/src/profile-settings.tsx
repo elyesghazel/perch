@@ -90,7 +90,7 @@ export function ProfilesSettings({
         A profile is a named Claude persona. Start a line with @handle in a thread to bring it into
         the room. Profiles on other providers come later.
       </p>
-      {!profiles && !error && <p className="muted small">Loading...</p>}
+      {!profiles && !error && <p className="muted small">Loading…</p>}
       {profiles?.length === 0 && <p className="faint small">No profiles yet.</p>}
       {profiles?.map((p) => (
         <section key={p.handle} className="prov-card" aria-label={`Profile ${p.handle}`}>

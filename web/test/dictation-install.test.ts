@@ -36,7 +36,7 @@ test("progress is bounded and named", () => {
   assert.equal(percent({ ...job, received: 999e6 }), 100);
   assert.equal(percent({ ...job, total: 0 }), 0);
   assert.equal(progressText(job), "Downloading the small model: 244 MB of 488 MB (50%)");
-  assert.equal(progressText({ ...job, what: "engine", state: "checking" }), "Checking the engine...");
+  assert.equal(progressText({ ...job, what: "engine", state: "checking" }), "Checking the engine…");
   assert.equal(working(job), true);
   assert.equal(working({ ...job, state: "done" }), false);
   assert.equal(working(null), false);

@@ -80,7 +80,7 @@ const securePage = { protocol: "https:", hostname: "perch.example" };
 test("a local session the daemon forgot says it ended with the daemon, not a 30-day expiry", async () => {
   const gone = answer(401, { error: "missing or invalid device token" }).fetcher;
   const text = await endedNotice(gone, memory(), 0, localPage);
-  assert.match(text ?? "", /ended with the daemon/);
+  assert.match(text ?? "", /ended with perch/);
   assert.doesNotMatch(text ?? "", /30 days/);
 });
 

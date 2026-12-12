@@ -130,7 +130,7 @@ test("the card renders masked fields, plain text and both buttons at phone width
     assert.equal(html.match(/spellcheck="false"/gi)?.length, 2, html);
     assert.ok(!/<img|<b>/.test(html), "the agent's words are text");
     assert.ok(html.includes("&lt;b&gt;User&lt;/b&gt;"));
-    assert.ok(html.includes(">Submit<") && html.includes(">Decline<"));
+    assert.ok(html.includes(">Submit<") && html.includes(">Deny<"));
     assert.ok(!/value="[^"]+"/.test(html.replace(/type="submit"/g, "")), "no value is rendered");
   } finally {
     await server.close();

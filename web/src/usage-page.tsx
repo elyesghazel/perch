@@ -229,7 +229,7 @@ export function UsagePage({ request, live, supported, top }: UsagePageProps) {
   );
 
   let quiet: string | null = null;
-  if (!supported) quiet = "This perch daemon keeps no usage history. Update it to see one.";
+  if (!supported) quiet = "This perch keeps no usage history. Update it to see one.";
   else if (error) quiet = `The usage history could not be read: ${error}`;
   else if (!history) quiet = live ? "Reading the usage history" : "Not connected";
   else if (!history.since) quiet = scanning ? "Reading the Claude Code and Codex logs" : "No token use recorded yet.";

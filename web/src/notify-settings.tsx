@@ -13,7 +13,7 @@ function reply(result: ReplyResult): { kinds: NotifyKinds } | { error: string } 
   if ("Err" in result) return { error: result.Err };
   const value = result.Ok as { ok?: boolean; error?: string; kinds?: unknown };
   if (value?.ok !== true) return { error: value?.error ?? "perch did not answer" };
-  if (!value.kinds) return { error: "Update the daemon to change notification preferences." };
+  if (!value.kinds) return { error: "Update perch to change notification preferences." };
   return { kinds: readKinds(value.kinds) };
 }
 

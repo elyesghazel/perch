@@ -218,7 +218,7 @@ export function RemoteSettings({ request, live, env }: { request: Ask; live: boo
             {note}
           </p>
         ))}
-        {remote.busy && <p className="muted small">Working...</p>}
+        {remote.busy && <p className="muted small">Working…</p>}
         {remote.error && <RowStatus tone="bad">{remote.error}</RowStatus>}
       </div>
       <div className="set-g" data-part="remote" data-row="">
@@ -488,7 +488,7 @@ export function RemoteSetup({
           disabled={!control || (choice === "domain" && !domainOk)}
           onClick={() => void go()}
         >
-          {remote.busy ? "Working..." : label}
+          {remote.busy ? "Working…" : label}
         </Button>
       </div>
     </div>

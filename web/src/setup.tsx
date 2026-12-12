@@ -140,7 +140,7 @@ function Accounts({
         sign-in: follow the link and code there, then check again.
       </p>
       <div className="set-g">
-        {!status && <p className="muted small">{error ?? "Checking this machine..."}</p>}
+        {!status && <p className="muted small">{error ?? "Checking this machine…"}</p>}
         {status?.providers.map((p) => (
           <div key={p.id} className="wzd-row">
             <span>
@@ -170,7 +170,7 @@ function Accounts({
       </div>
       <div>
         <Button variant="quiet" disabled={checking} onClick={() => void check()}>
-          {checking ? "Checking..." : "Check again"}
+          {checking ? "Checking…" : "Check again"}
         </Button>
       </div>
       <SuggestedProviders request={request} live={live} />
@@ -210,7 +210,7 @@ function Pair({
     <div className="wzd-m">
       <h2>Pair your phone</h2>
       {!status || !offer ? (
-        <p className="muted small">{remote.error ?? "Loading..."}</p>
+        <p className="muted small">{remote.error ?? "Loading…"}</p>
       ) : offer.kind === "off" ? (
         <>
           <p className={warning ? "remote-error" : "muted"} role={warning ? "alert" : undefined}>
@@ -413,7 +413,7 @@ function Defaults({
         What a new workspace starts with. perch writes this to config.toml. Change it and everything else later in Settings.
       </p>
       {!presets ? (
-        <p className="muted small">Loading presets...</p>
+        <p className="muted small">Loading presets…</p>
       ) : (
         <div className="wzd-fields">
           <label className="set-field">
@@ -464,7 +464,7 @@ function Defaults({
           {error}
         </p>
       )}
-      <Foot onBack={onBack} onNext={() => void save()} next={busy ? "Saving..." : "Save"} disabled={busy || !preset} />
+      <Foot onBack={onBack} onNext={() => void save()} next={busy ? "Saving…" : "Save"} disabled={busy || !preset} />
     </div>
   );
 }
