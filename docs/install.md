@@ -22,8 +22,6 @@ macOS is not supported yet.
 
 ## Before you start
 
-Until version 0.3.0 is released, the installer needs the version in the command. Every command below includes it as `PERCH_VERSION=v0.3.0-rc.9`. When 0.3.0 is out you can drop that part.
-
 You also need an agent to run, such as Claude Code or Codex, installed and signed in as the same user that installs perch. perch uses their sign-in and never sees your password or token.
 
 ## Linux desktop app
@@ -31,7 +29,7 @@ You also need an agent to run, such as Claude Code or Codex, installed and signe
 1. Run the installer in a terminal:
 
    ```sh
-   curl -fsSL https://raw.githubusercontent.com/elyesghazel/perch/main/get.sh | PERCH_VERSION=v0.3.0-rc.9 sh
+   curl -fsSL https://raw.githubusercontent.com/elyesghazel/perch/main/get.sh | sh
    ```
 
    It asks what to install. Choose **1) Desktop app**, then confirm. It ends with a line saying the desktop app is installed.
@@ -63,7 +61,7 @@ Use this on a VPS or a home server. You need a Linux machine with systemd, an ag
 1. Install perch as a server. "Server" means perch starts with the machine and keeps running after you log out:
 
    ```sh
-   curl -fsSL https://raw.githubusercontent.com/elyesghazel/perch/main/get.sh | PERCH_VERSION=v0.3.0-rc.9 sh -s -- --server
+   curl -fsSL https://raw.githubusercontent.com/elyesghazel/perch/main/get.sh | sh -s -- --server
    ```
 
    When it is done, `systemctl --user status perch` shows **active (running)**.
@@ -137,7 +135,7 @@ Add these after `sh -s --`:
 | `--source` | build from source instead of downloading |
 | `--uninstall` | remove perch and keep your config |
 
-`PERCH_VERSION=vX.Y.Z` installs one release instead of the latest. The installer downloads the latest stable release and never a pre-release, which is why it is needed until 0.3.0. Without a terminal and without `--yes`, the installer uses the unattended default.
+`PERCH_VERSION=vX.Y.Z` installs one release instead of the latest. The installer downloads the latest stable release and never a pre-release. Without a terminal and without `--yes`, the installer uses the unattended default.
 
 Files go to `~/.local/bin` (and `~/.local/share` for the launcher and icons). Releases are ready-built for x86_64 and aarch64 Linux. Elsewhere the installer builds with cargo. To install with cargo yourself: `cargo install --git https://github.com/elyesghazel/perch`.
 

@@ -30,14 +30,14 @@ Pick one:
 - **Just my computer** (Linux desktop app):
 
   ```sh
-  curl -fsSL https://raw.githubusercontent.com/elyesghazel/perch/main/get.sh | PERCH_VERSION=v0.3.0-rc.9 sh
+  curl -fsSL https://raw.githubusercontent.com/elyesghazel/perch/main/get.sh | sh
   ```
 
   Choose "Desktop app" when it asks, then open **perch** from your app launcher. Windows: download the `.msi` from [Releases](https://github.com/elyesghazel/perch/releases).
 - **A server I reach from anywhere:** add `-s -- --server` after `sh`, then pair your devices.
 - **Phone:** nothing to install. Open perch from your server and add it to your home screen.
 
-Until 0.3.0 is released, the installer needs the `PERCH_VERSION` part. Steps for every setup, updating and uninstalling are in [Install](docs/install.md).
+Steps for every setup, updating and uninstalling are in [Install](docs/install.md).
 
 ## What you get
 

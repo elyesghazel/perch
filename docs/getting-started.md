@@ -19,7 +19,7 @@ The steps for each are in [Install and first run](install.md).
 On Linux, one command (until version 0.3.0 is released, it needs the version):
 
 ```sh
-curl -fsSL https://raw.githubusercontent.com/elyesghazel/perch/main/get.sh | PERCH_VERSION=v0.3.0-rc.9 sh
+curl -fsSL https://raw.githubusercontent.com/elyesghazel/perch/main/get.sh | sh
 ```
 
 Choose the desktop app when it asks, then open **perch** from your app launcher.
