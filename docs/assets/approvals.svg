@@ -1,0 +1,14 @@
+<svg xmlns="http://www.w3.org/2000/svg" class="perch-d" viewBox="0 0 760 210" width="760" height="210" role="img" aria-label="An agent asks, it shows on Home and your phone, you choose Allow or Deny, and the agent continues"><style>
+.perch-d{--fg:#1d1d20;--mute:#6b6b73;--line:#a3a3ab;--fill:#f5f5f7;--bg:#ffffff}
+@media (prefers-color-scheme:dark){.perch-d{--fg:#ededed;--mute:#9a9aa1;--line:#5f5f66;--fill:#161618;--bg:#0f0f10}}
+.perch-d text{font-family:Inter,"Host Grotesk",ui-sans-serif,system-ui,-apple-system,"Segoe UI",sans-serif}
+.perch-d .b{fill:var(--fill);stroke:var(--line);stroke-width:1.5}
+.perch-d .o{fill:none;stroke:var(--line);stroke-width:1.5;stroke-dasharray:5 5}
+.perch-d .s{fill:var(--fg);stroke:none}
+.perch-d .t{fill:var(--fg);font-size:15px;font-weight:500}
+.perch-d .m{fill:var(--mute);font-size:12.5px}
+.perch-d .i{fill:var(--bg);font-size:13px;font-weight:500}
+.perch-d .a{stroke:var(--mute);stroke-width:1.5;fill:none;stroke-linecap:round;stroke-linejoin:round}
+.perch-d .h{fill:var(--mute)}
+.perch-d .ln{stroke:var(--line);stroke-width:1.5;fill:none;stroke-linecap:round}
+</style><title>An agent asks, it shows on Home and your phone, you choose Allow or Deny, and the agent continues</title><rect class="b" x="10" y="40" width="160" height="130" rx="14"/><circle class="s" cx="32" cy="62" r="11"/><text class="i" x="32" y="67" text-anchor="middle">1</text><text class="t" x="90" y="96" text-anchor="middle">The agent asks</text><text class="m" x="90" y="116" text-anchor="middle">to run a command</text><path class="a" d="M170 105L200 105M193.0 101.2L200 105L193.0 108.8"/><rect class="b" x="200" y="40" width="160" height="130" rx="14"/><circle class="s" cx="222" cy="62" r="11"/><text class="i" x="222" y="67" text-anchor="middle">2</text><text class="t" x="280" y="96" text-anchor="middle">It shows up</text><text class="m" x="280" y="116" text-anchor="middle">on Home and your phone</text><path class="a" d="M360 105L390 105M383.0 101.2L390 105L383.0 108.8"/><rect class="b" x="390" y="40" width="160" height="130" rx="14"/><circle class="s" cx="412" cy="62" r="11"/><text class="i" x="412" y="67" text-anchor="middle">3</text><text class="t" x="470" y="96" text-anchor="middle">You choose</text><text class="m" x="470" y="116" text-anchor="middle">from either screen</text><path class="a" d="M550 105L580 105M573.0 101.2L580 105L573.0 108.8"/><rect class="b" x="580" y="40" width="160" height="130" rx="14"/><circle class="s" cx="602" cy="62" r="11"/><text class="i" x="602" y="67" text-anchor="middle">4</text><text class="t" x="660" y="96" text-anchor="middle">The agent</text><text class="m" x="660" y="116" text-anchor="middle">continues</text><rect class="s" x="406" y="130" width="60" height="26" rx="8"/><text class="i" x="436" y="148" text-anchor="middle">Allow</text><rect class="b" x="474" y="130" width="60" height="26" rx="8"/><text class="m" x="504" y="148" text-anchor="middle">Deny</text></svg>

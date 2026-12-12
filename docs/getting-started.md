@@ -4,6 +4,8 @@
 
 perch runs your coding agents (like Claude Code or Codex) in the background. You steer them from a desktop app, a browser, your phone or a terminal. If you close the app, the agents keep working.
 
+<p align="center"><img src="assets/how-it-works.svg" width="720" alt="The desktop app, a browser, a phone and a terminal all attach to perch, which runs in the background and owns the agents such as Claude Code and Codex"></p>
+
 ## 1. Pick a setup
 
 - **Just my computer.** The desktop app on Linux, or on Windows connected to a server. Pick this to try perch.

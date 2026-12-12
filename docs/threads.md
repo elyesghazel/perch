@@ -13,6 +13,8 @@ A **thread** is one conversation with one agent in one folder. Claude Code, Code
   <img src="../assets/readme/phone-inbox.jpg" width="196" alt="The same approval on the phone, next to an agent parked at its usage limit">
 </p>
 
+<p align="center"><img src="assets/approvals.svg" width="720" alt="The agent asks to run a command, it shows on Home and your phone, you choose Allow or Deny, and the agent continues"></p>
+
 Nothing approves by itself. Scheduled and watcher runs wait on Home too: see [what an unattended run does at a permission prompt](agents.md#what-an-unattended-run-does-at-a-permission-prompt).
 
 ## Review, commit and open the pull request

@@ -12,6 +12,12 @@ perch runs your coding agents (like Claude Code or Codex) in the background and 
 | **A server I reach from anywhere** | agents that keep working when your laptop is closed. perch runs on a VPS or a home server, and you connect from the desktop app, a browser or your phone | [Server](#server-linux) |
 | **Phone** | to approve and answer from your phone. Nothing to install: you open perch from your server | [Phone](#phone) |
 
+<p align="center">
+  <img src="assets/setup-computer.svg" width="250" alt="Just my computer: the desktop app, perch and the agents all run on one computer">
+  <img src="assets/setup-server.svg" width="250" alt="A server: perch and the agents run on the server, and a laptop, the desktop app and a phone connect to it">
+  <img src="assets/setup-phone.svg" width="250" alt="Phone: open perch from your server in the phone's browser and add it to the home screen">
+</p>
+
 macOS is not supported yet.
 
 ## Before you start
@@ -77,6 +83,8 @@ To keep the server running after you log out of ssh, run `loginctl enable-linger
 ## Connect another device
 
 A pairing code connects one device to your server. Each code works once and lasts 5 minutes.
+
+<p align="center"><img src="assets/pairing.svg" width="720" alt="Step 1: the server shows a pairing code and a QR code. Step 2: you type the code or scan the QR on the new device. Step 3: the device is paired"></p>
 
 1. On the server, run:
 
