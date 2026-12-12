@@ -29,9 +29,7 @@ import { ShortcutSettings } from "./shortcut-settings";
 import { SmallModelSettings } from "./small-model";
 import { desktopTray } from "./tray";
 import { TraySection } from "./tray-settings";
-import {
-  Button, Dialog, EmptyState, IconButton, Input, Kbd, Pressable, SavedContext, Segmented, SettingRow, SettingsGroup, SwitchRow, Toast,
-} from "./ui";
+import { Button, Dialog, EmptyState, IconButton, Input, Kbd, Pressable, SavedContext, Segmented, SettingRow, SettingsGroup, SwitchRow, Toast, Toggle } from "./ui";
 
 interface SettingsProps {
   prefs: PrefsApi;
@@ -329,7 +327,7 @@ export function Settings({
                 <SettingsGroup title="This client">
                   {import.meta.env.DEV && (
                     <SettingRow label="Browser developer menu" help="show Inspect on right-click">
-                      <input type="checkbox" aria-label="Browser developer menu" checked={inspect}
+                      <Toggle aria-label="Browser developer menu" checked={inspect}
                         onChange={(event) => {
                           const enabled = event.currentTarget.checked;
                           setNativeContextMenu(enabled);

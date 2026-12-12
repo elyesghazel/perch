@@ -3,7 +3,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import type { ReplyResult, Request } from "./protocol";
 import { generateText, useSmallModel } from "./small-model";
 import { safeUrl, unpushed as hasUnpushed } from "./ship-parse";
-import { Button } from "./ui";
+import { Button, Checkbox, Input, Textarea } from "./ui";
 
 export interface WorkspaceGit {
   ok: boolean;
@@ -230,7 +230,7 @@ export function ShipBar({
           }).then(onChanged);
         }}
       >
-        <textarea
+        <Textarea bare
           rows={2}
           maxLength={65536}
           aria-label="Commit message"
@@ -258,7 +258,7 @@ export function ShipBar({
         )}
         <div className="ship-row">
           <label className="ship-check">
-            <input type="checkbox" checked={all} disabled={!git.trusted} onChange={(e) => setAll(e.target.checked)} />
+            <Checkbox checked={all} disabled={!git.trusted} onChange={(e) => setAll(e.target.checked)} />
             Stage all
           </label>
           <span className="faint">
@@ -382,14 +382,14 @@ export function ShipBar({
             );
           }}
         >
-          <input
+          <Input bare
             aria-label="PR title"
             disabled={suggesting}
             maxLength={256}
             value={prForm.title}
             onChange={(e) => setPrForm({ ...prForm, title: e.target.value })}
           />
-          <textarea
+          <Textarea bare
             rows={4}
             aria-label="PR description"
             disabled={suggesting}
@@ -411,7 +411,7 @@ export function ShipBar({
           <div className="ship-row">
             <label className="ship-check">
               into
-              <input
+              <Input bare
                 aria-label="Base branch"
                 className="mono ship-base"
                 value={prForm.base}
@@ -419,8 +419,7 @@ export function ShipBar({
               />
             </label>
             <label className="ship-check">
-              <input
-                type="checkbox"
+              <Checkbox
                 checked={prForm.draft}
                 onChange={(e) => setPrForm({ ...prForm, draft: e.target.checked })}
               />

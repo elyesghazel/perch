@@ -19,7 +19,7 @@ import {
   validModel,
 } from "./model-choice";
 import type { CatalogModel } from "./protocol";
-import { Chip, Pressable, ProviderAvatar, Segmented } from "./ui";
+import { Chip, Pressable, ProviderAvatar, Segmented, Input } from "./ui";
 
 /** A provider's mark, with the account's colour as a dot when it has one. */
 export function AccountMark({ provider, color }: { provider: string; color: string | null }) {
@@ -322,7 +322,7 @@ export function ModelPicker({ accounts: given, preset, provider, choice, named, 
                 void pick({ ...choice, model: id }, target ?? null, true);
               }}
             >
-              <input
+              <Input bare
                 value={typed}
                 onChange={(e) => setTyped(e.target.value)}
                 placeholder={several ? `Other model id for ${who}` : "Other model id"}

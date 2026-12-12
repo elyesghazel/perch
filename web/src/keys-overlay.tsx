@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import { type Binding, type Host, fixedKeysFor, matchOffsets, shortcutLabel } from "./keymap";
 import { menuKeyRows } from "./menu-keys";
-import { Button, Dialog } from "./ui";
+import { Button, Dialog, Input } from "./ui";
 
 export function KeysOverlay({ host, mac, bindings, onEdit, onClose }: {
   host: Host;
@@ -140,7 +140,7 @@ export function FindBar({ root, onClose }: { root: () => Element | null; onClose
   }
   return (
     <div className="findbar" role="search" aria-label="Find in the thread">
-      <input
+      <Input bare
         ref={input}
         value={text}
         placeholder="Find in the thread"

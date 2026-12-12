@@ -4,7 +4,7 @@
 
 import { createContext, useContext, useState } from "react";
 import { type FieldValue, MAX_TEXT, type Widget, checklistAnswer, formAnswer, initialValue } from "./widgets";
-import { Button, Select } from "./ui";
+import { Button, Select, ProgressBar, Checkbox, Input, Slider } from "./ui";
 
 export interface WidgetAnswer {
   /** Sends text as the person's next prompt; resolves to an error, or null. */
@@ -105,7 +105,7 @@ function Body({ widget, off, send }: { widget: Widget; off: boolean; send(text: 
     case "progress":
       return (
         <div className="widget-progress">
-          <progress value={widget.value} max={widget.max} />
+          <ProgressBar value={widget.value} max={widget.max} tone="ok" label={widget.label ?? "Progress"} />
           <span className="num faint">
             {widget.value} / {widget.max}
           </span>
@@ -120,7 +120,7 @@ function Checklist({ items, off, send }: { items: string[]; off: boolean; send(t
     <form className="widget-fields" onSubmit={(event) => { event.preventDefault(); send(checklistAnswer(items, ticked)); }}>
       {items.map((item, i) => (
         <label key={item} className="widget-check">
-          <input type="checkbox" checked={ticked[i]} disabled={off}
+          <Checkbox checked={ticked[i]} disabled={off}
             onChange={(event) => setTicked((t) => t.map((v, j) => (j === i ? event.target.checked : v)))} />
           {item}
         </label>
@@ -139,7 +139,7 @@ function Form({ widget, off, send }: { widget: Extract<Widget, { type: "form" }>
         <label key={f.name} className={f.kind === "toggle" ? "widget-check" : "widget-field"}>
           {f.kind === "toggle" ? (
             <>
-              <input type="checkbox" checked={values[i] === true} disabled={off} onChange={(e) => set(i, e.target.checked)} />
+              <Checkbox checked={values[i] === true} disabled={off} onChange={(e) => set(i, e.target.checked)} />
               {f.name}
             </>
           ) : (
@@ -151,13 +151,13 @@ function Form({ widget, off, send }: { widget: Extract<Widget, { type: "form" }>
                 </Select>
               ) : f.kind === "range" ? (
                 <span className="widget-range">
-                  <input type="range" min={f.min} max={f.max} step={f.step} value={String(values[i])} disabled={off}
+                  <Slider min={f.min} max={f.max} step={f.step} value={String(values[i])} disabled={off}
                     onChange={(e) => set(i, e.target.value)} />
                   <span className="num">{String(values[i])}</span>
                 </span>
               ) : (
                 <span className="dlg-in">
-                  <input type={f.kind} value={String(values[i])} disabled={off} maxLength={MAX_TEXT}
+                  <Input bare type={f.kind} value={String(values[i])} disabled={off} maxLength={MAX_TEXT}
                     placeholder={f.kind === "text" ? f.placeholder : undefined}
                     min={f.kind === "number" ? f.min : undefined} max={f.kind === "number" ? f.max : undefined}
                     step={f.kind === "number" ? (f.step ?? "any") : undefined}

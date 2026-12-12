@@ -134,7 +134,7 @@ pre,
 
 /* Counters, times and meters keep their digits in columns. */
 time,
-progress + span {
+.k-bar + span {
   font-variant-numeric: tabular-nums;
 }
 
@@ -2005,12 +2005,9 @@ code {
   align-items: center;
   gap: var(--s-2);
 }
-.widget-range input,
-.widget-progress progress {
+.widget-progress .k-bar {
   flex: 1;
-}
-.widget-progress progress {
-  accent-color: var(--ok);
+  min-width: 10rem;
 }
 .widget .widget-bars {
   display: grid;
@@ -6900,10 +6897,6 @@ input[type="radio"] {
 .dict-progress {
   display: grid;
   gap: 0.4rem;
-}
-.dict-progress progress {
-  width: 100%;
-  accent-color: var(--text);
 }
 .dict-offer {
   margin-left: 0.5rem;

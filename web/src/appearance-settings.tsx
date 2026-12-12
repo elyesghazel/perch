@@ -5,7 +5,7 @@ import {
   type Appearance, type AppearanceEdit, type ColorMode, type ColorTheme,
 } from "./appearance";
 import type { ReplyResult, Request } from "./protocol";
-import { Button, RowStatus, Select, SettingRow, SettingsGroup, Textarea } from "./ui";
+import { Button, RowStatus, Select, SettingRow, SettingsGroup, Textarea, Input } from "./ui";
 
 const sizes = Array.from({ length: FONT_MAX - FONT_MIN + 1 }, (_, index) => FONT_MIN + index);
 
@@ -114,7 +114,7 @@ export function AppearanceSettings({ appearance, supported, live, request }: {
       <SettingRow label="Appearance file" help="take these choices to another environment">
         <Button disabled={disabled} onClick={() => input.current?.click()}>Import JSON</Button>
         <Button onClick={download}>Export JSON</Button>
-        <input ref={input} type="file" accept=".json,application/json" hidden
+        <Input bare ref={input} type="file" accept=".json,application/json" hidden
           onChange={(event) => {
             const file = event.currentTarget.files?.[0];
             event.currentTarget.value = "";

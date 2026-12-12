@@ -56,7 +56,7 @@ import type { PanePorts } from "./ports";
 import { visible } from "./visible";
 import { changedPaths, codexChanges, inputSummary, mainKey, mainText, quickAllow, showsAllInput } from "./request-view";
 import { elapsed, waitingLabel, workingSince } from "./working";
-import { ActivityRow, WorkedRow, Badge, Button, Dialog, Checkbox, IconButton, MenuButton, MenuItem, MenuLabel, MenuSeparator, Pressable, RadioCard, Select, StatusTag } from "./ui";
+import { ActivityRow, WorkedRow, Badge, Button, Dialog, Checkbox, IconButton, MenuButton, MenuItem, MenuLabel, MenuSeparator, Pressable, RadioCard, Select, StatusTag, Input, Textarea } from "./ui";
 import { type Item, type ToolItem, type StepRow, readImages, requestOf, transcriptRows } from "./turn-fold";
 import { PLAN_TOOL, decisionBadge, foldApprovals, otherFields, planOutcome, planParts } from "./approvals";
 import { runTitle, thoughtLine, toolLabel, toolView } from "./tool-view";
@@ -627,7 +627,7 @@ export function ChatView({
           event.preventDefault();
           void fork(item.id, editing.text);
         }}>
-          <textarea aria-label="Edited message" autoFocus value={editing.text} rows={3}
+          <Textarea bare aria-label="Edited message" autoFocus value={editing.text} rows={3}
             disabled={forking} onChange={(event) => setEditing({ event: item.id, text: event.target.value })} />
           <div className="fork-actions">
             <Button variant="quiet" disabled={forking} onClick={() => {
@@ -1207,7 +1207,7 @@ export function ChatView({
         <ComposerMenu menu={mentions} />
         <AttachmentList list={attached.list} onRemove={(key) => attached.remove([key])} />
         {dictation.active && <DictationPanel dictation={dictation} />}
-        <textarea
+        <Textarea bare
           hidden={dictation.active}
           ref={box}
           data-k="composer"
@@ -1291,7 +1291,7 @@ export function ChatView({
             >
               <Icon name="paperclip" />
             </IconButton>
-            <input
+            <Input bare
               ref={picker}
               type="file"
               multiple
@@ -2067,7 +2067,7 @@ export function QuestionAnswer({ pending, live, answer }: {
             </RadioCard>
           )}
           {chosen[index] && (
-            <input
+            <Input bare
               className="question-other"
               value={typed[index]}
               maxLength={MAX_OTHER}
@@ -2231,7 +2231,7 @@ export function PermissionAnswer({
             void send("deny", undefined, reason.trim() || undefined);
           }}
         >
-          <input
+          <Input bare
             value={reason}
             maxLength={2048}
             onChange={(e) => setReason(e.target.value)}

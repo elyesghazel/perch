@@ -3,7 +3,7 @@ import { baseName, download, type FileArea, fetchPreview, inFolder, previewForma
 import { Icon } from "./icons";
 import type { PaneId } from "./protocol";
 import { visible } from "./visible";
-import { Button, IconButton } from "./ui";
+import { Button, IconButton, Input } from "./ui";
 
 const titles = { html: "Static HTML", pdf: "PDF", image: "Image", video: "Video", text: "Text" };
 
@@ -250,7 +250,7 @@ export function FilePreview({
           }}>
             <label className="dlg-l">
               File path in the agent's folder
-              <span className="dlg-in"><input ref={pathInput} value={input} placeholder="output/report.pdf"
+              <span className="dlg-in"><Input bare ref={pathInput} value={input} placeholder="output/report.pdf"
                 onChange={(event) => { setInput(event.target.value); setError(null); }}
                 autoComplete="off" autoCapitalize="off" spellCheck={false} required /></span>
             </label>

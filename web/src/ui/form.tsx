@@ -35,8 +35,11 @@ export function Field({ label, hint, children, className, group }: {
   );
 }
 
-export function Input({ className, ...rest }: ComponentPropsWithRef<"input">) {
-  return <input {...rest} className={cx("k-input", className)} />;
+/** A text field. `bare` is for one that sits inside a box something else
+ *  draws (a search bar, a path field with a button beside it): the box is the
+ *  wrapper's, the element only types. Hidden file pickers use it too. */
+export function Input({ className, bare, ...rest }: ComponentPropsWithRef<"input"> & { bare?: boolean }) {
+  return <input {...rest} className={cx(!bare && "k-input", className)} />;
 }
 
 /** A masked field for a password, token or one-time code (#184): no spellcheck,
@@ -125,8 +128,13 @@ export function NumberInput({ value, onValue, min, max, unit, className, onKeyDo
   );
 }
 
-export function Textarea({ className, ...rest }: ComponentPropsWithRef<"textarea">) {
-  return <textarea {...rest} className={cx("k-input", "k-textarea", className)} />;
+export function Textarea({ className, bare, ...rest }: ComponentPropsWithRef<"textarea"> & { bare?: boolean }) {
+  return <textarea {...rest} className={cx(!bare && "k-input", !bare && "k-textarea", className)} />;
+}
+
+/** A value on a line between two ends, set by dragging or with the arrows. */
+export function Slider({ className, ...rest }: Omit<ComponentPropsWithRef<"input">, "type">) {
+  return <input {...rest} type="range" className={cx("k-slider", className)} />;
 }
 
 /** An on/off switch; the change applies at once. */
