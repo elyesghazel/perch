@@ -1679,7 +1679,7 @@ summary.act-head:focus-visible {
   height: 0.875rem;
   fill: none;
   stroke: currentColor;
-  stroke-width: 2;
+  stroke-width: var(--stroke-xs);
   stroke-linecap: round;
   stroke-linejoin: round;
   color: var(--text-3);
@@ -1862,7 +1862,7 @@ summary.act-head:focus-visible > .act-chev,
 .k-st .icon {
   width: var(--i-sm);
   height: var(--i-sm);
-  stroke-width: 1.75;
+  stroke-width: var(--stroke-sm);
 }
 .k-st.need {
   color: var(--need);
@@ -2813,7 +2813,7 @@ button.k-machine:not(.is-on):hover:enabled {
 .k-strip-icon .icon {
   width: var(--i-sm);
   height: var(--i-sm);
-  stroke-width: 1.75;
+  stroke-width: var(--stroke-sm);
 }
 .k-strip-name,
 .k-strip-state {
