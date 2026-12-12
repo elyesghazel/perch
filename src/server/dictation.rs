@@ -33,6 +33,7 @@ use super::agent::invisible;
 use super::files::{self, Files, Link, Peer, Refusal};
 
 pub(super) mod setup;
+mod speech;
 
 const PATH: &str = "/dictate";
 /// The model sizes a client may name.
@@ -62,6 +63,7 @@ const POLL: Duration = Duration::from_millis(if cfg!(test) { 20 } else { 100 });
 pub struct Dictation {
     engine: Option<Engine>,
     running: Mutex<Vec<String>>,
+    speech: crate::config::SpeechConfig,
 }
 
 struct Engine {
@@ -102,6 +104,11 @@ impl Dictation {
             }),
             ..Self::default()
         }
+    }
+
+    pub fn with_speech(mut self, cfg: &crate::config::SpeechConfig) -> Self {
+        self.speech = cfg.clone();
+        self
     }
 
     fn running(&self) -> MutexGuard<'_, Vec<String>> {
@@ -307,14 +314,19 @@ pub fn handles(head: &[u8]) -> bool {
     head.split(|byte| *byte == b' ')
         .nth(1)
         .is_some_and(|target| {
-            target
-                .strip_prefix(PATH.as_bytes())
-                .is_some_and(|rest| rest.is_empty() || rest.starts_with(b"?"))
+            matches!(
+                target.split(|b| *b == b'?').next(),
+                Some(b"/dictate" | b"/speak")
+            )
         })
 }
 
 #[derive(Debug)]
 enum Op {
+    SpeechStatus,
+    Speak {
+        length: u64,
+    },
     Status,
     Transcribe {
         size: &'static str,
@@ -336,11 +348,14 @@ pub fn parse(files: &Files, head: &[u8], peer: Peer) -> Result<Request, Refusal>
     let bad = |why: &str| Refusal::new(400, why);
     let head = files::request_head(head)?;
     // A recording is a write: the cookie alone needs the app's own origin.
-    let writes = head.method == "PUT";
+    let writes = matches!(head.method, "PUT" | "POST");
     let Some(device) = files::authorize(&head, writes, peer)? else {
         return Err(Refusal::new(403, "dictation is for paired devices"));
     };
     let (path, query) = head.target.split_once('?').unwrap_or((head.target, ""));
+    if path == "/speak" {
+        return speech::parse(head, device, query);
+    }
     if path != PATH {
         return Err(Refusal::new(404, "not found"));
     }
@@ -466,7 +481,7 @@ pub struct Admitted<'a> {
 /// connection still counts against the pre-auth budget, so refused senders and
 /// the draining of their bodies stay bounded.
 pub fn admit<'a>(files: &'a Files, request: &Request) -> Result<Option<Admitted<'a>>, Refusal> {
-    let Op::Transcribe { length, .. } = request.op else {
+    let (Op::Transcribe { length, .. } | Op::Speak { length }) = request.op else {
         return Ok(None);
     };
     let refused = |status: u16, message: String| {
@@ -479,12 +494,14 @@ pub fn admit<'a>(files: &'a Files, request: &Request) -> Result<Option<Admitted<
         return Err(refused(404, "not found".into()));
     };
     let Some(slot) = dictation.reserve(&request.device) else {
-        return Err(refused(
-            503,
-            "another recording is being transcribed, try again".into(),
-        ));
+        return Err(refused(503, "the speech engine is busy, try again".into()));
     };
-    let program = engine.program().map_err(|reason| refused(409, reason))?;
+    let program = if matches!(request.op, Op::Speak { .. }) {
+        speech::program(&dictation.speech)
+            .ok_or_else(|| refused(409, "Speech is unavailable.".into()))?
+    } else {
+        engine.program().map_err(|reason| refused(409, reason))?
+    };
     Ok(Some(Admitted {
         program,
         _slot: slot,
@@ -510,6 +527,27 @@ pub fn run(
         device,
         expect_continue,
     } = request;
+    match op {
+        Op::SpeechStatus => {
+            return answer(
+                conn,
+                200,
+                &json!({"available":speech::program(&dictation.speech).is_some()}),
+            );
+        }
+        Op::Speak { length } => {
+            return speech::synthesize(
+                files,
+                Link::new(conn, files, alive)?,
+                admitted,
+                rest,
+                length,
+                expect_continue,
+                alive,
+            );
+        }
+        _ => {}
+    }
     let Op::Transcribe {
         size,
         language,
@@ -550,7 +588,14 @@ pub fn run(
             let limit = (Duration::from_secs(seconds * 4)).clamp(MIN_RUN, MAX_RUN);
             // The engine's limit ends it, not the one for the upload.
             link.allow(limit + TAIL * 2);
-            transcribe(&mut link, &admitted.program, &argv, scratch.path(), limit)
+            run_engine(
+                &mut link,
+                &admitted.program,
+                &argv,
+                scratch.path(),
+                limit,
+                None,
+            )
         }
     };
     // Gone before the client hears back.
@@ -623,19 +668,21 @@ fn record(link: &mut Link, audio: &Path, rest: &[u8], length: u64) -> io::Result
 /// Run the engine on the recording and return what it printed. It is killed
 /// with its process group when it takes too long, the client goes away, the
 /// device is revoked or the daemon stops.
-fn transcribe(
+fn run_engine(
     link: &mut Link,
     program: &Path,
     argv: &[OsString],
     dir: &Path,
     limit: Duration,
+    input: Option<fs::File>,
 ) -> Result<String, Refusal> {
     let failed = |why: &str| Refusal::new(502, why.to_owned());
+    let synthesis = input.is_some();
     let mut command = Command::new(program);
     command
         .args(argv)
         .current_dir(dir)
-        .stdin(Stdio::null())
+        .stdin(input.map(Stdio::from).unwrap_or_else(Stdio::null))
         .stdout(Stdio::piped())
         .stderr(Stdio::null());
     for name in ["PARENT", "SOCKET", "PANE_TOKEN"] {
@@ -646,7 +693,17 @@ fn transcribe(
     // A session of its own, so that whatever it starts dies with it.
     // SAFETY: setsid and prctl are async-signal-safe.
     unsafe {
-        command.pre_exec(|| {
+        command.pre_exec(move || {
+            if synthesis {
+                let cap = libc::rlimit {
+                    rlim_cur: speech::MAX_AUDIO,
+                    rlim_max: speech::MAX_AUDIO,
+                };
+                if libc::setrlimit(libc::RLIMIT_FSIZE, &cap) != 0 {
+                    return Err(io::Error::last_os_error());
+                }
+                libc::umask(0o077);
+            }
             // Also ends with a daemon that is killed or crashes. The signal
             // follows the spawning thread, which stays here until the engine
             // is gone.
@@ -689,7 +746,7 @@ fn transcribe(
         }
         if Instant::now() >= deadline {
             stop(&mut child);
-            return Err(Refusal::new(504, "transcription took too long"));
+            return Err(Refusal::new(504, "the speech engine timed out"));
         }
         if let Err(error) = link.waiting() {
             stop(&mut child);
