@@ -167,15 +167,19 @@ export function RadioCard({ title, children, checked, disabled, name, onSelect }
 }
 
 /** A few short, exclusive choices side by side. */
-export function Segmented<T extends string>({ label, value, options, onChange, disabled }: {
+export function Segmented<T extends string>({ label, value, options, onChange, disabled, size = "medium", className }: {
   label: string;
   value: T;
   options: readonly { value: T; label: ReactNode }[];
   onChange(value: T): void;
   disabled?: boolean;
+  /** `small` keeps more choices in a narrow list (reasoning effort). */
+  size?: "small" | "medium";
+  /** Where it sits in the screen's layout. */
+  className?: string;
 }) {
   return (
-    <div className="segmented" role="group" aria-label={label}>
+    <div className={cx("segmented", size === "small" && "is-small", className)} role="group" aria-label={label}>
       {options.map((o) => (
         <Pressable
           key={o.value}

@@ -7,7 +7,7 @@ import { Icon, Logo, ProviderMark } from "../icons.tsx";
 import {
   CallAction, CallConfirm, CallOrb, CallPanel, CallPill, AccountDot, ActivityRow, CardHead, FeedRow, GroupRow, ListCard, ListHead, MeterGroup, MeterRow, NavTabs, NeedCard, ProgressBar, ProviderAvatar,
   MachinePill, ProviderCard, CopyField, SectionLabel, SideAction, StatusTag, TaskRow, ThreadRow,
-  Badge, Button, ButtonLink, Card, Checkbox, Chip, Count, Dialog, EmptyState, Field, IconButton, Input, Kbd, ListRow, Menu,
+  Badge, Button, ButtonLink, Card, Checkbox, Chip, Count, Dialog, EmptyState, Field, IconButton, Input, Kbd, KeyButton, LinkButton, ListRow, LongPath, Menu, RowButton, Swatch,
   MenuHead, MenuItem, MenuNote, MenuSeparator, Popover, Pressable, Sheet, RadioCard, RingAvatar, RowStatus, Segmented, Select, SettingRow,
   SettingsGroup, ErrorText, Loading, Note, Skeleton, Slider, SwitchRow, Tabs, Tag, Textarea, Toggle, Tooltip, Banner, ToastStack, Toasts, toast, MenuButton, MenuCheck, MenuLabel, PaneStrip,
   Disclosure, FieldRow, FormDialog, FormSection, NumberInput, Suggestions, ToggleField, ImageThumbnail, WorkedRow, SecretInput,
@@ -98,8 +98,8 @@ function Components({ id }: { id: string }) {
         <Line label="link">
           <ButtonLink href="#kit">Download</ButtonLink>
         </Line>
-        <Line label="bare">
-          <Pressable className="link-btn">Pressable</Pressable>
+        <Line label="link button">
+          <span>Started by <LinkButton>the parent thread</LinkButton>.</span>
         </Line>
       </Section>
       <Section title="Home call">
@@ -133,6 +133,12 @@ function Components({ id }: { id: string }) {
           <IconButton label="Search"><Icon name="search" /></IconButton>
           <IconButton label="Search" disabledReason="Nothing to search"><Icon name="search" /></IconButton>
           <IconButton label="Search" loading />
+          <IconButton label="More" size="small" aria-expanded><Icon name="more" /></IconButton>
+        </Line>
+        <Line label="primary / round">
+          <IconButton variant="primary" label="Send"><Icon name="arrowUp" /></IconButton>
+          <IconButton variant="primary" label="Send" disabledReason="Type something first"><Icon name="arrowUp" /></IconButton>
+          <IconButton variant="primary" round label="Stop"><Icon name="stop" /></IconButton>
         </Line>
         <Line label="chip / picker">
           <Chip aria-expanded={false}><Icon name="folder" /><b>Folder</b></Chip>
@@ -209,6 +215,7 @@ function Components({ id }: { id: string }) {
           <Checkbox aria-label="Disabled" disabled title="Needs full access" />
         </Line>
         <Line label="segmented">
+          <Segmented size="small" label="Small" value="b" options={[{ value: "a", label: "Low" }, { value: "b", label: "Medium" }, { value: "c", label: "High" }]} onChange={noop} />
           <Segmented label="Density" value="a" options={[{ value: "a", label: "Comfortable" }, { value: "b", label: "Compact" }]} onChange={noop} />
           <Segmented label="Disabled" value="a" disabled options={[{ value: "a", label: "Full" }, { value: "b", label: "View" }]} onChange={noop} />
         </Line>
@@ -403,9 +410,35 @@ function Components({ id }: { id: string }) {
           <Kbd>Ctrl</Kbd>
           <Kbd>K</Kbd>
         </Line>
+        <Line label="key buttons">
+          <span className="kit-keys">
+            <KeyButton aria-pressed>Ctrl</KeyButton>
+            <KeyButton aria-pressed={false}>Esc</KeyButton>
+            <KeyButton aria-label="Up">↑</KeyButton>
+            <KeyButton disabled>Tab</KeyButton>
+          </span>
+        </Line>
+        <Line label="swatches">
+          <Swatch color={null} label="No colour" aria-pressed={false} />
+          <Swatch color="#0090ff" label="Blue" aria-pressed />
+          <Swatch color="#30a46c" label="Green" aria-pressed={false} />
+          <Swatch color="#e5484d" label="Red" aria-pressed={false} disabled />
+        </Line>
+        <Line label="long path">
+          <span className="kit-path"><LongPath path="/tmp/demo/app/src/features/settings/accounts/colour-picker.tsx" /></span>
+        </Line>
       </Section>
       <Section title="List row, card, empty state, skeleton">
         <ListRow lead={<Icon name="folder" />} title="A folder" note="two agents" end={<Button size="small">Open</Button>} />
+        <Line label="row button">
+          <span className="kit-rows">
+            <RowButton size="small" selected><b>M</b> src/app.tsx</RowButton>
+            <RowButton size="small"><b>A</b> src/new-file.ts</RowButton>
+            <RowButton>A run, opens its pane</RowButton>
+            <RowButton size="large">A search hit with room for a snippet</RowButton>
+            <RowButton disabled>Not now</RowButton>
+          </span>
+        </Line>
         <Card>A card groups what belongs together.</Card>
         <EmptyState title="Nothing here yet" action={<Button>New task</Button>}>Say what would fill it.</EmptyState>
         <EmptyState compact title="No threads yet" />
@@ -622,6 +655,9 @@ body { margin: 0; }
 .kit-swatch i { flex: none; width: 1.5rem; height: 1.5rem; border-radius: var(--r); box-shadow: inset 0 0 0 var(--ring) var(--line-2); }
 .kit-token { display: grid; font-size: var(--t-xs); min-width: 0; overflow-wrap: anywhere; }
 .kit-type { display: grid; gap: var(--s-1); }
+.kit-keys { display: grid; grid-template-columns: repeat(4, 3rem); gap: var(--s-1); }
+.kit-path { display: flex; max-width: 14rem; }
+.kit-rows { display: grid; width: min(20rem, 100%); }
 .kit-type p { margin: 0; }
 .kit-t-h { font-size: var(--t-h); font-weight: var(--w-h); letter-spacing: var(--track-h); }
 .kit-t-read { font-size: var(--fs-read); }
