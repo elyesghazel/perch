@@ -188,7 +188,7 @@ export function PortPreview({
       }}
     >
       <header className="preview-header port-bar">
-        <IconButton className="preview-button" aria-label="Reload" title="Reload"
+        <IconButton aria-label="Reload" title="Reload"
           disabled={!listening} onClick={() => setLoad((n) => n + 1)}>
           <Icon name="refresh" />
         </IconButton>
@@ -221,11 +221,11 @@ export function PortPreview({
             </option>
           ))}
         </Select>
-        <IconButton className="preview-button" aria-label="Open in a new tab" title="Open in a new tab"
+        <IconButton aria-label="Open in a new tab" title="Open in a new tab"
           disabled={!listening || !url} onClick={() => url && window.open(url, "_blank", "noopener,noreferrer")}>
           <Icon name="external" />
         </IconButton>
-        <IconButton className="preview-button" aria-label="Close preview" ref={closeButton} onClick={onClose}>
+        <IconButton aria-label="Close preview" ref={closeButton} onClick={onClose}>
           <Icon name="x" />
         </IconButton>
       </header>
