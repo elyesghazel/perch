@@ -611,7 +611,7 @@ body { margin: 0; }
 .kit-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(9rem, 1fr)); gap: var(--s-2); }
 .kit-grid.wide { grid-template-columns: repeat(auto-fill, minmax(14rem, 1fr)); }
 .kit-swatch { display: flex; align-items: center; gap: var(--s-2); font-size: var(--t-xs); min-width: 0; }
-.kit-swatch i { flex: none; width: 1.5rem; height: 1.5rem; border-radius: var(--r-sm); box-shadow: inset 0 0 0 1px var(--line-2); }
+.kit-swatch i { flex: none; width: 1.5rem; height: 1.5rem; border-radius: var(--r); box-shadow: inset 0 0 0 var(--ring) var(--line-2); }
 .kit-token { display: grid; font-size: var(--t-xs); min-width: 0; overflow-wrap: anywhere; }
 .kit-type { display: grid; gap: var(--s-1); }
 .kit-type p { margin: 0; }

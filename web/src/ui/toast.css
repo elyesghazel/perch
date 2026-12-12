@@ -31,7 +31,7 @@
   color: var(--text);
   pointer-events: auto;
   touch-action: pan-x;
-  animation: k-toast-in var(--slow) var(--ease);
+  animation: k-toast-in var(--dur-slow) var(--ease);
 }
 .k-toast.is-dragging {
   transition: none;
@@ -95,7 +95,7 @@
 .k-toast-more {
   height: var(--h-sm);
   padding: 0 var(--s-1);
-  border-radius: var(--r-sm);
+  border-radius: var(--r);
   color: var(--text-3);
   font-size: var(--fs-s);
 }

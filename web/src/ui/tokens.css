@@ -315,12 +315,10 @@
 :root {
   --t-2xs: 0.625rem; /* single glyphs only: keycaps, step numbers, a diff letter */
   --t-xs: 0.75rem; /* meta: 12px, the floor for text (#247) */
-  --t-s: 0.75rem;
   --t-m: 0.8125rem;
   --t-l: 0.9375rem;
   --t-h: 1.0625rem; /* headings in dialogs and rendered markdown */
-  --t-xl: 1.25rem;
-  --t-2xl: 1.375rem; /* the phone's page title */
+  --t-xl: 1.25rem; /* page titles */
   --t-fig: 1.75rem; /* a page's one headline number (Usage) */
   --t-code: 0.92em; /* inline code, relative to its text */
   /* Text fields on a phone: below 16px iOS zooms the page on focus. */
@@ -343,27 +341,38 @@
   --s-16: 4rem;
   /* Corner radii as an iOS designer means them; squircle.css turns them into
      continuous (G2) corners where the engine can draw them. */
-  --r-tiny: 2px; /* chart swatches */
-  --r-xs: 4px; /* code, kbd, tags */
-  --r-sm: 6px; /* menu rows, small chips */
-  --r: 8px; /* buttons, fields, chips */
+  --r-xs: 4px; /* code, kbd, tags, chart swatches */
+  --r: 8px; /* buttons, fields, chips, menu rows */
   --r-lg: 12px; /* cards, menus, popovers, the composer */
   --r-xl: 16px; /* dialogs and sheets */
   --r-pill: 999px;
-  /* Control heights: one per size, everywhere. */
-  --h-xs: 1.25rem;
+  /* Control heights: three sizes, one per size everywhere, and the floor
+     for anything tapped on a touch screen. */
   --h-sm: 1.5rem;
   --h: 1.75rem;
   --h-lg: 2.25rem;
   --h-touch: 2.75rem;
-  --h-menu: 1.875rem; /* a menu row */
-  --h-row: 2rem; /* a sidebar row, one line */
-  --h-bar: 3.25rem; /* the top bar */
+  /* Heights that are not controls: a badge or tag, a list or menu row of
+     one line, the top bar. */
+  --h-badge: 1.25rem;
+  --h-row: 2rem;
+  --h-bar: 3.25rem;
   --i: 1rem; /* icons beside text */
   --i-sm: 0.875rem; /* icons in status words and small chips */
-  --fast: 140ms;
-  --med: 180ms;
-  --slow: 320ms; /* a toast coming in */
+  /* Motion. Transitions: hover and press, a float or panel opening, a
+     toast or a width change. Loops: a spinner, a pulse or sweep, and the
+     slow breathing of an idle mark. Reduced motion stops them all. */
+  --dur-fast: 140ms;
+  --dur-med: 180ms;
+  --dur-slow: 320ms;
+  --dur-spin: 1.1s;
+  --dur-pulse: 1.4s;
+  --dur-breath: 3s;
+  /* Shadows besides --shadow and --shadow-sm: a hairline drawn as a box
+     shadow (it never shifts layout), and the outline of a card or field. */
+  --ring: 1px;
+  --ring-strong: 1.5px;
+  --shadow-edge: inset 0 0 0 var(--ring) var(--edge);
   --z-sticky: 2;
   --z-backdrop: 10;
   --z-float: 30;
