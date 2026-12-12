@@ -3,6 +3,7 @@
 // badly, lives in select.tsx.
 
 import { type ComponentPropsWithRef, type KeyboardEvent, type ReactNode, useEffect, useId, useRef, useState } from "react";
+import { Icon } from "../icons.tsx";
 import { Pressable } from "./button.tsx";
 import { cx } from "./cx.ts";
 
@@ -40,6 +41,17 @@ export function Field({ label, hint, children, className, group }: {
  *  wrapper's, the element only types. Hidden file pickers use it too. */
 export function Input({ className, bare, ...rest }: ComponentPropsWithRef<"input"> & { bare?: boolean }) {
   return <input {...rest} className={cx(!bare && "k-input", className)} />;
+}
+
+/** A field to search with, the glass in front of it. `large` for a screen
+ *  whose main control it is. */
+export function SearchField({ large, className, ...rest }: Omit<ComponentPropsWithRef<"input">, "type"> & { large?: boolean }) {
+  return (
+    <span className={cx("k-search", large && "is-large", className)}>
+      <Icon name="search" />
+      <input {...rest} type="search" />
+    </span>
+  );
 }
 
 /** A masked field for a password, token or one-time code (#184): no spellcheck,
@@ -215,17 +227,21 @@ export function FormSection({ title, note, children }: { title: string; note?: R
 /** Settings most people leave alone, folded away until asked for. `summary`
  *  says their current values on the closed line. A field inside that the
  *  form refuses opens it, so the browser can point at it. */
-export function Disclosure({ title, summary, defaultOpen, children }: {
+export function Disclosure({ title, summary, defaultOpen, quiet, className, children }: {
   title: string;
   summary?: ReactNode;
   defaultOpen?: boolean;
+  /** A secondary fold inside a card ("Details"): a small, quiet title. */
+  quiet?: boolean;
+  /** Layout only (a margin); the look stays the kit's. */
+  className?: string;
   children: ReactNode;
 }) {
   const box = useRef<HTMLDetailsElement>(null);
   return (
     <details
       ref={box}
-      className="k-disc"
+      className={cx("k-disc", quiet && "is-quiet", className)}
       open={defaultOpen}
       onInvalidCapture={() => {
         if (box.current) box.current.open = true;

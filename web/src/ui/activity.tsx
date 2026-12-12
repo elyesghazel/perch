@@ -32,6 +32,8 @@ export interface ActivityRowProps {
   className?: string;
   "data-event"?: number;
   "data-result"?: number;
+  /** The permission request an answered row stands for. */
+  "data-request"?: string;
 }
 
 function Chevron() {
