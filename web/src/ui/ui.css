@@ -265,6 +265,16 @@ kbd {
   text-decoration: underline;
   text-underline-offset: 3px;
 }
+.link-btn.is-quiet {
+  color: var(--text-2);
+  font-size: var(--fs-s);
+  font-weight: inherit;
+  text-align: left;
+  text-decoration-color: var(--line-2);
+}
+.link-btn.is-quiet:hover {
+  color: var(--text);
+}
 /* A chip in a state that needs care, e.g. Bypass. */
 .chip.is-bad,
 .chip.is-bad:not(:disabled):hover,
@@ -1547,6 +1557,16 @@ button.is-loading::after {
   .k-set-row {
     min-height: 3.5rem;
   }
+  /* Controls drawn smaller than a touch target still take a 44px tap: an
+     invisible area around them, centred, catches it (#107). */
+  :where(.button, .icon-btn, .chip, .k-navtab, .k-tab, .k-group-row, .act-head, .link-btn) {
+    position: relative;
+  }
+  :where(.button, .icon-btn, .chip, .k-navtab, .k-tab, .k-group-row, .act-head, .link-btn)::before {
+    content: "";
+    position: absolute;
+    inset: min(0px, calc((100% - var(--h-touch)) / 2));
+  }
 }
 /* On a phone the large dialog is a sheet over the whole screen. */
 @media (max-width: 720px), (pointer: coarse) and (max-height: 500px) {
@@ -1679,7 +1699,7 @@ summary.act-head:focus-visible {
   height: 0.875rem;
   fill: none;
   stroke: currentColor;
-  stroke-width: 2;
+  stroke-width: var(--stroke-xs);
   stroke-linecap: round;
   stroke-linejoin: round;
   color: var(--text-3);
@@ -1862,7 +1882,7 @@ summary.act-head:focus-visible > .act-chev,
 .k-st .icon {
   width: var(--i-sm);
   height: var(--i-sm);
-  stroke-width: 1.75;
+  stroke-width: var(--stroke-sm);
 }
 .k-st.need {
   color: var(--need);
@@ -2727,7 +2747,7 @@ button.k-machine:not(.is-on):hover:enabled {
   text-overflow: ellipsis;
   white-space: nowrap;
 }
-.k-card-h-aside .link,
+.k-card-h-aside .link-btn,
 .k-card-h-aside button {
   color: inherit;
 }
@@ -2813,7 +2833,7 @@ button.k-machine:not(.is-on):hover:enabled {
 .k-strip-icon .icon {
   width: var(--i-sm);
   height: var(--i-sm);
-  stroke-width: 1.75;
+  stroke-width: var(--stroke-sm);
 }
 .k-strip-name,
 .k-strip-state {

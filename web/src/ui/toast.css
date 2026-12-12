@@ -45,7 +45,7 @@
   corner-shape: round;
 }
 .k-toast-ic .icon {
-  stroke-width: 2.4;
+  stroke-width: var(--stroke-bold);
 }
 .k-toast.is-ok .k-toast-ic {
   background: var(--ok-soft);
@@ -125,7 +125,7 @@
 .k-toast-x .icon {
   width: var(--s-3);
   height: var(--s-3);
-  stroke-width: 2.6;
+  stroke-width: var(--stroke-bold);
 }
 .k-toast-ring {
   position: absolute;
@@ -137,7 +137,7 @@
 }
 .k-toast-ring circle {
   fill: none;
-  stroke-width: 2;
+  stroke-width: var(--stroke-xs);
 }
 .k-toast-track {
   stroke: var(--line);

@@ -311,6 +311,17 @@ test("shadows are built from tokens", () => {
   );
 });
 
+test("icon strokes come from the stroke tokens", () => {
+  // Keyframes of the call orb animate its own 64-unit drawing and are left out.
+  const ok = /^var\(--stroke(?:-[a-z]+)?\)$/;
+  assert.deepEqual(
+    declarations()
+      .filter((d) => d.prop === "stroke-width" && !/^[\d%,\s]+$|^(from|to)$/.test(d.at.split(" ").slice(1).join(" ")) && !ok.test(d.value))
+      .map((d) => `${d.at}: ${d.value}`),
+    [],
+  );
+});
+
 test("transitions and animations take their durations from the motion tokens", () => {
   assert.deepEqual(
     declarations()

@@ -359,6 +359,13 @@
   --h-bar: 3.25rem;
   --i: 1rem; /* icons beside text */
   --i-sm: 0.875rem; /* icons in status words and small chips */
+  /* One icon set at one weight: the stroke grows as an icon shrinks so it
+     reads the same. 16px, 14px, 12px, a bold status glyph, a 9px mark. */
+  --stroke: 1.5;
+  --stroke-sm: 1.75;
+  --stroke-xs: 2;
+  --stroke-bold: 2.5;
+  --stroke-tiny: 3;
   /* Motion. Transitions: hover and press, a float or panel opening, a
      toast or a width change. Loops: a spinner, a pulse or sweep, and the
      slow breathing of an idle mark. Reduced motion stops them all. */

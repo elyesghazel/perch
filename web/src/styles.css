@@ -157,7 +157,7 @@ code {
   flex: none;
   fill: none;
   stroke: currentColor;
-  stroke-width: 1.5;
+  stroke-width: var(--stroke);
   stroke-linecap: round;
   stroke-linejoin: round;
 }
@@ -235,18 +235,6 @@ code {
   border: 1.5px solid var(--work-soft);
   border-top-color: var(--work);
   animation: spin var(--dur-breath) linear infinite;
-}
-
-.link {
-  color: var(--text-2);
-  font-size: var(--fs-s);
-  text-align: left;
-  text-decoration: underline;
-  text-decoration-color: var(--line-2);
-  text-underline-offset: 3px;
-}
-.link:hover {
-  color: var(--text);
 }
 
 .status {
@@ -1731,7 +1719,7 @@ code {
 .plan-mark .icon {
   width: 0.5625rem;
   height: 0.5625rem;
-  stroke-width: 3;
+  stroke-width: var(--stroke-tiny);
 }
 .plan-item.completed .plan-mark {
   border-color: var(--ok);
@@ -2339,7 +2327,7 @@ code {
   height: 0.75rem;
   fill: none;
   stroke: currentColor;
-  stroke-width: 2;
+  stroke-width: var(--stroke-xs);
   stroke-linecap: round;
   stroke-linejoin: round;
   transition: transform var(--dur-fast) var(--ease);
@@ -3731,7 +3719,7 @@ div.run {
 }
 .g2 circle {
   fill: none;
-  stroke-width: 2.2;
+  stroke-width: var(--stroke-xs);
 }
 .g-t {
   stroke: color-mix(in srgb, currentColor 22%, transparent);
