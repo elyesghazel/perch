@@ -32,7 +32,7 @@ import type { ContinueDraft } from "./continuation";
 import type { PaneId } from "./protocol";
 import { shortPath } from "./sidebar";
 import { visible } from "./agent";
-import { Button, Chip, IconButton, Pressable, Input, Textarea } from "./ui";
+import { Button, Chip, IconButton, Pressable, Input, Textarea, ErrorText } from "./ui";
 import { type BrowseFn, listedDirs, wanted } from "./folder-browse";
 import { FolderBrowser, useFit, useListing } from "./folder-browser";
 
@@ -659,10 +659,10 @@ export function Home({ projects, env, onStart, draft, onDiscard, pickFolder: key
   const problem = (
     <>
       {(error ?? dictation.error) && (
-        <p className="home-err" role="status">
+        <ErrorText className="home-err" role="status">
           {error ?? visible(dictation.error!)}
           {!error && <InstallOffer dictation={dictation} />}
-        </p>
+        </ErrorText>
       )}
     </>
   );

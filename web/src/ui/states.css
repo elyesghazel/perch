@@ -1,0 +1,40 @@
+/* Empty, loading and error states (#107). */
+.k-errtext {
+  margin: 0;
+  color: var(--bad);
+  font-size: var(--fs-s);
+  overflow-wrap: anywhere;
+}
+.k-errtext.is-box {
+  padding: var(--s-2) var(--s-3);
+  border-radius: var(--r);
+  background: var(--bad-soft);
+}
+.k-note {
+  margin: 0;
+  padding: var(--s-2) var(--s-3);
+  border-radius: var(--r);
+  background: var(--raised);
+  color: var(--text-2);
+  font-size: var(--fs-s);
+  overflow-wrap: anywhere;
+}
+.k-note.is-press {
+  cursor: pointer;
+}
+.k-loading {
+  margin: 0;
+  color: var(--text-3);
+  font-size: var(--fs-s);
+}
+.k-empty.is-compact {
+  justify-items: start;
+  gap: var(--s-1);
+  padding: var(--s-2) var(--s-3);
+  text-align: left;
+}
+.k-empty.is-compact b {
+  color: var(--text-3);
+  font-size: var(--fs-s);
+  font-weight: var(--w-body);
+}

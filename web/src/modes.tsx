@@ -6,7 +6,7 @@ import { createPortal } from "react-dom";
 import { automationNeedsConfirm } from "./automation-mode";
 import { Icon, type IconName } from "./icons";
 import { threadModeBadge } from "./mode-badge";
-import { Button, Chip, Dialog, Pressable, RowStatus, Segmented, Select, SettingRow, SettingsGroup, Tag, useSaved } from "./ui";
+import { Button, Chip, Dialog, Pressable, RowStatus, Segmented, Select, SettingRow, SettingsGroup, Tag, useSaved, ErrorText } from "./ui";
 
 export const BYPASS = "bypassPermissions";
 
@@ -235,9 +235,9 @@ export function ModePicker({ provider, mode, variant, disabled, below, cwd, onBy
         />
       )}
       {error && (
-        <span className="mode-err" role="alert">
+        <ErrorText as="span" className="mode-err" role="alert">
           {error}
-        </span>
+        </ErrorText>
       )}
     </span>
   );
@@ -480,7 +480,7 @@ export function AutomationMode({
           confirm it for the new version.
         </p>
       )}
-      {error && <p className="error">{error}</p>}
+      {error && <ErrorText>{error}</ErrorText>}
       {asking && (
         <AutomationConfirm
           kind={kind}

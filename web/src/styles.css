@@ -196,11 +196,6 @@ code {
   background: var(--need-soft);
   color: var(--need);
 }
-.empty {
-  padding: 1rem;
-  margin: 0;
-  color: var(--text-3);
-}
 .sr {
   position: absolute;
   width: 1px;
@@ -1651,7 +1646,6 @@ code {
 }
 .wt-error {
   margin: 0.75rem 0 0;
-  color: var(--bad);
   overflow-wrap: anywhere;
 }
 
@@ -2758,9 +2752,6 @@ code {
 .turn.failed,
 .notice.error {
   color: var(--bad);
-}
-.chat-log > .empty {
-  padding: 0;
 }
 .done-card {
   display: grid;
@@ -4109,9 +4100,6 @@ button.search-hit:hover {
   font-size: var(--t-xs);
   line-height: 1.45;
 }
-.u-err {
-  color: var(--bad);
-}
 /* Limits and Accounts side by side above the history; one column on a
    phone or a narrow window (#319). */
 .uh-top {
@@ -4546,7 +4534,6 @@ button.search-hit:hover {
   border-radius: var(--r-sm);
   background: var(--float);
   box-shadow: var(--shadow);
-  color: var(--bad);
   font-size: var(--t-s);
   white-space: normal;
 }
@@ -5719,10 +5706,6 @@ button.auto-run:hover {
 .time-in .icon-btn {
   margin-right: 0.125rem;
 }
-.time-err {
-  color: var(--bad);
-  font-size: var(--t-xs);
-}
 .time-pop {
   position: absolute;
   z-index: 30;
@@ -5896,22 +5879,6 @@ input[type="radio"] {
   display: grid;
   gap: 0.75rem;
   align-content: start;
-}
-.dp-err,
-.dp-note {
-  padding: 0.5rem 0.625rem;
-  border-radius: var(--r);
-  font-size: var(--fs-s);
-  overflow-wrap: anywhere;
-}
-.dp-err {
-  background: var(--bad-soft);
-  color: var(--bad);
-}
-.dp-note {
-  background: var(--raised);
-  color: var(--text-2);
-  cursor: pointer;
 }
 .dp-files {
   display: grid;
@@ -6138,10 +6105,6 @@ input[type="radio"] {
 }
 .sc-open:hover .sc-name {
   text-decoration: underline;
-}
-.sc-empty {
-  margin: 0;
-  padding: var(--s-1) var(--s-2);
 }
 .sc-confirm {
   margin: 0 0 var(--s-3);
@@ -6781,13 +6744,6 @@ input[type="radio"] {
 }
 
 
-
-.side-none {
-  margin: 0;
-  padding: 0.125rem 0.5rem;
-  color: var(--text-3);
-  font-size: var(--fs-s);
-}
 
 .side-clients {
   white-space: nowrap;

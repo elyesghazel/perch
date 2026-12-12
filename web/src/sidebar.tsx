@@ -33,22 +33,7 @@ import type { RoomRow } from "./side-rows";
 import { workspaceName } from "./side-tree";
 import { PANE_DRAG, dragged } from "./splits";
 import { useThreadTitle } from "./thread-titles";
-import {
-  AccountDot,
-  Button,
-  GroupRow,
-  IconButton,
-  MachinePill,
-  Menu,
-  MenuItem,
-  MenuSeparator,
-  Pressable,
-  SectionLabel,
-  SideAction,
-  StatusTag,
-  type StatusTone,
-  ThreadRow,
-} from "./ui";
+import { AccountDot, Button, GroupRow, IconButton, MachinePill, Menu, MenuItem, MenuSeparator, Pressable, SectionLabel, SideAction, StatusTag, type StatusTone, ThreadRow, EmptyState } from "./ui";
 
 /** The last two folders of a path: "~/src/perch" stays, "/a/b/c/d" is "…/c/d". */
 export function shortPath(path: string): string {
@@ -516,7 +501,7 @@ function ThreadList(props: SidebarProps) {
           </Menu>
         )}
       </span>
-      {!listed && <p className="side-none">No threads yet</p>}
+      {!listed && <EmptyState compact title="No threads yet" />}
       {groups.map((group) => {
         if (group.kind === "all") {
           return (

@@ -19,7 +19,7 @@ import {
   validModel,
 } from "./model-choice";
 import type { CatalogModel } from "./protocol";
-import { Chip, Pressable, ProviderAvatar, Segmented, Input } from "./ui";
+import { Chip, Pressable, ProviderAvatar, Segmented, Input, ErrorText } from "./ui";
 
 /** A provider's mark, with the account's colour as a dot when it has one. */
 export function AccountMark({ provider, color }: { provider: string; color: string | null }) {
@@ -346,9 +346,9 @@ export function ModelPicker({ accounts: given, preset, provider, choice, named, 
         </div>
       )}
       {error && (
-        <span className="mode-err" role="alert">
+        <ErrorText as="span" className="mode-err" role="alert">
           {error}
-        </span>
+        </ErrorText>
       )}
     </span>
   );

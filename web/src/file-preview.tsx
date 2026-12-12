@@ -3,7 +3,7 @@ import { baseName, download, type FileArea, fetchPreview, inFolder, previewForma
 import { Icon } from "./icons";
 import type { PaneId } from "./protocol";
 import { visible } from "./visible";
-import { Button, IconButton, Input } from "./ui";
+import { Button, IconButton, Input, ErrorText } from "./ui";
 
 const titles = { html: "Static HTML", pdf: "PDF", image: "Image", video: "Video", text: "Text" };
 
@@ -237,8 +237,8 @@ export function FilePreview({
           <Icon name="x" />
         </IconButton>
       </header>
-      {downloadError && <p className="preview-status error" role="status">{downloadError}</p>}
-      {stale && content && <p className="preview-status error" role="status">{visible(stale)}</p>}
+      {downloadError && <ErrorText className="preview-status" role="status">{downloadError}</ErrorText>}
+      {stale && content && <ErrorText className="preview-status" role="status">{visible(stale)}</ErrorText>}
       <div className="preview-body" tabIndex={0} aria-label="File contents">
         {!file ? (
           <form className="preview-path" onSubmit={(event) => {
@@ -254,11 +254,11 @@ export function FilePreview({
                 onChange={(event) => { setInput(event.target.value); setError(null); }}
                 autoComplete="off" autoCapitalize="off" spellCheck={false} required /></span>
             </label>
-            {error && <p className="error" role="status">{error}</p>}
+            {error && <ErrorText role="status">{error}</ErrorText>}
             <Button type="submit" variant="primary">Open preview</Button>
           </form>
         ) : error ? (
-          <p className="preview-status error" role="status">{visible(error)}</p>
+          <ErrorText className="preview-status" role="status">{visible(error)}</ErrorText>
         ) : !content ? (
           <p className="preview-status muted" role="status">Opening preview…</p>
         ) : content.kind === "text" ? (

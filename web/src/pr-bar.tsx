@@ -6,7 +6,7 @@ import { Icon } from "./icons";
 import { modeLabel } from "./modes";
 import { prNeedsAllow, prPendingParts, prShownKeys, prStatus, prUnattended } from "./pr-links";
 import type { AgentMeta, PrAction, PrLinkMeta } from "./protocol";
-import { Button, Dialog } from "./ui";
+import { Button, Dialog, ErrorText } from "./ui";
 import { visible } from "./visible";
 
 export type PrWatch = (
@@ -78,7 +78,7 @@ export function PrBar({ agent, live, act }: { agent: AgentMeta; live: boolean; a
           </div>
         );
       })}
-      {error && <p className="error">{error}</p>}
+      {error && <ErrorText>{error}</ErrorText>}
       {asking &&
         createPortal(
           <Dialog

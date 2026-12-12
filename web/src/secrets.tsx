@@ -9,7 +9,7 @@ import { visible } from "./visible";
 import { Icon } from "./icons";
 import type { PaneId, ReplyResult, Request, SecretRequestMeta } from "./protocol";
 import { answerRequest, blankValues, isCodeField, secretOutcome, timeLeft } from "./secret-view.ts";
-import { Button, Field, SecretInput, StatusTag } from "./ui";
+import { Button, Field, SecretInput, StatusTag, ErrorText } from "./ui";
 
 type Send = (req: Request) => Promise<ReplyResult>;
 
@@ -95,7 +95,7 @@ export function SecretCard({
           )}
         </div>
       </form>
-      {error && <p className="error" role="alert">{visible(error)}</p>}
+      {error && <ErrorText role="alert">{visible(error)}</ErrorText>}
     </>
   );
   return inThread ? (

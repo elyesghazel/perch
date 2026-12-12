@@ -8,7 +8,7 @@ import type { CloseRefusal, Presets, ReplyResult, Request, WorkspaceMeta, Worktr
 import { basename } from "./model";
 import { generateText, useSmallModel } from "./small-model";
 import { shortPath } from "./sidebar";
-import { Button, Dialog, IconButton, Input } from "./ui";
+import { Button, Dialog, IconButton, Input, ErrorText } from "./ui";
 
 /** A quick client-side check; the daemon runs `git check-ref-format`. */
 function branchProblem(name: string): string | null {
@@ -180,7 +180,7 @@ export function NewWorktree({ repo, presets, defaultPreset, trusted, request, on
               </span>
             </p>
           )}
-          {(problem || error) && <p className="wt-error small">{problem ?? error}</p>}
+          {(problem || error) && <ErrorText className="small wt-error">{problem ?? error}</ErrorText>}
         </div>
         <footer className="dlg-foot">
           <span className="faint dlg-key">Ctrl Enter to create</span>
@@ -240,7 +240,7 @@ export function CloseWorkspace({ ws, label, onCloseWorkspace, onClose }: ClosePr
           ) : (
             <p className="muted small">Closes every pane of this workspace.</p>
           )}
-          {refusal && <p className="wt-error small">{refusal.error}</p>}
+          {refusal && <ErrorText className="small wt-error">{refusal.error}</ErrorText>}
         </div>
         <footer className="dlg-foot">
           <Button ref={cancel} variant="quiet" onClick={onClose}>

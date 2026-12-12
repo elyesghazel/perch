@@ -3,7 +3,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import type { ReplyResult, Request } from "./protocol";
 import { generateText, useSmallModel } from "./small-model";
 import { safeUrl, unpushed as hasUnpushed } from "./ship-parse";
-import { Button, Checkbox, Input, Textarea } from "./ui";
+import { Button, Checkbox, Input, Textarea, Note, ErrorText } from "./ui";
 
 export interface WorkspaceGit {
   ok: boolean;
@@ -193,7 +193,7 @@ export function ShipBar({
     }
   }
 
-  if (!git) return loadError ? <p className="dp-err">{loadError}</p> : null;
+  if (!git) return loadError ? <ErrorText box>{loadError}</ErrorText> : null;
   const canCommit = git.trusted && live && !busy && !suggesting && !!message.trim() && (all ? git.changed > 0 : git.staged.length > 0);
   const unpushed = hasUnpushed(git.upstream_sha, git.ahead);
   const canPush = git.trusted && live && !busy && !!git.branch && !!git.remote && unpushed;
@@ -291,7 +291,7 @@ export function ShipBar({
         </p>
       )}
       {error && (
-        <div className="dp-err" role="alert">
+        <ErrorText as="div" box role="alert">
           {error}
           {output && <pre className="ship-out">{output}</pre>}
           {error.includes("replace it with a lease") && !rejected && (
@@ -299,7 +299,7 @@ export function ShipBar({
               Replace the remote branch…
             </Button>
           )}
-        </div>
+        </ErrorText>
       )}
       {rejected && git.upstream_sha && (
         <div className="ship-lease">
@@ -345,9 +345,9 @@ export function ShipBar({
         </div>
       )}
       {note && (
-        <p className="dp-note" onClick={() => setNote(null)}>
+        <Note onClick={() => setNote(null)}>
           {note}
-        </p>
+        </Note>
       )}
       {git.trusted && git.upstream_sha && pr === null && !prForm && (
         <Button

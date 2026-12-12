@@ -5,7 +5,7 @@ import { useState } from "react";
 import { Icon } from "./icons";
 import type { AgentMeta, QueueAction, QueuedPrompt, ReplyResult } from "./protocol";
 import { sendNowLabel, stepTo } from "./queue";
-import { Button, IconButton, Textarea } from "./ui";
+import { Button, IconButton, Textarea, ErrorText } from "./ui";
 
 export function QueueCards({
   agent,
@@ -59,9 +59,9 @@ export function QueueCards({
         ))}
       </ol>
       {error && (
-        <p className="error" role="status">
+        <ErrorText role="status">
           {error}
-        </p>
+        </ErrorText>
       )}
     </section>
   );

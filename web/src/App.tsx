@@ -104,7 +104,7 @@ import { ScratchPanel } from "./scratch";
 import type { PrInfo } from "./ship";
 import { safeUrl } from "./ship-parse";
 import { CHAT_FIELD_SELECTOR, FIELD_SELECTOR, keyboardInset, keyboardUp, PHONE_QUERY, viewportVars } from "./viewport";
-import { Button, Chip, Dialog, Field, IconButton, Input, Kbd, Pressable, RadioCard, Toast } from "./ui";
+import { Button, Chip, Dialog, Field, IconButton, Input, Kbd, Pressable, RadioCard, Toast, ErrorText } from "./ui";
 
 export function App() {
   const [pairLink, setPairLink] = useState(() => {
@@ -2453,7 +2453,7 @@ function Session({ name, openHome, systemLight, onRetry, onPaired }: SessionProp
             onClick={() => void applyContext(contextDialog.run)}>{contextDialog.title}</Button>
         </div>
       </>}
-      {contextError && <p className="error" role="alert">{visible(contextError)}</p>}
+      {contextError && <ErrorText role="alert">{visible(contextError)}</ErrorText>}
       </div>
     </Dialog>
   );

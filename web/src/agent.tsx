@@ -56,7 +56,7 @@ import type { PanePorts } from "./ports";
 import { visible } from "./visible";
 import { changedPaths, codexChanges, inputSummary, mainKey, mainText, quickAllow, showsAllInput } from "./request-view";
 import { elapsed, waitingLabel, workingSince } from "./working";
-import { ActivityRow, WorkedRow, Badge, Button, Dialog, Checkbox, IconButton, MenuButton, MenuItem, MenuLabel, MenuSeparator, Pressable, RadioCard, Select, StatusTag, Input, Textarea } from "./ui";
+import { ActivityRow, WorkedRow, Badge, Button, Dialog, Checkbox, IconButton, MenuButton, MenuItem, MenuLabel, MenuSeparator, Pressable, RadioCard, Select, StatusTag, Input, Textarea, ErrorText, EmptyState } from "./ui";
 import { type Item, type ToolItem, type StepRow, readImages, requestOf, transcriptRows } from "./turn-fold";
 import { PLAN_TOOL, decisionBadge, foldApprovals, otherFields, planOutcome, planParts } from "./approvals";
 import { runTitle, thoughtLine, toolLabel, toolView } from "./tool-view";
@@ -614,7 +614,7 @@ export function ChatView({
 
   function forkControls(item: Item) {
     if (!canFork) return null;
-    const failure = forkError?.event === item.id && <div className="error" role="alert">{forkError.text}</div>;
+    const failure = forkError?.event === item.id && <ErrorText as="div" role="alert">{forkError.text}</ErrorText>;
     if (item.type === "user" && item.editable) {
       if (editing?.event !== item.id) {
         return <Button variant="quiet" disabled={forking} onClick={() => {
@@ -1122,7 +1122,7 @@ export function ChatView({
       )}
       {refusal !== undefined && (
         <div className="history-banner" role="alert">
-          <span className="error">{refusal}</span>
+          <ErrorText as="span">{refusal}</ErrorText>
           <span className="spacer" />
           <Dismiss onClick={() => host.logs.dismiss(pane)} />
         </div>
@@ -1149,7 +1149,7 @@ export function ChatView({
           stick.current = el.scrollHeight - el.scrollTop - el.clientHeight < 40;
         }}
       >
-        {items.length === 0 && <p className="empty muted">Ask {agent.provider} something.</p>}
+        {items.length === 0 && <EmptyState compact title={`Ask ${agent.provider} something.`} />}
         {rows.map((row) => renderRow(row))}
         {planBefore === undefined && planCard}
         {agent.memory_notice && !log?.anchor && (
@@ -1482,7 +1482,7 @@ function SideBar({ meta, host, answer }: { meta: PaneMeta; host: AgentHost; answ
       <Button variant="quiet" disabled={!host.live || !host.side} onClick={() => void run(host.side!.close(meta.id))}>
         Close
       </Button>
-      {error && <span className="error">{error}</span>}
+      {error && <ErrorText as="span">{error}</ErrorText>}
     </div>
   );
 }
@@ -1551,7 +1551,7 @@ function ContinueBar({ meta, host }: { meta: PaneMeta; host: AgentHost }) {
           </Button>
         </>
       )}
-      {error && <span className="error">{error}</span>}
+      {error && <ErrorText as="span">{error}</ErrorText>}
     </div>
   );
 }
@@ -2092,7 +2092,7 @@ export function QuestionAnswer({ pending, live, answer }: {
           Skip
         </Button>
       </div>
-      {error && <p role="alert" className="error">{error}</p>}
+      {error && <ErrorText role="alert">{error}</ErrorText>}
     </form>
   );
 }
@@ -2244,7 +2244,7 @@ export function PermissionAnswer({
           </Button>
         </form>
       )}
-      {error && <p className="error">{error}</p>}
+      {error && <ErrorText>{error}</ErrorText>}
     </div>
   );
 }

@@ -21,7 +21,7 @@ import {
   type When,
 } from "./schedule-form";
 import { AutomationRow, nearTime, type Outcome, OutcomeTag } from "./automation-row";
-import { Button, Field, FieldRow, FormDialog, FormSection, Input, Pressable, RowStatus, Segmented, Select, Tag, Textarea, ToggleField } from "./ui";
+import { Button, Field, FieldRow, FormDialog, FormSection, Input, Pressable, RowStatus, Segmented, Select, Tag, Textarea, ToggleField, ErrorText } from "./ui";
 
 export { describeCron };
 
@@ -303,7 +303,7 @@ function ScheduleRow({
           </Button>
         )}
       </div>
-      {error && <p className="error">{error}</p>}
+      {error && <ErrorText>{error}</ErrorText>}
       {runs.length > 0 && (
         <ol className="runs" aria-label={`Runs of ${s.name}`}>
           {shown.map((r) => (

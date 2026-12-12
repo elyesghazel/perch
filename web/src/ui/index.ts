@@ -32,4 +32,5 @@ export {
   TaskRow,
   type TaskRowProps,
 } from "./shell.tsx";
+export { ErrorText, Loading, Note } from "./states.tsx";
 export { Select, type SelectChange } from "./select.tsx";

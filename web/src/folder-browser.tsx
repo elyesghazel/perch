@@ -7,7 +7,7 @@ import { Icon } from "./icons";
 import { basename } from "./model";
 import { type Asked, type BrowseFn, type Listing, covers } from "./folder-browse";
 import { shortPath } from "./sidebar";
-import { Button, Checkbox, IconButton, Pressable } from "./ui";
+import { Button, Checkbox, IconButton, Pressable, ErrorText } from "./ui";
 
 /** How long typing rests before the daemon is asked. */
 const REST = 150;
@@ -164,9 +164,9 @@ export function FolderBrowser({ browse, env, start, onUse, onBack }: {
         {listing && listing.dirs.length === 0 && <p className="pop-f faint">No folders in here.</p>}
         {listing?.truncated && <p className="pop-f faint">Only the first folders are listed. Type the path to reach the rest.</p>}
         {error && (
-          <p className="pop-f home-err" role="status">
+          <ErrorText className="pop-f home-err" role="status">
             {error}
-          </p>
+          </ErrorText>
         )}
       </div>
       <label className="pop-o">

@@ -25,7 +25,7 @@ import {
   windowPassed,
 } from "./usage";
 import type { UsageWindow } from "./protocol";
-import { Button, Card, CardHead, IconButton, MeterGroup, MeterRow, Tag } from "./ui";
+import { Button, Card, CardHead, IconButton, MeterGroup, MeterRow, Tag, ErrorText } from "./ui";
 
 const SHARE_EVERY_MS = 30_000;
 
@@ -312,9 +312,9 @@ export function LimitsCard({ rows, accounts, now, live, confirm: asked, onConfir
         />
       ))}
       {error && (
-        <p className="u-pop-f u-err" role="alert">
+        <ErrorText className="u-pop-f" role="alert">
           {error}
-        </p>
+        </ErrorText>
       )}
       {confirm && text && (
         <div className="u-conf" role="alertdialog" aria-label={`Use a free ${confirmName} reset?`}>

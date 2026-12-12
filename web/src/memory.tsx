@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import type { MemoryAction, MemoryMode, MemoryNotice, PaneId, ReplyResult, Request } from "./protocol";
 import { visible } from "./visible";
-import { Button, Checkbox, Disclosure, Input, RowStatus, Segmented, SettingRow } from "./ui";
+import { Button, Checkbox, Disclosure, Input, RowStatus, Segmented, SettingRow, ErrorText } from "./ui";
 
 interface Entry {
   id: string;
@@ -177,7 +177,7 @@ export function MemoryCard({ notice, pane, live, send }: {
           <Button variant="quiet" disabled={!live || busy} onClick={() => void act("undo")}>Undo</Button>
         )}
       </div>
-      {error && <p className="error">{error}</p>}
+      {error && <ErrorText>{error}</ErrorText>}
     </div>
   );
 }
