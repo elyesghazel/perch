@@ -84,6 +84,7 @@ import {
 } from "./protocol";
 import { usePrefs } from "./prefs";
 import { DEFAULT_APPEARANCE, readAppearance } from "./appearance";
+import { useHomeCall } from "./home-call";
 import { AssistantHome } from "./assistant-home";
 import { Home, type HomeStart } from "./home";
 import { type BrowseFn, listingOf } from "./folder-browse";
@@ -1835,6 +1836,12 @@ function Session({ name, openHome, systemLight, onRetry, onPaired }: SessionProp
     };
   }, [prWs, request, notePr]);
 
+  const desktopHome = deskView === "home" || (deskView === "panes" && (!workspace || shownIds.length === 0) && live);
+  const call = useHomeCall(agents, inboxActions, (pane, agent) => command({ op: "agent_thread", pane, agent, action: "archive" }), panes, (phone ? phoneView === "home" : desktopHome) && !dialog, phone, () => {
+    setDialog(null);
+    show("home");
+  });
+
   if (status.kind === "unpaired") {
     return <PairForm onPaired={onPaired} notice={status.notice ?? (wasPaired() ? SIGNED_OUT : undefined)} />;
   }
@@ -2505,7 +2512,7 @@ function Session({ name, openHome, systemLight, onRetry, onPaired }: SessionProp
     });
   }
 
-  const assistantHome = <AssistantHome projects={projects} needs={needs} needCard={needCard} feed={feed} actions={inboxActions} live={live}
+  const assistantHome = <AssistantHome projects={projects} needs={needs} needCard={needCard} call={features.includes("home_call") ? call : undefined} feed={feed} actions={inboxActions} live={live}
     automations={schedules && watchers ? schedules.filter(s => s.enabled).length + watchers.filter(w => w.enabled).length : null}
     supported={features.includes("home_assistant")} onNewTask={() => show("newtask")} />;
   // A detail whose watcher or schedule is gone falls back to the list.
@@ -2694,6 +2701,7 @@ function Session({ name, openHome, systemLight, onRetry, onPaired }: SessionProp
           onKey={pressKey}
           onOpen={openPane}
           home={assistantHome}
+          call={call.panel || call.pill}
           newTask={
             <Home
               key={draft?.from ?? "new"}
@@ -2765,6 +2773,7 @@ function Session({ name, openHome, systemLight, onRetry, onPaired }: SessionProp
               <Logo />
               perch
             </span>
+            {call.pill}
           </div>
           {/* The one way into Search (#316); the places are in the sidebar. */}
           <Chip className="top-search" onClick={() => setDialog("palette")} title="Search threads, history and commands">
@@ -2856,7 +2865,7 @@ function Session({ name, openHome, systemLight, onRetry, onPaired }: SessionProp
               {canDiff && diffOpen && workspace && diffPanel(workspace.id)}
               {canScratch && scratchOpen && current && scratchPanel(current.id)}
             </div>
-            {(deskView === "home" || (deskView === "panes" && (!workspace || shownIds.length === 0) && live)) && assistantHome}
+            {desktopHome && (call.panel ? <div className="home-call-layout">{assistantHome}{call.panel}</div> : assistantHome)}
             {deskView === "newtask" && (
               <Home
                 key={draft?.from ?? "new"}
