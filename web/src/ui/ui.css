@@ -1557,6 +1557,16 @@ button.is-loading::after {
   .k-set-row {
     min-height: 3.5rem;
   }
+  /* Controls drawn smaller than a touch target still take a 44px tap: an
+     invisible area around them, centred, catches it (#107). */
+  :where(.button, .icon-btn, .chip, .k-navtab, .k-tab, .k-group-row, .act-head, .link-btn) {
+    position: relative;
+  }
+  :where(.button, .icon-btn, .chip, .k-navtab, .k-tab, .k-group-row, .act-head, .link-btn)::before {
+    content: "";
+    position: absolute;
+    inset: min(0px, calc((100% - var(--h-touch)) / 2));
+  }
 }
 /* On a phone the large dialog is a sheet over the whole screen. */
 @media (max-width: 720px), (pointer: coarse) and (max-height: 500px) {
