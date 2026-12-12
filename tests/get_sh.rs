@@ -3,9 +3,10 @@
 
 #![cfg(target_os = "linux")]
 
+use std::io::Write;
 use std::os::unix::fs::PermissionsExt;
 use std::path::{Path, PathBuf};
-use std::process::Command;
+use std::process::{Command, Output, Stdio};
 
 fn script(path: &Path, body: &str) {
     std::fs::create_dir_all(path.parent().unwrap()).unwrap();
@@ -44,7 +45,17 @@ impl Machine {
         let release = dir.path().join("release");
         let arch = std::env::consts::ARCH;
         let cli = release.join(format!("perch-{arch}-linux"));
-        script(&cli.join("perch"), "echo perch 9.9.9");
+        script(
+            &cli.join("perch"),
+            r#"case "$*" in
+                --version) echo perch 9.9.9 ;;
+                "-L default remote status") echo "remote access: off" ;;
+                "-L default remote on --method local")
+                    printf '%s\n' "$*" >> "$HOME/remote"
+                    echo "  listen  127.0.0.1:7878" ;;
+                *) exit 1 ;;
+            esac"#,
+        );
         let app = release.join(format!("perch-desktop-{arch}-linux"));
         // A desktop app without its system libraries does not start at all.
         let body = if desktop_starts { "exit 0" } else { "exit 127" };
@@ -56,7 +67,10 @@ impl Machine {
         // The real user manager is never asked anything.
         script(
             &dir.path().join("fake/systemctl"),
-            &format!("echo \"$@\" >> '{}/ctl'", dir.path().display()),
+            &format!(
+                "echo \"$@\" >> '{}/ctl'\n[ \"$2\" != cat ]",
+                dir.path().display()
+            ),
         );
         Self { dir, cli, desktop }
     }
@@ -71,17 +85,14 @@ impl Machine {
         text
     }
 
-    /// `env` is set last; an empty value there unsets nothing but reads as
-    /// unset to the script.
-    fn run(&self, args: &[&str], env: &[(&str, &str)]) -> (bool, String) {
+    fn sandbox(&self, cmd: &mut Command) {
+        std::fs::create_dir_all(self.path("home")).unwrap();
         let path = format!(
             "{}:{}",
             self.path("fake").display(),
             std::env::var("PATH").unwrap()
         );
-        let out = Command::new("sh")
-            .arg(Path::new(env!("CARGO_MANIFEST_DIR")).join("get.sh"))
-            .args(args)
+        cmd.current_dir(env!("CARGO_MANIFEST_DIR"))
             .env("PATH", path)
             .env("HOME", self.path("home"))
             .env("PERCH_ROOT", self.path("root"))
@@ -90,9 +101,56 @@ impl Machine {
             .env("PERCH_URL", &self.cli)
             .env("PERCH_DESKTOP_URL", &self.desktop)
             .env_remove("PERCH_VERSION")
+            .env_remove("PERCH_YES")
+            .env_remove("DISPLAY")
+            .env_remove("WAYLAND_DISPLAY")
+            .env_remove("XDG_CURRENT_DESKTOP")
+            .env_remove("XDG_SESSION_TYPE");
+    }
+
+    fn run(&self, args: &[&str], env: &[(&str, &str)]) -> (bool, String) {
+        // With no controlling terminal, regardless of how the test is run.
+        let mut cmd = Command::new("setsid");
+        self.sandbox(&mut cmd);
+        let out = cmd
+            .args([
+                "--wait",
+                "sh",
+                "-c",
+                r#"cat ./get.sh | sh -s -- "$@""#,
+                "sh",
+            ])
+            .args(args)
             .envs(env.iter().copied())
             .output()
             .unwrap();
+        Self::result(out)
+    }
+
+    fn tty(&self, installer: &str, answers: &str, env: &[(&str, &str)]) -> String {
+        let mut cmd = Command::new("timeout");
+        self.sandbox(&mut cmd);
+        let mut child = cmd
+            .args(["15s", "script", "-qefc", installer, "/dev/null"])
+            .env("SHELL", "/bin/sh")
+            .envs(env.iter().copied())
+            .stdin(Stdio::piped())
+            .stdout(Stdio::piped())
+            .stderr(Stdio::piped())
+            .spawn()
+            .unwrap();
+        child
+            .stdin
+            .take()
+            .unwrap()
+            .write_all(answers.as_bytes())
+            .unwrap();
+        let (ok, text) = Self::result(child.wait_with_output().unwrap());
+        assert!(ok, "{text}");
+        text
+    }
+
+    fn result(out: Output) -> (bool, String) {
         let text = format!(
             "{}{}",
             String::from_utf8_lossy(&out.stdout),
@@ -125,14 +183,162 @@ const INSTALLED: [&str; 5] = [
     "root/share/icons/hicolor/192x192/apps/io.github.elyesghazel.perch.png",
 ];
 
+const UNIT: &str = "config/systemd/user/perch.service";
+const MENU: &str = "What would you like to install?";
+const CONFIRM: &str = "Proceed with installation?";
+
+fn assert_no_prompt(text: &str) {
+    assert!(!text.contains(MENU) && !text.contains(CONFIRM), "{text}");
+}
+
+fn assert_installed(machine: &Machine, files: &[&str]) {
+    let output = Command::new("find")
+        .args([".", "-type", "f"])
+        .current_dir(machine.dir.path())
+        .output()
+        .unwrap();
+    assert!(output.status.success());
+    let mut actual: Vec<_> = std::str::from_utf8(&output.stdout)
+        .unwrap()
+        .lines()
+        .filter_map(|line| line.strip_prefix("./"))
+        .filter(|line| line.starts_with("root/") || line.starts_with("config/"))
+        .collect();
+    actual.sort_unstable();
+    let mut expected = files.to_vec();
+    expected.sort_unstable();
+    assert_eq!(actual, expected);
+}
+
+#[test]
+fn each_interactive_choice_lists_and_installs_its_files() {
+    for (installer, answers, env, default, files) in [
+        (
+            "cat ./get.sh | sh",
+            "\ny\n",
+            &[("XDG_SESSION_TYPE", "wayland")][..],
+            1,
+            INSTALLED.to_vec(),
+        ),
+        ("sh ./get.sh", "\ny\n", &[][..], 2, vec![INSTALLED[0]]),
+        (
+            "cat ./get.sh | sh",
+            "3\ny\n",
+            &[][..],
+            2,
+            vec![INSTALLED[0], UNIT],
+        ),
+    ] {
+        let machine = Machine::new(true);
+        let text = machine.tty(installer, answers, env);
+        let (plan, _) = text.split_once(CONFIRM).expect(&text);
+        assert!(plan.contains(MENU), "{text}");
+        assert!(
+            plan.contains(&format!("Choose an option [{default}]")),
+            "{text}"
+        );
+        for file in INSTALLED.into_iter().chain([UNIT]) {
+            assert_eq!(
+                plan.contains(&*machine.path(file).to_string_lossy()),
+                files.contains(&file),
+                "{file}\n{text}"
+            );
+        }
+        assert_installed(&machine, &files);
+        if files.contains(&UNIT) {
+            assert!(
+                plan.contains("127.0.0.1")
+                    && plan.contains("tailscale serve")
+                    && plan.contains("perch pair"),
+                "{text}"
+            );
+            let unit = machine.read(UNIT);
+            assert!(
+                unit.contains(&format!(
+                    "ExecStart=\"{}\" serve --env default --keep",
+                    machine.path(INSTALLED[0]).display()
+                )),
+                "{unit}"
+            );
+            assert!(
+                unit.contains("UnsetEnvironment=PERCH_ALLOW_NON_LOOPBACK_LISTEN"),
+                "{unit}"
+            );
+            let ctl = machine.read("ctl");
+            assert!(ctl.contains("--user daemon-reload"), "{ctl}");
+            assert!(
+                ctl.contains(&format!(
+                    "--user enable --now {}",
+                    machine.path(UNIT).display()
+                )),
+                "{ctl}"
+            );
+            assert_eq!(
+                machine.read("home/remote"),
+                "-L default remote on --method local\n"
+            );
+            let transcript = text
+                .replace(&*machine.dir.path().to_string_lossy(), "<temp>")
+                .replace('\r', "");
+            println!("{transcript}");
+        }
+        let text = machine.tty("sh ./get.sh --uninstall", "", &[]);
+        assert_no_prompt(&text);
+        assert_installed(&machine, &[]);
+        if files.contains(&UNIT) {
+            let ctl = machine.read("ctl");
+            assert!(ctl.contains("--user disable perch.service"), "{ctl}");
+            assert!(
+                !ctl.contains("--user stop") && !ctl.contains("--user restart"),
+                "{ctl}"
+            );
+        }
+    }
+}
+
+#[test]
+fn explicit_modes_and_yes_skip_the_prompts_even_with_a_terminal() {
+    for (installer, env, files) in [
+        ("sh ./get.sh --desktop", &[][..], INSTALLED.to_vec()),
+        ("sh ./get.sh --cli", &[][..], vec![INSTALLED[0]]),
+        ("sh ./get.sh --no-desktop", &[][..], vec![INSTALLED[0]]),
+        ("sh ./get.sh --server", &[][..], vec![INSTALLED[0], UNIT]),
+        ("sh ./get.sh --yes", &[][..], INSTALLED.to_vec()),
+        (
+            "cat ./get.sh | sh",
+            &[("PERCH_YES", "1")][..],
+            INSTALLED.to_vec(),
+        ),
+    ] {
+        let machine = Machine::new(true);
+        let text = machine.tty(installer, "", env);
+        assert_no_prompt(&text);
+        assert_installed(&machine, &files);
+    }
+}
+
+#[test]
+fn declining_confirmation_writes_nothing() {
+    let machine = Machine::new(true);
+    machine.fake_curl();
+    let text = machine.tty("cat ./get.sh | sh", "3\nn\n", &[]);
+    assert!(
+        text.contains(CONFIRM) && text.contains("installation cancelled"),
+        "{text}"
+    );
+    assert!(!machine.path("root").exists());
+    assert!(!machine.path("config").exists());
+    assert!(!machine.path("ctl").exists());
+    assert!(!machine.path("urls").exists());
+}
+
 #[test]
 fn it_installs_the_command_the_app_and_its_launcher_and_removes_them() {
     let machine = Machine::new(true);
     let text = machine.get(&[]);
+    assert_no_prompt(&text);
+    assert_installed(&machine, &INSTALLED);
     assert!(text.contains("installed perch 9.9.9"), "{text}");
-    for file in INSTALLED {
-        assert!(machine.path(file).is_file(), "{file}\n{text}");
-    }
     let entry = std::fs::read_to_string(machine.path(INSTALLED[2])).unwrap();
     let app = machine.path("root/bin/perch-desktop");
     assert!(

@@ -67,7 +67,15 @@ curl -fsSL https://raw.githubusercontent.com/elyesghazel/perch/main/get.sh | sh
 perch                         # start the daemon and attach in this terminal
 ```
 
-`get.sh` puts a static `perch` into `~/.local/bin` (x86_64 and aarch64 Linux), or builds it with cargo on anything else. Run it again to update; `… | sh -s -- --uninstall` removes it. With cargo: `cargo install --git https://github.com/elyesghazel/perch`.
+`get.sh` installs to `~/.local/bin` on Linux. In a terminal, choose the desktop app,
+CLI and TUI, or a server with a systemd user service and a loopback listener.
+For unattended installs, pass `--desktop`, `--cli`, or `--server` to `sh -s --`.
+Without a terminal, or with `--yes` or `PERCH_YES=1`, the default installs the
+CLI and desktop app when available. Ready-built releases cover x86_64 and
+aarch64. The installer uses cargo when no ready-built CLI is available.
+Run it again to update, or use `… | sh -s -- --uninstall` to remove the
+installed files and keep your config. To install with cargo, run
+`cargo install --git https://github.com/elyesghazel/perch`.
 
 Install and run perch as your own user, using the systemd user service for a
 background daemon. Install and sign in to your agent CLIs under that same

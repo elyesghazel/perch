@@ -14,7 +14,13 @@
 #
 #   … | sh -s -- --uninstall      remove perch (your config stays)
 #   … | sh -s -- --source         build from source instead of downloading
-#   … | sh -s -- --no-desktop     only the perch command (a server)
+#   … | sh -s -- --desktop        install the command and desktop app
+#   … | sh -s -- --cli            install the CLI and TUI (--no-desktop also works)
+#   … | sh -s -- --server         install the command and start a systemd user service
+#   … | sh -s -- --yes            use the unattended default (command and desktop)
+#
+# Without a mode flag, a terminal gets a choice and confirmation. With no
+# terminal, --yes or PERCH_YES=1, the unattended default applies.
 #
 # PERCH_VERSION installs one release instead of the latest, e.g. a pre-release:
 #
@@ -39,12 +45,16 @@ has() { command -v "$1" >/dev/null 2>&1; }
 
 action=install
 source=no
-desktop=yes
+mode=
+yes=${PERCH_YES:-0}
 for arg in "$@"; do
     case "$arg" in
         --uninstall) action=uninstall ;;
         --source) source=yes ;;
-        --no-desktop) desktop=no ;;
+        --desktop) mode=desktop ;;
+        --cli | --no-desktop) mode=cli ;;
+        --server) mode=server ;;
+        --yes) yes=1 ;;
         *) die "unknown option $arg" ;;
     esac
 done
@@ -55,6 +65,20 @@ entry="$DATA/applications/$APP_ID.desktop"
 icon_svg="$DATA/icons/hicolor/scalable/apps/$APP_ID.svg"
 icon_png="$DATA/icons/hicolor/192x192/apps/$APP_ID.png"
 unit="$CONFIG/systemd/user/perch.service"
+server_marker='# Installed by perch get.sh'
+
+unit_program() { sed -n 's/^ExecStart="\([^"]*\)".*/\1/p' "$unit"; }
+
+own_server_unit() {
+    [ -f "$unit" ] && [ ! -L "$unit" ] &&
+        [ "$(head -n 1 "$unit")" = "$server_marker" ] && [ "$(unit_program)" = "$bin" ]
+}
+
+unused_desktop_unit() {
+    [ -f "$unit" ] && head -n 1 "$unit" | grep -q '^# Installed by perch desktop' || return 1
+    served=$(unit_program)
+    [ -z "$served" ] || [ ! -e "$served" ]
+}
 
 if [ "$action" = uninstall ]; then
     rm -f "$bin" "$app" "$entry" "$icon_svg" "$icon_png"
@@ -64,12 +88,8 @@ if [ "$action" = uninstall ]; then
     if [ ! -e "$HOME/.local/bin/perch-desktop" ]; then
         rm -rf "${APP_DATA:?}/$APP_ID"
     fi
-    # Only the service the desktop app installed; one you set up yourself stays.
-    # And only while it runs nothing: another install's service keeps its perch.
-    served=
-    if [ -f "$unit" ]; then served=$(sed -n 's/^ExecStart="\([^"]*\)".*/\1/p' "$unit"); fi
-    if [ -f "$unit" ] && head -n 1 "$unit" | grep -q '^# Installed by perch desktop' &&
-        { [ -z "$served" ] || [ ! -e "$served" ]; }; then
+    # Keep manually configured units and units belonging to another install.
+    if own_server_unit || unused_desktop_unit; then
         running=no
         if has systemctl; then
             if systemctl --user is-active --quiet perch.service 2>/dev/null; then running=yes; fi
@@ -90,9 +110,86 @@ fi
 case "$VERSION" in
     -* | .* | *[!A-Za-z0-9._+-]*) die "PERCH_VERSION is a release tag like v0.3.0" ;;
 esac
+
+server_note() {
+    printf '%s\n' \
+        'For remote access, run perch remote on --method tailscale (sets up tailscale serve over HTTPS).' \
+        'Then run perch pair --label phone to create a single-use pairing link.'
+}
+
+choose_install() {
+    default=2
+    case "${XDG_SESSION_TYPE:-}" in
+        wayland | x11) default=1 ;;
+        *) if [ -n "${WAYLAND_DISPLAY:-}${DISPLAY:-}${XDG_CURRENT_DESKTOP:-}" ]; then default=1; fi ;;
+    esac
+    printf '%s\n' 'What would you like to install?' \
+        '  1) Desktop app (includes CLI and TUI)' \
+        '  2) CLI and TUI only' \
+        '  3) Server (systemd user service on 127.0.0.1)'
+    while :; do
+        printf 'Choose an option [%s]: ' "$default"
+        IFS= read -r choice || return 1
+        case "${choice:-$default}" in
+            1) mode=desktop; break ;;
+            2) mode=cli; break ;;
+            3) mode=server; break ;;
+            *) printf '%s\n' 'Enter 1, 2 or 3.' ;;
+        esac
+    done
+    printf '\nWill install:\n  CLI and TUI: %s\n' "$bin"
+    case "$mode" in
+        desktop)
+            printf '  Desktop app: %s\n  Launcher: %s\n  Icons: %s\n         %s\n' \
+                "$app" "$entry" "$icon_svg" "$icon_png"
+            ;;
+        server)
+            printf '  Systemd user service: %s (enable and start)\n' "$unit"
+            printf '%s\n' '  The daemon saves its loopback setting in the perch config when needed.'
+            server_note
+            ;;
+    esac
+    printf 'Proceed with installation? [y/N] '
+    IFS= read -r answer || return 1
+    case "$answer" in
+        [yY] | [yY][eE][sS]) return 0 ;;
+        *) return 1 ;;
+    esac
+}
+
+if [ -z "$mode" ] && [ "$yes" != 1 ]; then
+    # In a pipeline stdin carries this script. Open the controlling terminal
+    # for the dialogue without consuming any of that input.
+    if [ -t 0 ]; then
+        choose_install >&2 || { say "installation cancelled"; exit 0; }
+    elif [ -t 3 ] 2>/dev/null 3</dev/tty; then
+        choose_install </dev/tty >/dev/tty || { say "installation cancelled"; exit 0; }
+    fi
+fi
+mode=${mode:-desktop}
+desktop=no
+if [ "$mode" = desktop ]; then desktop=yes; fi
+
+if [ "$mode" = server ]; then
+    # Keep existing services intact, including ones from other installs.
+    case "$bin" in
+        *'"'* | *'$'* | *\\* | *%* | *[[:cntrl:]]*)
+            die "can't write $bin into a systemd user service" ;;
+        /*) ;;
+        *) die "server mode needs an absolute install path" ;;
+    esac
+    if ! has systemctl || ! systemctl --user show-environment >/dev/null 2>&1; then
+        die "server mode needs a running systemd user manager"
+    fi
+    if [ -e "$unit" ] || [ -L "$unit" ] ||
+        systemctl --user cat perch.service >/dev/null 2>&1; then
+        own_server_unit || die "an existing perch.service is configured; use --cli to update the command only"
+    fi
+fi
+
 mkdir -p "$ROOT/bin"
 tmp=$(mktemp -d)
-trap 'rm -rf "$tmp"' EXIT
+trap 'rm -rf "$tmp"' 0
 
 arch=$(uname -m)
 case "$arch" in
@@ -205,13 +302,53 @@ if [ "$got" = no ]; then
     fi
 fi
 
+install_server() {
+    if [ ! -f "$unit" ]; then
+        mkdir -p "$(dirname "$unit")"
+        # Noclobber also protects a manual unit created during the download.
+        (set -C; cat >"$unit") <<UNIT
+$server_marker
+[Unit]
+Description=perch daemon (default environment)
+
+[Service]
+Type=exec
+ExecStart="$bin" serve --env default --keep
+UnsetEnvironment=PERCH_ALLOW_NON_LOOPBACK_LISTEN
+Restart=on-failure
+KillMode=control-group
+
+[Install]
+WantedBy=default.target
+UNIT
+    fi
+    systemctl --user daemon-reload
+    systemctl --user enable --now "$unit"
+
+    # The service is started as soon as it execs. Wait for its local socket
+    # before asking the daemon to set up its loopback listener.
+    attempts=0
+    until status=$("$bin" -L default remote status 2>/dev/null); do
+        attempts=$((attempts + 1))
+        [ "$attempts" -lt 10 ] || die "the perch daemon did not become ready; check systemctl --user status perch.service"
+        sleep 1
+    done
+    if ! printf '%s\n' "$status" | grep -q '^[[:space:]]*listen[[:space:]]'; then
+        "$bin" -L default remote on --method local
+    fi
+    say "installed the systemd user service at $unit"
+    server_note
+}
+
 say "installed $("$bin" --version) to $bin"
 case ":$PATH:" in
     *":$ROOT/bin:"*) ;;
     *) say "add $ROOT/bin to your PATH, e.g. echo 'export PATH=\"$ROOT/bin:\$PATH\"' >> ~/.bashrc" ;;
 esac
 if [ -e "$ROOT/bin/amux" ]; then say "amux is now perch; the old amux binary can be removed"; fi
-if [ -x "$app" ]; then
+if [ "$mode" = server ]; then
+    install_server
+elif [ -x "$app" ]; then
     say "open perch from your app launcher, or in this terminal: perch"
 else
     say "start it with: perch   (or: perch claude)"
