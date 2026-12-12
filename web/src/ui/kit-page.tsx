@@ -8,7 +8,7 @@ import {
   CallAction, CallConfirm, CallOrb, CallPanel, CallPill, AccountDot, ActivityRow, CardHead, FeedRow, GroupRow, ListCard, ListHead, MeterGroup, MeterRow, NavTabs, NeedCard, ProgressBar, ProviderAvatar,
   MachinePill, ProviderCard, CopyField, SectionLabel, SideAction, StatusTag, TaskRow, ThreadRow,
   Badge, Button, ButtonLink, Card, Checkbox, Chip, Count, Dialog, EmptyState, Field, IconButton, Input, Kbd, ListRow, Menu,
-  MenuItem, MenuSeparator, Popover, Pressable, Sheet, RadioCard, RingAvatar, RowStatus, Segmented, Select, SettingRow,
+  MenuHead, MenuItem, MenuNote, MenuSeparator, Popover, Pressable, Sheet, RadioCard, RingAvatar, RowStatus, Segmented, Select, SettingRow,
   SettingsGroup, ErrorText, Loading, Note, Skeleton, Slider, SwitchRow, Tabs, Tag, Textarea, Toggle, Tooltip, Banner, ToastStack, Toasts, toast, MenuButton, MenuCheck, MenuLabel, PaneStrip,
   Disclosure, FieldRow, FormDialog, FormSection, NumberInput, Suggestions, ToggleField, ImageThumbnail, WorkedRow, SecretInput,
 } from "./index.ts";
@@ -284,8 +284,16 @@ function Components({ id }: { id: string }) {
             <MenuItem danger>Delete</MenuItem>
           </Menu>
           <Popover>
-            <div className="pop-h">Popover</div>
+            <MenuLabel>Popover</MenuLabel>
             <MenuItem loading>Loading</MenuItem>
+          </Popover>
+          <Popover role="listbox" aria-label="Permission mode">
+            <MenuHead><Icon name="search" />Filter, or a full path</MenuHead>
+            <MenuLabel>Permission mode</MenuLabel>
+            <MenuItem role="option" icon={<Icon name="shield" />} note="Ask before edits and commands" end="default" checked>Ask</MenuItem>
+            <MenuItem role="option" icon={<Icon name="bolt" />} note="Works in the folder, asks to go beyond it">Auto</MenuItem>
+            <MenuSeparator />
+            <MenuNote className="faint"><kbd>Shift</kbd><kbd>Tab</kbd> cycles the modes.</MenuNote>
           </Popover>
           <Menu label="Helpers">
             <MenuItem>Collapse all helpers</MenuItem>

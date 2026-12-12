@@ -19,7 +19,7 @@ import {
   validModel,
 } from "./model-choice";
 import type { CatalogModel } from "./protocol";
-import { Chip, Pressable, ProviderAvatar, Segmented, Input, ErrorText } from "./ui";
+import { Chip, MenuHead, MenuItem, MenuLabel, MenuSeparator, Popover, ProviderAvatar, Segmented, Input, ErrorText } from "./ui";
 
 /** A provider's mark, with the account's colour as a dot when it has one. */
 export function AccountMark({ provider, color }: { provider: string; color: string | null }) {
@@ -211,29 +211,27 @@ export function ModelPicker({ accounts: given, preset, provider, choice, named, 
     const list = [...models, ...(custom ? [{ id: choice.model!, name: modelName(a, choice.model!) }] : [])];
     return (
       <>
-        <Pressable
+        <MenuItem
           role="option"
           aria-selected={here && !autoOn && choice.model === null}
-          className="pop-o"
           title={a.provider === "acp" ? "The model from the agent's own config" : undefined}
+          end={<span className="faint">Default</span>}
+          checked={here && !autoOn && choice.model === null}
           onClick={() => void pick({ ...choice, model: null }, a, true)}
         >
           {a.provider === "acp" ? "From its own config" : (def ?? "Default")}
-          <span className="r faint">Default</span>
-          {here && !autoOn && choice.model === null && <Icon name="check" className="ok" />}
-        </Pressable>
+        </MenuItem>
         {list.map((m) => (
-          <Pressable
+          <MenuItem
             key={m.id}
             role="option"
             aria-selected={is(m)}
-            className="pop-o"
             title={m.id}
+            checked={is(m)}
             onClick={() => void pick({ ...choice, model: m.id }, a, true)}
           >
             {m.name}
-            {is(m) && <Icon name="check" className="ok r-end" />}
-          </Pressable>
+          </MenuItem>
         ))}
       </>
     );
@@ -243,10 +241,10 @@ export function ModelPicker({ accounts: given, preset, provider, choice, named, 
   function group(a: Account) {
     return (
       <Fragment key={key(a)}>
-        <div className="pop-h model-grp">
+        <MenuLabel className="model-grp">
           <Mark provider={a.provider} color={a.color} />
           {accountName(a)}
-        </div>
+        </MenuLabel>
         {rows(a)}
       </Fragment>
     );
@@ -274,9 +272,9 @@ export function ModelPicker({ accounts: given, preset, provider, choice, named, 
       </Chip>
       {open && sheet && <div className="sheet-scrim" aria-hidden="true" onPointerDown={() => setOpen(false)} />}
       {open && (
-        <div
+        <Popover
           ref={pop}
-          className={`pop mode-pop model-pop${sheet ? " is-sheet" : (place ? place.up : !below) ? " up" : ""}`}
+          className={`mode-pop model-pop${sheet ? " is-sheet" : (place ? place.up : !below) ? " up" : ""}`}
           style={
             place
               ? { maxHeight: `min(32rem, ${place.max}px)`, transform: place.shift ? `translateX(${-place.shift}px)` : undefined }
@@ -288,28 +286,27 @@ export function ModelPicker({ accounts: given, preset, provider, choice, named, 
           {sheet && <div className="sheet-grab" aria-hidden="true" />}
           {sheet && <div className="sheet-h">Model</div>}
           {autoAccount && (
-            <Pressable
+            <MenuItem
               role="option"
               aria-selected={autoOn}
-              className="pop-o model-auto"
+              className="model-auto"
               title="A quick Haiku call reads the task and picks Haiku, Sonnet or Opus before it starts"
+              icon={<Icon name="brain" />}
+              end={<span className="faint">picks per task</span>}
+              checked={autoOn}
               onClick={() => {
                 setOpen(false);
                 setError(null);
                 onAuto?.(autoAccount);
               }}
             >
-              <Icon name="brain" />
               Auto model
-              <span className="r faint">picks per task</span>
-              {autoOn && <Icon name="check" className="ok" />}
-            </Pressable>
+            </MenuItem>
           )}
           {accounts.map(group)}
-          <div className="pop-sep" />
+          <MenuSeparator />
           {(target?.provider ?? provider) !== "acp" && (
-            <form
-              className="pop-in"
+            <MenuHead
               onSubmit={(e) => {
                 e.preventDefault();
                 const id = typed.trim();
@@ -330,7 +327,7 @@ export function ModelPicker({ accounts: given, preset, provider, choice, named, 
                 maxLength={100}
               />
               <Icon name="pencil" />
-            </form>
+            </MenuHead>
           )}
           {efforts.length > 0 && (
             <div className="model-effort">
@@ -343,7 +340,7 @@ export function ModelPicker({ accounts: given, preset, provider, choice, named, 
               />
             </div>
           )}
-        </div>
+        </Popover>
       )}
       {error && (
         <ErrorText as="span" className="mode-err" role="alert">

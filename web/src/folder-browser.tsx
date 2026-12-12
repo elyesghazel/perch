@@ -7,7 +7,7 @@ import { Icon } from "./icons";
 import { basename } from "./model";
 import { type Asked, type BrowseFn, type Listing, covers } from "./folder-browse";
 import { shortPath } from "./sidebar";
-import { Button, Checkbox, IconButton, Pressable, ErrorText } from "./ui";
+import { Button, IconButton, MenuCheck, MenuHead, MenuItem, MenuNote, Popover, ErrorText } from "./ui";
 
 /** How long typing rests before the daemon is asked. */
 const REST = 150;
@@ -137,47 +137,53 @@ export function FolderBrowser({ browse, env, start, onUse, onBack }: {
   const root = useRef<HTMLDivElement>(null);
   useFit(root);
   return (
-    <div ref={root} className="pop home-pop fb" role="group" aria-label={`Browse folders on ${env}`}>
-      <div className="pop-in">
+    <Popover ref={root} className="home-pop fb" role="group" aria-label={`Browse folders on ${env}`}>
+      <MenuHead>
         <IconButton label="Back to the folder list" size="small" onClick={onBack}>
           <Icon name="chevLeft" />
         </IconButton>
         <span className="mono" title={here ?? undefined}>
           {here ? shortPath(here) : loading ? "Loading…" : `On ${env}`}
         </span>
-      </div>
+      </MenuHead>
       {listing?.parent != null && (
-        <Pressable className="pop-o" onClick={() => setDir(listing.parent)}>
-          <Icon name="arrowUp" />
+        <MenuItem
+          role={undefined}
+          icon={<Icon name="arrowUp" />}
+          end={<span className="mono faint">{shortPath(listing.parent)}</span>}
+          onClick={() => setDir(listing.parent)}
+        >
           Up
-          <span className="r mono faint">{shortPath(listing.parent)}</span>
-        </Pressable>
+        </MenuItem>
       )}
       <div className="fb-list">
         {listing?.dirs.map((d) => (
-          <Pressable key={d.name} className="pop-o" onClick={() => setDir(`${here === "/" ? "" : here}/${d.name}`)}>
-            <Icon name="folder" />
+          <MenuItem
+            key={d.name}
+            role={undefined}
+            icon={<Icon name="folder" />}
+            end={<Icon name="chevRight" />}
+            onClick={() => setDir(`${here === "/" ? "" : here}/${d.name}`)}
+          >
             {d.name}
-            <Icon name="chevRight" className="r" />
-          </Pressable>
+          </MenuItem>
         ))}
-        {listing && listing.dirs.length === 0 && <p className="pop-f faint">No folders in here.</p>}
-        {listing?.truncated && <p className="pop-f faint">Only the first folders are listed. Type the path to reach the rest.</p>}
+        {listing && listing.dirs.length === 0 && <MenuNote className="faint">No folders in here.</MenuNote>}
+        {listing?.truncated && <MenuNote className="faint">Only the first folders are listed. Type the path to reach the rest.</MenuNote>}
         {error && (
-          <ErrorText className="pop-f home-err" role="status">
-            {error}
-          </ErrorText>
+          <MenuNote role="status">
+            <ErrorText as="span">{error}</ErrorText>
+          </MenuNote>
         )}
       </div>
-      <label className="pop-o">
-        <Checkbox checked={hidden} onChange={(e) => setHidden(e.target.checked)} />
+      <MenuCheck role="checkbox" checked={hidden} onClick={() => setHidden(!hidden)}>
         Show hidden folders
-      </label>
-      <div className="pop-f">
+      </MenuCheck>
+      <MenuNote>
         <Button disabled={!here} onClick={() => here && onUse(here)}>
           {here ? `Use ${basename(here) || "/"}` : "Use this folder"}
         </Button>
-      </div>
-    </div>
+      </MenuNote>
+    </Popover>
   );
 }

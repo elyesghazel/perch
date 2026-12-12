@@ -12,7 +12,7 @@ import {
 } from "./environments";
 import { resetTime } from "./usage-view";
 import { isRecordingShortcut } from "./shortcuts";
-import { MachinePill, Pressable } from "./ui";
+import { MachinePill, MenuItem, MenuLabel, MenuNote, MenuSeparator, Popover, Pressable } from "./ui";
 
 const EVERY_MS = 15_000;
 const AGAIN_MS = 1_200;
@@ -152,12 +152,25 @@ export function EnvStatus({ envs, live }: { envs: EnvState; live: boolean }) {
         {current.ms !== null && <span className="faint">{current.ms} ms</span>}
       </Pressable>
       {open && (
-        <div className="pop env-pop" role="dialog" aria-label="Environments">
-          <div className="pop-h">Environments</div>
+        <Popover className="env-pop" role="dialog" aria-label="Environments">
+          <MenuLabel>Environments</MenuLabel>
           {envs.list.map((env, at) => (
-            <Pressable
+            <MenuItem
               key={env.name}
-              className="pop-o tall"
+              role={undefined}
+              icon={<Icon name="monitor" />}
+              note={
+                <>
+                  {env.current && !live ? "not connected" : environmentNote(env, resetTime)}
+                  {env.default ? ", default" : ""}
+                </>
+              }
+              end={
+                <>
+                  {env.current && <Icon name="check" className="ok" />}
+                  {at < 9 && <kbd>Ctrl Alt {at + 1}</kbd>}
+                </>
+              }
               disabled={!env.switchable}
               aria-current={env.current ? "true" : undefined}
               onClick={() => {
@@ -165,23 +178,12 @@ export function EnvStatus({ envs, live }: { envs: EnvState; live: boolean }) {
                 envs.go(env.name);
               }}
             >
-              <Icon name="monitor" />
-              <span className="pop-t">
-                {environmentLabel(env.name)}
-                <span className="faint">
-                  {env.current && !live ? "not connected" : environmentNote(env, resetTime)}
-                  {env.default ? ", default" : ""}
-                </span>
-              </span>
-              <span className="r">
-                {env.current && <Icon name="check" className="ok" />}
-                {at < 9 && <kbd>Ctrl Alt {at + 1}</kbd>}
-              </span>
-            </Pressable>
+              {environmentLabel(env.name)}
+            </MenuItem>
           ))}
-          <div className="pop-sep" />
-          <div className="pop-f faint">Each keeps its own sidebar. Add more in environments.toml.</div>
-        </div>
+          <MenuSeparator />
+          <MenuNote className="faint">Each keeps its own sidebar. Add more in environments.toml.</MenuNote>
+        </Popover>
       )}
     </span>
   );

@@ -33,7 +33,7 @@ import type { RoomRow } from "./side-rows";
 import { workspaceName } from "./side-tree";
 import { PANE_DRAG, dragged } from "./splits";
 import { useThreadTitle } from "./thread-titles";
-import { AccountDot, Button, GroupRow, IconButton, MachinePill, Menu, MenuItem, MenuSeparator, Pressable, SectionLabel, SideAction, StatusTag, type StatusTone, ThreadRow, EmptyState } from "./ui";
+import { AccountDot, Button, GroupRow, IconButton, MachinePill, Menu, MenuItem, MenuLabel, MenuSeparator, Pressable, SectionLabel, SideAction, StatusTag, type StatusTone, ThreadRow, EmptyState } from "./ui";
 
 /** The last two folders of a path: "~/src/perch" stays, "/a/b/c/d" is "…/c/d". */
 export function shortPath(path: string): string {
@@ -483,7 +483,7 @@ function ThreadList(props: SidebarProps) {
         </SectionLabel>
         {menu && (
           <Menu label="Group and sort threads" className="side-menu">
-            <span className="pop-h">Group by</span>
+            <MenuLabel>Group by</MenuLabel>
             {GROUP_BY.map((g) => (
               <MenuItem key={g.value} aria-checked={prefs.group === g.value} onClick={() => choose({ group: g.value })}>
                 <Icon name="check" className={prefs.group === g.value ? undefined : "is-off"} />
@@ -491,7 +491,7 @@ function ThreadList(props: SidebarProps) {
               </MenuItem>
             ))}
             <MenuSeparator />
-            <span className="pop-h">Sort by</span>
+            <MenuLabel>Sort by</MenuLabel>
             {SORT_BY.map((s) => (
               <MenuItem key={s.value} aria-checked={prefs.sort === s.value} onClick={() => choose({ sort: s.value })}>
                 <Icon name="check" className={prefs.sort === s.value ? undefined : "is-off"} />
