@@ -15,12 +15,12 @@ test("a collapsed request's summary is the command's first line, extra lines cou
 
 test("a long first line is cut with an ellipsis", () => {
   const s = inputSummary({ command: "x".repeat(300) }, "Bash");
-  assert.equal(s, "x".repeat(200) + "...");
+  assert.equal(s, "x".repeat(200) + "…");
 });
 
 test("an input without a main field is summarised as clipped JSON", () => {
   assert.equal(inputSummary({ a: 1 }, "Custom"), '{"a":1}');
-  assert.ok(inputSummary({ a: "y".repeat(300) }, "Custom").endsWith("..."));
+  assert.ok(inputSummary({ a: "y".repeat(300) }, "Custom").endsWith("…"));
 });
 
 test("the collapsed line labels the answer", () => {

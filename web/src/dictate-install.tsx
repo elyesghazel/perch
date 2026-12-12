@@ -156,7 +156,7 @@ export function DictationInstall({
                 </>
               ) : (
                 <Button variant="quiet" disabled={!live || running} onClick={() => setRemoving(m.id)}>
-                  Remove
+                  Delete
                 </Button>
               )}
             </li>
@@ -204,7 +204,7 @@ export function DictationInstall({
               </label>
               {!plan && missing(setup, model) && (
                 <Button disabled={!live || busy} onClick={() => void review()}>
-                  Install...
+                  Install…
                 </Button>
               )}
             </div>
@@ -212,7 +212,7 @@ export function DictationInstall({
           {setup.enabled && !setup.needs_model && missing(setup, model) && !plan && (
             <div className="dict-act">
               <Button disabled={!live || busy} onClick={() => void review()}>
-                Install...
+                Install…
               </Button>
             </div>
           )}

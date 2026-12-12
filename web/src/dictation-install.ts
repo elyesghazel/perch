@@ -69,7 +69,7 @@ export function percent(job: SetupJob): number {
 
 export function progressText(job: SetupJob): string {
   const what = job.what === "engine" ? "the engine" : `the ${job.model} model`;
-  if (job.state === "checking") return `Checking ${what}...`;
+  if (job.state === "checking") return `Checking ${what}…`;
   return `Downloading ${what}: ${size(job.received)} of ${size(job.total)} (${percent(job)}%)`;
 }
 

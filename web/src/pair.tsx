@@ -128,7 +128,7 @@ export function PairForm({ code: linked = "", autoSubmit = false, notice, onPair
       const body = (await response.json().catch(() => null)) as { error?: string } | null;
       setError(body?.error ?? `pairing failed (${response.status})`);
     } catch {
-      setError("The daemon is not reachable.");
+      setError("perch is not reachable.");
     }
     setBusy(false);
   }
@@ -162,7 +162,7 @@ export function PairForm({ code: linked = "", autoSubmit = false, notice, onPair
           onChange={(event) => setLabel(event.target.value)}
         />
         <Pressable type="submit" disabled={busy || !complete || !label.trim()}>
-          {busy ? "Pairing..." : "Pair"}
+          {busy ? "Pairing…" : "Pair"}
         </Pressable>
       </form>
       {error && (
@@ -189,7 +189,7 @@ export function Refused({ reason, onRetry }: { reason: string; onRetry(): void }
           onRetry();
         }}
       >
-        <Pressable type="submit">Retry</Pressable>
+        <Pressable type="submit">Try again</Pressable>
       </form>
     </Shell>
   );

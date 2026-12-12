@@ -73,19 +73,19 @@ export function inputSummary(input: unknown, tool = ""): string {
   const asked = tool === "AskUserQuestion" ? (input as { questions?: unknown } | null)?.questions : null;
   if (Array.isArray(asked) && typeof asked[0]?.question === "string") {
     const chars = Array.from(asked[0].question as string);
-    const first = chars.length > 200 ? chars.slice(0, 200).join("") + "..." : chars.join("");
+    const first = chars.length > 200 ? chars.slice(0, 200).join("") + "…" : chars.join("");
     const more = asked.length - 1;
     return visible(more > 0 ? `${first} (+${more} more question${more === 1 ? "" : "s"})` : first);
   }
   const main = mainText(input);
   if (main !== null) {
     const lines = main.split(/\r\n|\r|\n/);
-    const first = lines[0].length > 200 ? lines[0].slice(0, 200) + "..." : lines[0];
+    const first = lines[0].length > 200 ? lines[0].slice(0, 200) + "…" : lines[0];
     const more = lines.length - 1;
     return visible(more > 0 ? `${first} (+${more} more line${more === 1 ? "" : "s"})` : first);
   }
   const text = JSON.stringify(input) ?? "";
-  return visible(text.length > 200 ? text.slice(0, 200) + "..." : text);
+  return visible(text.length > 200 ? text.slice(0, 200) + "…" : text);
 }
 
 /** Whether a view that shows only a summary of the input may offer Allow:

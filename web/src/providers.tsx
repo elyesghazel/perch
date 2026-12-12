@@ -100,7 +100,7 @@ export function ProvidersSettings({
       <div className="prov-head-row">
         <h4 className="k-group-t">Agents</h4>
         <Button variant="quiet" size="small" disabled={checking || !live} onClick={() => void check()}>
-          {checking ? "Checking..." : "Check again"}
+          {checking ? "Checking…" : "Check again"}
         </Button>
       </div>
       {!cards && (error ? <RowStatus tone="bad">{error}</RowStatus> : <Skeleton label="Checking this machine" />)}

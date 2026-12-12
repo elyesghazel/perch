@@ -41,7 +41,7 @@ export function readPick(reply: unknown, text: string): RoutePick {
   const why = typeof r.why === "string" ? plain(r.why) : "";
   if (r.ok === true && model) return { model, why, fallback: r.fallback === true, text: text.trim() };
   const error = typeof r.error === "string" ? plain(r.error) : "";
-  return { model: "sonnet", why: error || why || "no answer from the daemon", fallback: true, text: text.trim() };
+  return { model: "sonnet", why: error || why || "no answer from the server", fallback: true, text: text.trim() };
 }
 
 /** The pick while it still holds: the message is the one it was made for. */

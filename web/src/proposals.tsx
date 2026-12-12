@@ -67,7 +67,7 @@ export function ProposalCard({
       </>}
       actions={<>
         <Button size="small" disabled={!live || busy} onClick={() => void decide({ op: "proposal_reject", id: proposal.id })}>
-          Decline
+          Deny
         </Button>
         <Button size="small" variant="primary" disabled={!live || busy} title={proposal.reason ? proposalNote(proposal) : undefined}
           onClick={() => void decide({ op: "proposal_accept", id: proposal.id })}>

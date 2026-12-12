@@ -367,7 +367,7 @@ export function InstallOffer({ dictation: d }: { dictation: Dictation }) {
   if (!open || !d.installable) return null;
   return (
     <Button className="dict-offer" onClick={open}>
-      Install...
+      Install…
     </Button>
   );
 }

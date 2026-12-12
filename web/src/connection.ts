@@ -95,7 +95,7 @@ export class Connection {
       // Ask the daemon why before deciding: a cookie it no longer knows (a
       // restart ended a local session, a revoked device) must not loop.
       if (this.everLive) {
-        this.handlers.status({ kind: "offline", reason: "Connection lost, reconnecting..." });
+        this.handlers.status({ kind: "offline", reason: "Connection lost, reconnecting…" });
       }
       void endedNotice().then((notice) => {
         if (this.closed || this.socket) return;
@@ -105,7 +105,7 @@ export class Connection {
           // An unreachable daemon looks the same as a rejected upgrade.
           this.handlers.status({
             kind: "unpaired",
-            reason: "This device is not paired, or the daemon is not reachable.",
+            reason: "This device is not paired, or perch is not reachable.",
           });
         } else {
           const delay = Math.min(5000, 250 * 2 ** this.retry++);

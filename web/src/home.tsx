@@ -415,7 +415,7 @@ export function Home({ projects, env, onStart, draft, onDiscard, pickFolder: key
               <span className="route-short">{pickLine(shownPick, (id) => routedName(accounts, preset, id), shownOverride, true)}</span>
             </>
           ) : (
-            "Auto model is reading the task..."
+            "Auto model is reading the task…"
           )}
         </p>
       )}

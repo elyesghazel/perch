@@ -86,7 +86,7 @@ export function SecretCard({
             Submit
           </Button>
           <Button variant="deny" disabled={!live || busy} onClick={() => void decline()}>
-            Decline
+            Deny
           </Button>
           {open && pane !== undefined && (
             <Button variant="quiet" onClick={() => open(pane)}>

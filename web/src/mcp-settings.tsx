@@ -254,7 +254,7 @@ function ServerCard({
               disabled={busy}
               onClick={() => void run(() => onRemove(server.name))}
             >
-              Remove
+              Delete
             </Button>
           </div>
         </form>

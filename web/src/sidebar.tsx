@@ -635,7 +635,7 @@ function SideFoot({ onSettings, archived, onRestore, clients, footer, threadCont
       <span className="spacer" />
       {footer}
       {clients !== null && (
-        <span className="faint side-clients" title="Connections attached to this perch daemon">
+        <span className="faint side-clients" title="Connections attached to this perch">
           {clients} {clients === 1 ? "client" : "clients"}
         </span>
       )}

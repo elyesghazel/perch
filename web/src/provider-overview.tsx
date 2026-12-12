@@ -252,7 +252,7 @@ function SignInDialog({ summary, request, onClose }: { summary: Summary; request
             <p className="faint small">Waiting for you to finish. This closes itself when you are signed in.</p>
           </>
         )}
-        {!done && !view?.url && !error && view?.state !== "failed" && <p className="muted small">Starting...</p>}
+        {!done && !view?.url && !error && view?.state !== "failed" && <p className="muted small">Starting…</p>}
         {(error || view?.state === "failed") && <RowStatus tone="bad">{error ?? view?.error ?? "Sign-in did not finish."}</RowStatus>}
         <div className="prov-login-end">
           {(view?.state === "failed" || error) && <Button onClick={() => void step("start")}>Try again</Button>}

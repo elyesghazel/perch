@@ -143,7 +143,7 @@ export function FolderBrowser({ browse, env, start, onUse, onBack }: {
           <Icon name="chevLeft" />
         </IconButton>
         <span className="mono" title={here ?? undefined}>
-          {here ? shortPath(here) : loading ? "Loading..." : `On ${env}`}
+          {here ? shortPath(here) : loading ? "Loading…" : `On ${env}`}
         </span>
       </div>
       {listing?.parent != null && (
