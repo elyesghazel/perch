@@ -145,7 +145,7 @@ impl Server {
         folder: String,
         prompt: String,
     ) -> Result<Value, String> {
-        self.home_caller(from, token, true)?;
+        let home = self.home_caller(from, token, true)?;
         if prompt.trim().is_empty() || prompt.len() > agent::MAX_PROMPT {
             return Err("A thread needs a prompt within the prompt limit.".into());
         }
@@ -154,6 +154,13 @@ impl Server {
             prompt,
             ..Default::default()
         })?;
+        let thread = self.panes[&pane].agent.as_deref().unwrap();
+        let folder = (thread.spec.cwd.as_deref())
+            .and_then(|cwd| cwd.file_name())
+            .map(|name| name.to_string_lossy().into_owned());
+        // A receipt in Home's own log, for the call's action chips.
+        let action = json!({"kind":"home_action","action":"started","pane":pane,"agent":thread.id,"title":self.thread_title(pane),"folder":folder});
+        self.agent_emit(home, vec![action]);
         Ok(json!({"ok":true,"pane":pane}))
     }
 
@@ -205,6 +212,7 @@ impl Server {
             .map(|r| &r.meta)
             .find(|r| r.event == event && r.request_id == request)
             .ok_or("That approval is no longer waiting.")?;
+        let name = meta.tool_name.clone();
         let tool = meta.tool_use_id.clone();
         let decision = if allow {
             AgentDecision::Allow
@@ -212,6 +220,9 @@ impl Server {
             AgentDecision::Deny
         };
         self.answer_request(pane, request, tool.as_deref(), decision, None, None, false)?;
+        // A receipt in Home's own log, for the call's action chips.
+        let action = json!({"kind":"home_action","action":"answered","allow":allow,"title":name,"thread":self.thread_title(pane)});
+        self.agent_emit(home, vec![action]);
         Ok(json!({"ok":true}))
     }
 

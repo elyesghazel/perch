@@ -168,6 +168,16 @@ fn home_acts_only_in_a_turn_the_person_started() {
     );
     let started = start(&mut h, home).unwrap();
     assert!(started["pane"].as_u64().is_some(), "{started}");
+    let receipts: Vec<_> = h
+        .events(home)
+        .into_iter()
+        .filter(|e| e["kind"] == "home_action")
+        .collect();
+    assert_eq!(receipts.len(), 2);
+    assert_eq!(receipts[0]["action"], "answered");
+    assert_eq!(receipts[0]["allow"], false);
+    assert!(receipts[0]["thread"].is_string());
+    assert_eq!(receipts[1]["pane"], started["pane"]);
     // The turn ends: the right to act ends with it.
     h.server.home_prompt("done").unwrap();
     idle(&mut h, home);
