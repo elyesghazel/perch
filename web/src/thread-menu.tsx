@@ -5,7 +5,7 @@ import { Icon } from "./icons";
 import type { PaneMeta, Split, ThreadAction } from "./protocol";
 import { splitChoices } from "./split-button";
 import { threadChoices } from "./threads";
-import { Pressable } from "./ui";
+import { Menu, MenuItem, MenuSeparator, Pressable } from "./ui";
 
 const icons = { settle: "check", archive: "archive", restore: "refresh", pin: "pin", unpin: "pin" } as const;
 
@@ -64,97 +64,76 @@ export function ThreadMenu({
         <Icon name={meta.agent.pinned ? "pin" : "more"} />
       </Pressable>
       {open && (
-        <div className="pop thread-pop" role="menu" aria-label="Thread actions">
+        <Menu className="thread-pop" label="Thread actions">
           {threadChoices(meta.agent).map((c) => (
-            <Pressable
+            <MenuItem
               key={c.action}
-              role="menuitem"
-              className="pop-o tall"
               disabled={c.disabled}
               onClick={() => {
                 setOpen(false);
                 onAction(meta, c.action);
               }}
+              icon={<Icon name={icons[c.action]} />}
+              note={c.note}
             >
-              <Icon name={icons[c.action]} />
-              <span className="pop-t">
-                <span>{c.label}</span>
-                <span className="faint">{c.note}</span>
-              </span>
-            </Pressable>
+              {c.label}
+            </MenuItem>
           ))}
           {scratch && (
-            <Pressable
-              role="menuitem"
-              className="pop-o tall"
+            <MenuItem
               onClick={() => {
                 setOpen(false);
                 scratch.onToggle();
               }}
+              icon={<Icon name="folder" />}
+              note="temporary files of this thread"
             >
-              <Icon name="folder" />
-              <span className="pop-t">
-                <span>{scratch.open ? "Close scratch" : "Scratch"}</span>
-                <span className="faint">temporary files of this thread</span>
-              </span>
-            </Pressable>
+              {scratch.open ? "Close scratch" : "Scratch"}
+            </MenuItem>
           )}
           {preview && (
-            <Pressable
-              role="menuitem"
-              className="pop-o tall"
+            <MenuItem
               onClick={() => {
                 setOpen(false);
                 preview.onToggle();
               }}
+              icon={<Icon name="globe" />}
+              note="a page this thread serves"
             >
-              <Icon name="globe" />
-              <span className="pop-t">
-                <span>{preview.open ? "Close the preview" : `Preview ${preview.label}`}</span>
-                <span className="faint">a page this thread serves</span>
-              </span>
-            </Pressable>
+              {preview.open ? "Close the preview" : `Preview ${preview.label}`}
+            </MenuItem>
           )}
           {onSplit && (
             <>
-              <div className="pop-sep" role="separator" />
+              <MenuSeparator />
               {splitChoices.map((c) => (
-                <Pressable
+                <MenuItem
                   key={c.split}
-                  type="button"
-                  role="menuitem"
-                  className="pop-o tall"
                   onClick={() => {
                     setOpen(false);
                     onSplit(c.split);
                   }}
+                  icon={<Icon name={c.icon} />}
+                  note={c.note}
                 >
-                  <Icon name={c.icon} />
-                  <span className="pop-t">
-                    <span>{c.label}</span>
-                    <span className="faint">{c.note}</span>
-                  </span>
-                </Pressable>
+                  {c.label}
+                </MenuItem>
               ))}
             </>
           )}
           {onChatMove && (
-            <Pressable
-              role="menuitem"
-              className="pop-o tall"
+            <MenuItem
               onClick={() => {
                 setOpen(false);
                 onChatMove(meta);
               }}
+              icon={<Icon name="folder" />}
+              note="move the chat's folder out of Chats"
             >
-              <Icon name="folder" />
-              <span className="pop-t">
-                <span>Turn into a workspace</span>
-                <span className="faint">move the chat's folder out of Chats</span>
-              </span>
-            </Pressable>
+              Turn into a workspace
+            </MenuItem>
           )}
-        </div>
+        </Menu>
       )}
     </span>
   );

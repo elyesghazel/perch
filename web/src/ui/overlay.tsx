@@ -3,6 +3,7 @@
 
 import { type ComponentPropsWithRef, type FormEvent, type KeyboardEvent, type ReactNode, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { Button, type ButtonVariant, Chip, type PressProps, Pressable } from "./button.tsx";
+import { Icon } from "../icons.tsx";
 import { cx } from "./cx.ts";
 import { keepInside } from "./keep-inside.ts";
 import { ErrorText } from "./states.tsx";
@@ -169,14 +170,54 @@ export function Menu({ label, className, onKeyDown, ref, ...rest }: ComponentPro
   );
 }
 
-/** `hint` is the item's key, drawn muted at the right edge. */
-export function MenuItem({ danger, hint, className, children, ...rest }: PressProps & { danger?: boolean; hint?: string }) {
+/** `hint` is the item's key, drawn muted at the right edge; `note` a second
+ *  line of help under the label, `icon` leads the row and `end` closes it;
+ *  `checked` draws a tick after it. A listbox passes `role="option"`. */
+export function MenuItem({ danger, hint, note, icon, end, checked, className, children, ...rest }: PressProps & {
+  danger?: boolean;
+  hint?: string;
+  note?: ReactNode;
+  icon?: ReactNode;
+  end?: ReactNode;
+  checked?: boolean;
+}) {
   return (
-    <Pressable role="menuitem" {...rest} className={cx("pop-o", danger && "is-danger", className)}>
-      {children}
+    <Pressable role="menuitem" {...rest} className={cx("pop-o", note !== undefined && "tall", danger && "is-danger", className)}>
+      {icon}
+      {note !== undefined ? (
+        <span className="pop-t">
+          <span>{children}</span>
+          <span className="faint">{note}</span>
+        </span>
+      ) : (
+        children
+      )}
+      {end !== undefined && <span className="r">{end}</span>}
+      {checked && <Icon name="check" className="ok k-check" />}
       {hint && <span className="r menu-key" aria-hidden="true">{hint}</span>}
     </Pressable>
   );
+}
+
+/** The head row of a popover: a filter field, or where a list is. With
+ *  `onSubmit` it is a form, so Enter picks. */
+export function MenuHead({ onSubmit, className, children }: {
+  onSubmit?(event: FormEvent<HTMLFormElement>): void;
+  className?: string;
+  children: ReactNode;
+}) {
+  return onSubmit ? (
+    <form className={cx("pop-in", className)} onSubmit={onSubmit}>
+      {children}
+    </form>
+  ) : (
+    <div className={cx("pop-in", className)}>{children}</div>
+  );
+}
+
+/** A quiet line of help or status in a popover: a footnote, a hint. */
+export function MenuNote({ className, ...rest }: ComponentPropsWithRef<"p">) {
+  return <p {...rest} className={cx("pop-f", className)} />;
 }
 
 /** A menu item that is on or off, with a check while on. */
@@ -190,8 +231,8 @@ export function MenuCheck({ checked, className, children, ...rest }: PressProps 
 }
 
 /** A quiet heading over a group of menu items. */
-export function MenuLabel({ children }: { children: ReactNode }) {
-  return <div className="pop-h" role="presentation">{children}</div>;
+export function MenuLabel({ className, children }: { className?: string; children: ReactNode }) {
+  return <div className={cx("pop-h", className)} role="presentation">{children}</div>;
 }
 
 /** A button that opens a menu under it; a press outside or Esc closes it.

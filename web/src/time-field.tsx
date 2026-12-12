@@ -5,7 +5,7 @@
 import { useEffect, useId, useRef, useState } from "react";
 import { Icon } from "./icons";
 import { parseTime, TIME_ERROR } from "./time";
-import { IconButton, Pressable, Input, ErrorText } from "./ui";
+import { IconButton, Popover, Pressable, Input, ErrorText } from "./ui";
 
 const HOURS = Array.from({ length: 24 }, (_, h) => String(h).padStart(2, "0"));
 const MINUTES = Array.from({ length: 12 }, (_, i) => String(i * 5).padStart(2, "0"));
@@ -95,7 +95,7 @@ export function TimeField({ value, onChange, label }: {
         </ErrorText>
       )}
       {open && (
-        <span
+        <Popover
           className="time-pop"
           role="dialog"
           aria-label="Pick a time"
@@ -128,7 +128,7 @@ export function TimeField({ value, onChange, label }: {
               </Pressable>
             ))}
           </span>
-        </span>
+        </Popover>
       )}
     </span>
   );

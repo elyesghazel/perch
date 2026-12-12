@@ -6,7 +6,7 @@ import { createPortal } from "react-dom";
 import { automationNeedsConfirm } from "./automation-mode";
 import { Icon, type IconName } from "./icons";
 import { threadModeBadge } from "./mode-badge";
-import { Button, Chip, Dialog, Pressable, RowStatus, Segmented, Select, SettingRow, SettingsGroup, Tag, useSaved, ErrorText } from "./ui";
+import { Button, Chip, Dialog, MenuItem, MenuLabel, MenuNote, MenuSeparator, Popover, RowStatus, Segmented, Select, SettingRow, SettingsGroup, Tag, useSaved, ErrorText } from "./ui";
 
 export const BYPASS = "bypassPermissions";
 
@@ -178,53 +178,45 @@ export function ModePicker({ provider, mode, variant, disabled, below, cwd, onBy
         <Icon name="chevDown" className="cv" />
       </Chip>
       {open && (
-        <div className={`pop mode-pop${variant === "chip" && !below ? " up" : ""}`} role="listbox" aria-label="Permission mode">
-          <div className="pop-h">Permission mode</div>
+        <Popover className={`mode-pop${variant === "chip" && !below ? " up" : ""}`} role="listbox" aria-label="Permission mode">
+          <MenuLabel>Permission mode</MenuLabel>
           {options.map((o) => (
-            <Pressable
+            <MenuItem
               key={o.id}
               role="option"
               aria-selected={o.id === mode}
-              className="pop-o tall"
+              icon={<Icon name={o.icon} />}
+              note={o.note}
+              end={o.tag || o.id === "auto" ? <span className="faint">{o.tag ?? "Claude only"}</span> : undefined}
+              checked={o.id === mode}
               onClick={() => void pick(o.id, false)}
             >
-              <Icon name={o.icon} />
-              <span className="pop-t">
-                <span>{o.label}</span>
-                <span className="faint">{o.note}</span>
-              </span>
-              {o.tag && <span className="r faint">{o.tag}</span>}
-              {o.id === "auto" && <span className="r faint">Claude only</span>}
-              {o.id === mode && <Icon name="check" className="ok" />}
-            </Pressable>
+              {o.label}
+            </MenuItem>
           ))}
           {offersBypass(provider) && (
             <>
-              <div className="pop-sep" />
-              <Pressable
+              <MenuSeparator />
+              <MenuItem
                 role="option"
                 aria-selected={bypass}
-                className="pop-o tall is-danger"
+                danger
+                icon={<Icon name={BYPASS_OPTION.icon} />}
+                note={!cwd && onBypassNeedsFolder ? "Pick a folder first: Bypass holds for one folder" : BYPASS_OPTION.note}
+                checked={bypass}
                 onClick={() => void pick(BYPASS, false)}
               >
-                <Icon name={BYPASS_OPTION.icon} />
-                <span className="pop-t">
-                  <span>{BYPASS_OPTION.label}</span>
-                  <span className="faint">
-                    {!cwd && onBypassNeedsFolder ? "Pick a folder first: Bypass holds for one folder" : BYPASS_OPTION.note}
-                  </span>
-                </span>
-                {bypass && <Icon name="check" className="ok" />}
-              </Pressable>
+                {BYPASS_OPTION.label}
+              </MenuItem>
             </>
           )}
-          <div className="pop-sep" />
-          <div className="pop-f faint">
+          <MenuSeparator />
+          <MenuNote className="faint">
             <kbd>Shift</kbd>
             <kbd>Tab</kbd> cycles {options.map((o) => o.label).join(", ")}.
             {offersBypass(provider) && " Bypass only from here."}
-          </div>
-        </div>
+          </MenuNote>
+        </Popover>
       )}
       {confirming && (
         <BypassConfirm

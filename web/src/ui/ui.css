@@ -766,6 +766,13 @@ button.is-loading::after {
 .pop-o .ok {
   color: var(--ok);
 }
+/* A checked item's tick (MenuItem checked) closes the row. */
+.pop-o > .k-check {
+  margin-left: auto;
+}
+.pop-o > .r + .k-check {
+  margin-left: 0;
+}
 /* A menu item's key (#172) as a keycap, muted on danger items too. */
 .pop-o .menu-key {
   display: inline-flex;
@@ -813,6 +820,41 @@ button.is-loading::after {
   height: 1px;
   margin: var(--s-1) 0;
   background: var(--line);
+}
+/* A popover's head row (MenuHead) and its notes (MenuNote). */
+.pop-in {
+  display: flex;
+  align-items: center;
+  gap: var(--s-2);
+  height: var(--h);
+  padding: 0 var(--s-2);
+  margin-bottom: var(--s-1);
+  border-bottom: 1px solid var(--line);
+  color: var(--text-3);
+}
+.pop-in .icon {
+  width: 0.875rem;
+  height: 0.875rem;
+  flex: none;
+}
+.pop-in input {
+  flex: 1;
+  min-width: 0;
+  border: 0;
+  outline: 0;
+  background: transparent;
+}
+.pop-f {
+  display: flex;
+  margin: 0;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--s-1);
+  padding: var(--s-2) var(--s-2) var(--s-1);
+  font-size: var(--t-xs);
+}
+.pop-f kbd {
+  font-size: var(--t-2xs);
 }
 .k-tabs {
   display: flex;

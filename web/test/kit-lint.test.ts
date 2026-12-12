@@ -43,6 +43,13 @@ test("button, icon button and chip styles come from the kit's components", () =>
   assert.deepEqual(offenders(/className=(\{\s*)?["'`]([^"'`]*\s)?(button|icon-btn|chip|a-switch)(\s[^"'`]*)?["'`$]/), []);
 });
 
+test("popovers and menus come from the kit's components", () => {
+  // Popover, Menu, MenuItem, MenuLabel, MenuHead, MenuNote and MenuSeparator
+  // draw the panel, its rows, heads and notes (#141); a screen adds only its
+  // own placement class.
+  assert.deepEqual(offenders(/className=.*["'`\s]pop(-(o|h|sep|f|in|t))?(?=["'`\s$])/), []);
+});
+
 // Sizes, corners and colours come from ui/tokens.css (#141): a raw value in a
 // stylesheet is a second opinion on the design. Rules are read declaration by
 // declaration, with data: URIs left out.

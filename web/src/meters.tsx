@@ -5,7 +5,7 @@
 import { useEffect, useRef, useState } from "react";
 import { providerName } from "./agent";
 import type { AgentMeta, AgentMeters } from "./protocol";
-import { Pressable } from "./ui";
+import { Popover, Pressable } from "./ui";
 
 export function tokenCount(n: number): string {
   if (n < 1000) return String(n);
@@ -243,9 +243,9 @@ export function MetersToggle({ agent }: { agent: AgentMeta }) {
         {m && <Bar meters={m} warn={warn} />}
       </Pressable>
       {open && (
-        <div className="pop m-pop" role="dialog" aria-label="Context and usage">
+        <Popover className="m-pop" role="dialog" aria-label="Context and usage">
           <Meters agent={agent} className="m-list" />
-        </div>
+        </Popover>
       )}
     </span>
   );

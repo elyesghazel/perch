@@ -32,7 +32,7 @@ import type { ContinueDraft } from "./continuation";
 import type { PaneId } from "./protocol";
 import { shortPath } from "./sidebar";
 import { visible } from "./agent";
-import { Button, Chip, IconButton, Pressable, Input, Textarea, ErrorText } from "./ui";
+import { Button, Chip, IconButton, MenuHead, MenuItem, MenuLabel, MenuNote, Popover, Pressable, Input, Textarea, ErrorText } from "./ui";
 import { type BrowseFn, listedDirs, wanted } from "./folder-browse";
 import { FolderBrowser, useFit, useListing } from "./folder-browser";
 
@@ -548,14 +548,13 @@ export function Home({ projects, env, onStart, draft, onDiscard, pickFolder: key
         </div>
       )}
       {open === "folder" && (
-        <div ref={folderPop} className="pop home-pop" role="listbox" aria-label="Folders">
+        <Popover ref={folderPop} className="home-pop" role="listbox" aria-label="Folders">
           {bypassWaits && (
-            <p className="pop-f faint" role="status">
+            <MenuNote className="faint" role="status">
               Bypass holds for one folder: pick it here, then choose Bypass again.
-            </p>
+            </MenuNote>
           )}
-          <form
-            className="pop-in"
+          <MenuHead
             onSubmit={(e) => {
               e.preventDefault();
               const pick = folderList[Math.min(active, folderList.length - 1)];
@@ -604,42 +603,44 @@ export function Home({ projects, env, onStart, draft, onDiscard, pickFolder: key
                 <Icon name="folder" />
               </IconButton>
             )}
-          </form>
+          </MenuHead>
           {folderList.map((c, i) => {
             const picked = c.kind === "chat" ? chat : !chat && c.path === folder?.path;
             const first = c.kind === "recent" && (i === 0 || folderList[i - 1].kind !== "recent");
             const firstDir = c.kind === "dir" && (i === 0 || folderList[i - 1].kind !== "dir");
             return (
               <Fragment key={c.kind === "chat" ? "chat" : `${c.kind}:${c.path}`}>
-                {first && <div className="pop-h">Recent</div>}
-                {firstDir && <div className="pop-h">On {env}</div>}
-                <Pressable
+                {first && <MenuLabel>Recent</MenuLabel>}
+                {firstDir && <MenuLabel>On {env}</MenuLabel>}
+                <MenuItem
                   id={`home-folder-${i}`}
                   role="option"
                   aria-selected={picked}
-                  className={`pop-o${i === Math.min(active, folderList.length - 1) ? " active" : ""}`}
+                  className={i === Math.min(active, folderList.length - 1) ? "active" : undefined}
                   title={c.kind === "chat" ? undefined : c.path}
+                  icon={<Icon name={c.kind === "chat" ? "chat" : "folder"} />}
+                  end={
+                    <span className={c.kind === "chat" ? "faint" : "mono faint"}>
+                      {c.kind === "chat" ? "a new empty folder for this chat" : shortPath(c.path)}
+                    </span>
+                  }
+                  checked={picked}
                   onPointerMove={() => i !== active && setActive(i)}
                   onClick={() => choose(c)}
                 >
-                  <Icon name={c.kind === "chat" ? "chat" : "folder"} />
                   <span className="pop-l">
                     {c.kind === "chat" ? "No folder" : c.kind === "path" ? `Use ${basename(c.path)}` : basename(c.path)}
                   </span>
-                  <span className={c.kind === "chat" ? "r faint" : "r mono faint"}>
-                    {c.kind === "chat" ? "a new empty folder for this chat" : shortPath(c.path)}
-                  </span>
-                  {picked && <Icon name="check" className="ok" />}
-                </Pressable>
+                </MenuItem>
               </Fragment>
             );
           })}
           {listing.error && typed.trim().startsWith("/") && (
-            <p className="pop-f faint" role="status">
+            <MenuNote className="faint" role="status">
               {listing.error}
-            </p>
+            </MenuNote>
           )}
-        </div>
+        </Popover>
       )}
       {open === "browse" && browse && (
         <FolderBrowser
