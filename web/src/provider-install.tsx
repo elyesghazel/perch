@@ -12,7 +12,7 @@ import type {
   ReplyResult,
   Request,
 } from "./protocol";
-import { Button, Input, RowStatus, Select, Skeleton, toast } from "./ui";
+import { Button, Card, Input, RowStatus, Select, Skeleton, toast } from "./ui";
 
 type Ask = (req: Request) => Promise<ReplyResult>;
 
@@ -154,7 +154,7 @@ function Package({
   };
   const id = `prov-pkg-${pkg.package}`;
   return (
-    <section className="prov-card" aria-labelledby={id} data-row="">
+    <Card className="prov-card" aria-labelledby={id} data-row="">
       <div className="prov-head">
         <span className="prov-title">
           <b id={id}>{pkg.name}</b>
@@ -295,6 +295,6 @@ function Package({
           </Button>
         )}
       </div>
-    </section>
+    </Card>
   );
 }

@@ -10,7 +10,7 @@ import { outsideSource, whoStarts } from "./automation-mode";
 import { AutomationMode } from "./modes";
 import { RepoField } from "./repo-field";
 import { AutomationRow, folderName, nearTime, type Outcome, OutcomeTag } from "./automation-row";
-import { Button, Disclosure, Field, FieldRow, FormDialog, FormSection, Input, NeedCard, NumberInput, Pressable, RingAvatar, RowStatus, Segmented, Select, Textarea, ToggleField, ErrorText, Loading, toast } from "./ui";
+import { Button, Card, CodeBlock, Disclosure, Field, FieldRow, FormDialog, FormSection, Input, NeedCard, NumberInput, Pressable, RingAvatar, RowStatus, Segmented, Select, Textarea, ToggleField, ErrorText, Loading, toast } from "./ui";
 
 const sources = {
   github_issues: "GitHub issues",
@@ -294,12 +294,12 @@ export function useWatchers({ watchers, presets, repoLookup, providers, colors, 
           cancel={() => { setEditing(null); setError(""); }} />
       )}
       {hook && (
-        <div className="sched-card">
+        <Card as="div" className="sched-card">
           <p>Copy this webhook secret now. It appears only once.</p>
           <p><code>{hook.path}</code></p>
-          <pre className="watcher-text">{hook.secret}</pre>
+          <CodeBlock>{hook.secret}</CodeBlock>
           <Button variant="quiet" onClick={() => setHook(null)}>Hide secret</Button>
-        </div>
+        </Card>
       )}
     </div>
   );
@@ -450,12 +450,11 @@ function WatcherRow({ watcher, provider, color, setMode, disabled, act, edit, op
         ) : <Button variant="quiet" disabled={disabled} onClick={() => setConfirm(true)}>Delete</Button>}
       </div>
       {watcher.items.length > 0 && (
-        <details open={detail || undefined}>
-          <summary>Recent items</summary>
+        <Disclosure title="Recent items" quiet defaultOpen={detail}>
           <ul className="runs">
             {watcher.items.map((item) => <RecentItem key={item.id} item={item} open={open} />)}
           </ul>
-        </details>
+        </Disclosure>
       )}
     </AutomationRow>
   );

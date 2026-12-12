@@ -4,7 +4,7 @@
 
 import { createContext, useContext, useState } from "react";
 import { type FieldValue, MAX_TEXT, type Widget, checklistAnswer, formAnswer, initialValue } from "./widgets";
-import { Button, Select, ProgressBar, Checkbox, Input, Slider, ErrorText } from "./ui";
+import { Button, Panel, Select, ProgressBar, Checkbox, Input, Slider, ErrorText } from "./ui";
 
 export interface WidgetAnswer {
   /** Sends text as the person's next prompt; resolves to an error, or null. */
@@ -37,7 +37,7 @@ export function WidgetView({ widget }: { widget: Widget }) {
   }
 
   return (
-    <div className={`widget widget-${widget.type}`} role="group" aria-label={prompt(widget) || "Agent widget"}>
+    <Panel className={`widget widget-${widget.type}`} role="group" aria-label={prompt(widget) || "Agent widget"}>
       <p className="widget-from faint">From the agent</p>
       {prompt(widget) && <p className="widget-prompt">{prompt(widget)}</p>}
       <Body widget={widget} off={off} send={(text) => void send(text)} />
@@ -48,7 +48,7 @@ export function WidgetView({ widget }: { widget: Widget }) {
       ) : (
         !answer && interactive(widget) && <p className="widget-note faint">Only the latest reply's widgets answer, while the agent waits.</p>
       )}
-    </div>
+    </Panel>
   );
 }
 

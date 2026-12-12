@@ -8,7 +8,7 @@ import type { CloseRefusal, Presets, ReplyResult, Request, WorkspaceMeta, Worktr
 import { basename } from "./model";
 import { generateText, useSmallModel } from "./small-model";
 import { shortPath } from "./sidebar";
-import { Button, Dialog, IconButton, Input, ErrorText } from "./ui";
+import { Button, Dialog, IconButton, Input, RadioCard, ErrorText } from "./ui";
 
 /** A quick client-side check; the daemon runs `git check-ref-format`. */
 function branchProblem(name: string): string | null {
@@ -100,14 +100,10 @@ export function NewWorktree({ repo, presets, defaultPreset, trusted, request, on
             <legend>Preset</legend>
             <div className="tiles">
               {presets.map((p) => (
-                <label key={p.name} className="tile">
-                  <Input bare type="radio" name="preset" checked={p.name === preset} onChange={() => setPreset(p.name)} />
-                  <b>
-                    {p.agent ? <ProviderMark provider={p.agent} /> : <Icon name="term" />}
-                    <span>{p.name}</span>
-                  </b>
-                  <span title={presetNote(p)}>{presetNote(p)}</span>
-                </label>
+                <RadioCard key={p.name} name="preset" checked={p.name === preset} onSelect={() => setPreset(p.name)}
+                  title={<span className="tile-name">{p.agent ? <ProviderMark provider={p.agent} /> : <Icon name="term" />}<span>{p.name}</span></span>}>
+                  {presetNote(p)}
+                </RadioCard>
               ))}
             </div>
           </fieldset>

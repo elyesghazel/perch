@@ -8,7 +8,7 @@ import { type Profile, profilesOf } from "./mentions";
 import { emptyForm, fieldsFrom, fieldsOf, formOf, HANDLE, handleFrom, type ProfileForm } from "./profiles";
 import type { ReplyResult, Request } from "./protocol";
 import { Avatar } from "./rooms";
-import { Button, Checkbox, Input, Textarea, ErrorText, Loading } from "./ui";
+import { Button, Card, Checkbox, Input, Textarea, ErrorText, Loading } from "./ui";
 import { visible } from "./visible";
 
 type Ask = (req: Request) => Promise<ReplyResult>;
@@ -93,7 +93,7 @@ export function ProfilesSettings({
       {!profiles && !error && <Loading>Loading profiles…</Loading>}
       {profiles?.length === 0 && <p className="faint small">No profiles yet.</p>}
       {profiles?.map((p) => (
-        <section key={p.handle} className="prov-card" aria-label={`Profile ${p.handle}`}>
+        <Card key={p.handle} className="prov-card" aria-label={`Profile ${p.handle}`}>
           <div className="prov-head">
             <Avatar profile={p} />
             <span className="prov-title">
@@ -123,7 +123,7 @@ export function ProfilesSettings({
           {removing?.handle === p.handle && (
             <p className="muted small">Its open sessions run until they stop and then do not start again.</p>
           )}
-        </section>
+        </Card>
       ))}
       {open ? (
         <Editor
@@ -199,7 +199,8 @@ function Editor({
   const set = (change: Partial<ProfileForm>) => setForm((f) => ({ ...f, ...change }));
   const ready = HANDLE.test(form.handle) && form.name.trim() !== "" && form.instructions.trim() !== "";
   return (
-    <form
+    <Card
+      as="form"
       ref={box}
       className="prov-card profile-form"
       aria-label={create ? "New profile" : `Edit profile ${initial.handle}`}
@@ -324,6 +325,6 @@ function Editor({
           <Dismiss onClick={() => setError(null)} />
         </div>
       )}
-    </form>
+    </Card>
   );
 }

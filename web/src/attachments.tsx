@@ -11,7 +11,7 @@ import {
 import type { PreviewSelection } from "./file-preview";
 import { Icon } from "./icons";
 import type { PaneId } from "./protocol";
-import { Button, ButtonLink, IconButton, ImageThumbnail, ErrorText } from "./ui";
+import { Button, ButtonLink, IconButton, ImageThumbnail, ErrorText, Panel } from "./ui";
 
 export interface Attachment {
   key: number;
@@ -330,7 +330,7 @@ export function FileLinks({ pane, paths, cards, onPreview }: {
           );
         }
         return (
-          <div key={path} className="file-card" ref={contextTarget((card) => fileCardMenu({
+          <Panel compact key={path} className="file-card" ref={contextTarget((card) => fileCardMenu({
             preview: !!format, url: new URL(fileUrl(pane, path), location.href).href,
             openPreview: () => card.querySelector<HTMLButtonElement>(".preview-trigger")?.click(),
             save: () => save(path),
@@ -353,7 +353,7 @@ export function FileLinks({ pane, paths, cards, onPreview }: {
               <Icon name="download" />
               <span>Download</span>
             </ButtonLink>
-          </div>
+          </Panel>
         );
       })}
       {error && (
