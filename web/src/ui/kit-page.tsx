@@ -5,7 +5,7 @@
 import type { ReactNode } from "react";
 import { Icon, Logo, ProviderMark } from "../icons.tsx";
 import {
-  AccountDot, ActivityRow, CardHead, FeedRow, GroupRow, ListCard, ListHead, MeterGroup, MeterRow, NavTabs, NeedCard, ProgressBar, ProviderAvatar,
+  CallAction, CallConfirm, CallOrb, CallPanel, CallPill, AccountDot, ActivityRow, CardHead, FeedRow, GroupRow, ListCard, ListHead, MeterGroup, MeterRow, NavTabs, NeedCard, ProgressBar, ProviderAvatar,
   MachinePill, ProviderCard, CopyField, SectionLabel, SideAction, StatusTag, TaskRow, ThreadRow,
   Badge, Button, ButtonLink, Card, Checkbox, Chip, Count, Dialog, EmptyState, Field, IconButton, Input, Kbd, ListRow, Menu,
   MenuItem, MenuSeparator, Popover, Pressable, Sheet, RadioCard, RingAvatar, RowStatus, Segmented, Select, SettingRow,
@@ -101,6 +101,32 @@ function Components({ id }: { id: string }) {
         <Line label="bare">
           <Pressable className="link-btn">Pressable</Pressable>
         </Line>
+      </Section>
+      <Section title="Home call">
+        <Line label="pill">
+          <CallPill time="01:12" muted={false} onOpen={noop} onMute={noop} onEnd={noop} />
+          <CallPill time="01:12" muted speaking onOpen={noop} onMute={noop} onEnd={noop} />
+        </Line>
+        <Line label="ring">
+          <CallOrb state="speaking" />
+          <CallOrb state="listening" />
+          <CallOrb state="quiet" />
+        </Line>
+        <Line label="action">
+          <CallAction line={{ id: 1, who: "Action", text: "Started", title: "Fix queue tests", where: "app", started: { pane: 1, agent: "a" } }} onOpen={noop} />
+          <CallAction line={{ id: 2, who: "Action", text: "Allowed", title: "Bash", where: "Review the diff" }} />
+        </Line>
+        <div className="kit-call">
+          <CallPanel layout="dock" time="01:12" muted={false} speaker onSpeaker={noop} state="listening" status="Waiting for your answer"
+            onMute={noop} onEnd={noop} onMinimise={noop} onUndo={noop} onOpen={noop}
+            lines={[
+              { id: 1, who: "You", text: "What finished?" },
+              { id: 2, who: "Action", text: "Started", title: "Fix queue tests", where: "app", started: { pane: 1, agent: "a" } },
+              { id: 3, who: "Home", text: "The queue tests are running. Shall I watch CI too?" },
+            ]}
+            confirm={<CallConfirm code="perch watch ci" note="Say yes or no, or tap."
+              actions={<><Button>Deny</Button><Button variant="primary">Allow</Button></>}>Home wants to run <b>Bash</b></CallConfirm>} />
+        </div>
       </Section>
       <Section title="Icon button and chip">
         <Line label="icon button">
@@ -555,6 +581,7 @@ body { margin: 0; }
 .kit-s h3, .kit-col h2 { margin: 0 0 var(--s-2); font-weight: var(--w-h); }
 .kit-line { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s-3); }
 .kit-line > .faint:first-child { width: 7rem; font-size: var(--fs-s); }
+.kit-call { display: flex; height: 40rem; max-width: 24rem; border: 1px solid var(--line); border-radius: var(--r-lg); overflow: hidden; }
 .kit-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(9rem, 1fr)); gap: var(--s-2); }
 .kit-grid.wide { grid-template-columns: repeat(auto-fill, minmax(14rem, 1fr)); }
 .kit-swatch { display: flex; align-items: center; gap: var(--s-2); font-size: var(--t-xs); min-width: 0; }
