@@ -1,6 +1,28 @@
 # Contributing to perch
 
-Thanks for helping. This page covers how to pick an issue, build perch, test a change without touching your own setup, and open a pull request.
+Thanks for helping. Start with the five steps below. The rest of the page has the details.
+
+## Your first pull request
+
+1. **Fork and clone.** Fork the repository on GitHub, clone your fork and make a branch off `main`. If you want to fix something bigger than a small bug, comment on the issue first so we do not build the same thing twice.
+2. **Build.** You need Rust (a recent stable toolchain) and Node 22 or newer.
+
+   ```sh
+   cd web && npm ci && npm run build && cd ..
+   cargo build
+   ```
+
+3. **Run a throwaway perch.** Do not test against the perch you use every day. [Start a separate test daemon](#run-a-test-daemon-next-to-your-own) with its own folders and port.
+4. **Test.** These are the checks CI runs, plus the formatter. Run them before you push:
+
+   ```sh
+   cargo test --locked
+   cargo clippy --locked
+   cargo fmt --check
+   ```
+
+   Touched `web/`? Also run `cd web && npm run typecheck && npm test && npm run build`. Touched `desktop/`? See [Checks](#checks-before-a-pull-request).
+5. **Open the pull request** against `main`. Use a [Conventional Commit](#commits) title, say what changed and how you tested it, and add `Closes #<issue>`. For a UI change, add screenshots in dark and light.
 
 ## Pick an issue
 
@@ -76,7 +98,7 @@ After a web change, run `npm run build` in `web/`, then `cargo build` and restar
 
 ## Checks before a pull request
 
-CI runs these. Run them locally first:
+CI runs `cargo test --locked` and `cargo clippy --locked` for the main crate, and the desktop checks for `desktop/`. Please run the rest locally too:
 
 ```sh
 cargo fmt --check
@@ -92,7 +114,7 @@ cd desktop && cargo fmt --check && cargo clippy --locked --all-targets -- -D war
 
 - Add a test for the bug you fix or the behaviour you add. The fake agents in `src/server/testdata/` (`fake-claude.py`, `fake-codex.py`, `fake-acp.py`, `fake-gh.py`) let tests drive an agent without a real account.
 - UI changes use the kit in `web/src/ui/`. `web/test/kit-lint.test.ts` fails on raw `<select>`s, classes without a rule, and similar drift.
-- For a UI change, attach a screenshot at 1280 px and at 390 px (phone) to the pull request, in light and dark if colours changed.
+- For a UI change, attach a screenshot at 1280 px and at 390 px (phone) to the pull request, in dark and light.
 
 ## Commits
 
@@ -122,4 +144,4 @@ perch is public. No tokens, keys, pairing codes, host names, IP addresses or pat
 
 ## Security issues
 
-Don't open a public issue for a vulnerability. Contact the maintainer privately through GitHub instead.
+Do not open a public issue for a vulnerability. Report it privately: see [SECURITY.md](SECURITY.md).

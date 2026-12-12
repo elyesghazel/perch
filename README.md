@@ -66,6 +66,10 @@ The full help is at [perch.elyesghazel.ch/docs](https://perch.elyesghazel.ch/doc
 | [Security](docs/security.md) | the security model |
 | [Troubleshooting](docs/troubleshooting.md) | common problems |
 
+## Contributing and security
+
+See [CONTRIBUTING.md](CONTRIBUTING.md) to send a change, and [SECURITY.md](SECURITY.md) to report a vulnerability privately.
+
 ## License
 
 MIT
