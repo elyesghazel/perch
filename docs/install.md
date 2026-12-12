@@ -47,7 +47,7 @@ Prefer the terminal? Choose **2) CLI and TUI only** and then run `perch`. Keys a
 
 The Windows desktop app connects to perch running on a server. It does not install the agents for you.
 
-1. Open the [latest release](https://github.com/elyesghazel/perch/releases) and download `perch-desktop-x86_64-windows.msi`. Releases marked "Pre-release" are fine for now.
+1. Open the [latest release](https://github.com/elyesghazel/perch/releases/latest) and download `perch-desktop-x86_64-windows.msi`.
 2. Run the file and finish the installer. Open **perch** from the Start menu.
 3. [Set up a server](#server-linux), then create a pairing code there with `perch pair --label windows`.
 4. The easiest way in is your browser: open the pairing link from step 3. To use the desktop app instead, start it with that link, as shown in [Desktop app](desktop.md).

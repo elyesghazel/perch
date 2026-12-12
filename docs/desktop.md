@@ -20,7 +20,7 @@ and the app installed; your config stays.
 one release by its tag, set `PERCH_VERSION`:
 
 ```sh
-curl -fsSL https://raw.githubusercontent.com/elyesghazel/perch/main/get.sh | PERCH_VERSION=v0.3.0-rc.1 sh
+curl -fsSL https://raw.githubusercontent.com/elyesghazel/perch/main/get.sh | PERCH_VERSION=v0.3.0 sh
 ```
 
 After an update, a daemon that is already running is still the old one. Save
