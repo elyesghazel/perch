@@ -4,16 +4,16 @@
 
 A **thread** is one conversation with one agent in one folder. Claude Code, Codex and ACP agents run side by side, each with its plan, tool calls, diff and cost. The agent's work lives in a git worktree when you ask for one, so threads do not trip over each other.
 
-## Rings and the inbox
+## Rings and Home
 
-**perch rings when an agent needs you.** A permission prompt or a question lights up the thread, lands in the inbox, and reaches your phone as a notification. Approve, deny or answer from wherever you are. What counts as a ring in the terminal client is in [Rings](terminal.md#rings).
+**perch rings when an agent needs you.** A permission prompt or a question lights up the thread, shows on Home, and reaches your phone as a notification. Approve, deny or answer from wherever you are. What counts as a ring in the terminal client is in [Rings](terminal.md#rings).
 
 <p align="center">
   <img src="../assets/readme/rings.jpg" width="640" alt="An agent waits for approval to run npm test, its row in the sidebar is marked as needing you">
-  <img src="../assets/readme/phone-inbox.jpg" width="196" alt="The same approval in the phone inbox, next to an agent parked at its usage limit">
+  <img src="../assets/readme/phone-inbox.jpg" width="196" alt="The same approval on the phone, next to an agent parked at its usage limit">
 </p>
 
-Nothing approves by itself. Scheduled and watcher runs wait in the inbox too: see [what an unattended run does at a permission prompt](agents.md#what-an-unattended-run-does-at-a-permission-prompt).
+Nothing approves by itself. Scheduled and watcher runs wait on Home too: see [what an unattended run does at a permission prompt](agents.md#what-an-unattended-run-does-at-a-permission-prompt).
 
 ## Review, commit and open the pull request
 

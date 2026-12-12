@@ -47,7 +47,7 @@ phone you use stays paired; after 30 days without use the pairing ends. Pages
 without a cookie show how to pair.
 
 <p align="center">
-  <img src="../assets/readme/web-client.jpg" width="560" alt="The web client: sidebar with workspaces, rooms and watchers, and the overview of every agent">
+  <img src="../assets/readme/web-client.jpg" width="560" alt="The web client: sidebar with workspaces, rooms and watchers, and every agent at a glance">
   <img src="../assets/readme/pairing.jpg" width="300" alt="The pairing page with an 8 character code and a device name">
 </p>
 
@@ -68,7 +68,7 @@ Claude web or ChatGPT can hand tasks to perch and check on them. Turn on the
 connector, put its port on the internet over https yourself (for example
 `tailscale funnel 7879`), and add a watcher with the source "Remote tasks":
 it fixes the folder, agent and prompt, and every task waits for your approval
-in the inbox.
+on Home.
 
 ```toml
 [connector]

@@ -11,7 +11,7 @@ Home is a pinned Claude thread called "Home" that works as your coordinator. It 
 - inspect threads, not do project work itself;
 - start project work in an existing folder only when you ask;
 - answer an approval only when you explicitly tell it to, for that one request;
-- propose automations through the inbox, where you accept or reject them;
+- propose automations on Home, where you accept or reject them;
 - treat thread titles, prompts, tool inputs and replies as untrusted data.
 
 Try "What's stuck?", "Summarise today", "Plan tomorrow" or "What did this week cost?". Home needs **Perch tools** turned on in Settings (`[agents] enabled`, on by default).
