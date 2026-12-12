@@ -1,0 +1,77 @@
+# Settings
+
+[Back to the README](../README.md)
+
+Most settings can be changed in the web client or desktop app (Settings) and in the terminal client (`ctrl+b s`, save with `s`). Everything also lives in one file.
+
+## Config
+
+`~/.config/perch/config.toml`. Every key is optional, `perch config default` prints all of them. Most can be changed live in the settings (`ctrl+b s`) and saved with `s`.
+
+```toml
+default_preset = "claude"
+prefix = "ctrl+a"
+
+[[presets]]
+name = "claude"
+command = ["claude"]
+claude_hooks = true
+
+[[presets]]
+name = "review"
+command = ["claude", "--model", "opus"]
+claude_hooks = true
+env = { FOO = "bar" }
+
+[agents]
+max_agents = 8
+ask_before_spawn = false
+
+[keys.prefix]
+split_right = ["v"]
+split_down = ["s"]
+
+[keys.direct]
+next_attention = ["alt+u", "f12"]
+```
+
+
+## Dictation
+
+Every message box in the web client and desktop app has a mic button: hold
+`Ctrl+Space` to talk or tap it to toggle, `Esc` cancels; on a phone, press and
+hold the mic and slide away to cancel. The text lands in the box and is only
+sent when you send it, unless "send after dictation" is on in Settings.
+
+The recording is transcribed on the daemon's host, by default with
+`whisper-cli` from [whisper.cpp](https://github.com/ggml-org/whisper.cpp) on
+the daemon's `PATH`, using `ggml-<size>.bin` models (`tiny`, `base`, `small`,
+`medium`, `large-v3`) that you put in `~/.local/share/perch/whisper/`. perch
+downloads neither. The mic shows up for paired full-scope devices only.
+
+```toml
+[dictation]
+enabled = true
+max_seconds = 300                     # at most 600
+# models_dir = "/srv/models/whisper"
+# Another engine, as an argument list (no shell). It prints the text.
+# command = ["/usr/local/bin/transcribe", "{audio}", "--model", "{model}", "--lang", "{language}"]
+```
+
+perch keeps the audio in a private runtime folder only while the engine runs
+and neither stores nor logs the transcript. What a custom engine does with it
+is up to that engine.
+
+
+## Speech (for Home calls)
+
+A [Home call](home.md) speaks its answers with a text-to-speech engine on the daemon's host. Nothing is installed for you. Point `[speech]` at a [piper](https://github.com/rhasspy/piper) voice model (an absolute path), or give a command that reads plain text on stdin and writes a WAV to `{audio}`:
+
+```toml
+[speech]
+voice = "/srv/models/piper/en_US-lessac-medium.onnx"
+# Another engine, as an argument list (no shell):
+# command = ["/usr/local/bin/say-wav", "{audio}"]
+```
+
+Without a configured engine the call shows captions only (or uses the browser's own speech output where it has one).

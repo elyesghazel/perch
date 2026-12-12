@@ -49,7 +49,7 @@ disabled inside perch panes. If a terminal started a socket-only daemon, the
 app asks you to save your work and stop that daemon before starting the listener.
 
 Phones, browsers and remote environments come after: see
-[the server page](server.md).
+[Phone and remote](remote.md).
 
 ## The app
 

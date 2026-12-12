@@ -1,0 +1,14 @@
+<svg xmlns="http://www.w3.org/2000/svg" class="perch-d" viewBox="0 0 250 250" width="250" height="250" role="img" aria-label="A server runs perch and the agents. A laptop, a desktop app and a phone connect to it"><style>
+.perch-d{--fg:#1d1d20;--mute:#6b6b73;--line:#a3a3ab;--fill:#f5f5f7;--bg:#ffffff}
+@media (prefers-color-scheme:dark){.perch-d{--fg:#ededed;--mute:#9a9aa1;--line:#5f5f66;--fill:#161618;--bg:#0f0f10}}
+.perch-d text{font-family:Inter,"Host Grotesk",ui-sans-serif,system-ui,-apple-system,"Segoe UI",sans-serif}
+.perch-d .b{fill:var(--fill);stroke:var(--line);stroke-width:1.5}
+.perch-d .o{fill:none;stroke:var(--line);stroke-width:1.5;stroke-dasharray:5 5}
+.perch-d .s{fill:var(--fg);stroke:none}
+.perch-d .t{fill:var(--fg);font-size:15px;font-weight:500}
+.perch-d .m{fill:var(--mute);font-size:12.5px}
+.perch-d .i{fill:var(--bg);font-size:13px;font-weight:500}
+.perch-d .a{stroke:var(--mute);stroke-width:1.5;fill:none;stroke-linecap:round;stroke-linejoin:round}
+.perch-d .h{fill:var(--mute)}
+.perch-d .ln{stroke:var(--line);stroke-width:1.5;fill:none;stroke-linecap:round}
+</style><title>A server runs perch and the agents. A laptop, a desktop app and a phone connect to it</title><text class="t" x="125.0" y="24" text-anchor="middle">A server</text><text class="m" x="125.0" y="43" text-anchor="middle">Reach it from anywhere</text><rect class="o" x="20" y="62" width="210" height="84" rx="16"/><text class="m" x="125.0" y="82" text-anchor="middle">Your server</text><rect class="b" x="34" y="92" width="84" height="38" rx="12"/><text class="t" x="76" y="115" text-anchor="middle">perch</text><rect class="b" x="132" y="92" width="84" height="38" rx="12"/><text class="t" x="174" y="115" text-anchor="middle">Agents</text><path class="a" d="M118 111L132 111M125.0 107.2L132 111L125.0 114.8"/><path class="a" d="M52 188L72 150M65.3 154.4L72 150L72.1 158.0"/><rect class="b" x="18" y="190" width="68" height="34" rx="12"/><text class="t" x="52" y="212" text-anchor="middle">Laptop</text><path class="a" d="M125 188L125 150M121.2 157.0L125 150L128.8 157.0"/><rect class="b" x="91" y="190" width="68" height="34" rx="12"/><text class="t" x="125" y="212" text-anchor="middle">Desktop</text><path class="a" d="M198 188L178 150M177.9 158.0L178 150L184.7 154.4"/><rect class="b" x="164" y="190" width="68" height="34" rx="12"/><text class="t" x="198" y="212" text-anchor="middle">Phone</text><text class="m" x="125.0" y="246" text-anchor="middle">over a private HTTPS link</text></svg>

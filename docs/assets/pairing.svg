@@ -1,0 +1,14 @@
+<svg xmlns="http://www.w3.org/2000/svg" class="perch-d" viewBox="0 0 720 190" width="720" height="190" role="img" aria-label="The server shows a pairing code, you enter it on the new device, and the device is paired"><style>
+.perch-d{--fg:#1d1d20;--mute:#6b6b73;--line:#a3a3ab;--fill:#f5f5f7;--bg:#ffffff}
+@media (prefers-color-scheme:dark){.perch-d{--fg:#ededed;--mute:#9a9aa1;--line:#5f5f66;--fill:#161618;--bg:#0f0f10}}
+.perch-d text{font-family:Inter,"Host Grotesk",ui-sans-serif,system-ui,-apple-system,"Segoe UI",sans-serif}
+.perch-d .b{fill:var(--fill);stroke:var(--line);stroke-width:1.5}
+.perch-d .o{fill:none;stroke:var(--line);stroke-width:1.5;stroke-dasharray:5 5}
+.perch-d .s{fill:var(--fg);stroke:none}
+.perch-d .t{fill:var(--fg);font-size:15px;font-weight:500}
+.perch-d .m{fill:var(--mute);font-size:12.5px}
+.perch-d .i{fill:var(--bg);font-size:13px;font-weight:500}
+.perch-d .a{stroke:var(--mute);stroke-width:1.5;fill:none;stroke-linecap:round;stroke-linejoin:round}
+.perch-d .h{fill:var(--mute)}
+.perch-d .ln{stroke:var(--line);stroke-width:1.5;fill:none;stroke-linecap:round}
+</style><title>The server shows a pairing code, you enter it on the new device, and the device is paired</title><rect class="b" x="20" y="30" width="210" height="130" rx="14"/><circle class="s" cx="44" cy="54" r="11"/><text class="i" x="44" y="59" text-anchor="middle">1</text><text class="m" x="64" y="59" text-anchor="start">Server</text><text class="t" x="125" y="100" text-anchor="middle">Run perch pair</text><text class="m" x="125" y="122" text-anchor="middle">shows a code and a QR</text><path class="a" d="M230 95L265 95M258.0 91.2L265 95L258.0 98.8"/><rect class="b" x="265" y="30" width="210" height="130" rx="14"/><circle class="s" cx="289" cy="54" r="11"/><text class="i" x="289" y="59" text-anchor="middle">2</text><text class="m" x="309" y="59" text-anchor="start">New device</text><text class="t" x="370" y="100" text-anchor="middle">Type the code</text><text class="m" x="370" y="122" text-anchor="middle">or scan the QR</text><path class="a" d="M475 95L510 95M503.0 91.2L510 95L503.0 98.8"/><rect class="b" x="510" y="30" width="210" height="130" rx="14"/><circle class="s" cx="534" cy="54" r="11"/><text class="i" x="534" y="59" text-anchor="middle">3</text><text class="m" x="554" y="59" text-anchor="start">Paired</text><text class="t" x="615" y="100" text-anchor="middle">It stays paired</text><text class="m" x="615" y="122" text-anchor="middle">code works once, 5 minutes</text></svg>
