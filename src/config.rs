@@ -482,6 +482,10 @@ pub struct AgentsConfig {
     pub home_morning: String,
     /// With `thread_access`: archived threads can be searched and read too.
     pub thread_access_archived: bool,
+    /// Treat every folder as trusted when an agent starts: its project
+    /// settings (hooks, permission rules, MCP servers) load without a click.
+    /// Off by default: a cloned repository can then run code through them.
+    pub trust_all_folders: bool,
 }
 
 impl AgentsConfig {
@@ -520,6 +524,7 @@ impl Default for AgentsConfig {
             home_approval_minutes: 15,
             home_morning: "08:00".into(),
             thread_access_archived: false,
+            trust_all_folders: false,
         }
     }
 }
