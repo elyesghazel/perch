@@ -2116,6 +2116,17 @@ pub enum Request {
     McpRemove {
         name: String,
     },
+    /// Start or request MCP server `name` and list its tools (#344), with a
+    /// time limit. With `draft`, the saved server (or a new one) with that
+    /// change applied is tried instead, and nothing is saved or kept.
+    /// Without `name`, every enabled server is tried. Attached clients only;
+    /// refused inside a pane.
+    McpTest {
+        #[serde(default)]
+        name: Option<String>,
+        #[serde(default)]
+        draft: Option<McpChange>,
+    },
     /// Hide skill `name` from the composer's slash menu, or show it (#84).
     SkillSet {
         name: String,
@@ -2161,6 +2172,9 @@ pub struct McpChange {
     pub projects: Option<Vec<std::path::PathBuf>>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub enabled: Option<bool>,
+    /// The agents it goes to (#344): `claude`, `codex` or both.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub agents: Option<Vec<String>>,
     /// Write-only, never sent back.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub env_set: BTreeMap<String, String>,
@@ -2240,6 +2254,7 @@ impl Request {
                 | Request::Mcp
                 | Request::McpSet { .. }
                 | Request::McpRemove { .. }
+                | Request::McpTest { .. }
                 | Request::SkillSet { .. }
                 | Request::ProviderSuggest
                 | Request::Settings

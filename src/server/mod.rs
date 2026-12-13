@@ -28,6 +28,7 @@ mod history;
 mod home;
 mod install;
 mod listen;
+mod mcp_probe;
 mod mcp_servers;
 mod memory;
 mod memory_import;

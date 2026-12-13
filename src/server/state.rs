@@ -162,6 +162,8 @@ pub(super) struct Server {
     pub(super) secrets: super::secrets::Secrets,
     /// `<state>/secrets/<env>`: the private folder those files are in.
     pub(super) secrets_root: PathBuf,
+    /// The last connection test of each MCP server (#344).
+    pub(super) mcp_probes: super::mcp_probe::Probes,
 }
 
 /// What this daemon can do, for clients to offer.
@@ -292,6 +294,7 @@ impl Server {
             scratch_root,
             secrets: Default::default(),
             secrets_root,
+            mcp_probes: Default::default(),
             scratch_swept: None,
             scratch_full: false,
         }

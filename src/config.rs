@@ -96,6 +96,10 @@ pub struct McpServer {
     pub projects: Vec<PathBuf>,
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub disabled: bool,
+    /// The agents it goes to, `claude` and `codex` (#344); empty = both, as
+    /// before the list existed.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub agents: Vec<String>,
 }
 
 /// `[skills]` (#84): skills left out of the composer's slash menu.

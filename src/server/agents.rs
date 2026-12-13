@@ -98,6 +98,7 @@ impl Server {
             | Request::Mcp
             | Request::McpSet { .. }
             | Request::McpRemove { .. }
+            | Request::McpTest { .. }
             | Request::SkillSet { .. }
             | Request::ProviderSuggest
             | Request::Settings
@@ -450,6 +451,7 @@ impl Server {
                 Err(e) => err(format!("{e:#}")),
             },
             Request::SmallModelGenerate { .. } => err("small model generation needs a worker"),
+            Request::McpTest { .. } => err("testing an MCP server needs a worker"),
             Request::RouteModel { .. } => err("Auto model needs a worker"),
             Request::Providers => err("providers requires an attached client"),
             Request::UsageHistory { .. } | Request::UsageScan => {

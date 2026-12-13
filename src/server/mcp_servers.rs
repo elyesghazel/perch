@@ -23,6 +23,7 @@ use crate::config::{Config, McpServer};
 use crate::proto::McpChange;
 
 use super::agent::{AgentPane, AgentSpec};
+use super::mcp_probe::{self, Probe};
 use super::state::Server;
 use super::tailscale::clean;
 use super::worktree_env::reserved_key;
@@ -105,6 +106,18 @@ fn valid(server: &McpServer) -> bool {
         }
         && server.env.keys().all(|k| env_name_ok(k))
         && server.headers.keys().all(|k| header_ok(k))
+        && server.agents.iter().all(|a| AGENTS.contains(&a.as_str()))
+}
+
+/// The agents a server can go to.
+const AGENTS: [&str; 2] = ["claude", "codex"];
+
+/// The agents `server` goes to: every one when it names none.
+fn agents_of(server: &McpServer) -> Vec<&'static str> {
+    AGENTS
+        .into_iter()
+        .filter(|a| server.agents.is_empty() || server.agents.iter().any(|s| s == a))
+        .collect()
 }
 
 /// The URL as a client sees it: without its query, which often carries a key.
@@ -132,7 +145,7 @@ fn headers_ok(url: &str) -> bool {
 }
 
 /// What a client sees of one server: no env or header values.
-fn card(server: &McpServer) -> Value {
+fn card(server: &McpServer, probe: Option<Probe>) -> Value {
     json!({
         "name": server.name,
         "kind": if server.url.is_some() { "url" } else { "command" },
@@ -142,12 +155,14 @@ fn card(server: &McpServer) -> Value {
         "headers": server.headers.keys().collect::<Vec<_>>(),
         "projects": server.projects,
         "enabled": !server.disabled,
+        "agents": agents_of(server),
+        "probe": probe,
     })
 }
 
-/// Whether `server` is used for an agent running in `dir`.
-fn applies(server: &McpServer, dir: Option<&Path>) -> bool {
-    if server.disabled {
+/// Whether `server` is used for a `provider` agent running in `dir`.
+fn applies(server: &McpServer, provider: &str, dir: Option<&Path>) -> bool {
+    if server.disabled || !agents_of(server).contains(&provider) {
         return false;
     }
     if server.projects.is_empty() {
@@ -236,7 +251,7 @@ pub fn launch(
     let servers: Vec<&McpServer> = cfg
         .mcp
         .iter()
-        .filter(|s| valid(s) && applies(s, dir.as_deref()))
+        .filter(|s| valid(s) && applies(s, &spec.provider, dir.as_deref()))
         .collect();
     let mut out = McpLaunch::default();
     if servers.is_empty() && (!perch || spec.provider != "claude") {
@@ -288,16 +303,16 @@ pub fn launch(
     Ok(out)
 }
 
-/// The skill folders on this machine: each Claude preset's config folder
-/// (`CLAUDE_CONFIG_DIR` or `~/.claude`) and Codex's (`CODEX_HOME` or
-/// `~/.codex`), `skills/<name>/SKILL.md`.
-fn skill_roots(cfg: &Config) -> Vec<PathBuf> {
+/// The skill folders on this machine and the agent each is for: each
+/// Claude preset's config folder (`CLAUDE_CONFIG_DIR` or `~/.claude`) and
+/// Codex's (`CODEX_HOME` or `~/.codex`), `skills/<name>/SKILL.md`.
+fn skill_roots(cfg: &Config) -> Vec<(&'static str, PathBuf)> {
     let home = std::env::var_os("HOME").map(PathBuf::from);
-    let mut roots = Vec::new();
+    let mut roots: Vec<(&'static str, PathBuf)> = Vec::new();
     for preset in cfg.presets.iter().filter(|p| !p.disabled) {
-        let (var, default) = match preset.agent.as_deref() {
-            Some("claude") => ("CLAUDE_CONFIG_DIR", ".claude"),
-            Some("codex") => ("CODEX_HOME", ".codex"),
+        let (agent, var, default) = match preset.agent.as_deref() {
+            Some("claude") => ("claude", "CLAUDE_CONFIG_DIR", ".claude"),
+            Some("codex") => ("codex", "CODEX_HOME", ".codex"),
             _ => continue,
         };
         let base = preset
@@ -308,30 +323,117 @@ fn skill_roots(cfg: &Config) -> Vec<PathBuf> {
             .or_else(|| home.as_ref().map(|h| h.join(default)));
         if let Some(base) = base {
             let root = base.join("skills");
-            if !roots.contains(&root) {
-                roots.push(root);
+            if !roots.iter().any(|(a, r)| *a == agent && *r == root) {
+                roots.push((agent, root));
             }
         }
     }
     roots
 }
 
-pub(super) fn skill_names(cfg: &Config) -> Vec<String> {
-    let mut names: Vec<String> = Vec::new();
-    for root in skill_roots(cfg) {
+/// One skill on disk: its description and the agents whose folders hold it.
+struct SkillInfo {
+    name: String,
+    description: Option<String>,
+    agents: Vec<&'static str>,
+}
+
+/// The `description` in the YAML front matter of a SKILL.md: a plain or
+/// quoted value, or a folded (`>`) or literal (`|`) block, on one line.
+fn skill_description(text: &str) -> Option<String> {
+    let rest = text.strip_prefix("\u{feff}").unwrap_or(text);
+    let rest = rest.strip_prefix("---")?;
+    let rest = rest
+        .strip_prefix("\r\n")
+        .or_else(|| rest.strip_prefix('\n'))?;
+    let mut lines = rest
+        .lines()
+        .take_while(|l| l.trim_end() != "---")
+        .peekable();
+    while let Some(line) = lines.next() {
+        let Some(value) = line.strip_prefix("description:") else {
+            continue;
+        };
+        let value = value.trim();
+        let text = if value.is_empty() || value.starts_with(['>', '|']) {
+            let mut parts = Vec::new();
+            while let Some(next) = lines.peek() {
+                if !next.starts_with([' ', '\t']) && !next.trim().is_empty() {
+                    break;
+                }
+                parts.push(next.trim().to_string());
+                lines.next();
+            }
+            parts.join(" ")
+        } else if let Some(quoted) = value.strip_prefix('"').and_then(|v| v.strip_suffix('"')) {
+            quoted.replace("\\\"", "\"")
+        } else if let Some(quoted) = value.strip_prefix('\'').and_then(|v| v.strip_suffix('\'')) {
+            quoted.replace("''", "'")
+        } else {
+            value.to_string()
+        };
+        let text = clean(&text);
+        return (!text.is_empty()).then_some(text);
+    }
+    None
+}
+
+/// The start of a SKILL.md, enough for its front matter.
+fn skill_head(path: &Path) -> Option<String> {
+    use std::io::Read;
+    let mut head = Vec::new();
+    std::fs::File::open(path)
+        .ok()?
+        .take(16 * 1024)
+        .read_to_end(&mut head)
+        .ok()?;
+    Some(String::from_utf8_lossy(&head).into_owned())
+}
+
+fn skills(cfg: &Config) -> Vec<SkillInfo> {
+    let mut found: Vec<SkillInfo> = Vec::new();
+    for (agent, root) in skill_roots(cfg) {
         let Ok(entries) = std::fs::read_dir(&root) else {
             continue;
         };
         for entry in entries.flatten().take(MAX_SKILLS) {
             let name = entry.file_name().to_string_lossy().into_owned();
-            if skill_ok(&name) && entry.path().join("SKILL.md").is_file() && !names.contains(&name)
-            {
-                names.push(name);
+            let file = entry.path().join("SKILL.md");
+            if !skill_ok(&name) || !file.is_file() {
+                continue;
+            }
+            match found.iter_mut().find(|s| s.name == name) {
+                Some(skill) => {
+                    if !skill.agents.contains(&agent) {
+                        skill.agents.push(agent);
+                    }
+                    if skill.description.is_none() {
+                        skill.description = skill_head(&file).and_then(|t| skill_description(&t));
+                    }
+                }
+                None => found.push(SkillInfo {
+                    description: skill_head(&file).and_then(|t| skill_description(&t)),
+                    name,
+                    agents: vec![agent],
+                }),
             }
         }
     }
-    names.sort();
-    names
+    found.sort_by(|a, b| a.name.cmp(&b.name));
+    found
+}
+
+pub(super) fn skill_names(cfg: &Config) -> Vec<String> {
+    skills(cfg).into_iter().map(|s| s.name).collect()
+}
+
+/// A folder as a client is shown it: under home as `~/...`.
+fn shown_folder(path: &Path) -> String {
+    let home = std::env::var_os("HOME").map(PathBuf::from);
+    match home.as_deref().and_then(|h| path.strip_prefix(h).ok()) {
+        Some(rest) => format!("~/{}", rest.display()),
+        None => path.display().to_string(),
+    }
 }
 
 pub(super) fn skill_ok(name: &str) -> bool {
@@ -388,6 +490,26 @@ fn apply(server: &mut McpServer, change: McpChange) -> Result<()> {
     if let Some(enabled) = change.enabled {
         server.disabled = !enabled;
     }
+    if let Some(agents) = change.agents {
+        ensure!(
+            agents.iter().all(|a| AGENTS.contains(&a.as_str())),
+            "a server goes to claude, codex or both"
+        );
+        ensure!(
+            !agents.is_empty(),
+            "a server goes to at least one agent: turn it off instead"
+        );
+        // Both is the default, kept as no list so config.toml stays as it was.
+        server.agents = if AGENTS.iter().all(|a| agents.iter().any(|s| s == a)) {
+            Vec::new()
+        } else {
+            AGENTS
+                .iter()
+                .filter(|a| agents.iter().any(|s| s == *a))
+                .map(|a| a.to_string())
+                .collect()
+        };
+    }
     for key in &change.env_remove {
         server.env.remove(key);
     }
@@ -435,19 +557,39 @@ fn apply(server: &mut McpServer, change: McpChange) -> Result<()> {
 impl Server {
     /// `mcp` (#84): the servers without secret values, and the skills.
     pub(super) fn mcp_status(&self) -> Value {
-        let servers: Vec<Value> = self.cfg.mcp.iter().map(card).collect();
+        let servers: Vec<Value> = self
+            .cfg
+            .mcp
+            .iter()
+            .map(|s| card(s, self.mcp_probes.get(s)))
+            .collect();
         let hidden = &self.cfg.skills.hidden;
-        let mut skills: Vec<Value> = skill_names(&self.cfg)
+        let mut skills: Vec<Value> = skills(&self.cfg)
             .into_iter()
-            .map(|name| json!({"name": name, "hidden": hidden.contains(&name)}))
+            .map(|s| {
+                json!({
+                    "name": s.name,
+                    "hidden": hidden.contains(&s.name),
+                    "description": s.description,
+                    "agents": s.agents,
+                })
+            })
             .collect();
         // Hidden ones that are gone from disk stay listed so they can be shown.
         for name in hidden {
             if !skills.iter().any(|s| s["name"] == name.as_str()) {
-                skills.push(json!({"name": name, "hidden": true}));
+                skills
+                    .push(json!({"name": name, "hidden": true, "description": null, "agents": []}));
             }
         }
-        json!({"ok": true, "servers": servers, "skills": skills})
+        let mut folders: Vec<String> = Vec::new();
+        for (_, root) in skill_roots(&self.cfg) {
+            let shown = shown_folder(&root);
+            if !folders.contains(&shown) {
+                folders.push(shown);
+            }
+        }
+        json!({"ok": true, "servers": servers, "skills": skills, "skill_folders": folders})
     }
 
     fn mcp_write(&mut self, edit: impl FnOnce(&mut Config) -> Result<()>) -> Result<()> {
@@ -545,6 +687,80 @@ impl Server {
             );
         }
         launch(&self.cfg, spec, &self.prompt_dir(), self.cfg.agents.enabled)
+    }
+
+    /// `mcp_test` (#344): the work of testing one server, a draft of one, or
+    /// every enabled server, for a worker thread. A saved server's result is
+    /// kept for the page; a draft's is not.
+    pub(super) fn mcp_test_job(
+        &self,
+        name: Option<String>,
+        draft: Option<McpChange>,
+    ) -> Result<Box<dyn FnOnce() -> Result<Value, String> + Send>> {
+        let probes = self.mcp_probes.clone();
+        let saved = |name: &str| self.cfg.mcp.iter().find(|s| s.name == name).cloned();
+        let servers: Vec<(McpServer, bool)> = match (name, draft) {
+            (Some(name), Some(change)) => {
+                ensure!(
+                    name_ok(&name),
+                    "a server name is lowercase letters, digits, - and _ (not 'perch')"
+                );
+                let mut server = saved(&name).unwrap_or_else(|| McpServer {
+                    name: name.clone(),
+                    ..McpServer::default()
+                });
+                apply(&mut server, change)?;
+                vec![(server, false)]
+            }
+            (Some(name), None) => {
+                let Some(server) = saved(&name) else {
+                    bail!("no MCP server '{}'", clean(&name));
+                };
+                ensure!(
+                    valid(&server),
+                    "'{}' has an entry agents would not get",
+                    clean(&name)
+                );
+                vec![(server, true)]
+            }
+            (None, _) => self
+                .cfg
+                .mcp
+                .iter()
+                .filter(|s| !s.disabled && valid(s))
+                .map(|s| (s.clone(), true))
+                .collect(),
+        };
+        // A few at a time: each one may start a process.
+        let parallel = servers.len().clamp(1, 4);
+        let Some(slot) = mcp_probe::Slot::take(parallel) else {
+            bail!("too many connection tests running");
+        };
+        Ok(Box::new(move || {
+            let queue = std::sync::Mutex::new(servers.into_iter());
+            let results = std::sync::Mutex::new(serde_json::Map::new());
+            std::thread::scope(|scope| {
+                for _ in 0..parallel {
+                    scope.spawn(|| {
+                        loop {
+                            let next = queue.lock().unwrap_or_else(|e| e.into_inner()).next();
+                            let Some((server, keep)) = next else { break };
+                            let probe = mcp_probe::probe(&server, mcp_probe::TIMEOUT);
+                            if keep {
+                                probes.put(&server, probe.clone());
+                            }
+                            results
+                                .lock()
+                                .unwrap_or_else(|e| e.into_inner())
+                                .insert(server.name.clone(), json!(probe));
+                        }
+                    });
+                }
+            });
+            drop(slot);
+            let results = results.into_inner().unwrap_or_else(|e| e.into_inner());
+            Ok(json!({"ok": true, "results": results}))
+        }))
     }
 
     /// Whether skill `name` is hidden from the slash menu.
@@ -821,7 +1037,11 @@ mod tests {
         let mut h = Harness::new("mcp-skills");
         let config_dir = h.dir.join("claude-home");
         fs::create_dir_all(config_dir.join("skills/review")).unwrap();
-        fs::write(config_dir.join("skills/review/SKILL.md"), "x").unwrap();
+        fs::write(
+            config_dir.join("skills/review/SKILL.md"),
+            "---\nname: review\ndescription: Review the working tree\n---\n",
+        )
+        .unwrap();
         fs::create_dir_all(config_dir.join("skills/no-file")).unwrap();
         // Every agent preset points into the scratch folder, never at $HOME.
         let base = config_dir.display().to_string();
@@ -832,7 +1052,12 @@ mod tests {
         let status = h.server.request(Request::Mcp);
         assert_eq!(
             status["skills"],
-            json!([{"name": "review", "hidden": false}])
+            json!([{"name": "review", "hidden": false,
+                    "description": "Review the working tree", "agents": ["claude", "codex"]}])
+        );
+        assert_eq!(
+            status["skill_folders"],
+            json!([config_dir.join("skills").display().to_string()])
         );
         let reply = h.server.request(Request::SkillSet {
             name: "review".into(),
@@ -868,6 +1093,222 @@ mod tests {
         });
         let commands = h.server.agent_commands(pane)["commands"].to_string();
         assert!(commands.contains("review"), "{commands}");
+    }
+
+    #[test]
+    fn a_server_goes_only_to_the_agents_it_is_shared_with() {
+        let mut h = Harness::new("mcp-agents");
+        let only_claude = set(
+            &mut h,
+            "notes",
+            json!({"command": ["notes-mcp"], "agents": ["claude"]}),
+        );
+        assert_eq!(only_claude, json!({"ok": true}));
+        set(&mut h, "both", json!({"command": ["both-mcp"]}));
+        let only_codex = set(
+            &mut h,
+            "db",
+            json!({"command": ["db-mcp"], "agents": ["codex"]}),
+        );
+        assert_eq!(only_codex, json!({"ok": true}));
+        let pane = h.new_agent();
+        h.server.agent_prompt(pane, "hi").unwrap();
+        h.pump("reply", |s| s.panes[&pane].state == AgentState::Done);
+        let servers = &log(&h, "mcp")[0]["mcp"]["mcpServers"];
+        let names: Vec<&String> = servers.as_object().unwrap().keys().collect();
+        assert_eq!(names, vec!["both", "notes", "perch"]);
+        let codex = h.new_codex(Some("hi"));
+        h.pump("reply", |s| s.panes[&codex].state == AgentState::Done);
+        let argv = log(&h, "argv")
+            .into_iter()
+            .map(|v| v["argv"].to_string())
+            .find(|a| a.contains("mcp_servers."))
+            .unwrap();
+        assert!(
+            argv.contains("mcp_servers.db=") && argv.contains("mcp_servers.both="),
+            "{argv}"
+        );
+        assert!(!argv.contains("mcp_servers.notes="), "{argv}");
+        // The card names the agents; a server shared with both names both.
+        let status = h.server.request(Request::Mcp);
+        let agents = |name: &str| {
+            status["servers"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .find(|s| s["name"] == name)
+                .unwrap()["agents"]
+                .clone()
+        };
+        assert_eq!(agents("notes"), json!(["claude"]));
+        assert_eq!(agents("both"), json!(["claude", "codex"]));
+    }
+
+    #[test]
+    fn both_agents_are_saved_as_no_list_and_none_is_refused() {
+        let mut h = Harness::new("mcp-agents-save");
+        set(&mut h, "x", json!({"command": ["x"], "agents": ["codex"]}));
+        let mcp_block = |h: &Harness| {
+            let saved = fs::read_to_string(&h.server.config_file).unwrap();
+            saved[saved.find("[[mcp]]").unwrap()..].to_string()
+        };
+        assert!(
+            mcp_block(&h).contains("agents = [\"codex\"]"),
+            "{}",
+            mcp_block(&h)
+        );
+        set(&mut h, "x", json!({"agents": ["codex", "claude"]}));
+        assert!(!mcp_block(&h).contains("agents"), "{}", mcp_block(&h));
+        for bad in [json!([]), json!(["gemini"])] {
+            let reply = set(&mut h, "x", json!({ "agents": bad }));
+            assert_eq!(reply["ok"], false, "{bad}: {reply}");
+        }
+        // A config from before the list has none: both agents.
+        let cfg: Config =
+            toml::from_str("[[mcp]]\nname = \"old\"\ncommand = [\"old-mcp\"]\n").unwrap();
+        assert!(cfg.mcp[0].agents.is_empty());
+        assert_eq!(agents_of(&cfg.mcp[0]), ["claude", "codex"]);
+        // A hand-edited unknown agent keeps the server from every agent.
+        let mut odd = cfg.mcp[0].clone();
+        odd.agents = vec!["other".into()];
+        assert!(!valid(&odd));
+    }
+
+    /// Answer `req` as for an attached client, running its worker step.
+    fn answer(h: &mut Harness, req: Request) -> Value {
+        use std::sync::mpsc;
+        use std::time::{Duration, Instant};
+        let (tx, rx) = mpsc::channel();
+        h.server
+            .answer(req, crate::server::worktree::Reply::Test(tx));
+        let deadline = Instant::now() + Duration::from_secs(20);
+        loop {
+            if let Ok(outcome) = rx.try_recv() {
+                return outcome.unwrap_or_else(|r| json!({"ok": false, "error": r.error}));
+            }
+            assert!(Instant::now() < deadline, "no answer");
+            if let Ok(crate::server::ServerEvent::Worktree(job)) =
+                h.rx.recv_timeout(Duration::from_millis(20))
+            {
+                h.server.worktree_done(*job);
+            }
+        }
+    }
+
+    const FAKE: &str = r#"read -r init
+printf '%s\n' '{"jsonrpc":"2.0","id":1,"result":{"protocolVersion":"2025-06-18","capabilities":{"tools":{}},"serverInfo":{"name":"f","version":"1"}}}'
+read -r note
+read -r list
+printf '%s\n' '{"jsonrpc":"2.0","id":2,"result":{"tools":[{"name":"lookup","description":"Look a thing up"}]}}'
+read -r rest
+"#;
+
+    #[test]
+    fn a_test_lists_tools_keeps_the_result_and_a_draft_saves_nothing() {
+        let mut h = Harness::new("mcp-test");
+        let script = h.dir.join("fake-mcp.sh");
+        fs::write(&script, FAKE).unwrap();
+        let sh = |script: &Path| json!(["/bin/sh", script]);
+        set(
+            &mut h,
+            "fake",
+            json!({"command": sh(&script), "env_set": {"FAKE_TOKEN": "v"}}),
+        );
+        set(
+            &mut h,
+            "off",
+            json!({"command": ["/nonexistent/off-mcp"], "enabled": false}),
+        );
+        let reply = answer(
+            &mut h,
+            Request::McpTest {
+                name: Some("fake".into()),
+                draft: None,
+            },
+        );
+        assert_eq!(reply["results"]["fake"]["status"], "connected", "{reply}");
+        assert_eq!(
+            reply["results"]["fake"]["tools"],
+            json!([{"name": "lookup", "description": "Look a thing up"}])
+        );
+        // The page gets it back with the status, until the server changes.
+        let status = h.server.request(Request::Mcp);
+        assert_eq!(status["servers"][0]["probe"]["status"], "connected");
+        assert_eq!(status["servers"][1]["probe"], Value::Null);
+        set(
+            &mut h,
+            "fake",
+            json!({"command": [sh(&script)[0].clone(), script, "--new-flag"]}),
+        );
+        assert_eq!(
+            h.server.request(Request::Mcp)["servers"][0]["probe"],
+            Value::Null
+        );
+        // A draft of a new server is tried and neither saved nor kept.
+        let draft = answer(
+            &mut h,
+            Request::McpTest {
+                name: Some("draft".into()),
+                draft: Some(
+                    serde_json::from_value(json!({"command": ["/nonexistent/draft-mcp"]})).unwrap(),
+                ),
+            },
+        );
+        assert_eq!(draft["results"]["draft"]["status"], "failing", "{draft}");
+        assert_eq!(
+            draft["results"]["draft"]["reason"],
+            "/nonexistent/draft-mcp was not found"
+        );
+        assert_eq!(h.server.cfg.mcp.len(), 2);
+        // Without a name: every enabled server, never the ones turned off.
+        let all = answer(
+            &mut h,
+            Request::McpTest {
+                name: None,
+                draft: None,
+            },
+        );
+        let tested: Vec<&String> = all["results"].as_object().unwrap().keys().collect();
+        assert_eq!(tested, vec!["fake"], "{all}");
+        let none = answer(
+            &mut h,
+            Request::McpTest {
+                name: Some("nope".into()),
+                draft: None,
+            },
+        );
+        assert_eq!(none["ok"], false);
+        assert!(
+            Request::McpTest {
+                name: None,
+                draft: None
+            }
+            .refused_in_pane()
+        );
+    }
+
+    #[test]
+    fn skill_descriptions_come_from_the_front_matter() {
+        assert_eq!(
+            skill_description("---\nname: x\ndescription: Review the diff\n---\nbody").as_deref(),
+            Some("Review the diff")
+        );
+        assert_eq!(
+            skill_description("---\ndescription: \"Say \\\"hi\\\"\"\n---\n").as_deref(),
+            Some("Say \"hi\"")
+        );
+        assert_eq!(
+            skill_description("---\ndescription: >\n  Two\n  lines\nname: y\n---\n").as_deref(),
+            Some("Two lines")
+        );
+        assert_eq!(
+            skill_description("# no front matter\ndescription: no"),
+            None
+        );
+        assert_eq!(
+            skill_description("---\nname: x\n---\ndescription: after"),
+            None
+        );
     }
 
     #[test]
