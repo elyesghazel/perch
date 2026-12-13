@@ -26,6 +26,36 @@ export function spokenText(markdown: string): string {
     .replace(/\s+/g, " ")
     .replace(/^[,\s]+|[,\s]+$/g, "");
 }
+/** Spoken text in playback order, cut at sentence ends so the first clip
+ * is short and plays while the next ones are made. Tiny sentences ride with
+ * the next one; an overlong one is cut at a comma or space. */
+export function speechChunks(text: string, min = 40, max = 280): string[] {
+  // A sentence ends at . ! or ? before a capital or a digit: "e.g. this" and "3.5" stay whole.
+  const sentences = text.split(/(?<=[.!?])\s+(?=[\p{Lu}\p{N}"'(])/u);
+  const chunks: string[] = [];
+  let current = "";
+  const push = (piece: string) => {
+    current = current ? current + " " + piece : piece;
+    if (current.length >= min) { chunks.push(current); current = ""; }
+  };
+  for (let sentence of sentences.map(x => x.trim()).filter(Boolean)) {
+    while (sentence.length > max) {
+      const head = sentence.slice(0, max);
+      const cut = Math.max(head.lastIndexOf(", "), head.lastIndexOf("; "));
+      const at = cut > max / 2 ? cut + 1 : head.lastIndexOf(" ") > max / 2 ? head.lastIndexOf(" ") : max;
+      if (current) { chunks.push(current); current = ""; }
+      chunks.push(sentence.slice(0, at).trim());
+      sentence = sentence.slice(at).trim();
+    }
+    if (sentence) push(sentence);
+  }
+  if (current) {
+    if (chunks.length && current.length < min / 2) chunks[chunks.length - 1] += " " + current;
+    else chunks.push(current);
+  }
+  return chunks;
+}
+
 /** Absolute, home or relative paths, and nested ones with an extension. A
  * single slash between words ("yes/no") stays. */
 const PATH = /(?<![\w/])(?:(?:~|\.{1,2})?\/[\w.@+-]+(?:\/[\w.@+-]+)*\/?|[\w.@+-]+(?:\/[\w.@+-]+)+\.\w+|[\w.@+-]+(?:\/[\w.@+-]+){2,})/g;
@@ -53,7 +83,9 @@ export class VoiceSegmenter {
     this.lead = [];
     this.count = this.quiet = this.voiced = 0;
   }
-  push(frame: Float32Array): { began?: boolean; utterance?: Float32Array } {
+  /** `ended` marks the end of a voiced stretch; `utterance` is set when it
+   * was long enough to transcribe. */
+  push(frame: Float32Array): { began?: boolean; ended?: boolean; utterance?: Float32Array } {
     let energy = 0;
     for (const sample of frame) energy += sample * sample;
     const loud = energy > frame.length * RMS_FLOOR ** 2;
@@ -79,7 +111,85 @@ export class VoiceSegmenter {
       for (const f of this.frames) { utterance.set(f, offset); offset += f.length; }
     }
     this.reset();
-    return { began, utterance };
+    return { began, ended: true, utterance };
+  }
+}
+
+export const JOIN_MS = 1200;
+
+interface Timer {
+  now(): number;
+  set(run: () => void, ms: number): unknown;
+  clear(id: unknown): void;
+}
+const realTimer: Timer = {now: () => Date.now(), set: (run, ms) => setTimeout(run, ms), clear: id => clearTimeout(id as ReturnType<typeof setTimeout>)};
+
+/** One spoken turn = one prompt. Utterances split by a short pause, or heard
+ * while an earlier one is still being transcribed, are joined in order and
+ * sent once the speaker has been quiet for JOIN_MS and nothing is pending.
+ *
+ * Each utterance carries a tag (the permission card it may answer); the turn
+ * keeps it only when every utterance agreed, so one heard during playback
+ * (tag undefined) can never let the joined turn answer a card. */
+export class TurnJoiner<Tag> {
+  private parts: string[] = [];
+  private tag: { value: Tag | undefined } | null = null;
+  private pending = 0;
+  private voiced = false;
+  private lastEnd = 0;
+  private timer: unknown;
+  private readonly send: (text: string, tag: Tag | undefined) => void;
+  private readonly clock: Timer;
+  constructor(send: (text: string, tag: Tag | undefined) => void, clock: Timer = realTimer) {
+    this.send = send;
+    this.clock = clock;
+  }
+  /** The speaker started an utterance. */
+  began(tag: Tag | undefined) {
+    this.voiced = true;
+    this.stop();
+    this.tag = this.tag === null || this.tag.value === tag ? {value: tag} : {value: undefined};
+  }
+  /** An utterance ended; `heard` when it was queued for transcription. */
+  ended(heard: boolean) {
+    this.voiced = false;
+    this.lastEnd = this.clock.now();
+    if (heard) this.pending++;
+    this.arm();
+  }
+  /** A queued utterance came back; empty or failed ones pass "". */
+  transcribed(text: string) {
+    this.pending = Math.max(0, this.pending - 1);
+    const words = text.trim();
+    if (words) this.parts.push(words);
+    this.arm();
+  }
+  /** Drop everything heard so far (mute, end of call). */
+  clear() {
+    this.stop();
+    this.parts = [];
+    this.tag = null;
+    this.pending = 0;
+    this.voiced = false;
+  }
+  private stop() {
+    if (this.timer !== undefined) this.clock.clear(this.timer);
+    this.timer = undefined;
+  }
+  private arm() {
+    this.stop();
+    if (this.voiced || this.pending) return;
+    if (!this.parts.length) { this.tag = null; return; }
+    this.timer = this.clock.set(() => this.flush(), Math.max(0, this.lastEnd + JOIN_MS - this.clock.now()));
+  }
+  private flush() {
+    this.timer = undefined;
+    if (this.voiced || this.pending || !this.parts.length) return;
+    const text = this.parts.join(" ");
+    const tag = this.tag?.value;
+    this.parts = [];
+    this.tag = null;
+    this.send(text, tag);
   }
 }
 

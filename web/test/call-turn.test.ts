@@ -1,7 +1,7 @@
 // node --test test/  (Node 22.6+ strips the types)
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { SILENCE_MS, VoiceSegmenter, callTranscript, spokenText, voiceDecision } from "../src/call-turn.ts";
+import { JOIN_MS, SILENCE_MS, TurnJoiner, VoiceSegmenter, callTranscript, speechChunks, spokenText, voiceDecision } from "../src/call-turn.ts";
 import type { AgentEvent } from "../src/protocol.ts";
 
 const RATE = 16000;
@@ -10,10 +10,10 @@ const loud = () => Float32Array.from({ length: FRAME }, (_, i) => (i % 2 ? 0.3 :
 const quiet = () => new Float32Array(FRAME);
 
 function feed(segmenter: VoiceSegmenter, frames: Float32Array[]) {
-  const out: { at: number; began?: boolean; utterance?: Float32Array }[] = [];
+  const out: { at: number; began?: boolean; ended?: boolean; utterance?: Float32Array }[] = [];
   frames.forEach((frame, at) => {
     const result = segmenter.push(frame);
-    if (result.began || result.utterance) out.push({ at, ...result });
+    if (result.began || result.ended) out.push({ at, ...result });
   });
   return out;
 }
@@ -121,4 +121,155 @@ test("an unfinished turn is captioned but not spoken yet", () => {
   const { lines, replies } = callTranscript([ev(1, "user", { text: "hi" }), ev(2, "text", { text: "Hello" })], new Set([1]));
   assert.equal(lines.length, 2);
   assert.deepEqual(replies, []);
+});
+
+test("the segmenter marks every end, with or without speech", () => {
+  const s = new VoiceSegmenter(RATE, 30);
+  const click = feed(s, [...repeat(5, loud), ...repeat(70, quiet)]);
+  assert.deepEqual(click.map((e) => [e.began ?? false, e.ended ?? false, !!e.utterance]), [[true, false, false], [false, true, false]]);
+  const words = feed(s, [...repeat(30, loud), ...repeat(70, quiet)]);
+  assert.deepEqual(words.map((e) => [e.began ?? false, e.ended ?? false, !!e.utterance]), [[true, false, false], [false, true, true]]);
+});
+
+/** A hand-driven clock: `advance` runs timers that come due. */
+function fakeClock() {
+  let now = 0;
+  let next = 0;
+  const timers = new Map<number, { at: number; run: () => void }>();
+  return {
+    now: () => now,
+    set: (run: () => void, ms: number) => { timers.set(++next, { at: now + ms, run }); return next; },
+    clear: (id: unknown) => { timers.delete(id as number); },
+    advance(ms: number) {
+      now += ms;
+      for (const [id, t] of [...timers].sort((a, b) => a[1].at - b[1].at)) {
+        if (t.at <= now && timers.delete(id)) t.run();
+      }
+    },
+    get armed() { return timers.size; },
+  };
+}
+function joiner<T = string>() {
+  const clock = fakeClock();
+  const sent: [string, T | undefined][] = [];
+  const j = new TurnJoiner<T>((text, tag) => sent.push([text, tag]), clock);
+  return { j, clock, sent };
+}
+
+test("utterances split by a short pause become one prompt", () => {
+  const { j, clock, sent } = joiner();
+  j.began("card"); j.ended(true);
+  clock.advance(400);
+  j.began("card"); j.ended(true);
+  clock.advance(1500);
+  j.transcribed("Open the");
+  clock.advance(1500);
+  j.transcribed("settings page please");
+  assert.deepEqual(sent, [], "nothing is sent while the pause window is open");
+  clock.advance(0);
+  assert.deepEqual(sent, [["Open the settings page please", "card"]], "the window had passed when the last part arrived");
+});
+
+test("the turn waits out the join window after the last utterance ends", () => {
+  const { j, clock, sent } = joiner();
+  j.began(undefined); j.ended(true);
+  clock.advance(300);
+  j.transcribed("Hello");
+  clock.advance(JOIN_MS - 301);
+  assert.deepEqual(sent, []);
+  clock.advance(1);
+  assert.deepEqual(sent, [["Hello", undefined]]);
+});
+
+test("speech during a pending transcription holds the turn", () => {
+  const { j, clock, sent } = joiner();
+  j.began(undefined); j.ended(true);
+  clock.advance(1000);
+  j.began(undefined);
+  clock.advance(500);
+  j.transcribed("first part");
+  clock.advance(5000);
+  assert.deepEqual(sent, [], "still speaking");
+  j.ended(true);
+  j.transcribed("second part");
+  clock.advance(JOIN_MS);
+  assert.deepEqual(sent, [["first part second part", undefined]]);
+});
+
+test("a pause longer than the window starts a new turn", () => {
+  const { j, clock, sent } = joiner();
+  j.began(undefined); j.ended(true); j.transcribed("one");
+  clock.advance(JOIN_MS);
+  j.began(undefined); j.ended(true); j.transcribed("two");
+  clock.advance(JOIN_MS);
+  assert.deepEqual(sent.map((s) => s[0]), ["one", "two"]);
+});
+
+test("a click or an empty transcript never sends and never blocks", () => {
+  const { j, clock, sent } = joiner();
+  j.began(undefined); j.ended(false);
+  j.began(undefined); j.ended(true); j.transcribed("  ");
+  clock.advance(JOIN_MS * 3);
+  assert.deepEqual(sent, []);
+  assert.equal(clock.armed, 0);
+  j.began(undefined); j.ended(true); j.transcribed("hi");
+  clock.advance(JOIN_MS);
+  assert.deepEqual(sent, [["hi", undefined]]);
+});
+
+test("a joined turn answers a card only when every part could", () => {
+  const { j, clock, sent } = joiner();
+  // The first part began while a reply was playing: no card.
+  j.began(undefined); j.ended(true);
+  j.began("card"); j.ended(true);
+  j.transcribed("yes"); j.transcribed("");
+  clock.advance(JOIN_MS);
+  assert.deepEqual(sent, [["yes", undefined]]);
+  j.began("card"); j.ended(true); j.transcribed("yes");
+  clock.advance(JOIN_MS);
+  assert.deepEqual(sent.at(-1), ["yes", "card"], "a fresh turn starts with a fresh tag");
+  j.began("card"); j.ended(true);
+  j.began("other"); j.ended(true);
+  j.transcribed("no"); j.transcribed("thanks");
+  clock.advance(JOIN_MS);
+  assert.deepEqual(sent.at(-1), ["no thanks", undefined]);
+});
+
+test("clear drops what was heard (mute, end)", () => {
+  const { j, clock, sent } = joiner();
+  j.began("card"); j.ended(true); j.transcribed("half a");
+  j.clear();
+  clock.advance(JOIN_MS * 2);
+  assert.deepEqual(sent, []);
+  j.began(undefined); j.ended(true); j.transcribed("fresh");
+  clock.advance(JOIN_MS);
+  assert.deepEqual(sent, [["fresh", undefined]]);
+});
+
+test("a reply is spoken in sentence chunks, in order", () => {
+  const text = "Sure. I opened the settings page for you. It has three sections: Account, Dictation and Speech. Say which one you want.";
+  const chunks = speechChunks(text);
+  assert.deepEqual(chunks, [
+    "Sure. I opened the settings page for you.",
+    "It has three sections: Account, Dictation and Speech.",
+    "Say which one you want.",
+  ]);
+  assert.equal(chunks.join(" "), text, "nothing is lost or reordered");
+});
+
+test("abbreviations, decimals and lower case keep a sentence whole", () => {
+  assert.deepEqual(speechChunks("Use version 3.5, e.g. the one on the main branch. That fixes the crash for good."), [
+    "Use version 3.5, e.g. the one on the main branch.",
+    "That fixes the crash for good.",
+  ]);
+});
+
+test("a short tail rides with the last chunk, a long sentence is cut", () => {
+  assert.deepEqual(speechChunks("The build passed and all tests are green now. Done."), ["The build passed and all tests are green now. Done."]);
+  assert.deepEqual(speechChunks(""), []);
+  const long = Array.from({ length: 60 }, (_, i) => `item ${i}`).join(", ") + ".";
+  const chunks = speechChunks(long);
+  assert.ok(chunks.length > 1);
+  assert.ok(chunks.every((c) => c.length <= 280));
+  assert.equal(chunks.join(" "), long);
 });

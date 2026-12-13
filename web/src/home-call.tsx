@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import type { AgentHost } from "./agent";
-import { listen, speak } from "./call-audio";
-import { callTranscript, voiceDecision, type CallLine } from "./call-turn";
+import { listen, speak, unlockVoice, type Voice } from "./call-audio";
+import { TurnJoiner, callTranscript, voiceDecision, type CallLine } from "./call-turn";
 import { clock, dictationPrefs, fetchStatus, pickModel, transcribe } from "./dictation";
 import type { InboxActions } from "./inbox";
 import { useNow } from "./meters";
@@ -17,7 +17,9 @@ interface Session {
   speaker: boolean;
   speech: boolean;
   capture?: (muted: boolean) => void;
+  joiner?: TurnJoiner<PendingPermission>;
   playback?: AbortController;
+  voice: Voice;
   lastSpoken: number;
   epoch: number;
 }
@@ -71,6 +73,7 @@ export function useHomeCall(host: AgentHost, actions: InboxActions, archive: Arc
     active.current = null;
     s?.abort.abort();
     s?.playback?.abort();
+    s?.joiner?.clear();
     setSession(null);
     setTarget(null);
   }
@@ -116,7 +119,9 @@ export function useHomeCall(host: AgentHost, actions: InboxActions, archive: Arc
 
   async function start() {
     if (active.current || !host.live) return;
-    const s: Session = {began:Date.now(), abort:new AbortController(), muted:false, speaker:true, speech:false, lastSpoken:0, epoch:0};
+    // Still inside the tap: nothing may be awaited before this.
+    const voice = unlockVoice();
+    const s: Session = {began:Date.now(), abort:new AbortController(), muted:false, speaker:true, speech:false, voice, lastSpoken:0, epoch:0};
     active.current = s;
     setSession(s); setMini(false); setMuted(false); setSpeaker(true); setSpeaking(false);
     setTurns(new Set()); setExtra([]); setError(""); setNote(""); setPhase("Connecting");
@@ -133,28 +138,12 @@ export function useHomeCall(host: AgentHost, actions: InboxActions, archive: Arc
       if (!status?.available) throw new Error(status?.reason ?? "Dictation is unavailable on this device.");
       const prefs = dictationPrefs.get();
       const model = pickModel(status,prefs.model);
-      let expected: PendingPermission | undefined;
       let waiting = 0;
       let chain = Promise.resolve();
-      const capture = await listen(status.maxSeconds,signal,() => {
-        // Never allow a reply heard through the speakers to answer a card.
-        expected = s.playback ? undefined : current.current.pending;
-        s.playback?.abort();
-        setPhase("Listening");
-      }, wav => {
-        const card = expected;
-        const epoch = s.epoch;
-        if (waiting >= 3) { setError("Transcription is busy. Please repeat that last sentence."); return; }
-        waiting++;
-        chain = chain.then(async () => {
-          if (signal.aborted || s.epoch !== epoch) return;
-          setPhase("Transcribing");
-          const result = await transcribe(wav, model, prefs.language, signal);
-          if (signal.aborted || s.epoch !== epoch) return;
-          if ("Err" in result) { setError(result.Err); return; }
-          const words = result.Ok.trim();
-          if (!words) return;
-          setError("");
+      let sending = Promise.resolve();
+      const send = (words: string, card: PendingPermission | undefined) => {
+        sending = sending.then(async () => {
+          if (signal.aborted) return;
           const decision = voiceDecision(words);
           const c = current.current;
           if (decision && card && c.expanded && c.pending?.event === card.event && c.pending.request_id === card.request_id &&
@@ -172,6 +161,39 @@ export function useHomeCall(host: AgentHost, actions: InboxActions, archive: Arc
           setTarget({pane:reply.pane, agent:reply.agent});
           const event = reply.event;
           setTurns(previous => new Set([...previous,event]));
+        }).catch(() => { if (!signal.aborted) setError("The voice turn failed."); });
+      };
+      // Utterances of one spoken turn become one prompt.
+      const joiner = new TurnJoiner<PendingPermission>(send);
+      s.joiner = joiner;
+      const capture = await listen(status.maxSeconds,signal,() => {
+        // Never allow a reply heard through the speakers to answer a card.
+        joiner.began(s.playback ? undefined : current.current.pending);
+        s.playback?.abort();
+        setPhase("Listening");
+      }, wav => {
+        if (!wav) { joiner.ended(false); return; }
+        if (waiting >= 3) {
+          // A missing piece would garble the turn: drop all of it.
+          s.epoch++; joiner.clear();
+          setError("Transcription is busy. Please say that again."); return;
+        }
+        joiner.ended(true);
+        const epoch = s.epoch;
+        waiting++;
+        chain = chain.then(async () => {
+          let words = "";
+          try {
+            if (signal.aborted || s.epoch !== epoch) return;
+            setPhase("Transcribing");
+            const result = await transcribe(wav, model, prefs.language, signal);
+            if (signal.aborted || s.epoch !== epoch) return;
+            if ("Err" in result) { setError(result.Err); return; }
+            words = result.Ok.trim();
+            if (words) setError("");
+          } finally {
+            if (!signal.aborted && s.epoch === epoch) joiner.transcribed(words);
+          }
         }).catch(() => { if (!signal.aborted) setError("The voice turn failed."); }).finally(() => {
           waiting--;
           if (!signal.aborted && !waiting) setPhase("Listening");
@@ -195,10 +217,12 @@ export function useHomeCall(host: AgentHost, actions: InboxActions, archive: Arc
     const playback = new AbortController();
     s.playback = playback;
     setSpeaking(true);
-    void speak(reply.text,s.speech,playback.signal).catch(() => false).then(ok => {
+    void speak(reply.text,s.speech,playback.signal,s.voice).catch(() => "failed" as const).then(result => {
       if (active.current !== s || s.playback !== playback) return;
       s.playback = undefined; setSpeaking(false);
-      if (!ok) setNote("Audio output is unavailable. Captions are on.");
+      if (result === "blocked") setNote("The browser blocked Home's voice. Turn the speaker off and on to allow it.");
+      else if (result === "failed") setNote("Audio output is unavailable. Captions are on.");
+      else setNote("");
     });
   }, [session,reply?.id]);
 
@@ -233,7 +257,7 @@ export function useHomeCall(host: AgentHost, actions: InboxActions, archive: Arc
   });
   const now = useNow(session?.began);
   const controls = {time:clock(Math.max(0,now-(session?.began ?? now))/1000), muted, onEnd:end, onMute:() => {
-    if (session) { session.muted = !session.muted; session.epoch++; session.capture?.(session.muted); setMuted(session.muted); }
+    if (session) { session.muted = !session.muted; session.epoch++; session.joiner?.clear(); session.capture?.(session.muted); setMuted(session.muted); }
   }};
   const open = () => { returnHome(); setMini(false); };
   const confirm = pending && session && <CallConfirm
@@ -249,6 +273,10 @@ export function useHomeCall(host: AgentHost, actions: InboxActions, archive: Arc
     panel:expanded && <CallPanel {...controls} layout={phone ? "full" : "dock"} state={state}
       status={pending ? "Waiting for your answer" : speaking ? "Home is speaking" : muted ? "Muted" : phase}
       onMinimise={() => setMini(true)} lines={lines} confirm={confirm} note={error || note} undoing={undoing} onUndo={undo}
-      speaker={speaker} onSpeaker={() => { if (session) { session.speaker = !session.speaker; setSpeaker(session.speaker); if (!session.speaker) session.playback?.abort(); } }}
+      speaker={speaker} onSpeaker={() => { if (session) {
+        session.speaker = !session.speaker; setSpeaker(session.speaker);
+        // A tap may allow audio the browser refused before.
+        if (session.speaker) unlockVoice(session.voice); else session.playback?.abort();
+      } }}
       onOpen={line => { if (line.started) {setMini(true); actions.open(line.started.pane);} }}/>};
 }
