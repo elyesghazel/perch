@@ -23,7 +23,7 @@ import { Ask, type InboxActions } from "./inbox";
 import { type OpenRequest, openMessage, openPlace, takeOpenLink } from "./notify-open";
 import { parsePlace, placeHash, placeOf, viewsOf } from "./place";
 import { ProposalCard } from "./proposals";
-import { WatcherApproval, type WatcherCreate, waitingWatcherItems } from "./watchers";
+import { WatcherApproval, type WatcherListProps, waitingWatcherItems } from "./watchers";
 import { SecretCard } from "./secrets";
 import { secretsOf } from "./secret-view.ts";
 import { LimitsCard, UsageRing, resetTime, useNow, useSharedUsage } from "./usage-view";
@@ -34,12 +34,15 @@ import { ringOptions } from "./notify-kinds";
 import { useTray } from "./use-tray";
 import { accountsOf } from "./model-choice";
 import { type Dismissal, activity, activityLabel, buildTree, panesWithHelperUsage, dismissal, inboxItems, moreUrgent, workspaceOf } from "./model";
-import type { ScheduleActions } from "./schedules";
+import type { ScheduleActions, ScheduleListProps } from "./schedules";
 import { threadChoices as scheduleThreads } from "./schedule-form";
-import { Automations } from "./automations";
+import { type AutomationAsk, Automations, runAutomation } from "./automations";
+import { type KnownFolder, readDetail, readSentence } from "./automation-describe.ts";
+import { automations as automationList, folderName } from "./automation-list.ts";
+import { automationPaletteItems } from "./automation-palette.ts";
 import { useActivityFeed } from "./activity-feed";
 import { type Need, needsYou, windowTitle } from "./needs-you";
-import { type HistoryRow, Palette, type PaletteItem, PauseAll } from "./palette";
+import { type DraftRow, type HistoryRow, Palette, type PaletteItem, PauseAll } from "./palette";
 import { Settings } from "./settings-dialog";
 import { canOpenSettings, isRecordingShortcut } from "./shortcuts";
 import { type Action, type Binding, type Hit, detectHost, detectMac, hitFor, keymapFor, matchKey, shortcutLabel, stepThread } from "./keymap";
@@ -395,8 +398,8 @@ function Session({ name, openHome, systemLight, onRetry, onPaired }: SessionProp
   const placeMode = useRef<"push" | "replace">("replace");
   const placePhone = useRef<boolean | null>(null);
   const [schedules, setSchedules] = useState<ScheduleMeta[] | null>(null);
-  const [newSchedule, setNewSchedule] = useState(false);
-  const [newWatcher, setNewWatcher] = useState<WatcherCreate | null>(null);
+  // Ctrl K asked the Automations page to draft one (or open the form).
+  const [automationAsk, setAutomationAsk] = useState<AutomationAsk | null>(null);
   // The watcher or schedule whose detail is open; null: all of them.
   const [watching, setWatching] = useState<WatchSelection | null>(null);
   const [clients, setClients] = useState<number | null>(null);
@@ -2081,34 +2084,13 @@ function Session({ name, openHome, systemLight, onRetry, onPaired }: SessionProp
       ),
     ),
     { id: "home", icon: "logo" as const, group: "View", label: "Home", hint: inboxCount ? `${inboxCount} need you` : "what needs you, running, finished", keys: kb("inbox"), run: () => showNeeds() },
-    {
-      id: "automations", icon: "bolt" as const,
-      group: "View",
-      label: "Automations",
-      hint: schedules ? `${(watchers?.length ?? 0) + schedules.length} schedules and watchers` : "",
-      run: () => showWatchers(null),
-    },
-    ...(schedules
-      ? [
-          {
-            id: "new-schedule", icon: "plus" as const,
-            group: "Schedules",
-            label: "New schedule",
-            hint: "an agent on a cron schedule",
-            run: () => {
-              showWatchers(null);
-              setNewSchedule(true);
-            },
-          },
-          ...schedules.map((s) => ({
-            id: `run-schedule-${s.id}`, icon: "bolt" as const,
-            group: "Schedules",
-            label: `Run ${s.name} now`,
-            hint: s.cron,
-            run: () => void scheduleActions.runNow(s.id, s.rev).then((e) => e && toast.fail("Couldn't start the run", e)),
-          })),
-        ]
-      : []),
+    ...automationPaletteItems(automationList(schedules, watchers), {
+      describe: () => askAutomation("describe"),
+      byHand: () => askAutomation("hand"),
+      run: (a) => runAutomation(a, automationProps.schedules, automationProps.watchers),
+      open: (a) => showWatchers({ kind: a.kind, id: a.id }),
+      view: () => showWatchers(null),
+    }, { canCreate: live && schedules !== null }),
     ...(features.includes("rooms")
       ? [{ id: "new-room", icon: "users" as const, group: "New", label: "New room", hint: "bring a profile into a thread", opens: true, run: () => void newRoom() }]
       : []),
@@ -2160,9 +2142,22 @@ function Session({ name, openHome, systemLight, onRetry, onPaired }: SessionProp
     },
   };
 
+  /** Ctrl K's first row for a sentence that reads like a rule. */
+  const draftRow: DraftRow = {
+    read: (text) => {
+      const reading = readSentence(text, { folders: knownFolders });
+      return reading.rule ? readDetail(reading) : null;
+    },
+    run: (text) => askAutomation("describe", text),
+  };
+  function askAutomation(kind: AutomationAsk["kind"], text?: string) {
+    setAutomationAsk((ask) => ({ kind, text, n: (ask?.n ?? 0) + 1 }));
+    showWatchers(null);
+  }
+
   const dialogs = (
     <>
-      {dialog === "palette" && <Palette items={paletteItems} history={historyRow} onClose={() => setDialog(null)} />}
+      {dialog === "palette" && <Palette items={paletteItems} history={historyRow} draft={draftRow} onClose={() => setDialog(null)} />}
       {dialog === "shortcuts" && (
         <KeysOverlay
           host={keyHost}
@@ -2565,6 +2560,50 @@ function Session({ name, openHome, systemLight, onRetry, onPaired }: SessionProp
   const presetColors: Record<string, string | null | undefined> = Object.fromEntries(
     (presets?.presets ?? []).map((p) => [p.name, p.color]),
   );
+  const automationProps: { schedules: ScheduleListProps; watchers: WatcherListProps | null } = {
+    schedules: {
+      schedules,
+      presets: (presets?.presets ?? []).filter((p) => p.agent).map((p) => p.name),
+      modes: Object.fromEntries((presets?.presets ?? []).map((p) => [p.name, p.permission_mode ?? null])),
+      providers: presetProviders,
+      colors: presetColors,
+      threads: scheduleThreads(panes.values(), (schedules ?? []).flatMap((s) => (s.thread ? [s.thread] : []))),
+      live,
+      actions: scheduleActions,
+      create: false,
+      onCreated: () => {},
+      editId: watchEdit?.kind === "schedule" ? watchEdit.id : null,
+      onEditDone: () => setWatchEdit(null),
+      context: (id, edit) => watchContext({ kind: "schedule", id }, edit),
+      only: detail ? (detail.kind === "schedule" ? detail.id : null) : undefined,
+    },
+    watchers: watchers && {
+      watchers,
+      presets: (presets?.presets ?? [])
+        .filter((p) => p.agent && !["bypass", "bypassPermissions", "danger-full-access"].includes(p.permission_mode ?? ""))
+        .map((p) => p.name),
+      providers: presetProviders,
+      colors: presetColors,
+      setMode: async (id, rev, mode, confirm) => {
+        const result = await command({ op: "automation_mode", kind: "watcher", automation: id, rev, mode, confirm: confirm || undefined });
+        return "Err" in result ? result.Err : null;
+      },
+      live,
+      request,
+      repoLookup: features.includes("repo_lookup"),
+      open: inboxActions.open,
+      only: detail ? (detail.kind === "watcher" ? detail.id : null) : undefined,
+      editId: watchEdit?.kind === "watcher" ? watchEdit.id : null,
+      onEditDone: () => setWatchEdit(null),
+      context: (id, edit, disabled) => watchContext({ kind: "watcher", id }, edit, disabled),
+    },
+  };
+  // Folders perch knows: open threads' and automations' working folders.
+  const knownFolders: KnownFolder[] = [...new Set([
+    ...[...panes.values()].flatMap((p) => (p.cwd ? [p.cwd] : [])),
+    ...(schedules ?? []).map((s) => s.cwd),
+    ...(watchers ?? []).map((w) => w.action.cwd),
+  ].filter(Boolean))].map((path) => ({ name: folderName(path), path }));
   const watchersView = (
     <>
       {detail && (
@@ -2582,45 +2621,13 @@ function Session({ name, openHome, systemLight, onRetry, onPaired }: SessionProp
       )}
       <Automations
         detail={!!detail}
-        open={inboxActions.open}
-        schedules={{
-          schedules,
-          presets: (presets?.presets ?? []).filter((p) => p.agent).map((p) => p.name),
-          modes: Object.fromEntries((presets?.presets ?? []).map((p) => [p.name, p.permission_mode ?? null])),
-          providers: presetProviders,
-          colors: presetColors,
-          threads: scheduleThreads(panes.values(), (schedules ?? []).flatMap((s) => (s.thread ? [s.thread] : []))),
-          live,
-          actions: scheduleActions,
-          create: newSchedule,
-          onCreated: () => setNewSchedule(false),
-          editId: watchEdit?.kind === "schedule" ? watchEdit.id : null,
-          onEditDone: () => setWatchEdit(null),
-          context: (id, edit) => watchContext({ kind: "schedule", id }, edit),
-          only: detail ? (detail.kind === "schedule" ? detail.id : null) : undefined,
-        }}
-        watchers={watchers && {
-          watchers,
-          presets: (presets?.presets ?? [])
-            .filter((p) => p.agent && !["bypass", "bypassPermissions", "danger-full-access"].includes(p.permission_mode ?? ""))
-            .map((p) => p.name),
-          providers: presetProviders,
-          colors: presetColors,
-          setMode: async (id, rev, mode, confirm) => {
-            const result = await command({ op: "automation_mode", kind: "watcher", automation: id, rev, mode, confirm: confirm || undefined });
-            return "Err" in result ? result.Err : null;
-          },
-          live,
-          request,
-          repoLookup: features.includes("repo_lookup"),
-          open: inboxActions.open,
-          only: detail ? (detail.kind === "watcher" ? detail.id : null) : undefined,
-          create: newWatcher,
-          onCreated: () => setNewWatcher(null),
-          editId: watchEdit?.kind === "watcher" ? watchEdit.id : null,
-          onEditDone: () => setWatchEdit(null),
-          context: (id, edit, disabled) => watchContext({ kind: "watcher", id }, edit, disabled),
-        }}
+        schedules={automationProps.schedules}
+        watchers={automationProps.watchers}
+        ask={automationAsk}
+        onAsked={() => setAutomationAsk(null)}
+        folders={knownFolders}
+        threadName={(agent) => [...panes.values()].find((p) => p.agent?.id === agent)?.title ?? undefined}
+        onOpen={(a) => showWatchers({ kind: a.kind, id: a.id })}
       />
     </>
   );

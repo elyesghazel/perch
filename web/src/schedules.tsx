@@ -150,6 +150,8 @@ export function useSchedules({ schedules, presets, modes, providers, colors, thr
     /** Opens an empty form; false while one is open or perch is away. */
     canNew: live && editing === null,
     startNew: () => setEditing(blank()),
+    /** Opens the form with a draft in it (the draft sheet's full form). */
+    startWith: (spec: ScheduleSpec) => setEditing(spec),
   };
 }
 

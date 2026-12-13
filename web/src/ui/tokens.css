@@ -26,6 +26,8 @@
   --edge: transparent;
   --rule: transparent;
   --need-edge: transparent; /* a card that waits on you (high contrast only) */
+  --ctl-edge: var(--edge); /* the outline of a chip, field or segmented control where one is drawn */
+  --ring-track: var(--line-2); /* the track of a status ring, idle or paused */
   --field: rgba(255, 255, 255, 0.055); /* a text field or quiet control */
   --field-hover: rgba(255, 255, 255, 0.08);
   --field-on-card: var(--field); /* the same inside a card */
@@ -150,9 +152,11 @@
   --btn: #171717;
   --btn-ink: #ffffff;
   --btn-2: rgba(0, 0, 0, 0.055);
-  --need: #a46a00;
+  --need: #8a5600;
   --need-soft: rgba(196, 130, 0, 0.1);
-  --need-line: rgba(164, 106, 0, 0.3);
+  --need-line: #b07a1a; /* 3:1 on cards and the amber tint */
+  --ctl-edge: #858589; /* 3:1 on white, cards and segmented tracks */
+  --ring-track: #858589;
   --need-ink: #ffffff;
   --work: #2f62b8;
   --work-soft: rgba(47, 98, 184, 0.18);

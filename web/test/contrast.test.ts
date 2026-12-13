@@ -152,3 +152,41 @@ for (const { name, tokens } of appThemes) {
     assert.deepEqual(failing, []);
   });
 }
+
+// Marks that are not text pass 3:1 (WCAG 1.4.11) in light, where the
+// Automations redesign draws them: chip, field and segmented edges, the amber
+// edge of what waits on you, and the status rings' tracks and arcs. Amber text
+// on its own tint passes 4.5:1.
+test("light: control edges, rings and amber pass AA", () => {
+  const t = themes[1][1];
+  const c = (k: string) => parse(t[k]);
+  const card = c("--card");
+  const checks: [string, number, number][] = [
+    ["--ctl-edge on --canvas", ratio(c("--ctl-edge"), c("--canvas")), 3],
+    ["--ctl-edge on --card", ratio(c("--ctl-edge"), card), 3],
+    ["--ctl-edge on --float", ratio(c("--ctl-edge"), c("--float")), 3],
+    ["--ctl-edge on --field over --card", ratio(c("--ctl-edge"), over(c("--field"), card)), 3],
+    ["--need-line on --card", ratio(c("--need-line"), card), 3],
+    ["--need-line on --need-soft over --card", ratio(c("--need-line"), over(c("--need-soft"), card)), 3],
+    ["--need on --need-soft over --card", ratio(c("--need"), over(c("--need-soft"), card)), 4.5],
+    ["--need on --chrome", ratio(c("--need"), c("--chrome")), 4.5],
+    ["--ring-track on --card", ratio(c("--ring-track"), card), 3],
+    ["--ok on --card", ratio(c("--ok"), card), 3],
+    ["--work on --card", ratio(c("--work"), card), 3],
+    ["--bad on --card", ratio(c("--bad"), card), 3],
+  ];
+  assert.deepEqual(checks.filter(([, r, min]) => r < min).map(([k, r]) => `${k}: ${r.toFixed(2)}`), []);
+});
+
+test("dark: status rings and amber pass AA on cards", () => {
+  const t = themes[0][1];
+  const c = (k: string) => parse(t[k]);
+  const card = c("--card");
+  const checks: [string, number, number][] = [
+    ["--need on --need-soft over --card", ratio(c("--need"), over(c("--need-soft"), card)), 4.5],
+    ["--ok on --card", ratio(c("--ok"), card), 3],
+    ["--work on --card", ratio(c("--work"), card), 3],
+    ["--bad on --card", ratio(c("--bad"), card), 3],
+  ];
+  assert.deepEqual(checks.filter(([, r, min]) => r < min).map(([k, r]) => `${k}: ${r.toFixed(2)}`), []);
+});

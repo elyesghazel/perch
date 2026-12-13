@@ -10,30 +10,9 @@ import { Icon, type IconName, ProviderMark } from "./icons";
 import { AutomationBadge } from "./modes";
 import { IconButton, Pressable, ProviderAvatar, StatusTag, type StatusTone, Toggle, cx } from "./ui";
 
-/** The last part of a folder path, for "harbor · claude-work". */
-export function folderName(path: string): string {
-  return path.replace(/\/+$/, "").split("/").pop() || path;
-}
+import { folderName } from "./automation-list.ts";
 
-const DAY = 24 * 60 * 60 * 1000;
-
-function dayStart(ms: number): number {
-  const d = new Date(ms);
-  d.setHours(0, 0, 0, 0);
-  return d.getTime();
-}
-
-/** A time near now as people say it: "14:01", "tomorrow 07:30", "Fri 16:00",
- * "last night 02:04" stays "02:04"; further away the date. */
-export function nearTime(ms: number, now = Date.now()): string {
-  const time = new Date(ms).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
-  const days = Math.round((dayStart(ms) - dayStart(now)) / DAY);
-  if (days === 0) return time;
-  if (days === 1) return `tomorrow ${time}`;
-  if (days === -1) return `yesterday ${time}`;
-  if (Math.abs(days) < 7) return `${new Date(ms).toLocaleDateString([], { weekday: "short" })} ${time}`;
-  return new Date(ms).toLocaleString([], { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit" });
-}
+export { folderName, nearTime } from "./automation-list.ts";
 
 /** How a run or item went, as a status word with its icon. */
 export interface Outcome {

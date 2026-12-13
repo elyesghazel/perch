@@ -211,7 +211,9 @@ const chrome = /^(?:background(?:-color)?|border(?:-(?:top|right|bottom|left|blo
 // areas of a row or a header that open what they belong to.
 const notControls = new Set([
   "auto-row-main", // the body of an automation's row
-  "auto-run", // a past run in the automations list, a row of its card
+  "au-card-t", // an automation card's name and sentence, opens its runs
+  "au-line-main", // the body of an automation's row in the dense list
+  "au-ex-row", // an example sentence on the empty Automations page
   "sheet-row-main", // the body of a row in the phone's sub-agent sheet
   "pane-tab-main", // the body of a pane's tab, beside its close button
   "ph-up", // the phone header's title, back to the parent thread

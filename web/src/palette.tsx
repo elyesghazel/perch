@@ -5,26 +5,10 @@ import { agents } from "./usage";
 import { Icon, Logo, ProviderMark } from "./icons";
 import { Avatar } from "./sidebar";
 import { Button, Dialog, Input, EmptyState } from "./ui";
-import { type HistoryRow, type PaletteItem, historyItem, ordered } from "./palette-order";
+import { type DraftRow, type HistoryRow, type PaletteItem, draftItem, historyItem, ordered, scoped } from "./palette-order";
 
-export type { HistoryRow, PaletteItem } from "./palette-order";
+export type { DraftRow, HistoryRow, PaletteItem } from "./palette-order";
 
-
-/** `>` narrows the list to commands, `@` to agents and terminals. */
-function scoped(items: PaletteItem[], query: string): PaletteItem[] {
-  const prefix = query.trimStart()[0];
-  const wanted =
-    prefix === ">" ? items.filter((i) => !i.pane) : prefix === "@" ? items.filter((i) => i.pane) : items;
-  const rest = prefix === ">" || prefix === "@" ? query.trimStart().slice(1) : query;
-  const words = rest.toLowerCase().split(/\s+/).filter(Boolean);
-  return wanted.filter((item) => matches(item, words));
-}
-
-/** Every word of the query appears in the label or the hint. */
-function matches(item: PaletteItem, words: string[]): boolean {
-  const text = `${item.group} ${item.label} ${item.hint ?? ""}`.toLowerCase();
-  return words.every((w) => text.includes(w));
-}
 
 /** Asks before interrupting every running turn (the tray's "Pause all"). */
 export function PauseAll({ busy, live, onPause, onClose }: {
@@ -61,7 +45,13 @@ export function PauseAll({ busy, live, onPause, onClose }: {
   );
 }
 
-export function Palette({ items, history, onClose }: { items: PaletteItem[]; history?: HistoryRow; onClose(): void }) {
+export function Palette({ items, history, draft, onClose }: {
+  items: PaletteItem[];
+  history?: HistoryRow;
+  /** Offers "Draft an automation from this" for a sentence that reads like a rule. */
+  draft?: DraftRow;
+  onClose(): void;
+}) {
   const [query, setQuery] = useState("");
   const [index, setIndex] = useState(0);
   const input = useRef<HTMLInputElement>(null);
@@ -69,9 +59,10 @@ export function Palette({ items, history, onClose }: { items: PaletteItem[]; his
   const restore = useRef(true);
 
   const shown = useMemo(() => {
-    const found = ordered(scoped(items, query));
+    const offer = draft ? draftItem(query, draft) : null;
+    const found = [...(offer ? [offer] : []), ...ordered(scoped(items, query))];
     return history ? [...found, historyItem(query, history)] : found;
-  }, [items, history, query]);
+  }, [items, history, draft, query]);
   const active = Math.min(index, Math.max(0, shown.length - 1));
 
   useEffect(() => input.current?.focus(), []);
@@ -160,7 +151,14 @@ export function Palette({ items, history, onClose }: { items: PaletteItem[]; his
                   item.icon && <Icon name={item.icon} />
                 )}
               </span>
-              <span className="label">{item.label}</span>
+              {item.note ? (
+                <span className="label pal-two">
+                  {item.label}
+                  <small>{item.note}</small>
+                </span>
+              ) : (
+                <span className="label">{item.label}</span>
+              )}
               {item.hint && <span className="hint muted">{item.hint}</span>}
               {item.keys && <kbd className="pal-keys">{item.keys}</kbd>}
             </li>
