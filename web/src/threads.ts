@@ -71,6 +71,16 @@ export function workspaceThreads(pane: PaneMeta, panes: Iterable<PaneMeta>): Pan
   return [pane, ...mates].sort((a, b) => a.id - b.id);
 }
 
+/** The tabs of a helper's pane head: the helpers its parent started
+ * (sub-agents and pets), itself among them, in the order they were opened.
+ * Other threads in the folder, and the parent, are not tabs here. A pane
+ * that is no helper has none of this: `workspaceThreads` serves it. */
+export function helperTabs(pane: PaneMeta, panes: Iterable<PaneMeta>): PaneMeta[] | null {
+  if (!pane.agent || pane.parent === null) return null;
+  const mates = [...panes].filter((p) => p.id !== pane.id && p.parent === pane.parent && p.agent && !p.agent.archived);
+  return [pane, ...mates].sort((a, b) => a.id - b.id);
+}
+
 export interface CloseChoice {
   action: "settle" | "archive";
   label: string;

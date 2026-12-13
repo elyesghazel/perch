@@ -17,7 +17,7 @@ import { type AgentHost, ChatView, type PermissionActions, visible } from "./age
 import { type Activity, activity, activityLabel } from "./model";
 import { ModePicker, useShowsBypass } from "./modes";
 import { ThreadMenu } from "./thread-menu";
-import { canPutAside, closeChoices, nextTab, workspaceThreads } from "./threads";
+import { canPutAside, closeChoices, helperTabs, nextTab, workspaceThreads } from "./threads";
 import { Button, IconButton, Pressable, ProviderAvatar } from "./ui";
 import { Icon, ProviderMark } from "./icons";
 import type { Account } from "./model-choice";
@@ -87,7 +87,7 @@ export function Layout(props: LayoutProps) {
         key={node.Leaf}
         pane={node.Leaf}
         meta={meta}
-        threads={meta ? workspaceThreads(meta, props.panes.values()) : undefined}
+        threads={meta ? (props.lie && helperTabs(meta, props.panes.values())) || workspaceThreads(meta, props.panes.values()) : undefined}
         focused={props.focused === node.Leaf}
         host={props.host}
         onFocus={props.onFocus}
