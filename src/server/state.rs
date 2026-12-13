@@ -201,6 +201,8 @@ fn features() -> Vec<String> {
     // Profile editing checks the peer process, which needs Linux (#120).
     if cfg!(target_os = "linux") {
         features.push("profile_edit".into());
+        // Pets: profiles with a bird or picture, role and hand-over lines.
+        features.push("pets".into());
     }
     features
 }

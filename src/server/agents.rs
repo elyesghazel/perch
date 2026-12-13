@@ -124,6 +124,8 @@ impl Server {
             | Request::ProfileGet { .. }
             | Request::ProfileSave { .. }
             | Request::ProfileDelete { .. }
+            | Request::ProfilePicture { .. }
+            | Request::ProfilePictureSet { .. }
             | Request::PanePorts { .. }
             | Request::AgentCommands { .. }
             | Request::ScratchList { .. }
@@ -425,6 +427,16 @@ impl Server {
                 Ok(()) => json!({ "ok": true }),
                 Err(error) => err(error),
             },
+            Request::ProfilePicture { handle } => match self.profile_picture(&handle) {
+                Ok((mime, data)) => json!({ "ok": true, "mime": mime, "data": data }),
+                Err(error) => err(error),
+            },
+            Request::ProfilePictureSet { handle, rev, data } => {
+                match self.profile_picture_set(&handle, &rev, data.as_deref()) {
+                    Ok(()) => json!({ "ok": true }),
+                    Err(error) => err(error),
+                }
+            }
             Request::SetupStatus => err("setup requires an attached client"),
             Request::SetupDefaults {
                 preset,

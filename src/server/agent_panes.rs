@@ -1237,17 +1237,20 @@ impl Server {
         let runtime = self.prompt_dir();
         let mcp = self.mcp_launch(self.panes[&pane].agent.as_deref().unwrap())?;
         let scratch = self.scratch_for(&self.panes[&pane].agent.as_deref().unwrap().id);
+        let profile_meta = profile
+            .as_ref()
+            .map(|(profile, binding, _)| profile.meta(&self.profile_dir, binding));
         let agent = self.agent_mut(pane)?;
         agent.spec.project_settings = spec.project_settings;
         agent.spec.chat_folder = spec.chat_folder;
         agent.mcp = mcp;
         (agent.scratch, agent.scratch_max) = scratch;
-        if let Some((profile, binding, preset_model)) = &profile {
+        if let Some((profile, _, preset_model)) = &profile {
             let mut spec = agent.spec.clone();
             spec.model = profile.model.clone().or_else(|| preset_model.clone());
             spec.validate()?;
             agent.spec = spec;
-            agent.profile_meta = Some(profile.meta(binding));
+            agent.profile_meta = profile_meta;
         }
         let resumed = agent.session_id.clone();
         agent.relaunch = false;
