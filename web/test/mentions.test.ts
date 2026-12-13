@@ -36,7 +36,7 @@ test("suggestions match handles first, then names", () => {
 
 test("a reply that is not a profile list gives nothing", () => {
   assert.deepEqual(profilesOf({ profiles: [{ handle: 1 }, { handle: "a", name: "A" }] }), [
-    { handle: "a", name: "A", avatar: null },
+    { handle: "a", name: "A", avatar: null, role: null, bird: null, picture: null },
   ]);
   assert.deepEqual(profilesOf(null), []);
 });

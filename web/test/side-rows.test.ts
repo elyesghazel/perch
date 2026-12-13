@@ -103,15 +103,19 @@ test("a room is a thread with profiles in it", () => {
 test("a new room starts a mention on its own line", () => {
   assert.equal(withMention(""), "@");
   assert.equal(withMention("look at this \n"), "look at this\n@");
+  assert.equal(withMention("", "owl"), "@owl ");
+  assert.equal(withMention("check this", "owl"), "check this\n@owl ");
 });
 
 test("a mention ask is taken once, by its pane, and only while fresh", () => {
   askMention(3, 1000);
-  assert.equal(takeMention(4, 1000), false);
-  assert.equal(takeMention(3, 2000), true);
-  assert.equal(takeMention(3, 2000), false);
+  assert.equal(takeMention(4, 1000), null);
+  assert.equal(takeMention(3, 2000), "");
+  assert.equal(takeMention(3, 2000), null);
   askMention(3, 1000);
-  assert.equal(takeMention(3, 7000), false);
+  assert.equal(takeMention(3, 7000), null);
+  askMention(3, 1000, "owl");
+  assert.equal(takeMention(3, 1500), "owl");
 });
 
 test("the Rooms section shows only with a room, and Search can make one (#323)", () => {
