@@ -34,7 +34,7 @@ A thread is one conversation with one agent in one folder. Press **New thread**,
 
 ## 5. Answer when it rings
 
-When an agent needs a yes or an answer, perch rings. The thread shows on **Home** and sends a notification. Approve, deny or answer from there. See [Threads and approvals](threads.md).
+When an agent needs a yes or an answer, perch rings. The thread shows on **Overview** and sends a notification. Approve, deny or answer from there. See [Threads and approvals](threads.md).
 
 ## 6. Add your phone
 

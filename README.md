@@ -42,8 +42,9 @@ Steps for every setup, updating and uninstalling are in [Install](docs/install.m
 ## What you get
 
 - **Threads.** Claude Code, Codex and ACP agents run side by side, each with its plan, tool calls, diff and cost. Review, commit and open the pull request in the same place.
-- **Home.** An assistant thread that briefs you on everything that is running, answers "what is stuck?" and can be called by voice.
-- **Rings.** A permission prompt or a question shows on Home and on your phone. Approve, deny or answer from wherever you are.
+- **Overview.** The start screen: what needs you, what is working, what is done, the next automation and your usage.
+- **Home (optional).** A pinned assistant thread that answers "what is stuck?" and can be called by voice.
+- **Rings.** A permission prompt or a question shows on Overview and on your phone. Approve, deny or answer from wherever you are.
 - **Automations.** Schedules and watchers start agents from a cron expression, a GitHub issue, a failed CI run, a mail, a webhook or a file change.
 - **Phone and remote.** The web client works as a phone app. The desktop app, browser and terminal all attach to the same daemon.
 - **Providers.** Sign in to your own agent CLIs. When one hits its usage limit, a thread can continue on another.
