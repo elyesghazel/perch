@@ -5,6 +5,12 @@ export interface Profile {
   handle: string;
   name: string;
   avatar?: string | null;
+  /** What it is for, in a few words (pets). */
+  role?: string | null;
+  /** The bird that draws it, as the daemon picked it. */
+  bird?: string | null;
+  /** Set when it has its own picture; changes with the picture. */
+  picture?: string | null;
 }
 
 /** Most profiles one message names (the daemon's limit). */
@@ -97,5 +103,6 @@ export function profilesOf(value: unknown): Profile[] {
 export function profileOf(value: unknown): Profile | null {
   const p = value as Partial<Record<keyof Profile, unknown>> | null;
   if (typeof p?.handle !== "string" || typeof p.name !== "string") return null;
-  return { handle: p.handle, name: p.name, avatar: typeof p.avatar === "string" ? p.avatar : null };
+  const text = (v: unknown) => (typeof v === "string" ? v : null);
+  return { handle: p.handle, name: p.name, avatar: text(p.avatar), role: text(p.role), bird: text(p.bird), picture: text(p.picture) };
 }

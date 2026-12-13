@@ -33,6 +33,8 @@ import type { RoomRow } from "./side-rows";
 import { workspaceName } from "./side-tree";
 import { PANE_DRAG, dragged } from "./splits";
 import { useThreadTitle } from "./thread-titles";
+import { threadPets } from "./pets";
+import { ThreadPets } from "./pet-strip";
 import { AccountDot, Button, GroupRow, IconButton, MachinePill, Menu, MenuItem, MenuLabel, MenuSeparator, RowButton, SectionLabel, SideAction, StatusTag, type StatusTone, ThreadRow, EmptyState } from "./ui";
 
 /** The last two folders of a path: "~/src/perch" stays, "/a/b/c/d" is "…/c/d". */
@@ -41,7 +43,7 @@ export function shortPath(path: string): string {
   return parts.length > 3 ? `…/${parts.slice(-2).join("/")}` : path;
 }
 
-export type DeskView = "newtask" | "overview" | "home" | "panes" | "watchers" | "search" | "usage";
+export type DeskView = "newtask" | "overview" | "home" | "panes" | "watchers" | "search" | "usage" | "pets";
 
 /** A round avatar whose ring shows the state: amber needs you, a turning
  * warm arc while working, a closed green ring when done, red after a failed
@@ -95,6 +97,8 @@ export interface SidebarProps {
   accounts?: Account[];
   /** Threads with profiles in them; null when the daemon has no rooms. */
   rooms: RoomRow[] | null;
+  /** The Pets place's note ("2 at work"); undefined with a daemon without pets. */
+  pets?: string;
   onNewRoom(): void;
   /** Shortcut label for the New task row. */
   keys?: { newTask: string };
@@ -140,6 +144,10 @@ export function Sidebar(props: SidebarProps) {
       <nav className="side-places" aria-label="Places">
         <SideAction icon={<Icon name="grid" />} label="Overview" current={view === "overview"} data-view="overview"
           count={waiting} countLabel={`${waiting} waiting on you`} onClick={() => props.onView("overview")} />
+        {props.pets !== undefined && (
+          <SideAction icon={<Icon name="users" />} label="Pets" current={view === "pets"} data-view="pets"
+            note={props.pets || undefined} onClick={() => props.onView("pets")} />
+        )}
         <SideAction icon={<Icon name="bolt" />} label="Automations" current={view === "watchers"} data-view="watchers"
           note={props.nextRun ? `next ${props.nextRun}` : undefined} onClick={() => props.onView("watchers")} />
         {props.usage && (
@@ -399,6 +407,7 @@ function ThreadList(props: SidebarProps) {
   const row = (t: ThreadItem, group: ListGroup) => {
     const { pane } = t;
     const state = activity(pane);
+    const pets = <ThreadPets list={threadPets(t.helpers.map((h) => h.pane), pane.id)} />;
     const look = rowLook(pane, state);
     const note = panePreview(pane);
     const folder = group.kind === "all" ? (pane.cwd ? workspaceName(t.ws) : "No folder") : "";
@@ -417,6 +426,7 @@ function ThreadList(props: SidebarProps) {
           end={
             look ? (
               <>
+                {pets}
                 <ThreadModeBadge agent={pane.agent} />
                 <ContextHint meters={pane.agent?.meters} continueAt={pane.agent?.continue_at} />
                 <AccountDot color={color} />
@@ -424,6 +434,7 @@ function ThreadList(props: SidebarProps) {
               </>
             ) : (
               <>
+                {pets}
                 <ThreadModeBadge agent={pane.agent} />
                 {state === "parked" ? (
                   <StatusTag tone="pause" icon={<Icon name="pauseCircle" />} title={parkedHint(pane)}>
@@ -647,7 +658,7 @@ function Rooms({ rooms, focused, onPane, onNew, context }: {
             onClick={() => onPane(ws, pane.id)}
             status={look ? <Tag look={look} /> : undefined}
             meta={look ? names : undefined}
-            end={look ? undefined : <span className="k-thread-time">{members.length} {members.length === 1 ? "agent" : "agents"}</span>}
+            end={<ThreadPets list={threadPets(members, pane.id)} />}
           />
         );
       })}

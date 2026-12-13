@@ -6,22 +6,25 @@ import type { PaneId } from "./protocol";
 /** An ask nothing took within this long is dropped, so no `@` turns up later. */
 const EXPIRES = 5000;
 
-let pending: { pane: PaneId; at: number } | null = null;
+let pending: { pane: PaneId; at: number; handle?: string } | null = null;
 let asked = 0;
 const listeners = new Set<() => void>();
 
-export function askMention(pane: PaneId, now = Date.now()) {
-  pending = { pane, at: now };
+/** `handle`: the pet picked in the thread's "Add pet" menu, typed for you. */
+export function askMention(pane: PaneId, now = Date.now(), handle?: string) {
+  pending = { pane, at: now, handle };
   asked++;
   listeners.forEach((l) => l());
 }
 
-/** True once for the pane that was asked. */
-export function takeMention(pane: PaneId, now = Date.now()): boolean {
-  if (pending?.pane !== pane) return false;
+/** Once for the pane that was asked: the handle picked, or "" for a bare `@`;
+ * null when nothing (fresh) was asked for it. */
+export function takeMention(pane: PaneId, now = Date.now()): string | null {
+  if (pending?.pane !== pane) return null;
   const fresh = now - pending.at < EXPIRES;
+  const handle = pending.handle ?? "";
   pending = null;
-  return fresh;
+  return fresh ? handle : null;
 }
 
 export const mentionAsks = {
@@ -33,7 +36,8 @@ export const mentionAsks = {
 };
 
 /** `text` with a new line starting a mention, as the daemon reads them. */
-export function withMention(text: string): string {
+export function withMention(text: string, handle = ""): string {
   const head = text.replace(/\s+$/, "");
-  return head ? `${head}\n@` : "@";
+  const at = handle ? `@${handle} ` : "@";
+  return head ? `${head}\n${at}` : at;
 }
