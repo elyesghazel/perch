@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import type { AgentHost } from "./agent";
-import { listen, speak } from "./call-audio";
+import { listen, speak, unlockVoice, type Voice } from "./call-audio";
 import { callTranscript, voiceDecision, type CallLine } from "./call-turn";
 import { clock, dictationPrefs, fetchStatus, pickModel, transcribe } from "./dictation";
 import type { InboxActions } from "./inbox";
@@ -18,6 +18,7 @@ interface Session {
   speech: boolean;
   capture?: (muted: boolean) => void;
   playback?: AbortController;
+  voice: Voice;
   lastSpoken: number;
   epoch: number;
 }
@@ -116,7 +117,9 @@ export function useHomeCall(host: AgentHost, actions: InboxActions, archive: Arc
 
   async function start() {
     if (active.current || !host.live) return;
-    const s: Session = {began:Date.now(), abort:new AbortController(), muted:false, speaker:true, speech:false, lastSpoken:0, epoch:0};
+    // Still inside the tap: nothing may be awaited before this.
+    const voice = unlockVoice();
+    const s: Session = {began:Date.now(), abort:new AbortController(), muted:false, speaker:true, speech:false, voice, lastSpoken:0, epoch:0};
     active.current = s;
     setSession(s); setMini(false); setMuted(false); setSpeaker(true); setSpeaking(false);
     setTurns(new Set()); setExtra([]); setError(""); setNote(""); setPhase("Connecting");
@@ -195,10 +198,12 @@ export function useHomeCall(host: AgentHost, actions: InboxActions, archive: Arc
     const playback = new AbortController();
     s.playback = playback;
     setSpeaking(true);
-    void speak(reply.text,s.speech,playback.signal).catch(() => false).then(ok => {
+    void speak(reply.text,s.speech,playback.signal,s.voice).catch(() => "failed" as const).then(result => {
       if (active.current !== s || s.playback !== playback) return;
       s.playback = undefined; setSpeaking(false);
-      if (!ok) setNote("Audio output is unavailable. Captions are on.");
+      if (result === "blocked") setNote("The browser blocked Home's voice. Turn the speaker off and on to allow it.");
+      else if (result === "failed") setNote("Audio output is unavailable. Captions are on.");
+      else setNote("");
     });
   }, [session,reply?.id]);
 
@@ -249,6 +254,10 @@ export function useHomeCall(host: AgentHost, actions: InboxActions, archive: Arc
     panel:expanded && <CallPanel {...controls} layout={phone ? "full" : "dock"} state={state}
       status={pending ? "Waiting for your answer" : speaking ? "Home is speaking" : muted ? "Muted" : phase}
       onMinimise={() => setMini(true)} lines={lines} confirm={confirm} note={error || note} undoing={undoing} onUndo={undo}
-      speaker={speaker} onSpeaker={() => { if (session) { session.speaker = !session.speaker; setSpeaker(session.speaker); if (!session.speaker) session.playback?.abort(); } }}
+      speaker={speaker} onSpeaker={() => { if (session) {
+        session.speaker = !session.speaker; setSpeaker(session.speaker);
+        // A tap may allow audio the browser refused before.
+        if (session.speaker) unlockVoice(session.voice); else session.playback?.abort();
+      } }}
       onOpen={line => { if (line.started) {setMini(true); actions.open(line.started.pane);} }}/>};
 }
