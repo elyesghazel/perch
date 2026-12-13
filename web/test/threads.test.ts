@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import type { AgentMeta, PaneMeta } from "../src/protocol.ts";
-import { archivedThreads, closeChoices, nextTab, splitSettled, subagentFamily, familySize, threadChoices } from "../src/threads.ts";
+import { archivedThreads, closeChoices, helperTabs, nextTab, splitSettled, subagentFamily, familySize, threadChoices } from "../src/threads.ts";
 
 const agent = (over: Partial<AgentMeta> = {}): AgentMeta => ({
   id: "a",
@@ -123,4 +123,15 @@ test("a missing parent or a parent loop does not hang", () => {
   const a = pane(1, 2);
   const b = pane(2, 1);
   assert.equal(subagentFamily(a, [a, b]).rows.length, 2);
+});
+
+test("a helper's tabs are its parent's helpers, not the folder's threads", () => {
+  const all = [pane(1, null), pane(2, 1), pane(3, 1), pane(4, null), pane(5, 4), pane(6, 1, { archived: true })];
+  assert.deepEqual(helperTabs(all[2], all)?.map((p) => p.id), [2, 3]);
+  assert.deepEqual(helperTabs(all[4], all)?.map((p) => p.id), [5]);
+});
+
+test("a thread that is no helper keeps the folder tabs", () => {
+  const all = [pane(1, null), pane(2, 1)];
+  assert.equal(helperTabs(all[0], all), null);
 });
