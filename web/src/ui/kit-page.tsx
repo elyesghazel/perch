@@ -387,7 +387,8 @@ function Components({ id }: { id: string }) {
         </div>
         <div className="kit-stage is-form">
           <FormDialog label={`New schedule ${id}`} title="New schedule" description="Start an agent with the same prompt at a set time."
-            submit="Create schedule" onSubmit={noop} onCancel={noop} error="Pick a folder that exists.">
+            submit="Create schedule" onSubmit={noop} onCancel={noop} error="Pick a folder that exists."
+            aside={<Button variant="quiet">Delete</Button>}>
             <Field label="Name"><Input placeholder="e.g. Morning dependency check" /></Field>
             <FormSection title="When it runs">
               <Field group label="Repeats">

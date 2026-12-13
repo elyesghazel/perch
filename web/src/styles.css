@@ -5849,20 +5849,217 @@ input[type="radio"] {
   flex-basis: 100%;
 }
 
-/* MCP servers and skills (#84), on the provider card styles. */
-.mcp-sub {
-  margin: var(--s-2) 0 0;
-  font-size: var(--fs-s);
-  color: var(--text-2);
+/* MCP servers and skills (#84, #344): a card per server with its state, the
+   tools it lists folding open inside it, and the skills as one list. */
+.mcp-page {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--s-3);
 }
-.mcp-skills {
+.mcp-page > .k-lhead:not(:first-child) {
+  margin-top: var(--s-4);
+}
+.mcp-servers {
+  display: grid;
+  gap: var(--s-2);
+}
+.mcp-srv {
+  display: grid;
+  gap: var(--s-2);
+}
+.mcp-srv-head {
+  display: flex;
+  align-items: center;
+  gap: var(--s-3);
+  min-width: 0;
+}
+.mcp-srv-id {
+  display: grid;
+  flex: 1;
+  gap: var(--s-half);
+  min-width: 0;
+}
+.mcp-srv-id b {
+  font-weight: var(--w-m);
+}
+.mcp-srv-target {
+  overflow: hidden;
+  color: var(--text-3);
+  font-family: var(--f-mono);
+  font-size: var(--t-xs);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.mcp-srv[data-state="off"] .mcp-srv-id b,
+.mcp-skill[data-hidden] .mcp-skill-t b {
+  color: var(--text-3);
+}
+.mcp-srv-meta {
   display: flex;
   flex-wrap: wrap;
-  gap: var(--s-2) var(--s-4);
+  align-items: center;
+  gap: var(--s-1);
+  padding-inline-start: calc(var(--s-6) + var(--s-3));
 }
-.mcp-skills > p {
-  flex-basis: 100%;
+.mcp-srv-note,
+.mcp-srv-foot,
+.mcp-when {
+  color: var(--text-3);
+  font-size: var(--fs-s);
+}
+.mcp-srv-foot {
   margin: 0;
+}
+.mcp-srv-end {
+  display: flex;
+  align-items: center;
+  gap: var(--s-1);
+  margin-inline-start: auto;
+}
+.mcp-srv > .k-status,
+.mcp-srv > .mcp-srv-foot,
+.mcp-tools {
+  margin-inline-start: calc(var(--s-6) + var(--s-3));
+}
+/* the kit's need colour is a shade under AA on light cards at this size */
+.mcp-srv .k-st.need {
+  color: color-mix(in srgb, var(--need) 80%, var(--text));
+}
+.mcp-acts {
+  display: flex;
+  flex: none;
+  gap: var(--s-1);
+}
+.mcp-srv .k-status code,
+.mcp-page .k-empty code,
+.mcp-skills-foot code {
+  font-size: var(--t-xs);
+}
+.mcp-tools {
+  display: grid;
+  gap: var(--s-3);
+  padding-top: var(--s-3);
+  border-top: 1px solid var(--rule);
+}
+.mcp-tools ul {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(14rem, 1fr));
+  gap: var(--s-3) var(--s-5);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.mcp-tools li {
+  display: grid;
+  gap: var(--s-half);
+  min-width: 0;
+}
+.mcp-tools li code {
+  justify-self: start;
+  overflow-wrap: anywhere;
+  font-size: var(--t-xs);
+}
+.mcp-tools li span {
+  color: var(--text-3);
+  font-size: var(--fs-s);
+}
+.mcp-skill {
+  display: flex;
+  align-items: center;
+  gap: var(--s-3);
+  padding: var(--s-2) var(--s-3);
+}
+.mcp-skill-t {
+  display: grid;
+  flex: 1;
+  gap: var(--s-half);
+  min-width: 0;
+}
+.mcp-skill-t b {
+  font-weight: var(--w-m);
+}
+.mcp-skill-t span {
+  color: var(--text-3);
+  font-size: var(--fs-s);
+}
+.mcp-skill-src {
+  color: var(--text-3);
+  font-size: var(--t-xs);
+  white-space: nowrap;
+}
+.mcp-skills-foot {
+  margin: 0;
+  padding: var(--s-2) var(--s-3);
+  color: var(--text-3);
+  font-size: var(--fs-s);
+}
+.mcp-sheet-t {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--s-2);
+}
+.mcp-secrets {
+  display: grid;
+  gap: var(--s-2);
+}
+.mcp-secret {
+  display: grid;
+  grid-template-columns: minmax(0, 2fr) minmax(0, 3fr) auto;
+  align-items: center;
+  gap: var(--s-2);
+}
+.mcp-folders {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--s-2);
+}
+.mcp-folder {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--s-1);
+}
+.mcp-folder code {
+  font-size: var(--t-xs);
+}
+.mcp-folder-add {
+  display: flex;
+  flex: 1 1 100%;
+  gap: var(--s-2);
+}
+.mcp-agents {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--s-2);
+}
+.mcp-agent {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--s-2);
+  padding: var(--s-2) var(--s-3);
+  border-radius: var(--r);
+  background: var(--field);
+}
+.mcp-result {
+  display: grid;
+  gap: var(--s-2);
+}
+.mcp-result-tools {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--s-1);
+}
+@media (max-width: 720px), (pointer: coarse) and (max-height: 500px) {
+  .mcp-srv-meta,
+  .mcp-srv > .k-status,
+  .mcp-srv > .mcp-srv-foot,
+  .mcp-tools {
+    padding-inline-start: 0;
+    margin-inline-start: 0;
+  }
+  .mcp-skill-src {
+    display: none;
+  }
 }
 .mcp-actions {
   display: flex;
@@ -6505,11 +6702,6 @@ input[type="radio"] {
 }
 .app-settings .k-group > .k-status {
   margin-top: var(--s-2);
-}
-
-/* A change that waits for Apply spans both columns of the form (#109). */
-.mcp-held {
-  grid-column: 1 / -1;
 }
 
 /* Splitting panes (#123): where a dragged thread would land, and the layout
