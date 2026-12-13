@@ -396,7 +396,7 @@ function TimeLines({ form, ctx, set }: { form: FormState; ctx: DraftContext; set
         <span className="au-chip-static">one run at a time</span>
       </Line>
       <Line label="When done">
-        <span className="au-chip-static">shows on Home with its thread</span>
+        <span className="au-chip-static">shows on Overview with its thread</span>
       </Line>
     </div>
   );

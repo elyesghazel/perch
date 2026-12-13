@@ -1,9 +1,9 @@
-// Below 720 px: four tabs that match the desktop sidebar (#317): Home, Threads,
+// Below 720 px: four tabs that match the desktop sidebar (#317): Overview, Threads,
 // Automations and Usage, and one
 // thread or terminal at a time with a key bar for the keys a phone keyboard lacks.
 
 import { type ReactNode, type PointerEvent as ReactPointerEvent, useRef, useState } from "react";
-import { Icon, Logo } from "./icons";
+import { Icon } from "./icons";
 import { activity, activityLabel } from "./model";
 import { PaneBox, type PaneHost, PaneThreadMenu } from "./panes";
 import { portLabel, usePanePreview } from "./port-preview";
@@ -15,7 +15,7 @@ import { useThreadTitle } from "./thread-titles";
 import { emptyTerminalActions, showBackArrow, showTabBar } from "./phone-chrome";
 import { Button, EmptyState, IconButton, KeyButton, Pressable } from "./ui";
 
-export type PhoneView = "newtask" | "home" | "watchers" | "usage" | "agents" | "search" | "term";
+export type PhoneView = "newtask" | "overview" | "home" | "watchers" | "usage" | "agents" | "search" | "term";
 
 interface PhoneProps {
   view: PhoneView;
@@ -38,6 +38,8 @@ interface PhoneProps {
   onCtrl(armed: boolean): void;
   onKey(key: Key): void;
   onOpen(pane: PaneId): void;
+  overview: ReactNode;
+  /** The Home assistant's screen, while Home is on. */
   home: ReactNode;
   call: ReactNode;
   newTask: ReactNode;
@@ -76,13 +78,14 @@ export function Phone(props: PhoneProps) {
   // The places of the desktop sidebar (#317). New task opens from the Threads
   // header, History from Search, a thread from its row.
   const tabs: { id: PhoneView; label: string; icon: ReactNode; count?: number }[] = [
-    { id: "home", label: "Home", icon: <Logo />, count: props.inboxCount },
+    { id: "overview", label: "Overview", icon: <Icon name="grid" />, count: props.inboxCount },
     { id: "agents", label: "Threads", icon: <Icon name="chat" /> },
     { id: "watchers", label: "Automations", icon: <Icon name="bolt" /> },
     { id: "usage", label: "Usage", icon: <Icon name="chart" /> },
   ];
   const state = current ? activity(current) : "idle";
   const titles: Record<PhoneView, string> = {
+    overview: "Overview",
     home: "Home",
     newtask: "New task",
     watchers: "Automations",
@@ -157,6 +160,16 @@ export function Phone(props: PhoneProps) {
                 New
               </Button>
             </>
+          ) : view === "overview" ? (
+            <>
+              {menu}
+              <IconButton aria-label="New task" title="New task" onClick={() => props.onView("newtask")}>
+                <Icon name="plus" />
+              </IconButton>
+              <IconButton aria-label="Settings" title={`Settings on ${props.env}`} onClick={props.onSettings}>
+                <Icon name="gear" />
+              </IconButton>
+            </>
           ) : (
             <>
               {menu}
@@ -169,6 +182,7 @@ export function Phone(props: PhoneProps) {
       )}
       {props.banners}
 
+      {view === "overview" && props.overview}
       {view === "home" && props.home}
       {view === "newtask" && props.newTask}
       {view === "watchers" && props.watchers}

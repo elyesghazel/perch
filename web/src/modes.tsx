@@ -532,7 +532,7 @@ export function AutomationConfirm({
         <p className="muted">
           {mode === BYPASS
             ? "Every run will use every tool without asking: shell commands, file writes and deletes, network, git push."
-            : "Claude's classifier lets the tools it thinks are safe run without asking; risky ones still wait on Home."}{" "}
+            : "Claude's classifier lets the tools it thinks are safe run without asking; risky ones still wait on Overview."}{" "}
           Nobody watches a run while it works.
         </p>
         {starts && (

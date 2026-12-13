@@ -55,7 +55,7 @@ test("every kind is listed, oldest first, and a secret stands in for its thread'
   assert.deepEqual(needs.map((n) => n.kind), ["proposal", "terminal", "thread", "secret", "watcher"]);
 });
 
-test("the sidebar badge, the phone Home tab and the title read the same count (#318)", () => {
+test("the sidebar badge, the phone Overview tab and the title read the same count (#318)", () => {
   const app = readFileSync(new URL("../src/App.tsx", import.meta.url), "utf8");
   assert.match(app, /document\.title = windowTitle\(inboxCount\)/);
   assert.match(app, /needs: inboxCount,/);

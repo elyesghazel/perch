@@ -114,7 +114,7 @@ export function trayModel(settings: TraySettings, input: TrayInput): TrayModel {
     for (const n of input.needs.slice(0, MAX_NEEDS)) {
       list.push({ id: `open:${n.pane}`, label: menuText(`${n.name}  ${n.what}`) });
     }
-    if (waiting > MAX_NEEDS) list.push({ id: "inbox", label: `${waiting - MAX_NEEDS} more on Home` });
+    if (waiting > MAX_NEEDS) list.push({ id: "inbox", label: `${waiting - MAX_NEEDS} more on Overview` });
     sections.push(list);
   }
   const status: TrayItem[] = [];
@@ -138,7 +138,7 @@ export function trayModel(settings: TraySettings, input: TrayInput): TrayModel {
   if (settings.actions) {
     sections.push([
       { id: "new-task", label: "New task" },
-      { id: "inbox", label: waiting ? `Open Home (${waiting})` : "Open Home" },
+      { id: "inbox", label: waiting ? `Open Overview (${waiting})` : "Open Overview" },
       { id: input.working ? "pause-all" : undefined, label: "Pause all agents…" },
     ]);
   }

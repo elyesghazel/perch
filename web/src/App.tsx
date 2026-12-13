@@ -91,6 +91,9 @@ import { applyCodeStyle, loadCodeStyle } from "./code-style";
 import { drawsLight } from "./themes";
 import { useHomeCall } from "./home-call";
 import { AssistantHome } from "./assistant-home";
+import { Overview, OverviewUsage } from "./overview";
+import { type StartScreen, homeAssistantOn, loadStart, saveStart, viewItems } from "./start-screen";
+import { useDaemonSettings } from "./daemon-settings";
 import { Home, type HomeStart } from "./home";
 import { type BrowseFn, listingOf } from "./folder-browse";
 import { sameModes } from "./home-send";
@@ -121,7 +124,7 @@ export function App() {
     } : null;
   });
   const [name, setName] = useState(defaultLabel);
-  const [session, setSession] = useState({ key: 0, home: false });
+  const [session, setSession] = useState({ key: 0, overview: false });
   const systemLight = useSystemLight();
   useLayoutEffect(() => {
     if (pairLink) document.documentElement.dataset.colorScheme = systemLight ? "light" : "dark";
@@ -145,7 +148,7 @@ export function App() {
         onPaired={(label) => {
           if (label) setName(label);
           setPairLink(null);
-          setSession(({ key }) => ({ key: key + 1, home: pairLink.autoSubmit }));
+          setSession(({ key }) => ({ key: key + 1, overview: pairLink.autoSubmit }));
         }}
       />
     );
@@ -155,11 +158,11 @@ export function App() {
       key={session.key}
       name={name}
       systemLight={systemLight}
-      openHome={session.home}
-      onRetry={() => setSession(({ key }) => ({ key: key + 1, home: false }))}
+      openOverview={session.overview}
+      onRetry={() => setSession(({ key }) => ({ key: key + 1, overview: false }))}
       onPaired={(label) => {
         setName(label);
-        setSession(({ key }) => ({ key: key + 1, home: false }));
+        setSession(({ key }) => ({ key: key + 1, overview: false }));
       }}
     />
   );
@@ -326,13 +329,13 @@ function useShortcuts(handlers: {
 
 interface SessionProps {
   name: string;
-  openHome: boolean;
+  openOverview: boolean;
   systemLight: boolean;
   onRetry(): void;
   onPaired(label: string): void;
 }
 
-/** Scroll Home to the card of `pane`, else to Needs you, once it is drawn. */
+/** Scroll Overview to the card of `pane`, else to Needs you, once it is drawn. */
 function scrollToNeeds(pane?: PaneId) {
   requestAnimationFrame(() =>
     requestAnimationFrame(() => {
@@ -359,7 +362,7 @@ const THREAD_FAILED: Record<ThreadAction, string> = {
   unpin: "Couldn't unpin the thread",
 };
 
-function Session({ name, openHome, systemLight, onRetry, onPaired }: SessionProps) {
+function Session({ name, openOverview, systemLight, onRetry, onPaired }: SessionProps) {
   const phone = usePhone();
   const prefs = usePrefs();
   const [appearance, setAppearance] = useState(DEFAULT_APPEARANCE);
@@ -384,13 +387,16 @@ function Session({ name, openHome, systemLight, onRetry, onPaired }: SessionProp
   }, [appearance]);
   const bindings = useMemo(() => keymapFor(prefs.shortcuts), [prefs.shortcuts]);
   // The place in the address bar (place.ts): a reload opens it again.
-  const [startPlace] = useState(() => (openHome ? null : parsePlace(location.hash)));
+  const [startPlace] = useState(() => (openOverview ? null : parsePlace(location.hash)));
+  // The start screen (start-screen.ts): Overview, or the Home assistant's
+  // screen when picked here; Home falls back to Overview while it is off.
+  const [start, setStart] = useState<StartScreen>(loadStart);
   const [phoneView, setPhoneView] = useState<PhoneView>(() => {
-    if (openHome) return "home";
-    const view = startPlace ? viewsOf(startPlace).phone : "home";
+    if (openOverview) return "overview";
+    const view = startPlace ? viewsOf(startPlace).phone : start;
     return view === "term" ? "agents" : view;
   });
-  const [deskView, setDeskView] = useState<DeskView>(() => (openHome ? "home" : startPlace ? viewsOf(startPlace).desk : "home"));
+  const [deskView, setDeskView] = useState<DeskView>(() => (openOverview ? "overview" : startPlace ? viewsOf(startPlace).desk : start));
   // A thread from the address bar, opened once the daemon's state is in.
   const restorePane = useRef<PaneId | null>(startPlace?.pane ?? null);
   // How the next place change goes into the history: a new entry, or in
@@ -1027,7 +1033,7 @@ function Session({ name, openHome, systemLight, onRetry, onPaired }: SessionProp
     else history.pushState(null, "", next);
   }, [stateIn, phone, phoneView, deskView, focused]);
 
-  // An old `#/inbox` link: Home, at Needs you, once there is something to show.
+  // An old `#/inbox` link: Overview, at Needs you, once there is something to show.
   const startNeeds = useRef(startPlace?.needs === true);
   useEffect(() => {
     if (!startNeeds.current || !stateIn) return;
@@ -1112,13 +1118,30 @@ function Session({ name, openHome, systemLight, onRetry, onPaired }: SessionProp
   );
   const approvals = useMemo(() => waitingWatcherItems(watchers), [watchers]);
   const agentPreset = (presets?.presets ?? []).find((p) => p.agent)?.name ?? "";
-  // Everything Home lists under Needs you; its length is the one count (#318).
+  // Everything Overview lists under Needs you; its length is the one count (#318).
   const needs = useMemo(
     () => needsYou({ agents: [...panes.values()].filter((p) => p.agent), items, secrets, proposals, approvals }),
     [panes, items, secrets, proposals, approvals],
   );
   const inboxCount = needs.length;
-  // The card for each request Home lists that is not an agent's permission:
+  // The Home assistant (start-screen.ts): `agents.home` when set, else on
+  // only where a Home thread already exists. Read before the settings are.
+  const canHome = features.includes("home_assistant");
+  const homeSettings = useDaemonSettings(request, live && canHome);
+  const homePane = useMemo(
+    () => [...panes.values()].find((p) => p.agent?.home && !p.agent.archived)?.id ?? null,
+    [panes],
+  );
+  const assistant = canHome && homeAssistantOn(homeSettings.settings?.values["agents.home"], homePane !== null);
+  const homeKnown = stateIn && (!canHome || homeSettings.settings !== null || homeSettings.error !== null);
+  const canCall = assistant && features.includes("home_call");
+  // With Home off, its place is Overview (an old link, the start screen).
+  useEffect(() => {
+    if (!homeKnown || assistant) return;
+    if (deskView === "home") setDeskView("overview");
+    if (phoneView === "home") setPhoneView("overview");
+  }, [homeKnown, assistant, deskView, phoneView]);
+  // The card for each request Overview lists that is not an agent's permission:
   // the cards the Inbox had (#314).
   const needCard = (need: Need): ReactNode => {
     switch (need.kind) {
@@ -1548,10 +1571,10 @@ function Session({ name, openHome, systemLight, onRetry, onPaired }: SessionProp
     if (phone) setPhoneView(next === "panes" ? "term" : next);
   }
 
-  /** Home, scrolled to Needs you, or to the card of `pane` when it has one:
-   * where the Inbox's links, key and notifications land (#314). */
+  /** Overview, scrolled to Needs you, or to the card of `pane` when it has
+   * one: where the Inbox's links, key and notifications land (#314). */
   function showNeeds(pane?: PaneId) {
-    show("home");
+    show("overview");
     scrollToNeeds(pane);
   }
 
@@ -1610,8 +1633,8 @@ function Session({ name, openHome, systemLight, onRetry, onPaired }: SessionProp
     const onThread = phone ? phoneView === "term" : deskView === "panes";
     if (onThread) {
       if (focused !== null) setClosed((list) => [...list.filter((id) => id !== focused), focused].slice(-20));
-      show("home");
-    } else if (deskView !== "home") show("panes");
+      show("overview");
+    } else if (deskView !== "overview") show("panes");
   }
 
   function reopenView() {
@@ -1725,7 +1748,10 @@ function Session({ name, openHome, systemLight, onRetry, onPaired }: SessionProp
         side.toggle();
         return;
       case "overview":
-        show("home");
+        show("overview");
+        return;
+      case "call-home":
+        if (canCall) callHome();
         return;
       case "inbox":
         showNeeds();
@@ -1875,11 +1901,25 @@ function Session({ name, openHome, systemLight, onRetry, onPaired }: SessionProp
     };
   }, [prWs, request, notePr]);
 
-  const desktopHome = deskView === "home" || (deskView === "panes" && (!workspace || shownIds.length === 0) && live);
+  // The Home assistant's screen, while Home is on; Overview stands in for it
+  // otherwise, and for an empty thread view.
+  const desktopHome = deskView === "home" && assistant;
+  const desktopOverview = deskView === "overview" || (deskView === "home" && !assistant) ||
+    (deskView === "panes" && (!workspace || shownIds.length === 0) && live);
   const call = useHomeCall(agents, inboxActions, (pane, agent) => command({ op: "agent_thread", pane, agent, action: "archive" }), panes, (phone ? phoneView === "home" : desktopHome) && !dialog, phone, () => {
     setDialog(null);
     show("home");
   });
+  /** The pinned Home row: the Home thread, or Home's screen before it has one. */
+  function openHome() {
+    if (homePane !== null && panesRef.current.has(homePane)) openPane(homePane);
+    else show("home");
+  }
+  /** Call Home from its row, its header or the key; the call opens on Home's screen. */
+  function callHome() {
+    show("home");
+    call.start();
+  }
 
   if (status.kind === "unpaired") {
     return <PairForm onPaired={onPaired} notice={status.notice ?? (wasPaired() ? SIGNED_OUT : undefined)} />;
@@ -2069,7 +2109,7 @@ function Session({ name, openHome, systemLight, onRetry, onPaired }: SessionProp
         opens: true,
         run: () => void newWorkspace(p.name),
       })),
-    // The Home thread is no thread in a list: its one entry opens Home (#322).
+    // The Home thread is no thread in a list: its one entry is Home, while on (#322).
     ...projects.flatMap((project) =>
       project.workspaces.flatMap((w) =>
         w.agents.filter(({ pane }) => !pane.agent?.home).map(({ pane }) => ({
@@ -2083,7 +2123,7 @@ function Session({ name, openHome, systemLight, onRetry, onPaired }: SessionProp
         })),
       ),
     ),
-    { id: "home", icon: "logo" as const, group: "View", label: "Home", hint: inboxCount ? `${inboxCount} need you` : "what needs you, running, finished", keys: kb("inbox"), run: () => showNeeds() },
+    ...viewItems({ needs: inboxCount, assistant, keys: kb("overview"), overview: () => show("overview"), home: openHome }),
     ...automationPaletteItems(automationList(schedules, watchers), {
       describe: () => askAutomation("describe"),
       byHand: () => askAutomation("hand"),
@@ -2269,6 +2309,21 @@ function Session({ name, openHome, systemLight, onRetry, onPaired }: SessionProp
           onNotifications={enableNotifications}
           section={settingsAt}
           profilesSupported={features.includes("profile_edit")}
+          startScreen={{
+            start,
+            onStart: (next) => {
+              setStart(next);
+              saveStart(next);
+            },
+            home: canHome ? {
+              on: assistant,
+              thread: homePane !== null,
+              error: homeSettings.error,
+              busy: homeSettings.busy,
+              set: (on) => homeSettings.save({ "agents.home": on }),
+            } : null,
+            callKeys: kb("call-home"),
+          }}
           onSignIn={async (target) => {
             expectSpawn.current = true;
             const result = await command({ op: "setup_sign_in", target, area: newArea() });
@@ -2546,6 +2601,35 @@ function Session({ name, openHome, systemLight, onRetry, onPaired }: SessionProp
     });
   }
 
+  const newTaskProps = {
+    projects,
+    env,
+    onStart: startFromHome,
+    noFolder: features.includes("chats"),
+    commands: homeCommands,
+    browse: browseFolders,
+    routeModel,
+    defaultModes,
+    accounts,
+    onRefreshModels: refreshModels,
+    attach: files && features.includes("new_task_files"),
+  };
+  // The next scheduled run by name, for Overview's automations line.
+  const nextSchedule = (schedules ?? [])
+    .filter((schedule) => schedule.enabled && schedule.next_run !== undefined)
+    .sort((a, b) => a.next_run! - b.next_run!)[0];
+  const overview = (
+    <Overview projects={projects} needs={needs} needCard={needCard} feed={feed} actions={inboxActions} live={live} phone={phone}
+      composer={phone ? undefined : <Home key="overview" embedded {...newTaskProps} />}
+      automations={phone ? undefined : {
+        next: nextSchedule ? { name: nextSchedule.name, at: when(nextSchedule.next_run!, now * 1000) } : null,
+        count: schedules && watchers ? schedules.filter((s) => s.enabled).length + watchers.filter((w) => w.enabled).length : null,
+      }}
+      onAutomations={() => showWatchers(null)}
+      usage={!phone && features.includes("usage")
+        ? <OverviewUsage rows={rows} accounts={accounts} now={now} onOpen={() => show("usage")} />
+        : undefined} />
+  );
   const assistantHome = <AssistantHome projects={projects} needs={needs} needCard={needCard} call={features.includes("home_call") ? call : undefined} feed={feed} actions={inboxActions} live={live}
     automations={schedules && watchers ? schedules.filter(s => s.enabled).length + watchers.filter(w => w.enabled).length : null}
     supported={features.includes("home_assistant")} onNewTask={() => show("newtask")} />;
@@ -2614,7 +2698,7 @@ function Session({ name, openHome, systemLight, onRetry, onPaired }: SessionProp
           </Button>
           {detail.kind === "watcher" && approvals.some((a) => a.watcher.id === detail.id) && (
             <Button onClick={() => showNeeds()}>
-              Answer on Home
+              Answer on Overview
             </Button>
           )}
         </div>
@@ -2683,6 +2767,12 @@ function Session({ name, openHome, systemLight, onRetry, onPaired }: SessionProp
     archived,
     onRestore: restore,
     needs: inboxCount,
+    home: assistant ? {
+      open: deskView === "home" || (deskView === "panes" && homePane !== null && focused === homePane),
+      onOpen: openHome,
+      onCall: canCall ? callHome : undefined,
+      callKeys: kb("call-home"),
+    } : undefined,
     onView: (view) => (view === "watchers" ? showWatchers(null) : show(view)),
     onNewTask: () => show("newtask"),
     nextRun: nextRun !== undefined ? when(nextRun, now * 1000) : undefined,
@@ -2739,6 +2829,7 @@ function Session({ name, openHome, systemLight, onRetry, onPaired }: SessionProp
           onCtrl={setCtrl}
           onKey={pressKey}
           onOpen={openPane}
+          overview={overview}
           home={assistantHome}
           call={call.panel || call.pill}
           newTask={
@@ -2837,10 +2928,20 @@ function Session({ name, openHome, systemLight, onRetry, onPaired }: SessionProp
             {findOpen && <FindBar root={() => mainBox.current} onClose={() => setFindOpen(false)} />}
             {deskView === "panes" && current && (
               <div className="wsbar">
-                <span className="wsbar-i">
-                  <Icon name={current.agent ? "chat" : "term"} />
-                  <span className="strong">{titleOf(current)}</span>
-                </span>
+                {current.agent?.home ? (
+                  <>
+                    <span className="wsbar-i wsbar-home">
+                      <Logo />
+                      <span className="strong">Home</span>
+                    </span>
+                    <span className="wsbar-i faint">Home assistant</span>
+                  </>
+                ) : (
+                  <span className="wsbar-i">
+                    <Icon name={current.agent ? "chat" : "term"} />
+                    <span className="strong">{titleOf(current)}</span>
+                  </span>
+                )}
                 {current.branch && (
                   <span className="wsbar-i">
                     <Icon name="branch" />
@@ -2857,7 +2958,14 @@ function Session({ name, openHome, systemLight, onRetry, onPaired }: SessionProp
                     {shortPath(current.cwd)}
                   </span>
                 )}
-                {(canDiff || canScratch) && <span className="spacer" />}
+                {(canDiff || canScratch || (canCall && current.agent?.home)) && <span className="spacer" />}
+                {canCall && current.agent?.home && (
+                  <Button size="small" className="wsbar-call" title="Call Home" onClick={callHome}>
+                    <Icon name="waveform" />
+                    {call.active ? "On call" : "Call"}
+                    <Kbd>{kb("call-home")}</Kbd>
+                  </Button>
+                )}
                 {canScratch && (
                   <Button size="small" aria-pressed={scratchOpen} onClick={toggleScratch}>
                     {scratchOpen ? "Close scratch" : "Scratch"}
@@ -2904,6 +3012,7 @@ function Session({ name, openHome, systemLight, onRetry, onPaired }: SessionProp
               {canDiff && diffOpen && workspace && diffPanel(workspace.id)}
               {canScratch && scratchOpen && current && scratchPanel(current.id)}
             </div>
+            {desktopOverview && overview}
             {desktopHome && (call.panel ? <div className="home-call-layout">{assistantHome}{call.panel}</div> : assistantHome)}
             {deskView === "newtask" && (
               <Home

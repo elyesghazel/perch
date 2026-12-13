@@ -1059,7 +1059,7 @@ export function ChatView({
                 ]
               : null
         }
-        note={requestOf(item) !== undefined ? "Also on Home" : undefined}
+        note={requestOf(item) !== undefined ? "Also on Overview" : undefined}
       />
     </Fragment>
   );
@@ -2376,7 +2376,7 @@ function PlanRow({ item }: { item: Extract<Item, { type: "tool" }> }) {
  * so the buttons and it share one line. */
 const InputToggle = createContext<React.ReactNode>(null);
 
-/** A tool request in the chat or on Home. Open: the compact approval card
+/** A tool request in the chat or on Overview. Open: the compact approval card
  * (#136, #141); answered without a tool row of its own: one line that opens
  * into the details (#148). */
 export function PermissionCard({

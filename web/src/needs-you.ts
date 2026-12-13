@@ -1,6 +1,6 @@
-// What needs you (#314, #318): every open request of every kind, as Home's
+// What needs you (#314, #318): every open request of every kind, as Overview's
 // "Needs you" lists it, oldest first. Its length is the one needs-you count:
-// the sidebar Home badge, the phone Home tab and the window title.
+// the sidebar Overview badge, the phone Overview tab and the window title.
 
 import { type InboxItem, ringTime } from "./model.ts";
 import type { PaneMeta, PendingPermission, ProposalMeta, SecretRequestMeta, WatcherItem, WatcherMeta } from "./protocol.ts";
