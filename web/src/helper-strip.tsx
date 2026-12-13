@@ -1,5 +1,5 @@
-// Folding helper panes (#238): the strip a folded helper shows, the collapse
-// button in a helper's header and the Helpers chip in its parent's header.
+// Folding panes (#238): the strip a folded pane shows, the collapse button
+// in a pane's header and the Helpers chip in a parent's header.
 
 import { Icon, type IconName, ProviderMark } from "./icons";
 import { providerHint } from "./provider-hint";
@@ -8,7 +8,7 @@ import { panePreview } from "./preview";
 import type { PaneMeta } from "./protocol";
 import { useThreadTitle } from "./thread-titles";
 import { IconButton, MenuButton, MenuCheck, MenuItem, MenuLabel, MenuSeparator, PaneStrip, StatusTag, type StatusTone } from "./ui";
-import type { HelperFold } from "./use-helper-fold";
+import type { PaneFold } from "./use-pane-fold";
 import { MOOD_LABEL, petMood } from "./pets";
 
 interface Look {
@@ -18,7 +18,7 @@ interface Look {
   spin?: boolean;
 }
 
-/** How a helper's state reads on its strip and in the chip's menu. */
+/** How a pane's state reads on its strip and in the chip's menu. */
 export function helperLook(meta: PaneMeta, state: Activity = activity(meta)): Look {
   // A pet reads the way its header chip does: asleep, working, needs you,
   // busy. Only a failed exit and a pause keep the thread words.
@@ -50,8 +50,8 @@ export function helperLook(meta: PaneMeta, state: Activity = activity(meta)): Lo
 
 const lookIcon = (look: Look) => <Icon name={look.icon} className={look.spin ? "k-spin" : undefined} />;
 
-/** A folded helper; a press unfolds it in place. */
-export function HelperStrip({ meta, flat, fold }: { meta: PaneMeta; flat: boolean; fold: HelperFold }) {
+/** A folded pane; a press unfolds it in place. */
+export function FoldedStrip({ meta, flat, fold }: { meta: PaneMeta; flat: boolean; fold: PaneFold }) {
   const titleOf = useThreadTitle();
   const look = helperLook(meta);
   return (
@@ -60,17 +60,22 @@ export function HelperStrip({ meta, flat, fold }: { meta: PaneMeta; flat: boolea
   );
 }
 
-/** The collapse button in a helper's header. */
-export function FoldButton({ meta, flat, fold }: { meta: PaneMeta; flat: boolean; fold: HelperFold }) {
+/** What the collapse control says: the thread goes on in its strip. */
+export const FOLD_HINT = "Collapse into a strip. The thread keeps running.";
+
+/** The collapse button in a pane's header. The last pane open can't fold. */
+export function FoldButton({ meta, fold }: { meta: PaneMeta; fold: PaneFold }) {
+  const last = fold.canFold?.(meta.id) === false;
   return (
-    <IconButton size="small" className="pane-fold" label="Collapse into a strip" onClick={() => fold.fold([meta], true)}>
-      <Icon name={flat ? "chevDown" : "chevRight"} />
+    <IconButton size="small" className="pane-fold" label="Collapse pane" title={FOLD_HINT}
+      disabledReason={last && "The last open pane can't collapse"} onClick={() => fold.fold([meta], true)}>
+      <Icon name="minimize" />
     </IconButton>
   );
 }
 
 /** The parent's "Helpers N" chip: fold or unfold them all or one by one. */
-export function HelpersChip({ helpers, fold }: { helpers: PaneMeta[]; fold: HelperFold }) {
+export function HelpersChip({ helpers, fold }: { helpers: PaneMeta[]; fold: PaneFold }) {
   const titleOf = useThreadTitle();
   const needing = helpers.filter((h) => activity(h) === "needs").length;
   const allFolded = helpers.every((h) => fold.folded.has(h.id));

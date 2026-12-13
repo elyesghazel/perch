@@ -5,11 +5,14 @@ import type { ITheme } from "@xterm/xterm";
 // draggable divider per split that sends the new ratio to the daemon.
 
 import {
+  type CSSProperties,
   type DragEvent as ReactDragEvent,
   type KeyboardEvent as ReactKeyboardEvent,
   type PointerEvent as ReactPointerEvent,
   useCallback,
   useEffect,
+  useLayoutEffect,
+  useMemo,
   useRef,
   useState,
 } from "react";
@@ -29,9 +32,9 @@ import { SplitButton } from "./split-button";
 import { TabClose } from "./tab-close";
 import { useThreadTitle } from "./thread-titles";
 import { PANE_DRAG, type Side, draggedPane, dragged, sideAt } from "./splits";
-import { everyLeaf, helpersOf, openWeights, ratioForShare, shownShare } from "./helper-panes";
-import { FoldButton, HelperStrip, HelpersChip } from "./helper-strip";
-import type { HelperFold } from "./use-helper-fold";
+import { type Lie, type Room, autoFold, everyLeaf, foldedShown, helpersOf, needs, openWeights, ratioForShare, shownLeaves, shownShare } from "./helper-panes";
+import { FoldButton, FoldedStrip, HelpersChip } from "./helper-strip";
+import type { PaneFold } from "./use-pane-fold";
 import { PaneTerminal, type SizeInfo, type TermEvents, type Terminals } from "./terminal";
 import type { TerminalClipboardPrefs } from "./terminal-clipboard";
 
@@ -51,14 +54,11 @@ export interface PaneHost {
   splitKeys?: string;
   /** Moves an open pane to one side of `target`; absent on older daemons. */
   move?: (pane: PaneId, target: PaneId, side: Side) => void;
-  /** Folds helper panes into strips (#238); absent on a phone. */
-  helpers?: HelperFold;
+  /** Folds panes into strips (#238); absent on a phone. */
+  fold?: PaneFold;
 }
 
 const NONE: ReadonlySet<PaneId> = new Set();
-
-/** How a folded pane lies: upright beside its neighbour, flat below it. */
-type Lie = "upright" | "flat";
 
 interface LayoutProps {
   node: Node;
@@ -76,12 +76,62 @@ interface LayoutProps {
   lie?: Lie;
 }
 
+/** The workspace's layout. It folds panes the user did not fold when the
+ * room runs out, so none is squeezed below `PANE_MIN`, and keeps one pane
+ * open whatever is folded. */
+export function PaneLayout(props: LayoutProps) {
+  const box = useRef<HTMLDivElement>(null);
+  const [room, setRoom] = useState<Room | null>(null);
+  useLayoutEffect(() => {
+    const el = box.current;
+    if (!el) return;
+    const measure = () => {
+      const rem = parseFloat(getComputedStyle(document.documentElement).fontSize) || 16;
+      const rect = el.getBoundingClientRect();
+      const next = { w: rect.width / rem, h: rect.height / rem };
+      setRoom((old) => (old && Math.abs(old.w - next.w) < 0.05 && Math.abs(old.h - next.h) < 0.05 ? old : next));
+    };
+    measure();
+    const observer = new ResizeObserver(measure);
+    observer.observe(el);
+    return () => observer.disconnect();
+  }, []);
+  const { node, panes, focused, onFocus, host } = props;
+  const hidden = props.hidden ?? NONE;
+  const base = host.fold;
+  const fold = useMemo((): PaneFold | undefined => {
+    if (!base) return undefined;
+    const mine = foldedShown(node, hidden, base.folded, focused);
+    // Folded for room only while there is none (a hidden layout measures 0).
+    const auto = room && room.w > 0 && room.h > 0 ? autoFold(node, room, hidden, mine, panes, focused) : new Set<PaneId>();
+    const folded = auto.size ? new Set([...mine, ...auto]) : mine;
+    const open = shownLeaves(node, hidden).filter((p) => !folded.has(p)).length;
+    return {
+      ...base,
+      folded,
+      canFold: (pane) => !folded.has(pane) && open > 1,
+      // A strip folded for room opens by taking the focus: another pane
+      // folds in its place.
+      fold: (list, on) => {
+        base.fold(list, on);
+        if (!on && list.length === 1 && auto.has(list[0].id)) onFocus(list[0].id);
+      },
+    };
+  }, [base, node, hidden, focused, room, panes, onFocus]);
+  const shared = useMemo(() => (fold ? { ...host, fold } : host), [host, fold]);
+  return (
+    <div className="pane-fit" ref={box}>
+      <Layout {...props} host={shared} />
+    </div>
+  );
+}
+
 export function Layout(props: LayoutProps) {
   const { node, path } = props;
   if ("Leaf" in node) {
     const meta = props.panes.get(node.Leaf);
-    const fold = props.host.helpers;
-    if (props.strip && meta && fold) return <HelperStrip meta={meta} flat={props.strip === "flat"} fold={fold} />;
+    const fold = props.host.fold;
+    if (props.strip && meta && fold) return <FoldedStrip meta={meta} flat={props.strip === "flat"} fold={fold} />;
     return (
       <PaneBox
         key={node.Leaf}
@@ -114,9 +164,9 @@ function SplitBox(props: LayoutProps & { node: Extract<Node, { Split: unknown }>
   // keeps its shape, so the other side's panes stay mounted and every split
   // keeps its path for the ratios.
   const hidden = props.hidden ?? NONE;
-  const folded = props.host.helpers?.folded ?? NONE;
+  const folded = props.host.fold?.folded ?? NONE;
   const gone = (n: Node) => everyLeaf(n, (p) => hidden.has(p));
-  const strip = (n: Node) => props.host.helpers !== undefined && everyLeaf(n, (p) => hidden.has(p) || folded.has(p));
+  const strip = (n: Node) => props.host.fold !== undefined && everyLeaf(n, (p) => hidden.has(p) || folded.has(p));
   const [goneA, goneB] = [gone(a), gone(b)];
   // Inside a folded group every side is a strip; otherwise a folded side is
   // a strip of its own width and the other takes the rest.
@@ -130,6 +180,17 @@ function SplitBox(props: LayoutProps & { node: Extract<Node, { Split: unknown }>
   // panes still open; a drag maps back to the ratio the daemon keeps.
   const weights = openWeights(a, b, hidden, folded);
   const share = shownShare(shown, weights);
+  // No side gets squeezed below what its panes need (`PaneLayout` folds
+  // panes when the room runs out, so the sides always fit).
+  const room = (n: Node, isGone: boolean, isFold: boolean): CSSProperties | undefined => {
+    if (isGone || props.strip || props.host.fold === undefined) return undefined;
+    const need = needs(n, hidden, folded, lie, stripOf(isFold));
+    return { minWidth: `${need.w}rem`, minHeight: `${need.h}rem` };
+  };
+  const style = (n: Node, isGone: boolean, isFold: boolean, grow: number): CSSProperties | undefined => {
+    const min = room(n, isGone, isFold);
+    return free ? { ...min, flexGrow: grow } : min;
+  };
 
   function ratioAt(event: ReactPointerEvent) {
     const rect = box.current!.getBoundingClientRect();
@@ -171,7 +232,7 @@ function SplitBox(props: LayoutProps & { node: Extract<Node, { Split: unknown }>
 
   return (
     <div ref={box} className={`split ${row ? "split-h" : "split-v"}${props.strip ? " split-folded" : ""}${drag !== null ? " dragging" : ""}`}>
-      <div className={part(goneA, foldA)} style={free ? { flexGrow: share } : undefined}>
+      <div className={part(goneA, foldA)} style={style(a, goneA, foldA, share)}>
         {!goneA && <Layout {...props} node={a} path={props.path + "a"} strip={stripOf(foldA)} lie={lie} />}
       </div>
       {free && (
@@ -191,7 +252,7 @@ function SplitBox(props: LayoutProps & { node: Extract<Node, { Split: unknown }>
           onKeyDown={key}
         />
       )}
-      <div className={part(goneB, foldB)} style={free ? { flexGrow: 1 - share } : undefined}>
+      <div className={part(goneB, foldB)} style={style(b, goneB, foldB, 1 - share)}>
         {!goneB && <Layout {...props} node={b} path={props.path + "b"} strip={stripOf(foldB)} lie={lie} />}
       </div>
     </div>
@@ -214,7 +275,7 @@ interface PaneBoxProps {
   preview?: PanePreview;
   /** The helper panes this thread started: its head offers to fold them. */
   helpers?: PaneMeta[];
-  /** The split it sits in, if any: a helper there can fold that way. */
+  /** The split it sits in, if any: the pane can fold that way. */
   lie?: Lie;
 }
 
@@ -298,10 +359,11 @@ export function TabMark({ meta, accounts }: { meta: PaneMeta; accounts?: Account
 
 /** The "..." menu of an agent thread: settle, archive, pin, and a split
  * where more than one pane shows. Nothing for a terminal. */
-export function PaneThreadMenu({ meta, host, onSplit, preview, scratch, size }: {
+export function PaneThreadMenu({ meta, host, onSplit, onCollapse, preview, scratch, size }: {
   meta: PaneMeta;
   host: PaneHost;
   onSplit?: (split: Split) => void;
+  onCollapse?: () => void;
   preview?: { label: string; open: boolean; onToggle(): void };
   /** The Scratch tab entry on a phone (#113). */
   scratch?: { open: boolean; onToggle(): void };
@@ -310,7 +372,7 @@ export function PaneThreadMenu({ meta, host, onSplit, preview, scratch, size }: 
   const agents = host.agents;
   if (!meta.agent || !agents.thread) return null;
   return (
-    <ThreadMenu meta={meta} live={agents.live} onAction={agents.thread} onSplit={onSplit} preview={preview} scratch={scratch} size={size}
+    <ThreadMenu meta={meta} live={agents.live} onAction={agents.thread} onSplit={onSplit} onCollapse={onCollapse} preview={preview} scratch={scratch} size={size}
       onChatMove={agents.chatMove && isChatFolder(meta.cwd, agents.chatsDir) ? agents.chatMove : undefined} />
   );
 }
@@ -359,10 +421,11 @@ export function PaneBox({ pane, meta, focused, host, onFocus, bare, threads, hel
       Settle
     </Button>
   );
-  const menu = meta && <PaneThreadMenu meta={meta} host={host} onSplit={split || undefined} />;
-  const fold = host.helpers;
+  const fold = host.fold;
+  const collapse = fold && meta && lie && fold.canFold?.(pane) !== false ? () => fold.fold([meta], true) : undefined;
+  const menu = meta && <PaneThreadMenu meta={meta} host={host} onSplit={split || undefined} onCollapse={collapse} />;
   const helperChip = fold && helpers && helpers.length > 0 && <HelpersChip helpers={helpers} fold={fold} />;
-  const foldButton = fold && meta?.agent && meta.parent !== null && lie && <FoldButton meta={meta} flat={lie === "flat"} fold={fold} />;
+  const foldButton = fold && meta && lie && <FoldButton meta={meta} fold={fold} />;
   return (
     <div
       className={`pane-box${focused ? " focused" : ""}`}

@@ -10,7 +10,7 @@ import { DictationEnv, DictationOffer, DictationShown } from "./dictate";
 import { DictationInstall } from "./dictate-install";
 import { archivedThreads, subagentFamily, threadChoices } from "./threads";
 import { pruneReopened, settledHidden, shownLeaves } from "./helper-panes";
-import { useHelperFold } from "./use-helper-fold";
+import { usePaneFold } from "./use-pane-fold";
 import { ThreadTitles, useTitleOf } from "./thread-titles";
 import { searchHitTitle } from "./thread-title";
 import { type CSSProperties, type ReactNode, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
@@ -53,7 +53,7 @@ import { SetupWizard, type SetupStep, setupDone, setupSeen } from "./setup";
 import { shouldSubmitPairLink } from "./pair-code";
 import { PairForm, Refused, defaultLabel, takePairCode } from "./pair";
 import { SIGNED_OUT, notePaired, renewIfDue, wasPaired } from "./session";
-import { Layout, type PaneHost } from "./panes";
+import { PaneLayout, type PaneHost } from "./panes";
 import type { Side } from "./splits";
 import { parsePorts } from "./ports";
 import { resyncPush } from "./push-sync";
@@ -519,12 +519,12 @@ function Session({ name, openOverview, systemLight, onRetry, onPaired }: Session
   const [reopened, setReopened] = useState<ReadonlySet<string>>(() => new Set());
   useEffect(() => setReopened((r) => pruneReopened(r, panes.values())), [panes]);
   const hiddenPanes = useMemo(() => settledHidden(panes.values(), reopened), [panes, reopened]);
-  const helperFold = useHelperFold(panes);
-  const unfold = helperFold.fold;
+  const paneFold = usePaneFold(panes);
+  const unfold = paneFold.fold;
   const shownIds = workspace ? shownLeaves(workspace.root, hiddenPanes) : [];
-  // A folded helper is never the focused pane: it would take the keys, and a
+  // A folded pane is never the focused pane: it would take the keys, and a
   // ring there would count as seen.
-  const openIds = phone ? shownIds : shownIds.filter((id) => !helperFold.folded.has(id));
+  const openIds = phone ? shownIds : shownIds.filter((id) => !paneFold.folded.has(id));
   const focused =
     workspace && panes.size
       ? (() => {
@@ -835,7 +835,7 @@ function Session({ name, openOverview, systemLight, onRetry, onPaired }: Session
       const meta = panes.get(pane);
       const settled = meta?.agent;
       if (settled?.settled) setReopened((r) => (r.has(settled.id) ? r : new Set(r).add(settled.id)));
-      // Opening a folded helper from the sidebar unfolds it.
+      // Opening a folded pane from the sidebar unfolds it.
       if (meta) unfold([meta], false);
       setWsId(ws.id);
       setFocusByWs((m) => new Map(m).set(ws.id, pane));
@@ -2854,7 +2854,7 @@ function Session({ name, openOverview, systemLight, onRetry, onPaired }: Session
     split: (pane, split) => void splitHere(pane, split),
     splitKeys: kb("split"),
     move: canMove ? (pane, target, side) => void movePane(pane, target, side) : undefined,
-    helpers: phone ? undefined : helperFold,
+    fold: phone ? undefined : paneFold,
   };
 
   if (phone) {
@@ -3057,7 +3057,7 @@ function Session({ name, openOverview, systemLight, onRetry, onPaired }: Session
             <div className="layout" ref={layoutBox} hidden={deskView !== "panes" || !workspace || shownIds.length === 0}>
               <DictationShown.Provider value={deskView === "panes"}>
                 {workspace && shownIds.length > 0 && (
-                  <Layout
+                  <PaneLayout
                     node={workspace.root}
                     path=""
                     panes={panes}

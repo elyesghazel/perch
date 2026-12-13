@@ -765,6 +765,13 @@ code {
   min-width: 0;
   min-height: 0;
 }
+/* The workspace's panes; it measures the room they share (PaneLayout). */
+.pane-fit {
+  flex: 1;
+  display: flex;
+  min-width: 0;
+  min-height: 0;
+}
 /* A hairline with a wider invisible grip. */
 .divider {
   position: relative;
@@ -799,7 +806,7 @@ code {
 .split.dragging {
   user-select: none;
 }
-/* Folded helpers (#238): a folded side is a strip of its own size, the
+/* Folded panes (#238): a folded side is a strip of its own size, the
    other takes the rest. Strips side by side keep their width; across, they
    share the room. A closed side (a settled thread) takes none. */
 .split-part.is-strip {

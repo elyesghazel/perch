@@ -1,4 +1,4 @@
-// The folded helper panes of this browser (#238), kept in localStorage.
+// The folded panes of this browser (#238), kept in localStorage.
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { FOLD_KEY, foldKey, readFoldPrefs, setFolded, unfoldNeeding, writeFoldPrefs } from "./helper-panes.ts";
@@ -13,16 +13,18 @@ function storage(): Storage | null {
   }
 }
 
-export interface HelperFold {
-  /** Folded helper panes, by pane id. */
+export interface PaneFold {
+  /** Folded panes, by pane id. */
   folded: ReadonlySet<PaneId>;
   fold(panes: PaneMeta[], on: boolean): void;
   autoExpand: boolean;
   setAutoExpand(on: boolean): void;
+  /** Whether `pane` may fold: not the last one open. Absent: it may. */
+  canFold?: (pane: PaneId) => boolean;
 }
 
-/** The folded helpers of this browser, saved in localStorage. */
-export function useHelperFold(panes: Map<PaneId, PaneMeta>, store: Storage | null = storage()): HelperFold {
+/** The folded panes of this browser, saved in localStorage. */
+export function usePaneFold(panes: Map<PaneId, PaneMeta>, store: Storage | null = storage()): PaneFold {
   const [prefs] = useState(() => readFoldPrefs(store?.getItem(FOLD_KEY) ?? null));
   const [keys, setKeys] = useState<ReadonlySet<string>>(() => new Set(prefs.folded));
   const [autoExpand, setAutoExpand] = useState(prefs.autoExpand);
@@ -34,7 +36,7 @@ export function useHelperFold(panes: Map<PaneId, PaneMeta>, store: Storage | nul
     }
   }, [keys, autoExpand, store]);
 
-  // A helper that starts to need you comes out of its strip.
+  // A pane that starts to need you comes out of its strip.
   const before = useRef<Map<PaneId, Activity>>(new Map());
   useEffect(() => {
     if (autoExpand) setKeys((k) => unfoldNeeding(k, before.current, panes.values()));
