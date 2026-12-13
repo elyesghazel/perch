@@ -32,7 +32,7 @@ import { type WidgetAnswer, WidgetContext } from "./widget-view";
 import { MemoryCard } from "./memory";
 import { mentionAsks, takeMention, withMention } from "./mention-ask";
 import { Dismiss } from "./dismiss";
-import { mentionedHandles, profileOf } from "./mentions";
+import { profileOf, routeMessage } from "./mentions";
 import type { ComposerDrafts } from "./composer-drafts";
 import { ComposerMenu, useComposerMenu } from "./composer-menu";
 import { DraftStash, PromptHistory, Recall } from "./prompt-history";
@@ -462,7 +462,7 @@ function toItems(events: AgentEvent[]): Item[] {
       case "room_handoff": {
         const to = profileOf(e.to);
         const left = typeof e.left === "number" ? e.left : 0;
-        if (to) items.push({ type: "pass", id: e.id, from: profileOf(e.from), to, left });
+        if (to) items.push({ type: "pass", id: e.id, from: profileOf(e.from), to, left, joined: e.joined === true });
         break;
       }
       case "reasoning":
@@ -848,8 +848,9 @@ export function ChatView({
       if (side) return failure(await host.side!.open(pane, agent.id, side.question || undefined));
       const message = withAttachments(text, files);
       // A message naming profiles goes to them; the thread shows their replies.
-      const handles = room && text.includes("@") ? mentionedHandles(text, await room.profiles()) : [];
-      if (handles.length) return room!.say(pane, handles, message);
+      const route = room && text.includes("@") ? routeMessage(text, await room.known()) : { to: "thread" as const };
+      if (route.to === "refused") return route.error;
+      if (route.to === "room") return room!.say(pane, route.handles, message);
       // Once queued, the text belongs to the queue, including when steered.
       return failure(await (queues ? host.queue(pane, { action: "add", text: message }) : host.prompt(pane, message)));
     });
@@ -1701,7 +1702,7 @@ function ChatItem({
       );
     }
     case "pass":
-      return <RoomHandoff id={item.id} from={item.from} to={item.to} left={item.left} />;
+      return <RoomHandoff id={item.id} from={item.from} to={item.to} left={item.left} joined={item.joined} />;
     case "reasoning": {
       const text = visible(item.text).trim();
       const line = thoughtLine(text);

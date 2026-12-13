@@ -268,8 +268,10 @@ export function pickerPets(pets: Pet[], inThread: Iterable<string>, query = ""):
 }
 
 /** The line a thread shows when one pet hands over to another. */
-export function handoffLine(from: { name: string } | null, to: { name: string }, left: number): string {
-  const who = from ? `${from.name} asked ${to.name}.` : `${to.name} was asked.`;
+/** `joined`: the hand-over brought `to` into the thread. */
+export function handoffLine(from: { name: string } | null, to: { name: string }, left: number, joined = false): string {
+  const asked = joined ? `brought in ${to.name}.` : `asked ${to.name}.`;
+  const who = from ? `${from.name} ${asked}` : joined ? `${to.name} was brought in.` : `${to.name} was asked.`;
   if (left <= 0) return `${who} Last turn, then it waits for you.`;
   return `${who} ${left} ${left === 1 ? "turn" : "turns"} left, then it waits for you.`;
 }

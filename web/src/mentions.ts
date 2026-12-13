@@ -29,6 +29,26 @@ export function mentionedHandles(text: string, profiles: Profile[]): string[] {
   return [...found];
 }
 
+/** A profile file the daemon refuses to load, and why. */
+export interface BrokenProfile {
+  handle: string;
+  error: string;
+}
+
+/** Where a composer message goes: to the profiles it names, nowhere (it
+ * names one the daemon cannot load, which must not quietly reach the
+ * thread's own agent instead), or to the thread. */
+export type Route = { to: "room"; handles: string[] } | { to: "refused"; error: string } | { to: "thread" };
+
+export function routeMessage(text: string, known: { profiles: Profile[]; broken: BrokenProfile[] }): Route {
+  const handles = mentionedHandles(text, known.profiles);
+  if (handles.length) return { to: "room", handles };
+  const broken = mentionedHandles(text, known.broken.map((b) => ({ handle: b.handle, name: b.handle })))[0];
+  const why = known.broken.find((b) => b.handle === broken);
+  if (why) return { to: "refused", error: `@${why.handle} can't be asked: ${why.error}` };
+  return { to: "thread" };
+}
+
 /** Another agent at work or open, which a message can point the thread's agent
  * at. Only its pane number goes into the text: titles are agents' own words. */
 export interface Running {
@@ -98,6 +118,16 @@ export function complete(text: string, start: number, caret: number, handle: str
 export function profilesOf(value: unknown): Profile[] {
   const list = (value as { profiles?: unknown } | null)?.profiles;
   return Array.isArray(list) ? list.flatMap((p) => profileOf(p) ?? []) : [];
+}
+
+/** The `broken` part of the `profiles` reply. */
+export function brokenOf(value: unknown): BrokenProfile[] {
+  const list = (value as { broken?: unknown } | null)?.broken;
+  if (!Array.isArray(list)) return [];
+  return list.flatMap((b) => {
+    const { handle, error } = (b ?? {}) as { handle?: unknown; error?: unknown };
+    return typeof handle === "string" && typeof error === "string" ? [{ handle, error }] : [];
+  });
 }
 
 export function profileOf(value: unknown): Profile | null {

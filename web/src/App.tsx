@@ -1,4 +1,4 @@
-import { profilesOf, runningAgents } from "./mentions";
+import { brokenOf, profilesOf, runningAgents } from "./mentions";
 import { prName } from "./pr-links";
 import { Dismiss } from "./dismiss";
 import { plainText } from "./markdown";
@@ -1427,6 +1427,10 @@ function Session({ name, openOverview, systemLight, onRetry, onPaired }: Session
             profiles: async () => {
               const result = await request({ op: "profiles" });
               return "Ok" in result ? profilesOf(result.Ok) : [];
+            },
+            known: async () => {
+              const result = await request({ op: "profiles" });
+              return "Ok" in result ? { profiles: profilesOf(result.Ok), broken: brokenOf(result.Ok) } : { profiles: [], broken: [] };
             },
             say: async (thread, handles, text) => {
               const result = await request({ op: "room_say", thread, handles, text });
