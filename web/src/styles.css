@@ -5865,6 +5865,13 @@ div.run {
   .au-head p {
     margin: 0;
   }
+  .au-empty h1,
+  .au-box-in > kbd {
+    display: none;
+  }
+  .au-empty {
+    margin-top: var(--s-2);
+  }
   .au-page > .au-head + * {
     margin-top: var(--s-3);
   }
