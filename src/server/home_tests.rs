@@ -335,6 +335,26 @@ fn wakes_are_off_by_default() {
 }
 
 #[test]
+fn home_turned_off_stops_its_wakes() {
+    assert_eq!(crate::config::Config::default().agents.home, None);
+    let mut h = harness("home-switched-off");
+    h.server.cfg.agents.home_wakes = true;
+    h.server.cfg.agents.home = Some(false);
+    let b = h.new_agent();
+    h.server.agent_prompt(b, "done").unwrap();
+    idle(&mut h, b);
+    h.server.home_due();
+    assert!(h.server.home.pending.is_empty());
+    h.server.cfg.agents.home = Some(true);
+    assert!(h.server.cfg.agents.wakes_home());
+    h.server.cfg.agents.home = None;
+    assert!(
+        h.server.cfg.agents.wakes_home(),
+        "unset follows the wake switch"
+    );
+}
+
+#[test]
 fn finished_threads_wake_home_once_in_one_turn() {
     let mut h = harness("home-finished");
     h.server.cfg.agents.home_wakes = true;
