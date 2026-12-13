@@ -250,6 +250,9 @@ impl Server {
 
     /// Whether the folder `spec` runs in is trusted, read fresh from disk.
     pub(super) fn folder_trusted(&mut self, spec: &AgentSpec) -> bool {
+        if self.cfg.agents.trust_all_folders {
+            return spec.workdir().is_some();
+        }
         self.trust.reload();
         spec.workdir().is_some_and(|dir| self.trust.contains(&dir))
     }
@@ -4161,6 +4164,26 @@ pub(super) mod tests {
         });
         assert!(!argv_lines(&h)[2].contains("--setting-sources"));
         assert_eq!(h.kinds(second), ["session"]);
+    }
+
+    #[test]
+    fn trust_all_folders_loads_project_settings_without_a_banner() {
+        let mut h = Harness::new("agent-trust-all");
+        h.server.trust =
+            super::super::trust::TrustedFolders::open(h.dir.join("trusted-folders.json"));
+        assert!(!h.server.cfg.agents.trust_all_folders, "off by default");
+        h.server.cfg.agents.trust_all_folders = true;
+        let pane = h.new_agent();
+        h.pump("init", |s| {
+            s.panes[&pane].agent.as_ref().unwrap().session_id.is_some()
+        });
+        assert!(!argv_lines(&h)[0].contains("--setting-sources"));
+        assert_eq!(h.kinds(pane), ["session"], "no notice");
+        assert!(!h.server.panes[&pane].meta().agent.unwrap().untrusted);
+        assert!(
+            !h.dir.join("trusted-folders.json").exists(),
+            "nothing saved"
+        );
     }
 
     #[test]

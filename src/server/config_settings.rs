@@ -121,6 +121,7 @@ settings! {
     "agents.home_morning" => agents.home_morning: Kind::Text(home_time), true;
     "agents.thread_access" => agents.thread_access: Kind::Bool, true;
     "agents.thread_access_archived" => agents.thread_access_archived: Kind::Bool, true;
+    "agents.trust_all_folders" => agents.trust_all_folders: Kind::Bool, true;
 
     "rings.on_idle" => rings.on_idle: Kind::Bool, true;
     "rings.idle_secs" => rings.idle_secs: Kind::Int(1, 3600), true;
@@ -947,11 +948,31 @@ mod tests {
     }
 
     #[test]
+    fn trust_all_folders_is_a_live_setting_off_by_default() {
+        let mut h = harness("settings-trust-all");
+        let shown = h.server.request(Request::Settings);
+        assert_eq!(
+            shown["values"]["agents.trust_all_folders"], false,
+            "{shown}"
+        );
+        let reply = set(&mut h, json!({"agents.trust_all_folders": true}));
+        assert_eq!(reply["ok"], true, "{reply}");
+        assert!(h.server.cfg.agents.trust_all_folders);
+        assert_eq!(
+            set(&mut h, json!({"agents.trust_all_folders": "yes"}))["ok"],
+            false
+        );
+    }
+
+    #[test]
     fn settings_are_refused_inside_a_pane_and_for_view_devices() {
         for req in [
             Request::Settings,
             Request::SettingsSet {
                 values: [("small_model.model".to_string(), json!("m"))].into(),
+            },
+            Request::SettingsSet {
+                values: [("agents.trust_all_folders".to_string(), json!(true))].into(),
             },
         ] {
             assert!(req.refused_in_pane(), "{req:?}");

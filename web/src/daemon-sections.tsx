@@ -42,6 +42,13 @@ export const AGENT_GROUPS: { title: string; note?: string; fields: Field[] }[] =
     ],
   },
   {
+    title: "Folder trust",
+    note: "Off by default. Without it a folder you have not trusted starts agents without its hooks, permission rules and MCP servers, and shows a Trust folder banner.",
+    fields: [
+      { key: "agents.trust_all_folders", kind: "bool", label: "Trust every folder", help: "loads hooks, permission rules and MCP servers from every folder an agent starts in, including cloned repositories you have not read" },
+    ],
+  },
+  {
     title: "Thread access",
     note: "Off by default. Only a top-level thread you started gets these tools: not sub-agents, profiles, schedules or watchers. What an agent reads comes back marked as untrusted data, and what it proposes waits on Overview until you accept.",
     fields: [

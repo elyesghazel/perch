@@ -36,6 +36,17 @@ next_attention = ["alt+u", "f12"]
 ```
 
 
+## Folder trust
+
+A thread in a folder you have not trusted starts without that folder's project settings (hooks, permission rules, MCP servers) and shows a **Trust folder** banner. `/trust` trusts one folder. To trust every folder instead, turn on **Settings, Agents, Folder trust** or set:
+
+```toml
+[agents]
+trust_all_folders = false  # true: load project settings from every folder
+```
+
+Off by default. On, new agent sessions start with the folder treated as trusted: no banner and no restart, and a cloned repository's hooks and MCP servers run as soon as an agent starts in it. A running session keeps what it started with. Only a full-scope device outside every pane can change it.
+
 ## Appearance
 
 Settings > Appearance picks a color mode (system, light, dark) and a theme.
