@@ -327,6 +327,21 @@ export function useWatchers({ watchers, presets, repoLookup, providers, colors, 
       setError("");
       setDrafting(true);
     },
+    /** Opens the form with a draft in it (the draft sheet's full form). */
+    startWith: (spec: WatcherSpec) => {
+      setError("");
+      setMissing([]);
+      setEditing(spec);
+    },
+    /** Saves a new watcher from the draft sheet; resolves to an error or
+     * null. A new webhook's secret shows here once, as after the form. */
+    saveNew: async (watcher: WatcherSpec): Promise<string | null> => {
+      const answer = result<{ hook?: string; secret?: string }>(await request({ op: "watcher_save", watcher }));
+      if (typeof answer === "string") return answer;
+      toast.ok("Automation turned on", { body: visible(watcher.name) });
+      if (answer.hook && answer.secret) setHook({ path: answer.hook, secret: answer.secret });
+      return null;
+    },
   };
 }
 
