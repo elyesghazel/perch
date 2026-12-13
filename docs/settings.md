@@ -89,3 +89,40 @@ voice = "/srv/models/piper/en_US-lessac-medium.onnx"
 ```
 
 Without a configured engine the call shows captions only (or uses the browser's own speech output where it has one).
+
+
+## MCP servers and skills
+
+Settings > MCP and skills lists the MCP servers perch hands to its Claude and Codex agents, and the skills it finds on this machine.
+
+A server is a command (it talks over stdio) or a URL (streamable HTTP). Each agent gets it at its next start: Claude in a private `--mcp-config` file, Codex as `-c mcp_servers.<name>=...` with every secret passed by environment variable name, never on the command line. A folder you have not trusted still loads only these servers, nothing from the folder itself. Profile sessions and watcher runs get none.
+
+```toml
+[[mcp]]
+name = "notes"
+command = ["notes-mcp", "--stdio"]
+env = { NOTES_TOKEN = "..." }      # write-only: the settings show the name, never the value
+projects = ["/srv/notes"]          # optional: only agents in these folders (and below)
+agents = ["claude"]                # optional: claude, codex or both (left out = both)
+
+[[mcp]]
+name = "tracker"
+url = "https://mcp.tracker.example/v1"
+headers = { Authorization = "Bearer ..." }   # only over https or to this machine
+disabled = true                    # kept, but no agent gets it
+
+[skills]
+hidden = ["changelog"]             # left out of the composer's / menu
+```
+
+In the settings:
+
+- **Add server** opens a form. Paste a command line, a URL or a JSON config snippet (an `mcpServers` entry, or an agent's own `mcp add` command) and the fields fill themselves. Env and header values are write-only: once saved they show as "Set, value hidden" and can only be replaced or removed.
+- **Agents**: a server goes to Claude and Codex by default. Turn one off and only the other agent's config gets the server.
+- **Status**: the daemon tests each server when the page opens (a result stays for 15 minutes, "Checked 2 min ago"), after a save, and on **Test again**. It starts the command (with its env, in its first folder) or requests the URL (with its headers), sends MCP `initialize` and `tools/list`, and stops it again. A card then says *Connected* with the tools it lists, *Sign in* when the URL asks for OAuth, *Failing* with one line on why, or *Off*. Servers that need attention come first.
+- **Sign in**: perch does not sign in to a URL server itself. Do it once from an agent, `/mcp` in a Claude thread or `codex mcp login <name>`.
+- **Copy as JSON** puts the server in the `mcpServers` form on the clipboard, with secret values left out.
+
+The test runs the same command your agents would run, with the same trust. It still gets at most 10 seconds, the server's whole process group is killed afterwards, it reads at most 4 MiB, and an env or header value that the server prints is cut out of the reason and the tool descriptions.
+
+Skills are the folders with a `SKILL.md` in each Claude preset's `skills` folder (`~/.claude/skills`, or under `CLAUDE_CONFIG_DIR`) and in Codex's (`~/.codex/skills`, or under `CODEX_HOME`). The list shows each one's `description` from the file's front matter and which agent has it. A skill turned off is left out of the composer's / menu; the agent itself still has it.

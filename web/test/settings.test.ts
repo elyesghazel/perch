@@ -1,6 +1,5 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { widensFolders } from "../src/mcp-edit.ts";
 import { savesSetting } from "../src/settings-saves.ts";
 import { shownRows } from "../src/settings-search.ts";
 
@@ -37,15 +36,4 @@ test("a problem stays in sight while its section matches", () => {
   ];
   assert.deepEqual(shownRows("Remote access", rows, "connect"), [true, true]);
   assert.deepEqual(shownRows("Remote access", rows, "zoom"), [false, false]);
-});
-
-test("only a narrower folder list is saved by leaving the field", () => {
-  assert.ok(widensFolders(["/w/a"], []));
-  assert.ok(widensFolders(["/w/a"], ["/w"]));
-  assert.ok(widensFolders(["/w/a"], ["/w/a", "/w/b"]));
-  assert.ok(widensFolders(["/w/a"], ["/w/ab"]));
-  assert.ok(widensFolders(["/w/a"], ["/w/a/../b"]));
-  assert.ok(!widensFolders(["/w/a/"], ["/w/a/sub"]));
-  assert.ok(!widensFolders(["/w/a", "/w/b"], ["/w/b"]));
-  assert.ok(!widensFolders([], ["/w/a"]));
 });

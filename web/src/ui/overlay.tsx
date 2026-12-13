@@ -96,7 +96,7 @@ export function Sheet({ label, title, onClose, children, className }: {
  *  fields scrolling in between, and Cancel plus the primary action in a
  *  footer that stays put. Esc cancels; a press on the scrim does not, so a
  *  half-filled form is never lost by a stray click. */
-export function FormDialog({ label, title, description, submit, onSubmit, onCancel, disabled, busy, error, children, className }: {
+export function FormDialog({ label, title, description, submit, onSubmit, onCancel, disabled, busy, error, aside, children, className }: {
   label: string;
   title: ReactNode;
   description?: ReactNode;
@@ -109,6 +109,9 @@ export function FormDialog({ label, title, description, submit, onSubmit, onCanc
   busy?: boolean;
   /** Why the last save failed, said next to the buttons. */
   error?: ReactNode;
+  /** Buttons at the start of the footer, apart from Cancel and the primary
+   *  one: Delete, a test. */
+  aside?: ReactNode;
   children: ReactNode;
   className?: string;
 }) {
@@ -129,6 +132,7 @@ export function FormDialog({ label, title, description, submit, onSubmit, onCanc
         </header>
         <div className="k-formdlg-body">{children}</div>
         <footer className="k-formdlg-foot">
+          {aside && <span className="k-formdlg-aside">{aside}</span>}
           {error && <ErrorText className="k-formdlg-err" role="alert">{error}</ErrorText>}
           <Button disabled={busy} onClick={onCancel}>Cancel</Button>
           <Button type="submit" variant="primary" disabled={disabled} loading={busy}>{submit}</Button>

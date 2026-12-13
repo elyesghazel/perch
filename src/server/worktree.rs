@@ -838,6 +838,7 @@ pub(super) fn is_async(req: &Request) -> bool {
                 | Request::ListDelegateProviders { .. }
                 | Request::SmallModelGenerate { .. }
                 | Request::RouteModel { .. }
+                | Request::McpTest { .. }
         )
 }
 
@@ -854,7 +855,8 @@ pub(super) fn in_pane_error(req: &Request) -> &'static str {
         | Request::RepoSuggest { .. }
         | Request::RepoCheck { .. }
         | Request::SmallModelGenerate { .. }
-        | Request::RouteModel { .. } => IN_PANE,
+        | Request::RouteModel { .. }
+        | Request::McpTest { .. } => IN_PANE,
         Request::WorkspaceGit { .. }
         | Request::WorkspaceCommit { .. }
         | Request::WorkspacePush { .. }
@@ -1066,6 +1068,11 @@ impl Server {
                 Err(error) => self.deliver(reply, Err(Refused::other(error))),
             },
             Request::RouteModel { text, preset } => self.start_route_model(&text, preset, reply),
+            // Starting a server or requesting its URL waits on it: a worker.
+            Request::McpTest { name, draft } => match self.mcp_test_job(name, draft) {
+                Ok(work) => self.request_worker(reply, work),
+                Err(e) => self.deliver(reply, Err(Refused::other(format!("{e:#}")))),
+            },
             // The walk reads the disk, so it runs off the daemon's loop.
             Request::AgentFiles { pane, query } => match self.agent_files_root(pane) {
                 Ok(root) => match super::composer::Walk::take() {

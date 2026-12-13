@@ -66,7 +66,7 @@ const sections = [
     desc: "The agent accounts perch can start. Signing in happens in a terminal with the CLI's own login, so perch never sees the token. A colour tells two accounts of one provider apart in the model picker, the sidebar and Usage." },
   { id: "agents", name: "Agents", icon: "brain", desc: "What agents may do to perch, how threads behave, usage limits and idle detection." },
   { id: "profiles", name: "Profiles", icon: "users", desc: "Named agents with their own instructions, to mention in a thread." },
-  { id: "mcp", name: "MCP and skills", icon: "link", desc: "MCP servers and skills the agents get, for every thread or per preset." },
+  { id: "mcp", name: "MCP and skills", icon: "link", desc: "Tools and skills your agents get. A server reaches the Claude and Codex agents you share it with the next time each starts, in every folder or only the ones you list." },
   { id: "dictation", name: "Dictation", icon: "mic", desc: "Speech to text on this machine, for the composer." },
   { id: "memory", name: "Memory", icon: "book", desc: "What agents remember across threads, and where each memory came from." },
   { id: "remote", name: "Remote access", icon: "globe", desc: "Reach this perch from other devices, over your network or a tunnel." },

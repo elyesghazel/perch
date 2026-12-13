@@ -1517,6 +1517,12 @@ button.is-loading::after {
   border-top: 1px solid var(--rule);
   background: var(--field);
 }
+.k-formdlg-aside {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--s-2);
+  margin-inline-end: auto;
+}
 .k-formdlg-err {
   flex: 1 1 12rem;
   margin: 0;
@@ -1526,6 +1532,10 @@ button.is-loading::after {
 @media (max-width: 720px), (pointer: coarse) and (max-height: 500px) {
   .k-frow {
     grid-template-columns: minmax(0, 1fr);
+  }
+  /* on a phone the side actions get their own row above Cancel and Save */
+  .k-formdlg-aside {
+    flex-basis: 100%;
   }
 }
 

@@ -608,6 +608,7 @@ export type Request =
   | { op: "mcp" }
   | ({ op: "mcp_set"; name: string } & McpChange)
   | { op: "mcp_remove"; name: string }
+  | { op: "mcp_test"; name?: string; draft?: McpChange }
   | { op: "skill_set"; name: string; hidden: boolean }
   | { op: "provider_suggest" }
   | { op: "settings" }
@@ -1062,11 +1063,31 @@ export interface McpServerCard {
   headers: string[];
   projects: string[];
   enabled: boolean;
+  /** The agents it goes to (#344). */
+  agents: McpAgent[];
+  /** The last connection test while the config is unchanged. */
+  probe: McpProbe | null;
+}
+
+export type McpAgent = "claude" | "codex";
+
+/** `mcp_test` (#344): one connection test. */
+export interface McpProbe {
+  status: "connected" | "sign_in" | "failing";
+  /** One line on why it is not connected; empty when it is. */
+  reason: string;
+  tools: { name: string; description: string }[];
+  checked_ms: number;
+  took_ms: number;
 }
 
 export interface McpSkill {
   name: string;
   hidden: boolean;
+  /** From the SKILL.md front matter. */
+  description: string | null;
+  /** The agents whose skill folders hold it. */
+  agents: McpAgent[];
 }
 
 /** What `mcp_set` changes; a field left out stays as it is. */
@@ -1075,6 +1096,7 @@ export interface McpChange {
   url?: string;
   projects?: string[];
   enabled?: boolean;
+  agents?: McpAgent[];
   env_set?: Record<string, string>;
   env_remove?: string[];
   header_set?: Record<string, string>;
