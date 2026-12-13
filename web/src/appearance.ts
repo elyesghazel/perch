@@ -1,5 +1,7 @@
+import { type ColorTheme, isColorTheme } from "./themes.ts";
+
 export type ColorMode = "system" | "light" | "dark";
-export type ColorTheme = "perch" | "high_contrast";
+export type { ColorTheme };
 
 export interface Appearance {
   mode: ColorMode;
@@ -30,23 +32,30 @@ function isFontSize(value: unknown): value is number | null {
     (typeof value === "number" && Number.isInteger(value) && value >= FONT_MIN && value <= FONT_MAX);
 }
 
-export function readAppearance(value: unknown): Appearance | null {
+/** A theme name a newer perch may know: short lowercase words. */
+const THEME_NAME = /^[a-z][a-z0-9_]{0,31}$/;
+
+/** The daemon's appearance. A theme this client does not know (one a newer
+ * client picked) shows as Perch; with `strict`, as for an imported file, it
+ * makes the whole value invalid instead. */
+export function readAppearance(value: unknown, strict = false): Appearance | null {
   if (typeof value !== "object" || value === null || Array.isArray(value)) return null;
   const { mode, theme, chat_size, terminal_size } = value as Record<string, unknown>;
   if (
     (mode !== "system" && mode !== "light" && mode !== "dark") ||
-    (theme !== "perch" && theme !== "high_contrast") ||
     !isFontSize(chat_size) ||
     !isFontSize(terminal_size)
   ) return null;
-  return { mode, theme, chat_size, terminal_size };
+  if (isColorTheme(theme)) return { mode, theme, chat_size, terminal_size };
+  if (strict || typeof theme !== "string" || !THEME_NAME.test(theme)) return null;
+  return { mode, theme: DEFAULT_APPEARANCE.theme, chat_size, terminal_size };
 }
 
 export function importAppearance(text: string): Appearance | null {
   try {
     const file = JSON.parse(text);
     if (!file || file.version !== 1 || Object.keys(file).length !== 2) return null;
-    const appearance = readAppearance(file.appearance);
+    const appearance = readAppearance(file.appearance, true);
     return appearance && Object.keys(file.appearance).length === 4 ? appearance : null;
   } catch {
     return null;

@@ -291,6 +291,23 @@ fn test_daemons_keep_their_state_in_their_own_dirs() {
     )
     .unwrap();
     assert_eq!(saved["theme"], "perch", "{saved}");
+
+    let reply =
+        second.legacy(r#"{"op":"appearance_set","edit":{"field":"theme","value":"tokyo_night"}}"#);
+    assert_eq!(reply["ok"], true, "{reply}");
+    let saved: Value = serde_json::from_slice(
+        &std::fs::read(second.dir.path().join("appearance-test.json")).unwrap(),
+    )
+    .unwrap();
+    assert_eq!(saved["theme"], "tokyo_night", "{saved}");
+    let reply = second
+        .legacy(r#"{"op":"appearance_set","edit":{"field":"theme","value":"a_theme_from_later"}}"#);
+    assert_eq!(reply["ok"], true, "{reply}");
+    let saved: Value = serde_json::from_slice(
+        &std::fs::read(second.dir.path().join("appearance-test.json")).unwrap(),
+    )
+    .unwrap();
+    assert_eq!(saved["theme"], "perch", "{saved}");
 }
 
 #[test]

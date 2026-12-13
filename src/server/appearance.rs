@@ -141,6 +141,45 @@ mod tests {
     }
 
     #[test]
+    fn new_themes_persist_and_a_newer_clients_theme_reads_as_perch() {
+        let dir = tempfile::tempdir().unwrap();
+        let mut store = AppearanceStore::open(dir.path(), "local");
+        assert_eq!(
+            store.set(AppearanceEdit::Theme(ColorTheme::Dracula)),
+            Ok(true)
+        );
+        let path = dir.path().join("appearance-local.json");
+        let saved: Value = serde_json::from_slice(&std::fs::read(&path).unwrap()).unwrap();
+        assert_eq!(saved["theme"], "dracula");
+        assert_eq!(
+            AppearanceStore::open(dir.path(), "local")
+                .current
+                .unwrap()
+                .theme,
+            ColorTheme::Dracula
+        );
+        // A file written by a newer daemon keeps its mode and sizes.
+        write(
+            &path,
+            Appearance {
+                mode: ColorMode::Dark,
+                chat_size: Some(15),
+                ..Appearance::default()
+            },
+        )
+        .unwrap();
+        let text = std::fs::read_to_string(&path)
+            .unwrap()
+            .replace(r#""theme":"perch""#, r#""theme":"some_future_theme""#);
+        std::fs::write(&path, text).unwrap();
+        let loaded = AppearanceStore::open(dir.path(), "local").current.unwrap();
+        assert_eq!(
+            (loaded.mode, loaded.theme, loaded.chat_size),
+            (ColorMode::Dark, ColorTheme::Perch, Some(15))
+        );
+    }
+
+    #[test]
     fn view_devices_and_panes_cannot_write_appearance() {
         let req = crate::proto::Request::AppearanceSet {
             edit: AppearanceEdit::Mode(ColorMode::Light),

@@ -1,7 +1,7 @@
 export { Button, ButtonLink, type ButtonProps, type ButtonVariant, Chip, IconButton, KeyButton, LinkButton, Pressable, type PressProps, RowButton, Swatch } from "./button.tsx";
 export { cx } from "./cx.ts";
 export { Badge, Card, CodeBlock, Count, EmptyState, Kbd, ListRow, LongPath, Panel, RingAvatar, type RingState, Skeleton, Tag } from "./display.tsx";
-export { Checkbox, CopyField, Disclosure, Field, FieldRow, FormSection, Input, NumberInput, RadioCard, SearchField, SecretInput, Segmented, Slider, Suggestions, Textarea, Toggle, ToggleField } from "./form.tsx";
+export { Checkbox, CopyField, Disclosure, Field, FieldRow, FormSection, Input, NumberInput, RadioCard, SearchField, SecretInput, Segmented, Slider, Suggestions, Textarea, ThemeCard, ThemeGrid, Toggle, ToggleField } from "./form.tsx";
 export { ActivityRow, ImageThumbnail, WorkedRow, type ActivityRowProps, type ActivityState } from "./activity.tsx";
 export { Dialog, FormDialog, Menu, MenuButton, MenuCheck, MenuHead, MenuItem, MenuLabel, MenuNote, MenuSeparator, Popover, Sheet, Tabs, Tooltip } from "./overlay.tsx";
 export { type ErrorOptions, toast, type ToastAction, type ToastHandle, type ToastOptions, Toasts, ToastStack, type ToastTone } from "./toast.tsx";

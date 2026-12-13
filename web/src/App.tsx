@@ -84,6 +84,8 @@ import {
 } from "./protocol";
 import { usePrefs } from "./prefs";
 import { DEFAULT_APPEARANCE, readAppearance } from "./appearance";
+import { applyCodeStyle, loadCodeStyle } from "./code-style";
+import { drawsLight } from "./themes";
 import { useHomeCall } from "./home-call";
 import { AssistantHome } from "./assistant-home";
 import { Home, type HomeStart } from "./home";
@@ -358,7 +360,8 @@ function Session({ name, openHome, systemLight, onRetry, onPaired }: SessionProp
   const phone = usePhone();
   const prefs = usePrefs();
   const [appearance, setAppearance] = useState(DEFAULT_APPEARANCE);
-  const light = appearance.mode === "system" ? systemLight : appearance.mode === "light";
+  // A dark-only theme (Nord) stays dark whatever the mode asks for.
+  const light = drawsLight(appearance.theme, appearance.mode === "system" ? systemLight : appearance.mode === "light");
   const terminalTheme = useMemo(() => termTheme(light, appearance.theme), [light, appearance.theme]);
   useLayoutEffect(() => {
     document.documentElement.dataset.colorScheme = light ? "light" : "dark";
@@ -366,10 +369,13 @@ function Session({ name, openHome, systemLight, onRetry, onPaired }: SessionProp
   useLayoutEffect(() => {
     const root = document.documentElement;
     root.dataset.theme = appearance.theme;
+    // Code blocks set to "Match app theme" follow it.
+    applyCodeStyle(loadCodeStyle(), root);
     if (appearance.chat_size === null) root.style.removeProperty("--chat-font-size");
     else root.style.setProperty("--chat-font-size", `calc(${appearance.chat_size}px * var(--zoom))`);
     return () => {
       delete root.dataset.theme;
+      applyCodeStyle(loadCodeStyle(), root);
       root.style.removeProperty("--chat-font-size");
     };
   }, [appearance]);

@@ -178,6 +178,52 @@ export function RadioCard({ title, children, checked, disabled, name, onSelect }
   );
 }
 
+/** A picker of themes: a grid of ThemeCards, one radio group. */
+export function ThemeGrid({ label, children }: { label: string; children: ReactNode }) {
+  return <div className="k-themes" role="radiogroup" aria-label={label}>{children}</div>;
+}
+
+/** One theme in a ThemeGrid: a small preview of its ground, a card with a
+ *  line of text and a muted one, its primary colour and its "needs you"
+ *  accent, once per variant (`schemes`), then its name and a hint. A native
+ *  radio sits under it, so arrow keys move through the grid and a screen
+ *  reader reads one choice. The preview sets data-theme and
+ *  data-color-scheme on itself and tokens.css colours it. */
+export function ThemeCard({ name, theme, schemes, title, hint, checked, disabled, onSelect }: {
+  name: string;
+  theme: string;
+  schemes: readonly ("dark" | "light")[];
+  title: ReactNode;
+  hint?: ReactNode;
+  checked: boolean;
+  disabled?: boolean;
+  onSelect(): void;
+}) {
+  return (
+    <label className={cx("k-theme", checked && "is-on", disabled && "is-off")}>
+      <input type="radio" className="k-theme-in" name={name} checked={checked} disabled={disabled} onChange={onSelect} />
+      <span className="k-theme-pv" aria-hidden="true">
+        {schemes.map((scheme) => (
+          <span key={scheme} className="k-theme-sch" data-theme={theme} data-color-scheme={scheme}>
+            <span className="k-theme-card">
+              <span className="k-theme-line" />
+              <span className="k-theme-line is-muted" />
+            </span>
+            <span className="k-theme-dots">
+              <span className="k-theme-dot" />
+              <span className="k-theme-dot is-need" />
+            </span>
+          </span>
+        ))}
+      </span>
+      <span className="k-theme-txt">
+        <b>{title}</b>
+        {hint && <span>{hint}</span>}
+      </span>
+    </label>
+  );
+}
+
 /** A few short, exclusive choices side by side. */
 export function Segmented<T extends string>({ label, value, options, onChange, disabled, size = "medium", className }: {
   label: string;

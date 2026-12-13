@@ -21,7 +21,7 @@ export function SettingsGroup({ title, note, children }: { title?: string; note?
   );
 }
 
-export function SettingRow({ label, help, children, htmlFor, status }: {
+export function SettingRow({ label, help, children, htmlFor, status, below }: {
   label: ReactNode;
   help?: ReactNode;
   /** The control. */
@@ -29,6 +29,8 @@ export function SettingRow({ label, help, children, htmlFor, status }: {
   /** The control's id, so the label focuses it. */
   htmlFor?: string;
   status?: ReactNode;
+  /** A control too wide for the right side (a ThemeGrid): under the label, full width. */
+  below?: ReactNode;
 }) {
   return (
     <div className="k-set-row" data-row="">
@@ -37,6 +39,7 @@ export function SettingRow({ label, help, children, htmlFor, status }: {
         {help && <span className="k-set-help">{help}</span>}
       </div>
       {children && <div className="k-set-control">{children}</div>}
+      {below && <div className="k-set-below">{below}</div>}
       {status}
     </div>
   );
