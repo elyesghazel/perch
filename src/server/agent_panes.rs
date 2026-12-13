@@ -7,7 +7,7 @@ use std::sync::Arc;
 use std::time::{Instant, SystemTime, UNIX_EPOCH};
 
 use serde_json::value::RawValue;
-use serde_json::{Value, json};
+use serde_json::{Map, Value, json};
 
 use crate::config::Preset;
 use crate::layout::PaneId;
@@ -137,6 +137,15 @@ pub(super) enum NewTaskFail {
     Files(String),
     /// The files were placed (their ids are used up), the prompt failed.
     Prompt(String),
+}
+
+/// What goes along with a prompt's words.
+#[derive(Default)]
+struct Extra {
+    images: Vec<PromptImage>,
+    /// Fields for its `user` event, when the thread shows other words than
+    /// the agent reads.
+    shown: Option<Map<String, Value>>,
 }
 
 impl Server {
@@ -1314,7 +1323,7 @@ impl Server {
     /// handing over to each other until the user speaks again (#36).
     pub fn agent_prompt(&mut self, pane: PaneId, text: &str) -> Result<(), String> {
         self.room_stop(pane);
-        self.send_agent_prompt(pane, text, None, None, false, Vec::new())
+        self.send_agent_prompt(pane, text, None, None, false, Extra::default())
     }
 
     /// `perch send` from a shell outside every pane: the user's words, so
@@ -1322,7 +1331,7 @@ impl Server {
     /// else changes from `agent_prompt`.
     pub(super) fn outside_agent_prompt(&mut self, pane: PaneId, text: &str) -> Result<(), String> {
         self.room_stop(pane);
-        self.send_agent_prompt(pane, text, None, None, true, Vec::new())
+        self.send_agent_prompt(pane, text, None, None, true, Extra::default())
     }
 
     pub(super) fn user_agent_prompt(&mut self, pane: PaneId, text: &str) -> Result<(), String> {
@@ -1342,7 +1351,7 @@ impl Server {
             Some(true),
             Some(title_input),
             true,
-            Vec::new(),
+            Extra::default(),
         )
     }
 
@@ -1350,12 +1359,28 @@ impl Server {
     /// agent wrote it, so nothing in it is saved.
     pub(super) fn brief_agent_prompt(&mut self, pane: PaneId, text: &str) -> Result<(), String> {
         self.room_stop(pane);
-        self.send_agent_prompt(pane, text, Some(false), None, false, Vec::new())
+        self.send_agent_prompt(pane, text, Some(false), None, false, Extra::default())
     }
 
     /// Start or add to a turn, leaving the room as it is.
     pub(super) fn send_prompt(&mut self, pane: PaneId, text: &str) -> Result<(), String> {
-        self.send_agent_prompt(pane, text, None, None, false, Vec::new())
+        self.send_agent_prompt(pane, text, None, None, false, Extra::default())
+    }
+
+    /// `send_prompt` for a prompt a room wrapped in marks and notes: the
+    /// agent reads `text`, the thread shows `shown` (`shown`, and `handover`
+    /// for words another agent wrote) on its `user` event.
+    pub(super) fn send_prompt_shown(
+        &mut self,
+        pane: PaneId,
+        text: &str,
+        shown: Map<String, Value>,
+    ) -> Result<(), String> {
+        let extra = Extra {
+            images: Vec::new(),
+            shown: Some(shown),
+        };
+        self.send_agent_prompt(pane, text, None, None, false, extra)
     }
 
     /// The first prompt of a new task with files (#181): they move from the
@@ -1404,7 +1429,11 @@ impl Server {
         };
         let title = title.to_owned();
         self.room_stop(pane);
-        self.send_agent_prompt(pane, &prompt, Some(true), Some(&title), true, images)
+        let extra = Extra {
+            images,
+            shown: None,
+        };
+        self.send_agent_prompt(pane, &prompt, Some(true), Some(&title), true, extra)
             .map_err(NewTaskFail::Prompt)
     }
 
@@ -1417,8 +1446,9 @@ impl Server {
         person: Option<bool>,
         title_input: Option<&str>,
         replies: bool,
-        images: Vec<PromptImage>,
+        extra: Extra,
     ) -> Result<(), String> {
+        let Extra { images, shown } = extra;
         self.active_agent_mut(pane)?;
         if text.trim().is_empty() {
             return Err("empty prompt".into());
@@ -1445,7 +1475,16 @@ impl Server {
         if note {
             sent_context.insert_str(0, super::scratch::PROMPT_NOTE);
         }
-        let event = agent.prompt_with_images(text, &sent_context, replies, images)?;
+        let mut event = agent.prompt_with_images(text, &sent_context, replies, images)?;
+        // The words a person reads, for the title too.
+        let words = shown
+            .as_ref()
+            .and_then(|s| s.get("shown")?.as_str())
+            .unwrap_or(text)
+            .to_string();
+        if let (Some(fields), Some(event)) = (shown, event.as_object_mut()) {
+            event.extend(fields);
+        }
         agent.side_context = None;
         agent.scratch_told |= note;
         if let Some(own_words) = person {
@@ -1458,7 +1497,7 @@ impl Server {
         }
         match title_input {
             Some(input) => self.start_thread_title(pane, input),
-            None => self.first_words_title(pane, text),
+            None => self.first_words_title(pane, &words),
         }
         let p = self.panes.get_mut(&pane).unwrap();
         p.ring = None;

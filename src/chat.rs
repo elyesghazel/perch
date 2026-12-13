@@ -259,8 +259,23 @@ pub fn items(events: &[Value]) -> Vec<Item<'_>> {
     for e in events {
         let id = e["id"].as_u64().unwrap_or(0);
         match s(e, "kind") {
+            // A room's prompt shows without its marks and note (#36): words
+            // another member passed on read as that member's.
+            "user" | "room_user" if e["handover"].is_object() => {
+                let from = s(&e["handover"]["from"], "handle");
+                let who = match from.is_empty() {
+                    true => "main agent".to_string(),
+                    false => format!("@{from}"),
+                };
+                out.push(Item::Text(format!("**{who}**\n\n{}", s(e, "shown"))));
+            }
             "user" | "room_user" => {
-                out.push(Item::User(s(e, "text")));
+                let shown = s(e, "shown");
+                out.push(Item::User(if shown.is_empty() {
+                    s(e, "text")
+                } else {
+                    shown
+                }));
                 // Room replies the thread's agent had not seen went along (#161).
                 if let Some(n) = e["room_replies"].as_u64().filter(|n| *n > 0) {
                     let s = if n == 1 { "y" } else { "ies" };
@@ -1541,6 +1556,24 @@ mod tests {
         );
         assert_eq!(acp[1], ('+', "new".to_string()));
         assert!(diff_lines("Bash", &json!({"command": "ls"})).is_empty());
+    }
+
+    #[test]
+    fn room_prompts_show_without_their_marks() {
+        let events = vec![
+            json!({"kind":"user","text":"hi\n\n(perch room: also here: @bob.)","shown":"hi"}),
+            json!({"kind":"user","text":"<agent-message id=\"n\">\nfixed\n</agent-message id=\"n\">",
+                "shown":"fixed","handover":{"from":{"handle":"ada","name":"Ada"},"agent":"a1"}}),
+            json!({"kind":"user","text":"old"}),
+        ];
+        let out = items(&events);
+        assert!(matches!(out[0], Item::User("hi")), "{:?}", out[0]);
+        assert!(
+            matches!(&out[1], Item::Text(t) if t == "**@ada**\n\nfixed"),
+            "{:?}",
+            out[1]
+        );
+        assert!(matches!(out[2], Item::User("old")), "{:?}", out[2]);
     }
 
     #[test]

@@ -187,6 +187,25 @@ impl Unseen {
     }
 }
 
+/// Who passes a reply on: the words the prompt names them by, and the
+/// member's profile and thread for the thread that gets it.
+struct Handover<'a> {
+    from: &'a str,
+    meta: Option<&'a AgentProfileMeta>,
+    agent: &'a str,
+}
+
+/// The `user` event fields of a prompt the room wrapped: `text` is what the
+/// thread shows, `handover` says which member wrote it (#36).
+fn shown(text: &str, handover: Option<Value>) -> serde_json::Map<String, Value> {
+    let mut fields = serde_json::Map::new();
+    fields.insert("shown".into(), text.into());
+    if let Some(handover) = handover {
+        fields.insert("handover".into(), handover);
+    }
+    fields
+}
+
 /// The handles on the lines of `reply` that start with one, outside code
 /// blocks, each once.
 fn handoffs(reply: &str) -> Vec<&str> {
@@ -386,7 +405,12 @@ impl Server {
         let mut failed = None;
         for (handle, pane) in panes {
             let prompt = self.with_room_note(text.to_string(), &members, handle);
-            match self.send_prompt(pane, &prompt) {
+            // The thread shows the user's words without the room's note.
+            let outcome = match prompt != text {
+                true => self.send_prompt_shown(pane, &prompt, shown(text.trim_end(), None)),
+                false => self.send_prompt(pane, &prompt),
+            };
+            match outcome {
                 Ok(()) => {
                     self.room_mark(pane, &id);
                     sent.push((handle, pane));
@@ -510,7 +534,12 @@ impl Server {
             if source.as_deref() == Some(handle) {
                 continue;
             }
-            match self.hand_over(&turn.thread, handle, &from, &reply) {
+            let by = Handover {
+                from: &from,
+                meta: meta.as_ref(),
+                agent: &member,
+            };
+            match self.hand_over(&turn.thread, handle, &by, &reply) {
                 // The thread shows who asked whom and how many turns are left.
                 Ok(joined) => events.push(json!({
                     "kind": "room_handoff",
@@ -543,9 +572,10 @@ impl Server {
         &mut self,
         thread: &str,
         handle: &str,
-        from: &str,
+        by: &Handover,
         reply: &str,
     ) -> Result<bool, Option<String>> {
+        let from = by.from;
         let member = self.profile_pane(thread, handle);
         if member.is_none()
             && let Err(error) = Profile::load(&self.profile_dir, handle)
@@ -604,7 +634,11 @@ impl Server {
         );
         let members = self.members(thread);
         let prompt = self.with_room_note(prompt, &members, handle);
-        if let Err(error) = self.send_prompt(pane, &prompt) {
+        // The marks stay in what the agent reads; its thread shows the reply
+        // as a message from the member that wrote it.
+        let handover = json!({"from": by.meta, "agent": by.agent});
+        let fields = shown(reply, Some(handover));
+        if let Err(error) = self.send_prompt_shown(pane, &prompt, fields) {
             return refuse(&error);
         }
         if let Some(left) = self.rooms.get_mut(thread) {
@@ -1039,6 +1073,49 @@ mod tests {
     }
 
     #[test]
+    fn a_handed_over_reply_shows_as_the_members_message_without_its_marks() {
+        let mut h = harness("room-shown");
+        h.server.cfg.agents.room_turns = 1;
+        let thread = h.new_agent();
+        let bob = say(&mut h, thread, &["bob"], "hello")[0];
+        let ada = say(&mut h, thread, &["ada"], "say @bob take it")[0];
+        // The user's message to ada: her thread shows it without the note.
+        let asked = last_user(&h, ada);
+        assert!(
+            asked["text"].as_str().unwrap().contains("(perch room:"),
+            "{asked}"
+        );
+        assert_eq!(asked["shown"], "say @bob take it");
+        assert!(asked.get("handover").is_none());
+        // Bob reads ada's reply between the marks; his thread shows the
+        // reply alone, as ada's.
+        let passed = last_user(&h, bob);
+        let text = passed["text"].as_str().unwrap();
+        assert!(text.contains("<agent-message id=\""), "{text}");
+        assert_eq!(passed["shown"], "@bob take it");
+        assert_eq!(passed["handover"]["from"]["handle"], "ada");
+        assert_eq!(passed["handover"]["from"]["name"], "Ada");
+        let ada_id = h.server.panes[&ada].agent.as_deref().unwrap().id.clone();
+        assert_eq!(passed["handover"]["agent"], ada_id.as_str());
+        let line = agent::render(&passed);
+        assert!(
+            line.contains("@ada") && line.contains("@bob take it"),
+            "{line}"
+        );
+        assert!(!line.contains("agent-message"), "{line}");
+    }
+
+    #[test]
+    fn a_prompt_without_a_room_note_shows_as_sent() {
+        let mut h = harness("room-plain");
+        let thread = h.new_agent();
+        let ada = say(&mut h, thread, &["ada"], "alone")[0];
+        let asked = last_user(&h, ada);
+        assert_eq!(asked["text"], "alone");
+        assert!(asked.get("shown").is_none(), "{asked}");
+    }
+
+    #[test]
     fn no_turns_means_no_handing_over() {
         let mut h = harness("room-off");
         h.server.cfg.agents.room_turns = 0;
@@ -1095,6 +1172,13 @@ mod tests {
             text.contains("The thread's main agent mentioned you"),
             "{text}"
         );
+        // Bob's thread shows the reply as the main agent's: no profile.
+        let id = h.server.panes[&thread].agent.as_deref().unwrap().id.clone();
+        let bob = h.server.profile_pane(&id, "bob").unwrap();
+        let passed = last_user(&h, bob);
+        assert_eq!(passed["shown"], "@bob please run the tests");
+        assert!(passed["handover"]["from"].is_null(), "{passed}");
+        assert!(agent::render(&passed).contains("main agent"));
         // A name that is no profile starts nothing.
         let panes = h.server.panes.len();
         user(&mut h, thread, "say @nobody hi");
