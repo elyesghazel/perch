@@ -2248,6 +2248,7 @@ code {
 }
 .permission-head {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: var(--s-2);
   min-width: 0;
@@ -2513,6 +2514,39 @@ code {
   .permission .permission-actions .input-toggle {
     grid-column: 1;
     margin-left: 0;
+  }
+}
+/* A narrow pane: the answers stack in the card's width, two to a line, then
+   one, so none spills out of the pane where it can't be pressed. */
+.permission-actions {
+  container-type: inline-size;
+}
+.permission-actions .row > * {
+  max-width: 100%;
+}
+@media (min-width: 721px) {
+  @container (max-width: 22rem) {
+    .permission-actions > .row {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+    .permission-actions > .row > .perm-always,
+    .permission-actions > .row > .input-toggle {
+      grid-column: 1 / -1;
+    }
+    .permission-actions > .row > .spacer {
+      display: none;
+    }
+    .permission-actions > .row > .button {
+      min-width: 0;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+  }
+  @container (max-width: 12rem) {
+    .permission-actions > .row {
+      grid-template-columns: minmax(0, 1fr);
+    }
   }
 }
 .permission-actions .error {
