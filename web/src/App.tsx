@@ -110,6 +110,10 @@ import { type TermEvents, Terminals, termTheme } from "./terminal";
 import { CloseWorkspace, NewWorktree } from "./worktree";
 import { DiffPanel } from "./diff";
 import { ScratchPanel } from "./scratch";
+import { PetsPage } from "./pets-page";
+import { PetStrip } from "./pet-strip";
+import { setPictureSource } from "./pet-sprite";
+import { type Pet, petOf, threadPets } from "./pets";
 import type { PrInfo } from "./ship";
 import { safeUrl } from "./ship-parse";
 import { CHAT_FIELD_SELECTOR, FIELD_SELECTOR, keyboardInset, keyboardUp, PHONE_QUERY, viewportVars } from "./viewport";
@@ -443,6 +447,10 @@ function Session({ name, openOverview, systemLight, onRetry, onPaired }: Session
   const [ctrl, setCtrl] = useState(false);
   // The section Settings opens at (the tray's "Tray settings").
   const [settingsAt, setSettingsAt] = useState<string | null>(null);
+  // Every pet there is (pets), for the threads' "Add pet"; and whether the
+  // Pets page opens on making a new one.
+  const [pets, setPets] = useState<Pet[]>([]);
+  const [petsNew, setPetsNew] = useState(0);
   const ctrlRef = useRef(false);
   ctrlRef.current = ctrl;
   const [status, setStatus] = useState<Status>({ kind: "connecting" });
@@ -1231,6 +1239,44 @@ function Session({ name, openOverview, systemLight, onRetry, onPaired }: Session
     />
   );
 
+  const canPets = features.includes("rooms");
+  const reloadPets = useCallback(async () => {
+    const result = await request({ op: "profiles" });
+    if ("Ok" in result) setPets(profilesOf(result.Ok).map(petOf));
+  }, [request]);
+  useEffect(() => {
+    if (live && canPets) void reloadPets();
+  }, [live, canPets, reloadPets]);
+  useEffect(() => {
+    setPictureSource(async (handle) => {
+      const result = await request({ op: "profile_picture", handle });
+      const reply = "Ok" in result ? (result.Ok as { ok?: boolean; mime?: string; data?: string } | null) : null;
+      return reply?.ok && reply.mime?.startsWith("image/") && reply.data ? `data:${reply.mime};base64,${reply.data}` : null;
+    });
+  }, [request]);
+  /** The threads each pet is in now, by handle. */
+  const petThreads = (handle: string) =>
+    [...panes.values()].flatMap((p) => {
+      if (p.agent?.profile?.handle !== handle || p.parent == null) return [];
+      const thread = panes.get(p.parent);
+      return thread ? [{ pane: thread.id, title: titleOf(thread), mood: threadPets([p], p.parent)[0]?.mood ?? ("sleep" as const) }] : [];
+    });
+  const petsPage = (
+    <PetsPage
+      key={petsNew}
+      request={request}
+      live={live}
+      supported={features.includes("profile_edit")}
+      createNow={petsNew > 0}
+      threadsOf={petThreads}
+      openThread={(pane) => openPane(pane)}
+      changed={() => void reloadPets()}
+    />
+  );
+  const atWork = canPets
+    ? new Set([...panes.values()].filter((p) => p.agent?.profile && p.agent.running && (p.agent.busy || p.agent.pending.length)).map((p) => p.agent!.profile!.handle)).size
+    : 0;
+
   useEffect(() => {
     document.title = windowTitle(inboxCount);
   }, [inboxCount]);
@@ -1390,12 +1436,7 @@ function Session({ name, openOverview, systemLight, onRetry, onPaired }: Session
             },
             members: (thread) => [...panesRef.current.values()].filter((p) => p.parent === thread && p.agent?.profile),
             agents: (thread) => runningAgents(panesRef.current.values(), thread),
-            create: features.includes("profile_edit")
-              ? () => {
-                  setSettingsAt("profiles:new");
-                  setDialog("settings");
-                }
-              : undefined,
+            create: features.includes("profile_edit") ? () => newProfile() : undefined,
           }
         : undefined,
       ports: async (pane) => {
@@ -1587,8 +1628,8 @@ function Session({ name, openOverview, systemLight, onRetry, onPaired }: Session
   const canEditProfiles = features.includes("profile_edit");
 
   function newProfile() {
-    setSettingsAt("profiles:new");
-    setDialog("settings");
+    setPetsNew((n) => n + 1);
+    show("pets");
   }
 
   /** A room starts with a mention in a thread: the focused one, if it is one. */
@@ -1927,6 +1968,17 @@ function Session({ name, openOverview, systemLight, onRetry, onPaired }: Session
   if (status.kind === "failed") return <Refused reason={status.reason} onRetry={onRetry} />;
 
   const current = focused !== null ? panes.get(focused) : undefined;
+  // The thread's pets (pets): in its header, with "Add pet".
+  const currentPets = canPets && current?.agent && !current.agent.profile && !current.agent.home ? threadPets(panes.values(), current.id) : null;
+  const petStrip = current && currentPets ? (
+    <PetStrip
+      pets={currentPets}
+      all={pets}
+      onOpen={openPane}
+      onAdd={(handle) => askMention(current.id, Date.now(), handle)}
+      onManage={features.includes("profile_edit") ? () => (pets.length ? show("pets") : newProfile()) : undefined}
+    />
+  ) : undefined;
   /** The diff panel (#41) is for git workspaces. */
   const canDiff = features.includes("diff") && !!workspace && !!(workspace.worktree || current?.project);
   /** The Scratch tab (#113) is for agent threads, on daemons that have it. */
@@ -2308,7 +2360,6 @@ function Session({ name, openOverview, systemLight, onRetry, onPaired }: Session
           notifications={permission}
           onNotifications={enableNotifications}
           section={settingsAt}
-          profilesSupported={features.includes("profile_edit")}
           startScreen={{
             start,
             onStart: (next) => {
@@ -2783,6 +2834,7 @@ function Session({ name, openOverview, systemLight, onRetry, onPaired }: Session
       </>
     ) : undefined,
     rooms: features.includes("rooms") ? roomRows(projects, activity, moreUrgent) : null,
+    pets: canPets ? (atWork ? `${atWork} at work` : "") : undefined,
     onNewRoom: () => void newRoom(),
     keys: { newTask: kb("new-task") },
     onSettings: () => setDialog("settings"),
@@ -2854,6 +2906,8 @@ function Session({ name, openOverview, systemLight, onRetry, onPaired }: Session
           }
           watchers={watchersView}
           usagePage={usagePage}
+          petsPage={canPets ? petsPage : undefined}
+          petStrip={petStrip}
           search={search}
           scratch={canScratch ? { open: scratchOpen, onToggle: toggleScratch } : undefined}
           diff={canDiff && diffOpen && workspace
@@ -2958,7 +3012,8 @@ function Session({ name, openOverview, systemLight, onRetry, onPaired }: Session
                     {shortPath(current.cwd)}
                   </span>
                 )}
-                {(canDiff || canScratch || (canCall && current.agent?.home)) && <span className="spacer" />}
+                {(canDiff || canScratch || petStrip || (canCall && current.agent?.home)) && <span className="spacer" />}
+                {petStrip}
                 {canCall && current.agent?.home && (
                   <Button size="small" className="wsbar-call" title="Call Home" onClick={callHome}>
                     <Icon name="waveform" />
@@ -2994,6 +3049,7 @@ function Session({ name, openOverview, systemLight, onRetry, onPaired }: Session
             {deskView === "watchers" && watchersView}
             {deskView === "search" && search}
             {deskView === "usage" && usagePage}
+            {deskView === "pets" && petsPage}
             <div className="layout" ref={layoutBox} hidden={deskView !== "panes" || !workspace || shownIds.length === 0}>
               <DictationShown.Provider value={deskView === "panes"}>
                 {workspace && shownIds.length > 0 && (

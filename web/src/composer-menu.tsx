@@ -203,7 +203,7 @@ export function ComposerMenu({ menu }: { menu: ReturnType<typeof useComposerMenu
             {item.kind === "new-profile" && (
               <>
                 <Icon name="plus" />
-                <span className="strong">New profile</span>
+                <span className="strong">New pet</span>
               </>
             )}
             {item.kind === "command" && (

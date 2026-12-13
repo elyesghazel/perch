@@ -18,7 +18,6 @@ import { DefaultModeSettings } from "./modes";
 import { MemorySettings } from "./memory";
 import { NotifyKindsSettings } from "./notify-settings";
 import { type PrefsApi, ZOOM_MAX, ZOOM_MIN } from "./prefs";
-import { ProfilesSettings } from "./profile-settings";
 import type { ReplyResult, Request } from "./protocol";
 import { ProvidersSettings } from "./providers";
 import { RemoteSettings } from "./remote";
@@ -44,9 +43,8 @@ interface SettingsProps {
   env: string;
   notifications: NotificationPermission | "unsupported";
   onNotifications(): void;
-  /** Opened at this section. "profiles:new" also opens the creation form. */
+  /** Opened at this section. */
   section?: string | null;
-  profilesSupported: boolean;
   /** The start screen and the Home assistant switch, in General. */
   startScreen: StartScreenSettings;
   openMemorySource(agent: string, event: number): void;
@@ -68,7 +66,6 @@ const sections = [
   { id: "providers", name: "Accounts", icon: "users",
     desc: "The agent accounts perch can start. Signing in happens in a terminal with the CLI's own login, so perch never sees the token. A colour tells two accounts of one provider apart in the model picker, the sidebar and Usage." },
   { id: "agents", name: "Agents", icon: "brain", desc: "What agents may do to perch, how threads behave, usage limits and idle detection." },
-  { id: "profiles", name: "Profiles", icon: "users", desc: "Named agents with their own instructions, to mention in a thread." },
   { id: "mcp", name: "MCP and skills", icon: "link", desc: "Tools and skills your agents get. A server reaches the Claude and Codex agents you share it with the next time each starts, in every folder or only the ones you list." },
   { id: "dictation", name: "Dictation", icon: "mic", desc: "Speech to text on this machine, for the composer." },
   { id: "memory", name: "Memory", icon: "book", desc: "What agents remember across threads, and where each memory came from." },
@@ -123,11 +120,10 @@ function applyView(root: HTMLElement, open: SectionId, query: string): number {
 
 export function Settings({
   prefs, appearance, appearanceSupported, keyHost, keyMac, bindings, request, live, env, notifications, onNotifications,
-  section, profilesSupported, startScreen, openMemorySource, memorySourceTitle, onSetup, onSignIn, defaultModes, onDefaultMode, onClose,
+  section, startScreen, openMemorySource, memorySourceTitle, onSetup, onSignIn, defaultModes, onDefaultMode, onClose,
 }: SettingsProps) {
   const [inspect, setInspect] = useState(nativeContextMenu);
-  const createProfile = section === "profiles:new";
-  const known = createProfile ? "profiles" : sections.find((s) => s.id === section)?.id ?? null;
+  const known = sections.find((s) => s.id === section)?.id ?? null;
   // null: no section picked, which on a phone is the list of sections.
   const [picked, setPicked] = useState<SectionId | null>(known);
   const [query, setQuery] = useState("");
@@ -389,12 +385,6 @@ export function Settings({
               <section data-sec="agents" data-title="Agents">
                 {head("agents")}
                 <DaemonGroups request={ask} live={live} groups={AGENT_GROUPS} />
-              </section>
-              <section data-sec="profiles" data-title="Profiles">
-                {head("profiles")}
-                <div data-row="">
-                  <ProfilesSettings request={ask} live={live} supported={profilesSupported} createNow={createProfile} />
-                </div>
               </section>
               <section data-sec="mcp" data-title="MCP servers and skills">
                 {head("mcp")}

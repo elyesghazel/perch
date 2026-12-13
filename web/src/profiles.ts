@@ -3,6 +3,10 @@
 export interface ProfileFields {
   name: string;
   avatar?: string;
+  /** What the pet is for, in a few words. */
+  role?: string;
+  /** The bird that draws it; absent: perch picks one. */
+  bird?: string;
   model?: string;
   instructions: string;
   /** Claude built-in tools the profile is limited to; absent: no limit. */
@@ -14,6 +18,9 @@ export interface ProfileForm {
   handle: string;
   name: string;
   avatar: string;
+  role: string;
+  /** Empty: perch picks the bird. */
+  bird: string;
   model: string;
   instructions: string;
   /** Limited to `tools`; an empty list then means no tools at all. */
@@ -26,6 +33,8 @@ export const emptyForm: ProfileForm = {
   handle: "",
   name: "",
   avatar: "",
+  role: "",
+  bird: "",
   model: "",
   instructions: "",
   limit: false,
@@ -56,6 +65,8 @@ export function fieldsOf(form: ProfileForm): ProfileFields {
   return {
     name: form.name.trim(),
     avatar: form.avatar.trim() || undefined,
+    role: form.role.trim() || undefined,
+    bird: form.bird || undefined,
     model: form.model.trim() || undefined,
     instructions: form.instructions,
     tools: form.limit ? toolList(form.tools) : undefined,
@@ -68,6 +79,8 @@ export function formOf(handle: string, fields: ProfileFields): ProfileForm {
     handle,
     name: fields.name,
     avatar: fields.avatar ?? "",
+    role: fields.role ?? "",
+    bird: fields.bird ?? "",
     model: fields.model ?? "",
     instructions: fields.instructions,
     limit: !!fields.tools,
@@ -84,6 +97,8 @@ export function fieldsFrom(value: unknown): ProfileFields | null {
   return {
     name: p.name,
     avatar: text(p.avatar),
+    role: text(p.role),
+    bird: text(p.bird),
     model: text(p.model),
     instructions: p.instructions,
     tools: Array.isArray(p.tools) ? p.tools.filter((t) => typeof t === "string") : undefined,
