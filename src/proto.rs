@@ -925,6 +925,12 @@ pub struct ProfileFields {
     pub tools: Option<Vec<String>>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub memory: Option<String>,
+    /// The pet's job in a few words, shown beside its name ("Reviewer").
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub role: Option<String>,
+    /// The bird that draws the pet; absent: perch picks one.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub bird: Option<String>,
 }
 
 /// Display information for a named profile. Instructions and memory stay server-side.
@@ -934,6 +940,14 @@ pub struct AgentProfileMeta {
     pub name: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub avatar: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub role: Option<String>,
+    /// The bird that draws it: the profile's own, else one perch picked.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub bird: Option<String>,
+    /// Set when it has its own picture: changes whenever the picture does.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub picture: Option<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -2054,6 +2068,19 @@ pub enum Request {
         handle: String,
         rev: String,
     },
+    /// Profile `handle`'s own picture, base64, and its type.
+    ProfilePicture {
+        handle: String,
+    },
+    /// Give profile `handle` its own picture (a square PNG, WebP or JPEG of
+    /// at most 1 MiB, base64), or with no `data` take it away. `rev` is the
+    /// `ProfileGet` revision the change starts from.
+    ProfilePictureSet {
+        handle: String,
+        rev: String,
+        #[serde(default)]
+        data: Option<String>,
+    },
     /// The TCP ports a pane's processes listen on and the pane's preview
     /// base path (#47). The path is the preview's only credential.
     PanePorts {
@@ -2279,6 +2306,8 @@ impl Request {
                 | Request::ProfileGet { .. }
                 | Request::ProfileSave { .. }
                 | Request::ProfileDelete { .. }
+                | Request::ProfilePicture { .. }
+                | Request::ProfilePictureSet { .. }
                 | Request::PanePorts { .. }
                 | Request::AgentCommands { .. }
                 | Request::ScratchList { .. }

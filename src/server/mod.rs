@@ -35,6 +35,7 @@ mod memory_import;
 mod mode_defaults;
 mod model_probe;
 mod peer;
+mod pets;
 mod ports;
 mod pr_wake;
 mod profiles;

@@ -9,6 +9,7 @@ import type { PaneMeta } from "./protocol";
 import { useThreadTitle } from "./thread-titles";
 import { IconButton, MenuButton, MenuCheck, MenuItem, MenuLabel, MenuSeparator, PaneStrip, StatusTag, type StatusTone } from "./ui";
 import type { HelperFold } from "./use-helper-fold";
+import { MOOD_LABEL, petMood } from "./pets";
 
 interface Look {
   tone?: StatusTone;
@@ -19,6 +20,16 @@ interface Look {
 
 /** How a helper's state reads on its strip and in the chip's menu. */
 export function helperLook(meta: PaneMeta, state: Activity = activity(meta)): Look {
+  // A pet reads the way its header chip does: asleep, working, needs you,
+  // busy. Only a failed exit and a pause keep the thread words.
+  const failed = state === "exited" && meta.exited !== null && meta.exited !== 0;
+  if (meta.agent?.profile && !failed && state !== "parked") {
+    const mood = petMood(meta.agent);
+    const word = MOOD_LABEL[mood].replace(/^./, (c) => c.toUpperCase());
+    if (mood === "need") return { tone: "need", icon: "needCircle", word };
+    if (mood === "work" || mood === "hot") return { tone: "work", icon: "arc", word, spin: true };
+    return { icon: "moon", word };
+  }
   switch (state) {
     case "needs":
       return { tone: "need", icon: "needCircle", word: "Needs you" };

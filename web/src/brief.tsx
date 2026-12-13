@@ -19,6 +19,8 @@ import type { PaneMeta, PendingPermission } from "./protocol";
 import { inputSummary } from "./request-view";
 import { useThreadTitle } from "./thread-titles";
 import { Button, ListCard, ListHead, NeedCard, RingAvatar, TaskRow } from "./ui";
+import { threadPets } from "./pets";
+import { ThreadPets } from "./pet-strip";
 
 /** This client's storage, or null where it can't be used. */
 function storage(): Storage | null {
@@ -68,6 +70,9 @@ export function useBrief({ projects, needs, needCard, feed, actions, live }: Bri
   const whereOf = new Map([...threads, ...(home ? [home] : [])].map((row) => [row.pane.id, row.where]));
   // Ticks once a second while anything runs, for the turn times.
   const now = useNow(running.length ? running.length : undefined);
+  // The pets in each thread, small, at the row's end (pets).
+  const allPanes = projects.flatMap((p) => p.workspaces.flatMap((w) => w.agents.map((a) => a.pane)));
+  const petsOf = (pane: number) => <ThreadPets list={threadPets(allPanes, pane)} />;
 
   const nowList = (
     <section className="home-now" aria-label="Working">
@@ -81,6 +86,7 @@ export function useBrief({ projects, needs, needCard, feed, actions, live }: Bri
             <TaskRow key={pane.id} title={titleOf(pane)} where={where ?? undefined} onOpen={() => actions.open(pane.id)}
               lead={<RingAvatar state="working"><ProviderMark provider={agent.provider} /></RingAvatar>}
               preview={[plan?.line || panePreview(pane) || "Working", plan && plan.total > 0 ? `plan ${plan.done} of ${plan.total}` : ""].filter(Boolean).join(" · ")}
+              aside={petsOf(pane.id)}
               time={started !== undefined ? turnTime(now - started) : undefined} />
           );
         })}
@@ -120,9 +126,12 @@ export function useBrief({ projects, needs, needCard, feed, actions, live }: Bri
           return (
             <TaskRow key={pane.id} title={titleOf(pane)} where={where ?? undefined} lead={<Icon name="doneCircle" />}
               onOpen={() => actions.open(pane.id)}
-              aside={lines && (lines[0] || lines[1])
-                ? <span className="mono home-lines"><span className="ok">+{lines[0]}</span> <span className="bad">−{lines[1]}</span></span>
-                : undefined} />
+              aside={<>
+                {petsOf(pane.id)}
+                {lines && (lines[0] || lines[1])
+                  ? <span className="mono home-lines"><span className="ok">+{lines[0]}</span> <span className="bad">−{lines[1]}</span></span>
+                  : null}
+              </>} />
           );
         })}
         {!finished.length && <p className="home-empty">Nothing finished since you looked.</p>}

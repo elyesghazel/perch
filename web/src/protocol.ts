@@ -640,6 +640,10 @@ export type Request =
   | { op: "profile_get"; handle: string }
   | { op: "profile_save"; handle: string; profile: ProfileFields; create: boolean; rev?: string }
   | { op: "profile_delete"; handle: string; rev: string }
+  /** A pet's own picture: `{ ok, mime, data }` with base64 data. */
+  | { op: "profile_picture"; handle: string }
+  /** Sets (base64 PNG, WebP or JPEG) or, with no data, removes a pet's picture. */
+  | { op: "profile_picture_set"; handle: string; rev: string; data: string | null }
   | { op: "room_say"; thread: PaneId; handles: string[]; text: string }
   /** Token history (#220); any client may read it. */
   | { op: "usage_history"; offsets?: UtcOffset[]; since?: number; sessions?: boolean }

@@ -3,6 +3,8 @@
 
 import { Markdown } from "./md";
 import type { Profile, Running } from "./mentions";
+import { PetSprite } from "./pet-sprite";
+import { handoffLine, type PetMood, petMood, petOf } from "./pets";
 import { activity, activityLabel } from "./model";
 import type { PaneId, PaneMeta } from "./protocol";
 import { visible } from "./visible";
@@ -20,11 +22,32 @@ export interface RoomHost {
   create?: () => void;
 }
 
-export function Avatar({ profile }: { profile: Profile }) {
+/** A pet's bird, or its own picture. */
+/** A pet's bird or picture; without a mood it stands still and carries no state badge. */
+export function Avatar({ profile, mood, scale = 1, still = true }: { profile: Profile; mood?: PetMood; scale?: 1 | 2 | 3; still?: boolean }) {
+  const pet = petOf(profile);
   return (
-    <span className="room-av" aria-hidden="true">
-      {visible(profile.avatar || profile.name.slice(0, 1).toUpperCase())}
-    </span>
+    <PetSprite
+      className="room-pet"
+      bird={pet.bird}
+      mood={mood ?? "work"}
+      plain={!mood}
+      scale={scale}
+      still={still}
+      picture={pet.picture ? { handle: pet.handle, tag: pet.picture } : null}
+    />
+  );
+}
+
+/** One pet handing over to another: who asked whom, and how many turns are left. */
+export function RoomHandoff({ id, from, to, left }: { id: number; from: Profile | null; to: Profile; left: number }) {
+  return (
+    <div className="room-handoff" data-event={id} role="note">
+      {from && <Avatar profile={from} />}
+      <span className="room-hand-arrow" aria-hidden="true">→</span>
+      <Avatar profile={to} />
+      <span className="faint small">{visible(handoffLine(from, to, left))}</span>
+    </div>
   );
 }
 
@@ -55,9 +78,11 @@ export function RoomReply({
   return (
     <div className={`room-reply${failed ? " failed" : ""}`} data-event={id}>
       <div className="room-who">
-        <Avatar profile={from} />
+        <Avatar profile={from} scale={2} />
         <span className="strong">{visible(from.name)}</span>
-        <span className="faint">@{visible(from.handle)}{failed ? " · turn failed" : ""}</span>
+        <span className="faint">@{visible(from.handle)}</span>
+        {from.role && <span className="room-role">{visible(from.role)}</span>}
+        {failed && <span className="faint">turn failed</span>}
         <span className="spacer" />
         {open && (
           <LinkButton onClick={open}>
@@ -82,7 +107,7 @@ export function RoomStatus({ members, open }: { members: PaneMeta[]; open(pane: 
         <MachinePill
           key={m.id}
           className="room-member"
-          dot={<span className={`sd ${activity(m)}`} aria-hidden="true" />}
+          dot={<Avatar profile={m.agent!.profile!} mood={petMood(m.agent)} still={false} />}
           name={`@${visible(m.agent!.profile!.handle)}`}
           note={activityLabel[activity(m)]}
           onClick={() => open(m.id)}

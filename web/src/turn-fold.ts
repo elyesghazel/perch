@@ -40,7 +40,9 @@ export type Item =
   | { type: "link"; id: number; event: AgentEvent }
   | { type: "ask"; id: number; ts: number; steer: boolean; text: string; to: Profile[] }
   | { type: "delegate"; id: number; agent: string; title: string; provider: string; status: string; text: string }
-  | { type: "reply"; id: number; from: Profile; agent: string; text: string; failed: boolean };
+  | { type: "reply"; id: number; from: Profile; agent: string; text: string; failed: boolean }
+  /** One pet handing the thread over to another (pets). */
+  | { type: "pass"; id: number; from: Profile | null; to: Profile; left: number };
 
 export type ToolItem = Extract<Item, { type: "tool" }>;
 type TurnEnd = Extract<Item, { type: "turn" }>;

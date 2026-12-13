@@ -497,25 +497,37 @@ impl Server {
             }
             return;
         }
-        let from = meta.map_or_else(
+        let from = meta.as_ref().map_or_else(
             || "The thread's main agent".to_string(),
             // The handle only: a name is free text and could pose as someone.
             |m| format!("@{}", m.handle),
         );
+        let mut events = Vec::new();
         let mut notes = Vec::new();
         for handle in handoffs(&reply) {
             if source.as_deref() == Some(handle) {
                 continue;
             }
-            if let Err(note) = self.hand_over(&turn.thread, handle, &from, &reply) {
-                notes.extend(note);
+            match self.hand_over(&turn.thread, handle, &from, &reply) {
+                // The thread shows who asked whom and how many turns are left.
+                Ok(()) => events.push(json!({
+                    "kind": "room_handoff",
+                    "from": meta,
+                    "to": self
+                        .profile_pane(&turn.thread, handle)
+                        .and_then(|pane| self.panes[&pane].agent.as_deref()?.profile_meta.clone()),
+                    "left": self.rooms.get(&turn.thread).copied().unwrap_or(0),
+                    "turns": self.room_turns(),
+                })),
+                Err(note) => notes.extend(note),
             }
         }
-        if !notes.is_empty() {
-            let events = notes
+        events.extend(
+            notes
                 .into_iter()
-                .map(|text| json!({"kind": "notice", "level": "warn", "text": text}))
-                .collect();
+                .map(|text| json!({"kind": "notice", "level": "warn", "text": text})),
+        );
+        if !events.is_empty() {
             self.agent_emit(host, events);
         }
         self.publish_state();
@@ -608,7 +620,7 @@ impl Server {
             .into_iter()
             .filter_map(|handle| {
                 let profile = Profile::load(&self.profile_dir, &handle).ok()?;
-                Some(profile.listed(&handle))
+                Some(profile.listed(&self.profile_dir, &handle))
             })
             .take(MAX_PROFILES)
             .collect()
@@ -949,6 +961,34 @@ mod tests {
         say(&mut h, thread, &["ada"], "loop @bob @ada");
         // The user's turn for ada, then three the agents took for each other.
         assert_eq!(replies(&h, thread), ["bob", "ada", "bob", "ada", "bob"]);
+        // Each hand-over shows in the thread: who asked whom, turns left.
+        let handoffs: Vec<_> = of_kind(&h, thread, "room_handoff")
+            .iter()
+            .map(|e| {
+                let from = e["from"]["handle"].as_str().unwrap().to_string();
+                let to = e["to"]["handle"].as_str().unwrap().to_string();
+                (
+                    from,
+                    to,
+                    e["left"].as_u64().unwrap(),
+                    e["turns"].as_u64().unwrap(),
+                )
+            })
+            .collect();
+        let step = |from: &str, to: &str, left| (from.to_string(), to.to_string(), left, 3);
+        assert_eq!(
+            handoffs,
+            [
+                step("ada", "bob", 2),
+                step("bob", "ada", 1),
+                step("ada", "bob", 0)
+            ]
+        );
+        let to = &of_kind(&h, thread, "room_handoff")[0]["to"];
+        assert_eq!(
+            (to["name"].as_str(), to["bird"].is_string()),
+            (Some("Bob"), true)
+        );
         assert!(
             notices(&h, thread).contains("agents took 3 turns without you"),
             "{}",

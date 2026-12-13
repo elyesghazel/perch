@@ -15,7 +15,7 @@ import { useThreadTitle } from "./thread-titles";
 import { emptyTerminalActions, showBackArrow, showTabBar } from "./phone-chrome";
 import { Button, EmptyState, IconButton, KeyButton, Pressable } from "./ui";
 
-export type PhoneView = "newtask" | "overview" | "home" | "watchers" | "usage" | "agents" | "search" | "term";
+export type PhoneView = "newtask" | "overview" | "home" | "watchers" | "usage" | "agents" | "search" | "term" | "pets";
 
 interface PhoneProps {
   view: PhoneView;
@@ -46,6 +46,10 @@ interface PhoneProps {
   watchers: ReactNode;
   /** The Usage page (#220). */
   usagePage: ReactNode;
+  /** The Pets page; undefined with a daemon without pets. */
+  petsPage?: ReactNode;
+  /** The open thread's pets and "Add pet", under its header. */
+  petStrip?: ReactNode;
   search: ReactNode;
   /** The open diff panel (#41), shown over the terminal. */
   diff?: ReactNode;
@@ -83,6 +87,7 @@ export function Phone(props: PhoneProps) {
     { id: "watchers", label: "Automations", icon: <Icon name="bolt" /> },
     { id: "usage", label: "Usage", icon: <Icon name="chart" /> },
   ];
+  if (props.petsPage) tabs.splice(2, 0, { id: "pets", label: "Pets", icon: <Icon name="users" /> });
   const state = current ? activity(current) : "idle";
   const titles: Record<PhoneView, string> = {
     overview: "Overview",
@@ -93,6 +98,7 @@ export function Phone(props: PhoneProps) {
     agents: "Threads",
     search: "History",
     term: "Terminal",
+    pets: "Pets",
   };
   const title = current ? titleOf(current) : "";
   const [switching, setSwitching] = useState(false);
@@ -180,6 +186,7 @@ export function Phone(props: PhoneProps) {
           )}
         </header>
       )}
+      {current && showBackArrow(view, true) && props.petStrip && <div className="ph-pets">{props.petStrip}</div>}
       {props.banners}
 
       {view === "overview" && props.overview}
@@ -187,6 +194,7 @@ export function Phone(props: PhoneProps) {
       {view === "newtask" && props.newTask}
       {view === "watchers" && props.watchers}
       {view === "usage" && props.usagePage}
+      {view === "pets" && props.petsPage}
       {view === "search" && props.search}
 
       {view === "agents" && <div className="phone-agents">{props.sidebar}</div>}

@@ -27,6 +27,9 @@ test("a tool limit is kept apart from no limit, also when empty", () => {
 test("a stored profile fills the form and saves back the same", () => {
   const stored = { name: "A", avatar: "🦉", model: "haiku", instructions: "i\n", tools: ["Read"], memory: "m" };
   const read = fieldsFrom({ ok: true, profile: stored })!;
-  assert.deepEqual(fieldsOf(formOf("a", read)), stored);
+  assert.deepEqual(JSON.parse(JSON.stringify(fieldsOf(formOf("a", read)))), stored);
+  // A pet's role and bird go round too.
+  const pet = { ...stored, role: "Reviewer", bird: "owl" };
+  assert.deepEqual(JSON.parse(JSON.stringify(fieldsOf(formOf("a", fieldsFrom({ ok: true, profile: pet })!)))), pet);
   assert.equal(fieldsFrom({ ok: false }), null);
 });

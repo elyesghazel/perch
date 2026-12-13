@@ -37,7 +37,7 @@ import type { ComposerDrafts } from "./composer-drafts";
 import { ComposerMenu, useComposerMenu } from "./composer-menu";
 import { DraftStash, PromptHistory, Recall } from "./prompt-history";
 import type { SlashCommand } from "./completions";
-import { RoomAsk, type RoomHost, RoomReply, RoomStatus } from "./rooms";
+import { RoomAsk, RoomHandoff, type RoomHost, RoomReply, RoomStatus } from "./rooms";
 import { BYPASS, ModePicker, modeLabel, modeNote, nextSafeMode } from "./modes";
 import { ModelPicker } from "./model-picker";
 import { PrBar } from "./pr-bar";
@@ -459,6 +459,12 @@ function toItems(events: AgentEvent[]): Item[] {
         if (from) items.push({ type: "reply", id: e.id, from, agent: str(e.agent), text: str(e.text), failed: e.is_error === true });
         break;
       }
+      case "room_handoff": {
+        const to = profileOf(e.to);
+        const left = typeof e.left === "number" ? e.left : 0;
+        if (to) items.push({ type: "pass", id: e.id, from: profileOf(e.from), to, left });
+        break;
+      }
       case "reasoning":
         items.push({ type: "reasoning", id: e.id, ts: e.ts, text: str(e.text) });
         break;
@@ -716,9 +722,10 @@ export function ChatView({
   // "New room" in the sidebar: start a mention in this thread's box.
   const asks = useSyncExternalStore(mentionAsks.subscribe, mentionAsks.count);
   useEffect(() => {
-    if (!room || !takeMention(pane)) return;
-    const next = withMention(box.current?.value ?? "");
-    setText((draft) => withMention(draft));
+    const handle = room ? takeMention(pane) : null;
+    if (handle === null) return;
+    const next = withMention(box.current?.value ?? "", handle);
+    setText((draft) => withMention(draft, handle));
     setCaret(next.length);
     requestAnimationFrame(() => {
       box.current?.focus();
@@ -1227,7 +1234,7 @@ export function ChatView({
                 ? "Queue a message for after this turn"
                 : agent.running
                 ? room
-                  ? "Message, @ to mention, / for commands"
+                  ? "Message, @ a pet, / for commands"
                   : "Message, / for commands"
                 : `Message ${providerName(agent.provider)} (restarts it)`
           }
@@ -1693,6 +1700,8 @@ function ChatItem({
         />
       );
     }
+    case "pass":
+      return <RoomHandoff id={item.id} from={item.from} to={item.to} left={item.left} />;
     case "reasoning": {
       const text = visible(item.text).trim();
       const line = thoughtLine(text);

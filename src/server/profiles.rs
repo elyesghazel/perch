@@ -10,13 +10,29 @@ use serde::{Deserialize, Serialize};
 use serde_json::json;
 use tempfile::NamedTempFile;
 
+use base64::Engine as _;
+use toml_edit::{DocumentMut, Item, Value};
+
 use crate::layout::{PaneId, inner};
 use crate::proto::{AgentProfileMeta, ProfileFields};
 
 use super::agent::{AgentPane, new_agent_id, validate_model};
+use super::pets::{MAX_PICTURE_BYTES, PICTURE_EXTS, bird_for, known_bird, sniff_picture};
 use super::state::Server;
 
 const MAX_PROFILE_BYTES: usize = 64 * 1024;
+/// The keys perch reads. Other keys are kept as they are and not used.
+const KNOWN_KEYS: [&str; 9] = [
+    "name",
+    "avatar",
+    "model",
+    "instructions",
+    "tools",
+    "memory",
+    "role",
+    "bird",
+    "picture",
+];
 /// Most profiles listed for the composer, and so most perch creates.
 pub(super) const MAX_PROFILES: usize = 64;
 
@@ -92,8 +108,11 @@ impl Binding {
                 handle: self.handle.clone(),
                 name: self.handle.clone(),
                 avatar: None,
+                role: None,
+                bird: Some(bird_for(&self.handle, &self.handle, None, None).into()),
+                picture: None,
             },
-            |profile| profile.meta(self),
+            |profile| profile.meta(dir, self),
         )
     }
 
@@ -102,8 +121,10 @@ impl Binding {
     }
 }
 
+/// A profile file. Keys perch does not know are kept in the file and left
+/// unused, except ones that look like a misspelt `tools`: a typo must never
+/// lift a tool limit.
 #[derive(Debug, Deserialize)]
-#[serde(deny_unknown_fields)]
 pub(super) struct Profile {
     name: String,
     avatar: Option<String>,
@@ -111,6 +132,29 @@ pub(super) struct Profile {
     instructions: String,
     tools: Option<Vec<String>>,
     memory: Option<String>,
+    role: Option<String>,
+    bird: Option<String>,
+    /// The picture's file name; only `<handle>.png`, `.webp` or `.jpg` in the
+    /// profile folder counts.
+    picture: Option<String>,
+}
+
+/// `text` read as a profile, checked as `Profile::load` checks it.
+fn parse_profile(text: &str, handle: &str) -> Result<Profile, String> {
+    // A TOML error can quote the source. Keep private profile contents out of replies.
+    let invalid = || format!("profile @{handle} has invalid TOML or fields");
+    let table: toml::Table = toml::from_str(text).map_err(|_| invalid())?;
+    let misspelt = table
+        .keys()
+        .any(|key| !KNOWN_KEYS.contains(&key.as_str()) && key.to_lowercase().contains("tool"));
+    if misspelt {
+        return Err(format!(
+            "profile @{handle} has an unknown key like `tools`: a tool limit is written `tools`"
+        ));
+    }
+    let profile: Profile = table.try_into().map_err(|_| invalid())?;
+    profile.validate(handle)?;
+    Ok(profile)
 }
 
 impl Profile {
@@ -146,10 +190,7 @@ impl Profile {
         }
         let text =
             std::str::from_utf8(&bytes).map_err(|_| format!("profile @{handle} must be UTF-8"))?;
-        // A TOML error can quote the source. Keep private profile contents out of replies.
-        let profile: Self = toml::from_str(text)
-            .map_err(|_| format!("profile @{handle} has invalid TOML or fields"))?;
-        profile.validate(handle)?;
+        let profile = parse_profile(text, handle)?;
         Ok((profile, metadata, bytes))
     }
 
@@ -163,6 +204,9 @@ impl Profile {
         }
         if self.instructions.trim().is_empty() {
             return Err(format!("profile @{handle} needs instructions"));
+        }
+        if self.role.as_deref().is_some_and(|s| !valid_label(s, 40)) {
+            return Err(format!("profile @{handle} needs a short role"));
         }
         if let Some(tools) = &self.tools
             && (tools.len() > 64
@@ -202,20 +246,44 @@ impl Profile {
             instructions: self.instructions,
             tools: self.tools,
             memory: self.memory,
+            role: self.role,
+            bird: self.bird,
         }
     }
 
-    pub fn meta(&self, binding: &Binding) -> AgentProfileMeta {
-        self.listed(&binding.handle)
+    pub fn meta(&self, dir: &Path, binding: &Binding) -> AgentProfileMeta {
+        self.listed(dir, &binding.handle)
     }
 
-    /// What clients may know of the profile `handle`.
-    pub fn listed(&self, handle: &str) -> AgentProfileMeta {
+    /// What clients may know of the profile `handle` in `dir`.
+    pub fn listed(&self, dir: &Path, handle: &str) -> AgentProfileMeta {
+        let bird = bird_for(
+            handle,
+            &self.name,
+            self.role.as_deref(),
+            self.bird.as_deref(),
+        );
         AgentProfileMeta {
             handle: handle.into(),
             name: self.name.clone(),
             avatar: self.avatar.clone(),
+            role: self.role.clone(),
+            bird: Some(bird.into()),
+            picture: self
+                .picture_ext(handle)
+                .and_then(|ext| picture_tag(&dir.join(format!("{handle}.{ext}")))),
         }
+    }
+
+    /// The extension of the picture the profile `handle` names, when it
+    /// names one perch would keep for it.
+    fn picture_ext(&self, handle: &str) -> Option<&'static str> {
+        let file = self.picture.as_deref()?;
+        PICTURE_EXTS.into_iter().find(|ext| {
+            file.strip_prefix(handle)
+                .and_then(|rest| rest.strip_prefix('.'))
+                == Some(ext)
+        })
     }
 
     pub fn validate_program(&self, program: &[String]) -> Result<(), String> {
@@ -329,8 +397,32 @@ fn profile_write_lock(dir: &Path) -> Result<crate::config::ConfigWriteLock, Stri
         .map_err(|error| format!("locking profiles: {error:#}"))
 }
 
-/// The file text of an edited profile, checked as `Profile::load` checks it.
-fn profile_file(handle: &str, fields: ProfileFields) -> Result<String, String> {
+/// Set `key` of a profile file to `value`, or take it out. A key that is
+/// already there keeps its place and the comments around it.
+fn set_key(doc: &mut DocumentMut, key: &str, value: Option<Value>) {
+    let Some(mut value) = value else {
+        doc.remove(key);
+        return;
+    };
+    match doc.get_mut(key).and_then(Item::as_value_mut) {
+        Some(old) => {
+            *value.decor_mut() = old.decor().clone();
+            *old = value;
+        }
+        None => {
+            doc.insert(key, Item::Value(value));
+        }
+    }
+}
+
+/// The file text of an edited profile: `existing`, the file as it is, with
+/// the fields set. Keys perch does not know, the picture and comments stay.
+/// Checked as `Profile::load` checks it.
+fn profile_file(
+    handle: &str,
+    fields: ProfileFields,
+    existing: Option<&str>,
+) -> Result<String, String> {
     let ProfileFields {
         name,
         avatar,
@@ -338,23 +430,78 @@ fn profile_file(handle: &str, fields: ProfileFields) -> Result<String, String> {
         instructions,
         tools,
         memory,
+        role,
+        bird,
     } = fields;
-    let profile = Profile {
-        name,
-        avatar,
-        model,
-        instructions,
-        tools,
-        memory,
-    };
-    profile.validate(handle)?;
-    validate_model(profile.model.as_deref())?;
-    let text = toml::to_string(&profile.fields())
-        .map_err(|_| format!("profile @{handle} could not be written as TOML"))?;
+    if bird
+        .as_deref()
+        .is_some_and(|bird| known_bird(bird).is_none())
+    {
+        return Err(format!(
+            "profile @{handle} names a bird perch does not draw"
+        ));
+    }
+    validate_model(model.as_deref())?;
+    let mut doc: DocumentMut = existing
+        .unwrap_or("")
+        .parse()
+        .map_err(|_| format!("profile @{handle} has invalid TOML or fields"))?;
+    let text = |v: Option<String>| v.map(Value::from);
+    set_key(&mut doc, "name", Some(name.into()));
+    set_key(&mut doc, "role", text(role));
+    set_key(&mut doc, "bird", text(bird));
+    set_key(&mut doc, "avatar", text(avatar));
+    set_key(&mut doc, "model", text(model));
+    set_key(
+        &mut doc,
+        "tools",
+        tools.map(|tools| Value::Array(tools.into_iter().collect())),
+    );
+    set_key(&mut doc, "instructions", Some(instructions.into()));
+    set_key(&mut doc, "memory", text(memory));
+    let text = doc.to_string();
     if text.len() > MAX_PROFILE_BYTES {
         return Err(format!("profile @{handle} exceeds 64 KiB"));
     }
+    parse_profile(&text, handle)?;
     Ok(text)
+}
+
+/// A short tag that changes whenever the picture at `path` does; None when
+/// there is no such regular file.
+fn picture_tag(path: &Path) -> Option<String> {
+    let meta = path.symlink_metadata().ok()?;
+    if !meta.is_file() {
+        return None;
+    }
+    let mut hash = Sha256::new();
+    for n in [
+        meta.ino(),
+        meta.size(),
+        meta.mtime() as u64,
+        meta.mtime_nsec() as u64,
+    ] {
+        hash.update(n.to_le_bytes());
+    }
+    Some(format!("{:x}", hash.finalize())[..12].into())
+}
+
+/// Write `bytes` to `path` in `dir` as a private file, all or nothing.
+fn write_private_file(dir: &Path, path: &Path, bytes: &[u8], create: bool) -> std::io::Result<()> {
+    // Written beside the target and renamed over it: never half a file.
+    let mut file = tempfile::Builder::new()
+        .prefix(".profile-")
+        .permissions(std::fs::Permissions::from_mode(0o600))
+        .tempfile_in(dir)?;
+    file.write_all(bytes)?;
+    file.as_file().sync_all()?;
+    if create {
+        file.persist_noclobber(path)
+    } else {
+        file.persist(path)
+    }
+    .map_err(|error| error.error)?;
+    Ok(())
 }
 
 fn valid_label(text: &str, max_chars: usize) -> bool {
@@ -364,6 +511,15 @@ fn valid_label(text: &str, max_chars: usize) -> bool {
             c.is_control()
                 || matches!(c, '\u{061c}' | '\u{200e}' | '\u{200f}' | '\u{202a}'..='\u{202e}' | '\u{2066}'..='\u{2069}')
         })
+}
+
+/// Delete the pictures of `handle` in `dir`, all but the one with `keep`.
+fn remove_pictures(dir: &Path, handle: &str, keep: Option<&str>) {
+    for ext in PICTURE_EXTS {
+        if Some(ext) != keep {
+            let _ = std::fs::remove_file(dir.join(format!("{handle}.{ext}")));
+        }
+    }
 }
 
 impl Server {
@@ -385,7 +541,7 @@ impl Server {
     }
 
     /// Write profile `handle`. Open sessions of it take the change at their
-    /// next start. A hand-written file loses its comments.
+    /// next start. Comments and keys perch does not know stay in the file.
     pub(super) fn profile_save(
         &mut self,
         handle: &str,
@@ -395,7 +551,9 @@ impl Server {
     ) -> Result<(), String> {
         editable()?;
         valid_handle(handle)?;
-        let text = profile_file(handle, fields)?;
+        if create {
+            profile_file(handle, fields.clone(), None)?;
+        }
         let dir = &self.profile_dir;
         let path = dir.join(format!("{handle}.toml"));
         let failed = |error: std::io::Error| format!("saving profile @{handle}: {error}");
@@ -423,20 +581,14 @@ impl Server {
         if create && profile_files(dir) >= MAX_PROFILES {
             return Err(format!("perch keeps at most {MAX_PROFILES} profiles"));
         }
-        // Written beside the target and renamed over it: never half a file.
-        let mut file = tempfile::Builder::new()
-            .prefix(".profile-")
-            .permissions(std::fs::Permissions::from_mode(0o600))
-            .tempfile_in(dir)
-            .map_err(failed)?;
-        file.write_all(text.as_bytes()).map_err(failed)?;
-        file.as_file().sync_all().map_err(failed)?;
-        if create {
-            file.persist_noclobber(&path)
+        let existing = if create {
+            None
         } else {
-            file.persist(&path)
-        }
-        .map_err(|error| failed(error.error))?;
+            let (_, _, bytes) = Profile::read(dir, handle)?;
+            Some(String::from_utf8(bytes).map_err(|_| format!("profile @{handle} must be UTF-8"))?)
+        };
+        let text = profile_file(handle, fields, existing.as_deref())?;
+        write_private_file(dir, &path, text.as_bytes(), create).map_err(failed)?;
         // The rename is only durable once the folder is.
         std::fs::File::open(dir)
             .and_then(|dir| dir.sync_all())
@@ -456,8 +608,101 @@ impl Server {
         let _lock = profile_write_lock(dir)?;
         self.check_profile_rev(handle, Some(rev))?;
         std::fs::remove_file(dir.join(format!("{handle}.toml")))
-            .and_then(|()| std::fs::File::open(dir)?.sync_all())
+            .map_err(|error| format!("deleting profile @{handle}: {error}"))?;
+        remove_pictures(dir, handle, None);
+        std::fs::File::open(dir)
+            .and_then(|dir| dir.sync_all())
             .map_err(|error| format!("deleting profile @{handle}: {error}"))
+    }
+
+    /// Profile `handle`'s own picture: its MIME type and its bytes, base64.
+    /// The file is read like the profile is, and its bytes checked again.
+    pub(super) fn profile_picture(&self, handle: &str) -> Result<(&'static str, String), String> {
+        let profile = Profile::load(&self.profile_dir, handle)?;
+        let ext = profile
+            .picture_ext(handle)
+            .ok_or_else(|| format!("@{handle} has no picture of its own"))?;
+        let failed = |error: std::io::Error| format!("reading @{handle}'s picture: {error}");
+        let mut file = OpenOptions::new()
+            .read(true)
+            .custom_flags(libc::O_NOFOLLOW | libc::O_NONBLOCK)
+            .open(self.profile_dir.join(format!("{handle}.{ext}")))
+            .map_err(failed)?;
+        let meta = file.metadata().map_err(failed)?;
+        if !meta.is_file() || meta.uid() != crate::ipc::uid() {
+            return Err(format!(
+                "@{handle}'s picture must be a file of the daemon user"
+            ));
+        }
+        let mut bytes = Vec::new();
+        (&mut file)
+            .take(MAX_PICTURE_BYTES as u64 + 1)
+            .read_to_end(&mut bytes)
+            .map_err(failed)?;
+        let picture = sniff_picture(&bytes)?;
+        Ok((
+            picture.mime,
+            base64::engine::general_purpose::STANDARD.encode(bytes),
+        ))
+    }
+
+    /// Give profile `handle` its own picture, `data` as base64, or with none
+    /// take it away. Only the bytes say what the picture is; it is stored as
+    /// `<handle>.<ext>` beside the profile, which names it.
+    pub(super) fn profile_picture_set(
+        &mut self,
+        handle: &str,
+        rev: &str,
+        data: Option<&str>,
+    ) -> Result<(), String> {
+        editable()?;
+        valid_handle(handle)?;
+        let picture = match data {
+            Some(data) => {
+                // Base64 is 4 bytes for every 3.
+                if data.len() > MAX_PICTURE_BYTES.div_ceil(3) * 4 + 4 {
+                    return Err("a pet's picture is at most 1 MiB".into());
+                }
+                let bytes = base64::engine::general_purpose::STANDARD
+                    .decode(data.trim())
+                    .map_err(|_| "the picture did not arrive as base64".to_string())?;
+                let ext = sniff_picture(&bytes)?.ext;
+                Some((ext, bytes))
+            }
+            None => None,
+        };
+        let dir = &self.profile_dir;
+        if !dir.is_dir() {
+            return Err(format!("there is no profile @{handle}"));
+        }
+        let _lock = profile_write_lock(dir)?;
+        self.check_profile_rev(handle, Some(rev))?;
+        let (_, _, bytes) = Profile::read(dir, handle)?;
+        let text =
+            String::from_utf8(bytes).map_err(|_| format!("profile @{handle} must be UTF-8"))?;
+        let mut doc: DocumentMut = text
+            .parse()
+            .map_err(|_| format!("profile @{handle} has invalid TOML or fields"))?;
+        let failed = |error: std::io::Error| format!("saving @{handle}'s picture: {error}");
+        let ext = picture.as_ref().map(|(ext, _)| *ext);
+        if let Some((ext, bytes)) = &picture {
+            let path = dir.join(format!("{handle}.{ext}"));
+            if path.symlink_metadata().is_ok_and(|m| !m.is_file()) {
+                return Err(format!("@{handle}'s picture must be a regular file"));
+            }
+            write_private_file(dir, &path, bytes, false).map_err(failed)?;
+        }
+        set_key(
+            &mut doc,
+            "picture",
+            ext.map(|ext| format!("{handle}.{ext}").into()),
+        );
+        let path = dir.join(format!("{handle}.toml"));
+        write_private_file(dir, &path, doc.to_string().as_bytes(), false).map_err(failed)?;
+        remove_pictures(dir, handle, ext);
+        std::fs::File::open(dir)
+            .and_then(|dir| dir.sync_all())
+            .map_err(failed)
     }
 
     /// The open session `handle` has in the thread with agent id `thread`.
@@ -519,7 +764,7 @@ impl Server {
             thread: thread_id,
             handle: handle.into(),
         };
-        let meta = profile.meta(&binding);
+        let meta = profile.meta(&self.profile_dir, &binding);
         let mut agent = AgentPane::new(new_agent_id()?, spec);
         agent.preset = preset.clone();
         agent.profile = Some(binding);
@@ -1132,7 +1377,14 @@ memory = "Tabs, not spaces."
         let base = "name = \"A\"\ninstructions = \"i\"\n";
         assert!(load(base).is_ok());
         assert!(load("name = \"A\"").is_err());
-        assert!(load(&format!("{base}extra = 1")).is_err());
+        // Keys perch does not know are left alone, unless one looks like a
+        // misspelt tool limit: that must not quietly allow every tool.
+        assert!(load(&format!("{base}extra = 1\n[later]\nx = 2")).is_ok());
+        for typo in ["tool", "Tools", "allowed_tools"] {
+            let error = load(&format!("{base}{typo} = [\"Read\"]")).unwrap_err();
+            assert!(error.contains("`tools`"), "{error}");
+        }
+        assert!(load(&format!("{base}role = \"{}\"", "r".repeat(41))).is_err());
         assert!(load(&format!("{base}tools = [\"Bash(rm *)\"]")).is_err());
         assert!(load(&format!("{base}tools = [\"--x\"]")).is_err());
         assert!(load("name = \"A\\u202e\"\ninstructions = \"i\"").is_err());
@@ -1162,6 +1414,8 @@ memory = "Tabs, not spaces."
             instructions: "Review only.\nSECRET-PERSONA \"\"\" '''".into(),
             tools: Some(vec!["Read".into(), "Grep".into()]),
             memory: None,
+            role: Some("Reviewer".into()),
+            bird: Some("owl".into()),
         }
     }
 
@@ -1311,7 +1565,9 @@ memory = "Tabs, not spaces."
             assert!(h.server.profile_delete(handle, "stale").is_err());
             assert!(h.server.profile_get(handle).is_err());
         }
-        let broken: [fn(&mut ProfileFields); 6] = [
+        let broken: [fn(&mut ProfileFields); 8] = [
+            |f| f.bird = Some("dragon".into()),
+            |f| f.role = Some("\u{202e}".into()),
             |f| f.name = " ".into(),
             |f| f.avatar = Some("\u{202e}".into()),
             |f| f.model = Some("--dangerously".into()),
@@ -1399,6 +1655,214 @@ memory = "Tabs, not spaces."
             Request::ProfileDelete {
                 handle: "a".into(),
                 rev: "old".into(),
+            },
+        ] {
+            assert!(req.refused_in_pane(), "{req:?}");
+        }
+    }
+
+    #[test]
+    fn a_profile_reads_with_and_without_the_pet_fields() {
+        let mut h = Harness::new("profile-pet-fields");
+        h.server.profile_dir = h.dir.join("profiles");
+        std::fs::create_dir_all(&h.server.profile_dir).unwrap();
+        let dir = h.server.profile_dir.clone();
+        write_private(
+            &dir.join("old.toml"),
+            "name = \"Seg\"\ninstructions = \"Review.\"\n",
+        );
+        write_private(
+            &dir.join("new.toml"),
+            "name = \"Klack\"\nrole = \"Tester\"\nbird = \"robin\"\ninstructions = \"Test.\"\n",
+        );
+        let old = Profile::load(&dir, "old").unwrap().listed(&dir, "old");
+        assert_eq!((old.role, old.picture), (None, None));
+        assert_eq!(
+            old.bird.as_deref(),
+            Some(bird_for("old", "Seg", None, None))
+        );
+        let new = Profile::load(&dir, "new").unwrap().listed(&dir, "new");
+        assert_eq!(new.role.as_deref(), Some("Tester"));
+        assert_eq!(new.bird.as_deref(), Some("robin"));
+        let (fields, _) = h.server.profile_get("new").unwrap();
+        assert_eq!(
+            (fields.role.as_deref(), fields.bird.as_deref()),
+            (Some("Tester"), Some("robin"))
+        );
+        // A bird of a newer perch is drawn as one perch knows.
+        write_private(
+            &dir.join("future.toml"),
+            "name = \"Ok\"\nrole = \"Docs\"\nbird = \"kakapo\"\ninstructions = \"i\"\n",
+        );
+        let future = Profile::load(&dir, "future")
+            .unwrap()
+            .listed(&dir, "future");
+        assert_eq!(future.bird.as_deref(), Some("parrot"));
+    }
+
+    #[test]
+    fn saving_keeps_unknown_keys_comments_and_the_picture() {
+        let mut h = Harness::new("profile-keep");
+        h.server.profile_dir = h.dir.join("profiles");
+        std::fs::create_dir_all(&h.server.profile_dir).unwrap();
+        let path = h.server.profile_dir.join("reviewer.toml");
+        write_private(
+            &path,
+            "# my reviewer\nname = \"Seg\" # short\nmood = \"calm\"\npicture = \"reviewer.png\"\n\
+             instructions = \"Review.\"\nmemory = \"m\"\n\n[extra]\nlevel = 3\n",
+        );
+        let (mut fields, rev) = h.server.profile_get("reviewer").unwrap();
+        fields.name = "Seg Two".into();
+        fields.role = Some("Reviewer".into());
+        fields.memory = None;
+        h.server
+            .profile_save("reviewer", fields, false, Some(&rev))
+            .unwrap();
+        let text = std::fs::read_to_string(&path).unwrap();
+        for kept in [
+            "# my reviewer",
+            "name = \"Seg Two\" # short",
+            "mood = \"calm\"",
+            "picture = \"reviewer.png\"",
+            "[extra]",
+            "level = 3",
+            "role = \"Reviewer\"",
+        ] {
+            assert!(text.contains(kept), "{kept} missing from:\n{text}");
+        }
+        assert!(!text.contains("memory"), "{text}");
+        let (fields, _) = h.server.profile_get("reviewer").unwrap();
+        assert_eq!(fields.name, "Seg Two");
+        assert_eq!(fields.instructions, "Review.");
+    }
+
+    fn png(side: u32) -> String {
+        base64::engine::general_purpose::STANDARD
+            .encode(crate::server::pets::tests::png(side, side))
+    }
+
+    #[test]
+    fn a_picture_is_checked_stored_beside_the_profile_and_listed() {
+        let mut h = Harness::new("profile-picture");
+        h.server.profile_dir = h.dir.join("profiles");
+        h.server
+            .profile_save("reviewer", fields("Seg"), true, None)
+            .unwrap();
+        let rev = |h: &Harness| h.server.profile_get("reviewer").unwrap().1;
+        let dir = h.server.profile_dir.clone();
+        let refused = |h: &mut Harness, data: &str| {
+            let rev = rev(h);
+            h.server
+                .profile_picture_set("reviewer", &rev, Some(data))
+                .unwrap_err()
+        };
+        // Type comes from the bytes: a PNG name on a GIF or text is refused.
+        let gif = base64::engine::general_purpose::STANDARD.encode(b"GIF89a\x10\0\x10\0");
+        assert!(refused(&mut h, &gif).contains("PNG, WebP or JPEG"));
+        assert!(refused(&mut h, "not base64!").contains("base64"));
+        let huge = "A".repeat(MAX_PICTURE_BYTES / 3 * 4 + 64);
+        assert!(refused(&mut h, &huge).contains("1 MiB"));
+        assert!(refused(&mut h, &png(8)).contains("16 to 4096"));
+        assert!(!dir.join("reviewer.png").exists());
+        // A stale revision changes nothing.
+        let stale = h
+            .server
+            .profile_picture_set("reviewer", "old", Some(&png(64)))
+            .unwrap_err();
+        assert!(stale.contains("changed since"), "{stale}");
+        // No handle can reach outside the folder.
+        for handle in ["../x", "a/b", "Up", ""] {
+            assert!(
+                h.server
+                    .profile_picture_set(handle, "r", Some(&png(64)))
+                    .is_err()
+            );
+            assert!(h.server.profile_picture(handle).is_err());
+        }
+
+        let r = rev(&h);
+        h.server
+            .profile_picture_set("reviewer", &r, Some(&png(64)))
+            .unwrap();
+        let file = dir.join("reviewer.png");
+        assert_eq!(
+            std::fs::metadata(&file).unwrap().permissions().mode() & 0o777,
+            0o600
+        );
+        let listed = &h.server.profile_list()[0];
+        let tag = listed.picture.clone().expect("a picture tag");
+        let (mime, data) = h.server.profile_picture("reviewer").unwrap();
+        assert_eq!((mime, data.as_str()), ("image/png", png(64).as_str()));
+        // A new picture gets a new tag; the profile's text is untouched.
+        let r = rev(&h);
+        h.server
+            .profile_picture_set("reviewer", &r, Some(&png(128)))
+            .unwrap();
+        assert_ne!(h.server.profile_list()[0].picture.as_ref(), Some(&tag));
+        assert_eq!(h.server.profile_get("reviewer").unwrap().0, fields("Seg"));
+        // Taking it away removes the file and the key.
+        let r = rev(&h);
+        h.server.profile_picture_set("reviewer", &r, None).unwrap();
+        assert!(!file.exists());
+        assert!(h.server.profile_list()[0].picture.is_none());
+        assert!(h.server.profile_picture("reviewer").is_err());
+
+        // Deleting the profile takes its picture along.
+        let r = rev(&h);
+        h.server
+            .profile_picture_set("reviewer", &r, Some(&png(64)))
+            .unwrap();
+        let r = rev(&h);
+        h.server.profile_delete("reviewer", &r).unwrap();
+        assert!(!file.exists());
+    }
+
+    #[test]
+    fn only_a_picture_named_for_its_handle_counts() {
+        let mut h = Harness::new("profile-picture-name");
+        h.server.profile_dir = h.dir.join("profiles");
+        std::fs::create_dir_all(&h.server.profile_dir).unwrap();
+        let dir = h.server.profile_dir.clone();
+        std::fs::write(
+            h.dir.join("outside.png"),
+            crate::server::pets::tests::png(64, 64),
+        )
+        .unwrap();
+        for name in [
+            "../outside.png",
+            "other.png",
+            "a.png.png",
+            "a.gif",
+            "/tmp/a.png",
+        ] {
+            write_private(
+                &dir.join("a.toml"),
+                &format!("name = \"A\"\ninstructions = \"i\"\npicture = \"{name}\"\n"),
+            );
+            assert!(
+                Profile::load(&dir, "a").unwrap().picture_ext("a").is_none(),
+                "{name}"
+            );
+            assert!(h.server.profile_picture("a").is_err(), "{name}");
+        }
+        // A link in its place is not followed.
+        std::os::unix::fs::symlink(h.dir.join("outside.png"), dir.join("a.png")).unwrap();
+        write_private(
+            &dir.join("a.toml"),
+            "name = \"A\"\ninstructions = \"i\"\npicture = \"a.png\"\n",
+        );
+        assert!(h.server.profile_picture("a").is_err());
+        assert!(h.server.profile_list()[0].picture.is_none());
+    }
+
+    #[test]
+    fn editing_pictures_is_refused_inside_panes() {
+        for req in [
+            Request::ProfilePicture { handle: "a".into() },
+            Request::ProfilePictureSet {
+                handle: "a".into(),
+                rev: "r".into(),
+                data: None,
             },
         ] {
             assert!(req.refused_in_pane(), "{req:?}");
