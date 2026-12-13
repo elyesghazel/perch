@@ -1,5 +1,5 @@
 import { SAMPLE_RATE, encodeWav } from "./dictation";
-import { VoiceSegmenter, spokenText } from "./call-turn";
+import { VoiceSegmenter, speechChunks, spokenText } from "./call-turn";
 
 /** `ended` follows every `began`; `wav` is missing when the sound was too
  * short to be speech. */
@@ -114,28 +114,52 @@ function browserVoice(text: string, signal: AbortSignal): Promise<Spoken> {
   });
 }
 
-/** A playback owns its fetch and object URL; the element belongs to the call.
- * Aborting it also stops a fallback that is already speaking. */
+/** A playback owns its fetches and object URLs; the element belongs to the
+ * call. The reply is spoken sentence by sentence: the first clip plays as
+ * soon as it is made while the next one is fetched. Aborting stops the clip
+ * or the browser voice at once and drops the rest. */
 export async function speak(markdown: string, daemon: boolean, signal: AbortSignal, voice: Voice = {}): Promise<Spoken> {
-  const text = spokenText(markdown);
-  if (!text || signal.aborted) return "ok";
-  if (daemon && new TextEncoder().encode(text).length <= 8192) {
-    let url: string | undefined;
+  const chunks = speechChunks(spokenText(markdown));
+  if (!chunks.length || signal.aborted) return "ok";
+  let from = 0;
+  if (daemon) {
+    const urls = new Set<string>();
+    let done = false;
+    const clip = (text: string) => {
+      const made = fetch("/speak", {method:"POST", body:text, signal, cache:"no-store"}).then(async response => {
+        if (!response.ok) throw new Error("Speech unavailable");
+        const url = URL.createObjectURL(await response.blob());
+        if (done) URL.revokeObjectURL(url); else urls.add(url);
+        return url;
+      });
+      made.catch(() => {});
+      return made;
+    };
     try {
-      const response = await fetch("/speak", {method:"POST", body:text, signal, cache:"no-store"});
-      if (!response.ok) throw new Error("Speech unavailable");
-      url = URL.createObjectURL(await response.blob());
-      if (signal.aborted) return "ok";
-      await play(voice.element ?? new Audio(), url, signal);
+      let next: Promise<string> | undefined = clip(chunks[0]);
+      for (; from < chunks.length && next; from++) {
+        const url: string = await next;
+        next = from + 1 < chunks.length ? clip(chunks[from + 1]) : undefined;
+        if (signal.aborted) return "ok";
+        await play(voice.element ?? (voice.element = new Audio()), url, signal);
+        URL.revokeObjectURL(url); urls.delete(url);
+        if (signal.aborted) return "ok";
+      }
       return "ok";
     } catch (e) {
       if (signal.aborted) return "ok";
       // A refused start would refuse the browser voice too.
       if (blocked(e)) return "blocked";
+      // The browser voice picks up where the daemon stopped.
     } finally {
-      if (url) URL.revokeObjectURL(url);
+      done = true;
+      urls.forEach(url => URL.revokeObjectURL(url));
     }
   }
-  if (signal.aborted) return "ok";
-  return browserVoice(text, signal);
+  for (; from < chunks.length; from++) {
+    if (signal.aborted) return "ok";
+    const result = await browserVoice(chunks[from], signal);
+    if (result !== "ok") return result;
+  }
+  return "ok";
 }

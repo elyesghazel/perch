@@ -1,7 +1,7 @@
 // node --test test/  (Node 22.6+ strips the types)
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { JOIN_MS, SILENCE_MS, TurnJoiner, VoiceSegmenter, callTranscript, spokenText, voiceDecision } from "../src/call-turn.ts";
+import { JOIN_MS, SILENCE_MS, TurnJoiner, VoiceSegmenter, callTranscript, speechChunks, spokenText, voiceDecision } from "../src/call-turn.ts";
 import type { AgentEvent } from "../src/protocol.ts";
 
 const RATE = 16000;
@@ -244,4 +244,32 @@ test("clear drops what was heard (mute, end)", () => {
   j.began(undefined); j.ended(true); j.transcribed("fresh");
   clock.advance(JOIN_MS);
   assert.deepEqual(sent, [["fresh", undefined]]);
+});
+
+test("a reply is spoken in sentence chunks, in order", () => {
+  const text = "Sure. I opened the settings page for you. It has three sections: Account, Dictation and Speech. Say which one you want.";
+  const chunks = speechChunks(text);
+  assert.deepEqual(chunks, [
+    "Sure. I opened the settings page for you.",
+    "It has three sections: Account, Dictation and Speech.",
+    "Say which one you want.",
+  ]);
+  assert.equal(chunks.join(" "), text, "nothing is lost or reordered");
+});
+
+test("abbreviations, decimals and lower case keep a sentence whole", () => {
+  assert.deepEqual(speechChunks("Use version 3.5, e.g. the one on the main branch. That fixes the crash for good."), [
+    "Use version 3.5, e.g. the one on the main branch.",
+    "That fixes the crash for good.",
+  ]);
+});
+
+test("a short tail rides with the last chunk, a long sentence is cut", () => {
+  assert.deepEqual(speechChunks("The build passed and all tests are green now. Done."), ["The build passed and all tests are green now. Done."]);
+  assert.deepEqual(speechChunks(""), []);
+  const long = Array.from({ length: 60 }, (_, i) => `item ${i}`).join(", ") + ".";
+  const chunks = speechChunks(long);
+  assert.ok(chunks.length > 1);
+  assert.ok(chunks.every((c) => c.length <= 280));
+  assert.equal(chunks.join(" "), long);
 });

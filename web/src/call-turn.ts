@@ -26,6 +26,36 @@ export function spokenText(markdown: string): string {
     .replace(/\s+/g, " ")
     .replace(/^[,\s]+|[,\s]+$/g, "");
 }
+/** Spoken text in playback order, cut at sentence ends so the first clip
+ * is short and plays while the next ones are made. Tiny sentences ride with
+ * the next one; an overlong one is cut at a comma or space. */
+export function speechChunks(text: string, min = 40, max = 280): string[] {
+  // A sentence ends at . ! or ? before a capital or a digit: "e.g. this" and "3.5" stay whole.
+  const sentences = text.split(/(?<=[.!?])\s+(?=[\p{Lu}\p{N}"'(])/u);
+  const chunks: string[] = [];
+  let current = "";
+  const push = (piece: string) => {
+    current = current ? current + " " + piece : piece;
+    if (current.length >= min) { chunks.push(current); current = ""; }
+  };
+  for (let sentence of sentences.map(x => x.trim()).filter(Boolean)) {
+    while (sentence.length > max) {
+      const head = sentence.slice(0, max);
+      const cut = Math.max(head.lastIndexOf(", "), head.lastIndexOf("; "));
+      const at = cut > max / 2 ? cut + 1 : head.lastIndexOf(" ") > max / 2 ? head.lastIndexOf(" ") : max;
+      if (current) { chunks.push(current); current = ""; }
+      chunks.push(sentence.slice(0, at).trim());
+      sentence = sentence.slice(at).trim();
+    }
+    if (sentence) push(sentence);
+  }
+  if (current) {
+    if (chunks.length && current.length < min / 2) chunks[chunks.length - 1] += " " + current;
+    else chunks.push(current);
+  }
+  return chunks;
+}
+
 /** Absolute, home or relative paths, and nested ones with an extension. A
  * single slash between words ("yes/no") stays. */
 const PATH = /(?<![\w/])(?:(?:~|\.{1,2})?\/[\w.@+-]+(?:\/[\w.@+-]+)*\/?|[\w.@+-]+(?:\/[\w.@+-]+)+\.\w+|[\w.@+-]+(?:\/[\w.@+-]+){2,})/g;
