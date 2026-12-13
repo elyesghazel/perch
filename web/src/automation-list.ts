@@ -173,6 +173,12 @@ export function watcherIcon(source: WatcherSource): IconName {
 }
 
 const RESULT_WORDS = { none: "", notify: " and tells you", comment: " and posts a comment", pr: " and opens a PR" } as const;
+/** What a prompt already says it ends with, so the sentence doesn't say it twice. */
+const RESULT_SAID = { none: /$^/, notify: /\b(tell|notify|let) (me|you)\b/i, comment: /\bcomment\b/i, pr: /\b(PR|pull request)\b/i } as const;
+
+function resultWords(kind: keyof typeof RESULT_WORDS, prompt: string): string {
+  return RESULT_SAID[kind].test(prompt) ? "" : RESULT_WORDS[kind];
+}
 
 /** A schedule in one sentence: "Every weekday at 08:00 in harbor: summarise
  * the open pull requests." */
@@ -190,7 +196,7 @@ export function watcherSentence(w: WatcherMeta): string {
   const what = promptLine(w.action.prompt);
   const start = w.source.type === "schedule" ? cap(cronWords(w.source.cron)) : `When ${eventClause(w.source, w.filter.labels)}${by}`;
   const where = w.source.type === "schedule" || w.source.type === "webhook" || w.source.type === "mcp" ? (w.action.cwd ? ` in ${folderName(w.action.cwd)}` : "") : "";
-  const action = what ? `: ${what[0].toLowerCase()}${what.slice(1)}${RESULT_WORDS[w.result.kind]}` : "";
+  const action = what ? `: ${what[0].toLowerCase()}${what.slice(1)}${resultWords(w.result.kind, what)}` : "";
   return `${start}${where}${action}.${w.gate === "ask" ? " Asks before starting." : ""}`;
 }
 

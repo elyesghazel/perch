@@ -66,6 +66,15 @@ test("a schedule and a watcher read as one list, timed ones first, each in one s
   assert.equal(w.icon, "needCircle");
 });
 
+test("a prompt that already says how it ends is not told twice", () => {
+  const said = (prompt: string, kind: WatcherMeta["result"]["kind"]) =>
+    automations(null, [watcher({ action: { ...watcher().action, prompt }, result: { kind, review: true } })], NOW)[0].sentence;
+  assert.match(said("Fix it and open a PR.", "pr"), /: fix it and open a PR\. Asks/);
+  assert.match(said("Answer it with a comment.", "comment"), /: answer it with a comment\. Asks/);
+  assert.match(said("Find out why and tell me.", "notify"), /: find out why and tell me\. Asks/);
+  assert.match(said("Find out why.", "notify"), /: find out why and tells you\. Asks/);
+});
+
 test("the ring is the state: paused, waiting, working, failed, last outcome, idle", () => {
   const ring = (w: Partial<WatcherMeta>) => automations(null, [watcher(w)], NOW)[0].ring;
   const item = (status: WatcherMeta["items"][number]["status"]) => ({ id: 1, status, title: "#44", prompt: "", created_ms: NOW });
