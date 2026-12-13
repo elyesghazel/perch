@@ -40,7 +40,7 @@ test("every action of the issue's table has exactly one binding", () => {
   for (const want of [
     "new-task", "new-chat", "steer-queued", "palette", "settings", "toggle-sidebar", "overview", "inbox", "next-needs-you",
     "prev-thread", "next-thread", "workspace", "focus-composer", "model-picker", "diff", "find", "search",
-    "split", "close", "reopen", "shortcuts",
+    "split", "close", "reopen", "shortcuts", "call-home",
   ]) {
     assert.ok(actions.includes(want as never), want);
   }
@@ -222,7 +222,7 @@ test("a workspace rebind switches the entire range and a custom 1 on its own sta
 test("resetting a single command reports a conflict when its default has been reused", () => {
   const overrides = readOverrides({ find: { alt: true, key: "g" }, inbox: { mod: true, key: "f" } });
   assert.equal(Object.keys(overrides).length, 2);
-  assert.deepEqual(rebind(overrides, "find", null), { error: "Already used by Home: what needs you." });
+  assert.deepEqual(rebind(overrides, "find", null), { error: "Already used by Overview: what needs you." });
 });
 
 test("stored overrides are revalidated and corrupt or conflicting shortcuts leave usable defaults", () => {

@@ -7391,6 +7391,9 @@ input[type="radio"] {
 .k-group-card > .set-opts:first-child {
   margin-top: var(--s-4);
 }
+.k-group-card > .set-opts:last-child {
+  margin-bottom: var(--s-4);
+}
 .set-sub {
   min-width: 0;
 }
@@ -8543,3 +8546,56 @@ input[type="radio"] {
 /* The phone keeps the desktop's order: Needs you, then the rest. */
 .phone .assistant-home { padding: var(--s-5) var(--s-4) var(--s-8); }
 .phone .home-briefing { grid-template-columns: minmax(0, 1fr); }
+
+/* Overview, the start screen: a New task box, the next automation, then
+   Needs you, Running and Done, with the limits beside them when wide. */
+.ov { flex: 1; min-height: 0; overflow-y: auto; }
+.ov-in { display: grid; grid-template-columns: minmax(0, 1fr) 17.5rem; gap: var(--s-6); align-items: start;
+  width: 100%; max-width: 66rem; margin: 0 auto; padding: var(--s-8) var(--s-8) var(--s-10); }
+.ov-in.is-single { grid-template-columns: minmax(0, 1fr); max-width: 48rem; }
+.ov-main { min-width: 0; }
+.ov-new .cmp-t { min-height: 3.5rem; }
+.ov-next { display: flex; align-items: center; gap: var(--s-2); margin: var(--s-3) 0 0; padding: 0 0 0 var(--s-2);
+  color: var(--text-2); font-size: var(--fs-s); }
+.ov-next > .icon { flex: none; width: 0.9375rem; height: 0.9375rem; color: var(--text-3); }
+.ov-next-t { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ov-next b { color: var(--text); font-weight: var(--w-m); }
+.ov-next .button .icon { width: 0.875rem; height: 0.875rem; }
+.ov-lists { display: grid; gap: var(--s-6); margin-top: var(--s-6); }
+.ov-lists .k-lhead { margin-top: 0; }
+.ov-side { position: sticky; top: 0; display: grid; gap: var(--s-3); min-width: 0; }
+.ov-usage { display: grid; gap: var(--s-2); }
+.ov-usage .k-card-h { margin: 0; }
+.ov-u-acct { display: grid; gap: var(--s-1); }
+.ov-u-h { display: flex; align-items: center; gap: var(--s-2); margin-top: var(--s-2); font-size: var(--fs-s); }
+.ov-u-h .icon, .ov-u-h svg { flex: none; width: 1rem; height: 1rem; }
+.ov-u-h b { font-weight: var(--w-m); }
+.ov-u-l { color: var(--text-2); }
+.ov-u-none { margin: 0; color: var(--text-2); font-size: var(--fs-s); }
+.ov-u-more { justify-self: start; margin: var(--s-1) 0 0 calc(var(--s-2) * -1); }
+.ov-u-more .icon { width: 0.875rem; height: 0.875rem; }
+@media (max-width: 1100px) {
+  .ov-in { grid-template-columns: minmax(0, 1fr); max-width: 48rem; }
+  .ov-side { position: static; }
+}
+.ov.is-phone .ov-in { padding: var(--s-5) var(--s-4) var(--s-8); }
+.ov.is-phone .ov-lists { margin-top: 0; }
+
+/* The Home assistant, pinned on top of the threads while it is on. */
+.side-home { position: relative; }
+.side-home-row { padding-right: var(--s-16); }
+.side-home-t { display: inline-flex; align-items: center; gap: var(--s-2); }
+.side-home-t .logo { flex: none; width: 1rem; height: 1rem; }
+.side-home-end { position: absolute; top: 50%; right: var(--s-2); display: flex; align-items: center; gap: var(--s-1);
+  transform: translateY(-50%); color: var(--text-3); }
+.side-home-pin { display: inline-flex; }
+.side-home-pin .icon { width: 0.875rem; height: 0.875rem; }
+.side-home-call { opacity: 0; }
+.side-home:hover .side-home-call, .side-home-call:focus-visible, .side-home:has(.is-selected) .side-home-call { opacity: 1; }
+@media (pointer: coarse) { .side-home-call { opacity: 1; } }
+.wsbar-home .logo { width: 1rem; height: 1rem; }
+.wsbar-call { gap: var(--s-2); }
+.wsbar-call .icon { width: 0.9375rem; height: 0.9375rem; }
+
+/* Settings, General: the two start screens side by side when there is room. */
+@media (min-width: 48rem) { .set-opts.start-opts { grid-template-columns: repeat(2, minmax(0, 1fr)); } }

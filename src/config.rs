@@ -473,6 +473,10 @@ pub struct AgentsConfig {
     /// other threads and to propose a new thread or settling or archiving
     /// one, each confirmed in the inbox (#186). Off by default.
     pub thread_access: bool,
+    /// The Home assistant thread, as the app shows it: on, off, or unset,
+    /// where the app keeps it on only while a Home thread already exists.
+    /// Explicitly off also stops Home's wake-ups.
+    pub home: Option<bool>,
     pub home_wakes: bool,
     pub home_approval_minutes: u32,
     pub home_morning: String,
@@ -484,6 +488,11 @@ impl AgentsConfig {
     /// `handoff_at` as a percentage, or None when the offer is off.
     pub fn continue_at(&self) -> Option<u8> {
         (self.handoff_at > 0).then_some(self.handoff_at.min(100))
+    }
+
+    /// Home writes updates on events: wake-ups are on and Home is not off.
+    pub fn wakes_home(&self) -> bool {
+        self.home_wakes && self.home != Some(false)
     }
 }
 
@@ -506,6 +515,7 @@ impl Default for AgentsConfig {
             room_turns: 4,
             auto_title: true,
             thread_access: false,
+            home: None,
             home_wakes: false,
             home_approval_minutes: 15,
             home_morning: "08:00".into(),

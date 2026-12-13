@@ -6,11 +6,11 @@ import { usagePeak, type UsageRow } from "../src/usage.ts";
 
 const src = (f: string) => readFileSync(new URL(`../src/${f}`, import.meta.url), "utf8");
 
-test("the sidebar lists Home, Automations, Usage, then New task, each lit while open", () => {
+test("the sidebar lists Overview, Automations, Usage, then New task, each lit while open", () => {
   const side = src("sidebar.tsx");
-  const order = ['label="Home"', 'label="Automations"', 'label="Usage"', 'label="New task"'].map((l) => side.indexOf(l));
+  const order = ['label="Overview"', 'label="Automations"', 'label="Usage"', 'label="New task"'].map((l) => side.indexOf(l));
   assert.ok(order.every((at, i) => at > 0 && (i === 0 || at > order[i - 1])), `order ${order}`);
-  assert.match(side, /label="Home" current=\{view === "home"\}/);
+  assert.match(side, /label="Overview" current=\{view === "overview"\}/);
   assert.match(side, /label="Automations" current=\{view === "watchers"\}/);
   assert.match(side, /label="Usage" current=\{view === "usage"\}/);
   assert.match(side, /current=\{view === "newtask"\}/);

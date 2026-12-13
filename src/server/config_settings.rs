@@ -115,6 +115,7 @@ settings! {
     "agents.archive_after_days" => agents.archive_after_days: Kind::Int(0, 3650), true;
     "agents.room_turns" => agents.room_turns: Kind::Int(0, 20), true;
     "agents.auto_title" => agents.auto_title: Kind::Bool, true;
+    "agents.home" => agents.home: Kind::Bool, true;
     "agents.home_wakes" => agents.home_wakes: Kind::Bool, true;
     "agents.home_approval_minutes" => agents.home_approval_minutes: Kind::Int(1, 1440), true;
     "agents.home_morning" => agents.home_morning: Kind::Text(home_time), true;
@@ -514,6 +515,29 @@ mod tests {
         let h = Harness::new(name);
         fs::write(&h.server.config_file, HAND_WRITTEN).unwrap();
         h
+    }
+
+    #[test]
+    fn the_home_switch_is_unset_on_or_off() {
+        let mut h = harness("settings-home");
+        let shown = h.server.request(Request::Settings);
+        assert_eq!(shown["values"]["agents.home"], Value::Null, "{shown}");
+        let reply = set(&mut h, json!({"agents.home": false}));
+        assert_eq!(reply["values"]["agents.home"], false, "{reply}");
+        assert_eq!(h.server.cfg.agents.home, Some(false));
+        assert!(
+            fs::read_to_string(&h.server.config_file)
+                .unwrap()
+                .contains("home = false")
+        );
+        assert_eq!(set(&mut h, json!({"agents.home": null}))["ok"], true);
+        assert_eq!(h.server.cfg.agents.home, None);
+        assert!(
+            !fs::read_to_string(&h.server.config_file)
+                .unwrap()
+                .contains("home =")
+        );
+        assert_ne!(set(&mut h, json!({"agents.home": "yes"}))["ok"], true);
     }
 
     #[test]

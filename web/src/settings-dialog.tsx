@@ -29,6 +29,7 @@ import { ShortcutSettings } from "./shortcut-settings";
 import { SmallModelSettings } from "./small-model";
 import { desktopTray } from "./tray";
 import { TraySection } from "./tray-settings";
+import { type StartScreenSettings, StartSettings } from "./start-settings";
 import { Button, Dialog, EmptyState, IconButton, Input, Pressable, SavedContext, Segmented, SettingRow, SettingsGroup, SideAction, SwitchRow, Toggle, toast, ERROR_MS } from "./ui";
 
 interface SettingsProps {
@@ -46,6 +47,8 @@ interface SettingsProps {
   /** Opened at this section. "profiles:new" also opens the creation form. */
   section?: string | null;
   profilesSupported: boolean;
+  /** The start screen and the Home assistant switch, in General. */
+  startScreen: StartScreenSettings;
   openMemorySource(agent: string, event: number): void;
   memorySourceTitle(agent: string): string | undefined;
   /** Open the setup wizard (#35), at a step. */
@@ -120,7 +123,7 @@ function applyView(root: HTMLElement, open: SectionId, query: string): number {
 
 export function Settings({
   prefs, appearance, appearanceSupported, keyHost, keyMac, bindings, request, live, env, notifications, onNotifications,
-  section, profilesSupported, openMemorySource, memorySourceTitle, onSetup, onSignIn, defaultModes, onDefaultMode, onClose,
+  section, profilesSupported, startScreen, openMemorySource, memorySourceTitle, onSetup, onSignIn, defaultModes, onDefaultMode, onClose,
 }: SettingsProps) {
   const [inspect, setInspect] = useState(nativeContextMenu);
   const createProfile = section === "profiles:new";
@@ -364,6 +367,7 @@ export function Settings({
               </section>
               <section data-sec="general" data-title="General">
                 {head("general")}
+                <StartSettings {...startScreen} />
                 <SettingsGroup title="Terminal clipboard" note="Applies to this client.">
                   <SwitchRow label="Smart Ctrl+C" help="Copy selected text and clear the selection. With no selection, Ctrl+C interrupts."
                     checked={local.smartCtrlC} onChange={local.setSmartCtrlC} />

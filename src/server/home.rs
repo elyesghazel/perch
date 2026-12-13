@@ -230,7 +230,7 @@ impl Server {
     /// person works with, never for Home itself, a helper, a delegate, a
     /// profile session or an automation's own run.
     pub(super) fn home_signal(&mut self, pane: PaneId, wake: Wake) {
-        if !self.cfg.agents.home_wakes || self.is_home(pane) {
+        if !self.cfg.agents.wakes_home() || self.is_home(pane) {
             return;
         }
         let Some(session) = self.panes.get(&pane) else {
@@ -260,7 +260,7 @@ impl Server {
             }
             return;
         }
-        if !self.cfg.agents.home_wakes {
+        if !self.cfg.agents.wakes_home() {
             return;
         }
         for e in events {
@@ -280,7 +280,7 @@ impl Server {
     }
 
     pub(super) fn home_due(&mut self) {
-        if !self.cfg.agents.home_wakes || !self.cfg.agents.enabled {
+        if !self.cfg.agents.wakes_home() || !self.cfg.agents.enabled {
             self.home.pending.clear();
             self.home.approvals.clear();
             return;

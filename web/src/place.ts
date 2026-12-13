@@ -1,29 +1,29 @@
 // Where the window is (a place, or one thread), kept in the address bar as
-// `#/home` or `#/thread/12`, so a reload stays put and Back/Forward step
+// `#/overview` or `#/thread/12`, so a reload stays put and Back/Forward step
 // between places. Pairing (`#pair=`) and notification (`#open=`) links are
-// taken out of the address bar before this reads it.
+// taken out of the address bar before this reads it. `#/home` is the Home
+// assistant's screen; with Home off the app shows Overview for it.
 
 import type { PaneId } from "./protocol";
 import type { PhoneView } from "./phone";
 import type { DeskView } from "./sidebar";
 
-export type PlaceView = "newtask" | "home" | "automations" | "usage" | "search" | "threads" | "thread";
+export type PlaceView = "newtask" | "overview" | "home" | "automations" | "usage" | "search" | "threads" | "thread";
 
 export interface Place {
   view: PlaceView;
   /** The open thread, for `thread`. */
   pane?: PaneId;
-  /** Home scrolled to Needs you: where an old `#/inbox` link lands (#314). */
+  /** Overview scrolled to Needs you: where an old `#/inbox` link lands (#314). */
   needs?: true;
 }
 
-const VIEWS: readonly PlaceView[] = ["newtask", "home", "automations", "usage", "search", "threads", "thread"];
+const VIEWS: readonly PlaceView[] = ["newtask", "overview", "home", "automations", "usage", "search", "threads", "thread"];
 
 /** Old names of a place, so links from before a rename still land (#313). */
 const ALIASES: Readonly<Record<string, Place>> = {
   watchers: { view: "automations" },
-  inbox: { view: "home", needs: true },
-  overview: { view: "home" },
+  inbox: { view: "overview", needs: true },
 };
 
 /** Read `#/<view>` or `#/thread/<pane>`; anything else is no place. */

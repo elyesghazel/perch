@@ -53,8 +53,8 @@ export type OpenPlace =
   | { to: "gone"; note: string }
   | { to: "elsewhere"; note: string };
 
-/** Where a tapped notification lands: its card on Home while the thread
- * waits for an answer, else the thread, else Home with a note. */
+/** Where a tapped notification lands: its card on Overview while the thread
+ * waits for an answer, else the thread, else Overview with a note. */
 export function openPlace(
   request: OpenRequest,
   here: { env: string; open(pane: PaneId): boolean; waiting(pane: PaneId): boolean },

@@ -103,6 +103,8 @@ interface HomeProps {
    * account `preset`; undefined with a daemon that can't. Resolves to the
    * `route_model` reply. */
   routeModel?(text: string, preset: string | null): Promise<unknown>;
+  /** Only the box, for the top of Overview: no heading, no notes. */
+  embedded?: boolean;
 }
 
 const homeProvider = (p: string): p is HomeProvider => p === "claude" || p === "codex" || p === "acp";
@@ -142,7 +144,7 @@ function recentFolders(projects: ProjectView[]): Folder[] {
  * changes. */
 let unsent = "";
 
-export function Home({ projects, env, onStart, draft, onDiscard, pickFolder: keyPick, onPickDone, noFolder = false, commands, defaultModes, accounts, onRefreshModels, attach = false, routeModel, browse }: HomeProps) {
+export function Home({ projects, env, onStart, draft, onDiscard, pickFolder: keyPick, onPickDone, noFolder = false, commands, defaultModes, accounts, onRefreshModels, attach = false, routeModel, browse, embedded = false }: HomeProps) {
   const folders = useMemo(() => recentFolders(projects), [projects]);
   // The brief goes in as the value of a textarea: text, never markup, with
   // invisible characters shown.
@@ -668,6 +670,14 @@ export function Home({ projects, env, onStart, draft, onDiscard, pickFolder: key
       )}
     </>
   );
+  if (embedded && !draft) {
+    return (
+      <div className="ov-new">
+        {composer}
+        {problem}
+      </div>
+    );
+  }
   return (
     <div className="home">
       <div className="home-in">

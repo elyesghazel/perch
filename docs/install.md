@@ -106,7 +106,7 @@ You do not install anything from a store. You open perch from your server and ad
    - **iPhone** (Safari): tap Share, then **Add to Home Screen**.
    - **Android** (Chrome): open the menu, then **Install app** or **Add to Home screen**.
 
-It worked if perch opens from its own icon and shows your threads. When an agent needs you, it shows on Home.
+It worked if perch opens from its own icon and shows your threads. When an agent needs you, it shows on Overview.
 
 ## Update
 

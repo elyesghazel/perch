@@ -11,6 +11,7 @@ export type Action =
   | "toggle-sidebar"
   | "overview"
   | "inbox"
+  | "call-home"
   | "next-needs-you"
   | "prev-thread"
   | "next-thread"
@@ -65,8 +66,10 @@ export const KEYMAP: readonly Binding[] = [
   { action: "palette", label: "Command palette", keys: { mod: true, key: "k" }, inTerminal: true, inModal: true },
   { action: "settings", label: "Settings", keys: { mod: true, key: "," }, inTerminal: true, inModal: true },
   { action: "toggle-sidebar", label: "Toggle sidebar", keys: { mod: true, key: "b" } },
-  { action: "overview", label: "Home", keys: { mod: true, shift: true, key: "o" } },
-  { action: "inbox", label: "Home: what needs you", keys: { mod: true, key: "i" } },
+  { action: "overview", label: "Overview", keys: { mod: true, shift: true, key: "o" } },
+  { action: "inbox", label: "Overview: what needs you", keys: { mod: true, key: "i" } },
+  // A browser tab never gets Ctrl+Shift+C (its inspector); the terminal keeps it for copy.
+  { action: "call-home", label: "Call Home", keys: { mod: true, shift: true, key: "c" }, browser: { alt: true, shift: true, key: "c" } },
   { action: "next-needs-you", label: "Next agent that needs you", keys: { mod: true, key: "j" } },
   { action: "prev-thread", label: "Previous thread", keys: { alt: true, key: "arrowup" } },
   { action: "next-thread", label: "Next thread", keys: { alt: true, key: "arrowdown" } },

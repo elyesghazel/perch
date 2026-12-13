@@ -2,7 +2,13 @@
 
 [Back to the README](../README.md)
 
-**Home** is the first screen of the web client and desktop app: a briefing over every thread, a list of everything that waits on you, and one message box that talks to the Home thread.
+**Overview** is the first screen of the web client and desktop app: what needs you, what is working and what is done, the next automation and your usage. The **Home assistant** is optional on top of it: a pinned thread you can write to and call.
+
+## Turning Home on
+
+Turn it on in **Settings, General, Home assistant** (`agents.home`). A new install starts with it off. An install that already has a Home thread keeps it on until you turn it off. Turning it off keeps the thread and its history and stops its wake-ups.
+
+While it is on, Home is a pinned row at the top of the thread list, with **Call** in that row and in the thread's header (`Ctrl Shift C`, `Alt Shift C` in a browser tab). **Settings, General, Start screen** can then open the Home screen first instead of Overview, on that device.
 
 ## The Home thread
 
@@ -29,7 +35,7 @@ Updates separate what needs you from what is merely done.
 
 ## Calls
 
-Call Home by voice from the Home screen. Your speech is transcribed on the daemon's host, the answer is spoken back, and captions follow along. While a call is open you can mute the microphone, turn the speaker off, or minimise the call to a pill and keep working.
+Call Home by voice from its pinned row, its header or the Home screen. Your speech is transcribed on the daemon's host, the answer is spoken back, and captions follow along. While a call is open you can mute the microphone, turn the speaker off, or minimise the call to a pill and keep working.
 
 - **What a call can do.** Anything the Home thread can do. A permission request from a thread you are discussing shows as a card in the call, and you answer it there. Threads a call started can be archived from the call, the one undo it offers.
 - **What you need.** A microphone, [dictation](settings.md#dictation) for speech to text, and a [speech engine](settings.md#speech-for-home-calls) for the spoken answers. Without a speech engine the call falls back to the browser's own voice where it has one, and to captions otherwise.

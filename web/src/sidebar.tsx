@@ -1,5 +1,5 @@
-// Sidebar (#162, #316): the places (Home, Automations, Usage), New task, one
-// thread list grouped by project,
+// Sidebar (#162, #316): the places (Overview, Automations, Usage), New task, one
+// thread list grouped by project, with Home pinned on top while it is on,
 // folder or not at all (variant C rows: two lines while a thread wants you,
 // one once seen) with helpers nested under their thread, rooms, and the
 // settings gear and archived threads at the bottom.
@@ -41,7 +41,7 @@ export function shortPath(path: string): string {
   return parts.length > 3 ? `…/${parts.slice(-2).join("/")}` : path;
 }
 
-export type DeskView = "newtask" | "home" | "panes" | "watchers" | "search" | "usage";
+export type DeskView = "newtask" | "overview" | "home" | "panes" | "watchers" | "search" | "usage";
 
 /** A round avatar whose ring shows the state: amber needs you, a turning
  * warm arc while working, a closed green ring when done, red after a failed
@@ -81,8 +81,10 @@ export interface SidebarProps {
   onPane(ws: number, pane: PaneId): void;
   archived: PaneMeta[];
   onRestore(pane: PaneMeta): void;
-  /** What needs you, as Home's Needs you counts it (`needsYou`). */
+  /** What needs you, as Overview's Needs you counts it (`needsYou`). */
   needs: number;
+  /** The Home assistant, pinned on top of the threads while it is on. */
+  home?: HomeRow;
   onView(view: DeskView): void;
   onNewTask(): void;
   /** The next scheduled run, as a short time, for the Automations row. */
@@ -107,8 +109,19 @@ export interface SidebarProps {
   prs?: Record<number, PrInfo>;
 }
 
+/** The pinned Home row: opens the Home thread, and calls it. */
+export interface HomeRow {
+  /** Its thread or screen is open. */
+  open: boolean;
+  onOpen(): void;
+  /** Call Home; absent where calls can't be made. */
+  onCall?(): void;
+  /** The shortcut that calls Home. */
+  callKeys?: string;
+}
+
 export function Sidebar(props: SidebarProps) {
-  // Everything Home lists under Needs you: the one count (#318).
+  // Everything Overview lists under Needs you: the one count (#318).
   const waiting = props.needs;
   const { view } = props;
   return (
@@ -125,8 +138,8 @@ export function Sidebar(props: SidebarProps) {
       )}
       {/* The places (#316), then New task heading the thread list. */}
       <nav className="side-places" aria-label="Places">
-        <SideAction icon={<Logo />} label="Home" current={view === "home"} data-view="home"
-          count={waiting} countLabel={`${waiting} waiting on you`} onClick={() => props.onView("home")} />
+        <SideAction icon={<Icon name="grid" />} label="Overview" current={view === "overview"} data-view="overview"
+          count={waiting} countLabel={`${waiting} waiting on you`} onClick={() => props.onView("overview")} />
         <SideAction icon={<Icon name="bolt" />} label="Automations" current={view === "watchers"} data-view="watchers"
           note={props.nextRun ? `next ${props.nextRun}` : undefined} onClick={() => props.onView("watchers")} />
         {props.usage && (
@@ -159,6 +172,37 @@ export function Sidebar(props: SidebarProps) {
       </div>
       <SideFoot {...props} />
     </aside>
+  );
+}
+
+/** Home on top of the threads: pinned, with Call in its row. */
+function PinnedHome({ home }: { home: HomeRow }) {
+  return (
+    <div className={`side-home${home.onCall ? " has-call" : ""}`}>
+      <ThreadRow
+        className="side-home-row"
+        title={
+          <span className="side-home-t">
+            <Logo />
+            Home
+          </span>
+        }
+        hint="Home assistant, pinned"
+        selected={home.open}
+        onClick={home.onOpen}
+      />
+      <span className="side-home-end">
+        {home.onCall && (
+          <IconButton size="small" className="side-home-call" label={home.callKeys ? `Call Home (${home.callKeys})` : "Call Home"}
+            onClick={home.onCall}>
+            <Icon name="waveform" />
+          </IconButton>
+        )}
+        <span className="side-home-pin" title="Pinned" aria-hidden="true">
+          <Icon name="pin" />
+        </span>
+      </span>
+    </div>
   );
 }
 
@@ -504,7 +548,8 @@ function ThreadList(props: SidebarProps) {
           </Menu>
         )}
       </span>
-      {!listed && <EmptyState compact title="No threads yet" />}
+      {props.home && <PinnedHome home={props.home} />}
+      {!listed && !props.home && <EmptyState compact title="No threads yet" />}
       {groups.map((group) => {
         if (group.kind === "all") {
           return (

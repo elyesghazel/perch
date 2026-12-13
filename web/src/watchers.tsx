@@ -593,7 +593,7 @@ function WatcherForm({ initial, presets, missing, disabled, error, lookup, save,
         <FieldRow>
           <Field label="Start">
             <Select value={spec.gate} onChange={(event) => update({ gate: event.target.value as WatcherSpec["gate"] })}>
-              <option value="ask">Ask on Home</option>
+              <option value="ask">Ask on Overview</option>
               <option value="auto" disabled={asksFirst(source.type)}>Start automatically</option>
             </Select>
           </Field>
@@ -612,7 +612,7 @@ function WatcherForm({ initial, presets, missing, disabled, error, lookup, save,
           </Field>
         </FieldRow>
         {(output.kind === "comment" || output.kind === "pr") && (
-          <ToggleField label="Ask before publishing" hint="The result waits on Home until you publish it."
+          <ToggleField label="Ask before publishing" hint="The result waits on Overview until you publish it."
             checked={output.review} onChange={(review) => update({ result: { ...output, review } })} />
         )}
       </FormSection>

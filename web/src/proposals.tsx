@@ -1,4 +1,4 @@
-// An agent's proposal as a card on Home: a schedule for its own thread
+// An agent's proposal as a card on Overview: a schedule for its own thread
 // (#183), a new thread, or settling or archiving a thread (#186). Nothing
 // happens until Accept (or Save after Edit, for a schedule): the card shows
 // the exact prompt, time, folder or target as plain text.
