@@ -409,7 +409,11 @@ impl Server {
                 Ok(panes) => json!({ "ok": true, "panes": panes }),
                 Err(error) => err(error),
             },
-            Request::Profiles => json!({ "ok": true, "profiles": self.profile_list() }),
+            Request::Profiles => json!({
+                "ok": true,
+                "profiles": self.profile_list(),
+                "broken": self.profile_broken(),
+            }),
             Request::ProfileGet { handle } => match self.profile_get(&handle) {
                 Ok((profile, rev)) => json!({ "ok": true, "profile": profile, "rev": rev }),
                 Err(error) => err(error),

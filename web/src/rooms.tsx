@@ -2,7 +2,7 @@
 // are untrusted: text only.
 
 import { Markdown } from "./md";
-import type { Profile, Running } from "./mentions";
+import type { BrokenProfile, Profile, Running } from "./mentions";
 import { PetSprite } from "./pet-sprite";
 import { handoffLine, type PetMood, petMood, petOf } from "./pets";
 import { activity, activityLabel } from "./model";
@@ -12,6 +12,8 @@ import { LinkButton, MachinePill } from "./ui";
 
 export interface RoomHost {
   profiles(): Promise<Profile[]>;
+  /** The profiles, and the files the daemon refuses to load. */
+  known(): Promise<{ profiles: Profile[]; broken: BrokenProfile[] }>;
   /** One message to the named profiles of the thread; null, or why not. */
   say(pane: PaneId, handles: string[], text: string): Promise<string | null>;
   /** The open profile sessions of the thread in `pane`. */
@@ -40,13 +42,13 @@ export function Avatar({ profile, mood, scale = 1, still = true }: { profile: Pr
 }
 
 /** One pet handing over to another: who asked whom, and how many turns are left. */
-export function RoomHandoff({ id, from, to, left }: { id: number; from: Profile | null; to: Profile; left: number }) {
+export function RoomHandoff({ id, from, to, left, joined = false }: { id: number; from: Profile | null; to: Profile; left: number; joined?: boolean }) {
   return (
     <div className="room-handoff" data-event={id} role="note">
       {from && <Avatar profile={from} />}
       <span className="room-hand-arrow" aria-hidden="true">→</span>
       <Avatar profile={to} />
-      <span className="faint small">{visible(handoffLine(from, to, left))}</span>
+      <span className="faint small">{visible(handoffLine(from, to, left, joined))}</span>
     </div>
   );
 }

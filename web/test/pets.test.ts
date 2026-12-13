@@ -164,6 +164,8 @@ test("a handover says who asked whom and how many turns are left", () => {
   assert.equal(handoffLine({ name: "Seg" }, { name: "Klack" }, 4), "Seg asked Klack. 4 turns left, then it waits for you.");
   assert.equal(handoffLine({ name: "Seg" }, { name: "Klack" }, 1), "Seg asked Klack. 1 turn left, then it waits for you.");
   assert.equal(handoffLine(null, { name: "Klack" }, 0), "Klack was asked. Last turn, then it waits for you.");
+  assert.equal(handoffLine({ name: "Hoot" }, { name: "Tock" }, 2, true), "Hoot brought in Tock. 2 turns left, then it waits for you.");
+  assert.equal(handoffLine(null, { name: "Tock" }, 2, true), "Tock was brought in. 2 turns left, then it waits for you.");
 });
 
 test("every bird draws in every state, each kind its own, inside the frame", () => {

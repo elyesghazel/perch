@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { agentSuggestions, complete, mentionAt, mentionedHandles, pointAt, profilesOf, runningAgents, suggestions, without } from "../src/mentions.ts";
+import { agentSuggestions, brokenOf, complete, mentionAt, mentionedHandles, pointAt, profilesOf, routeMessage, runningAgents, suggestions, without } from "../src/mentions.ts";
 
 const profiles = [
   { handle: "ada", name: "Ada" },
@@ -72,4 +72,24 @@ test("other running agents are offered, never profile sessions or put-aside thre
 test("pointing at an agent puts only its pane number into the text", () => {
   assert.deepEqual(pointAt("ask @do about it", 4, 7, 2), { text: "ask perch pane 2 about it", caret: 17 });
   assert.deepEqual(without("hi @ne", 3, 6), { text: "hi ", caret: 3 });
+});
+
+test("a typed @handle of a pet goes to the pet, not the thread's agent", () => {
+  const known = { profiles: [...profiles, { handle: "tester", name: "Tock" }], broken: [] };
+  assert.deepEqual(routeMessage("@tester run npm test", known), { to: "room", handles: ["tester"] });
+  assert.deepEqual(routeMessage("please run npm test", known), { to: "thread" });
+  assert.deepEqual(routeMessage("@nobody run npm test", known), { to: "thread" });
+});
+
+test("a pet whose file the daemon refuses is named, not handed to the thread's agent", () => {
+  const reply = { profiles: [], broken: [{ handle: "tester", error: "profile @tester must be mode 0600" }, { handle: 3 }] };
+  const known = { profiles: profilesOf(reply), broken: brokenOf(reply) };
+  assert.deepEqual(known.broken, [{ handle: "tester", error: "profile @tester must be mode 0600" }]);
+  assert.deepEqual(routeMessage("@tester run npm test", known), {
+    to: "refused",
+    error: "@tester can't be asked: profile @tester must be mode 0600",
+  });
+  // A loadable pet named with it still goes out.
+  const both = { profiles: [{ handle: "ada", name: "Ada" }], broken: known.broken };
+  assert.deepEqual(routeMessage("@ada look\n@tester run", both), { to: "room", handles: ["ada"] });
 });

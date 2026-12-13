@@ -1,15 +1,15 @@
 //! Rooms (#36): a thread and the profiles mentioned in it.
 //!
 //! A message from the user reaches the profiles it names, and their replies
-//! show in the thread. A reply with a line that starts with `@handle` brings
-//! that member in, for at most `[agents] room_turns` such turns before the
-//! room waits for the user again.
+//! show in the thread. A reply with a line that starts with `@handle` of a
+//! profile hands over to it, starting its session in the thread when it has
+//! none yet, for at most `[agents] room_turns` such turns before the room
+//! waits for the user again. A name that is no profile stays text.
 //!
-//! What an agent writes is untrusted, so it only ever reaches profiles the
-//! user has brought into that thread, never one that runs tools without
-//! asking, and only out of a turn the user or the room itself started: any
-//! other prompt (a process in a pane, a schedule, a resume) and an interrupt
-//! stop the handing over.
+//! What an agent writes is untrusted, so it never reaches a profile that
+//! runs tools without asking, and only out of a turn the user or the room
+//! itself started: any other prompt (a process in a pane, a schedule, a
+//! resume) and an interrupt stop the handing over.
 //!
 //! The thread's own agent does not take part in a member's turn, so the
 //! replies it has not seen wait for the user's next message to it and go
@@ -325,7 +325,9 @@ impl Server {
             return Ok(());
         }
         let thread = agent.id.clone();
-        if self.room_turns() > 0 && !self.members(&thread).is_empty() {
+        // Its reply may name a profile that is no member yet, so the turn is
+        // followed in a thread without members too.
+        if self.room_turns() > 0 {
             self.rooms.insert(thread.clone(), self.room_turns());
             if idle {
                 self.room_mark(pane, &thread);
@@ -510,8 +512,9 @@ impl Server {
             }
             match self.hand_over(&turn.thread, handle, &from, &reply) {
                 // The thread shows who asked whom and how many turns are left.
-                Ok(()) => events.push(json!({
+                Ok(joined) => events.push(json!({
                     "kind": "room_handoff",
+                    "joined": joined,
                     "from": meta,
                     "to": self
                         .profile_pane(&turn.thread, handle)
@@ -533,7 +536,8 @@ impl Server {
         self.publish_state();
     }
 
-    /// Pass `reply` to the member `handle`. An error with no text is a name
+    /// Pass `reply` to the profile `handle`, starting its session in the
+    /// thread when it has none: true then. An error with no text is a name
     /// that is no profile at all.
     fn hand_over(
         &mut self,
@@ -541,12 +545,17 @@ impl Server {
         handle: &str,
         from: &str,
         reply: &str,
-    ) -> Result<(), Option<String>> {
-        let Some(pane) = self.profile_pane(thread, handle) else {
-            return Err(Profile::load(&self.profile_dir, handle).ok().map(|_| {
-                format!("A reply named @{handle}, who is not in this room: nothing was sent.")
-            }));
-        };
+    ) -> Result<bool, Option<String>> {
+        let member = self.profile_pane(thread, handle);
+        if member.is_none()
+            && let Err(error) = Profile::load(&self.profile_dir, handle)
+        {
+            // A file that is there but unreadable says why; no file is text.
+            let path = self.profile_dir.join(format!("{handle}.toml"));
+            return Err(std::fs::symlink_metadata(path)
+                .is_ok()
+                .then(|| format!("Not passed to @{handle}: {error}.")));
+        }
         let refuse = |why: &str| Err(Some(format!("Not passed to @{handle}: {why}.")));
         match self.rooms.get(thread) {
             None => return refuse("the room waits for your next message"),
@@ -558,6 +567,18 @@ impl Server {
             }
             Some(_) => {}
         }
+        let pane = match member {
+            Some(pane) => pane,
+            None => {
+                let Some(host) = self.thread_pane(thread) else {
+                    return refuse("the thread is not open");
+                };
+                match self.profile_session(host, handle) {
+                    Ok(pane) => pane,
+                    Err(error) => return refuse(&error),
+                }
+            }
+        };
         let Some(agent) = self.panes[&pane].agent.as_deref() else {
             return Err(None);
         };
@@ -590,7 +611,7 @@ impl Server {
             *left = left.saturating_sub(1);
         }
         self.room_mark(pane, thread);
-        Ok(())
+        Ok(member.is_none())
     }
 
     /// `perch mention`: one profile.
@@ -604,8 +625,8 @@ impl Server {
             .and_then(|panes| panes.first().copied().ok_or_else(|| "nothing sent".into()))
     }
 
-    /// The profiles that can be mentioned. Unreadable files are left out.
-    pub(super) fn profile_list(&self) -> Vec<AgentProfileMeta> {
+    /// The handles of the profile files, sorted.
+    fn profile_handles(&self) -> Vec<String> {
         let Ok(dir) = std::fs::read_dir(&self.profile_dir) else {
             return Vec::new();
         };
@@ -617,10 +638,28 @@ impl Server {
             .collect();
         handles.sort();
         handles
+    }
+
+    /// The profiles that can be mentioned. Unreadable files are left out.
+    pub(super) fn profile_list(&self) -> Vec<AgentProfileMeta> {
+        self.profile_handles()
             .into_iter()
             .filter_map(|handle| {
                 let profile = Profile::load(&self.profile_dir, &handle).ok()?;
                 Some(profile.listed(&self.profile_dir, &handle))
+            })
+            .take(MAX_PROFILES)
+            .collect()
+    }
+
+    /// The profile files perch refuses to load, with why, so a mention of
+    /// one is refused out loud instead of going to the thread's own agent.
+    pub(super) fn profile_broken(&self) -> Vec<Value> {
+        self.profile_handles()
+            .into_iter()
+            .filter_map(|handle| {
+                let error = Profile::load(&self.profile_dir, &handle).err()?;
+                Some(json!({"handle": handle, "error": error}))
             })
             .take(MAX_PROFILES)
             .collect()
@@ -1009,19 +1048,118 @@ mod tests {
         assert_eq!(replies(&h, thread), ["bob", "ada"]);
     }
 
+    fn handoff_steps(h: &Harness, thread: PaneId) -> Vec<(Option<String>, String, bool)> {
+        of_kind(h, thread, "room_handoff")
+            .iter()
+            .map(|e| {
+                (
+                    e["from"]["handle"].as_str().map(String::from),
+                    e["to"]["handle"].as_str().unwrap().to_string(),
+                    e["joined"] == true,
+                )
+            })
+            .collect()
+    }
+
     #[test]
-    fn an_agent_cannot_bring_in_a_profile_the_user_has_not() {
+    fn a_reply_brings_in_a_profile_that_is_no_member_yet() {
         let mut h = harness("room-invite");
         let thread = h.new_agent();
         let panes = h.server.panes.len();
         say(&mut h, thread, &["ada"], "say @bob help\\n@nobody there");
+        // ada, then bob started in the thread to take ada's message.
+        assert_eq!(h.server.panes.len(), panes + 2);
+        assert_eq!(replies(&h, thread), ["ada", "bob"]);
+        assert_eq!(
+            handoff_steps(&h, thread),
+            [(Some("ada".into()), "bob".into(), true)]
+        );
+        let id = h.server.agent_mut(thread).unwrap().id.clone();
+        assert_eq!(h.server.members(&id), ["ada", "bob"]);
+        let log = std::fs::read_to_string(h.dir.join("fake.log")).unwrap_or_default();
+        assert!(log.contains("@ada mentioned you."), "{log}");
+        // A name that is no profile stays text: no pane, no notice.
+        assert!(!notices(&h, thread).contains("nobody"));
+    }
+
+    #[test]
+    fn the_threads_agent_brings_in_a_profile_that_is_no_member_yet() {
+        let mut h = harness("room-host-invite");
+        let thread = h.new_agent();
+        user(&mut h, thread, "say @bob please run the tests");
+        assert_eq!(replies(&h, thread), ["bob"]);
+        assert_eq!(handoff_steps(&h, thread), [(None, "bob".into(), true)]);
+        let reply = of_kind(&h, thread, "room_reply").pop().unwrap();
+        let text = reply["text"].as_str().unwrap();
+        assert!(
+            text.contains("The thread's main agent mentioned you"),
+            "{text}"
+        );
+        // A name that is no profile starts nothing.
+        let panes = h.server.panes.len();
+        user(&mut h, thread, "say @nobody hi");
+        assert_eq!(h.server.panes.len(), panes);
+        assert_eq!(replies(&h, thread), ["bob"]);
+        assert!(notices(&h, thread).is_empty(), "{}", notices(&h, thread));
+    }
+
+    #[test]
+    fn a_member_cannot_start_itself() {
+        let mut h = harness("room-self");
+        let thread = h.new_agent();
+        let panes = h.server.panes.len();
+        say(&mut h, thread, &["ada"], "say @ada again");
+        assert_eq!(h.server.panes.len(), panes + 1);
+        assert_eq!(replies(&h, thread), ["ada"]);
+        assert!(handoff_steps(&h, thread).is_empty());
+    }
+
+    #[test]
+    fn the_turn_cap_stops_a_chain_that_brought_a_profile_in() {
+        let mut h = harness("room-invite-cap");
+        h.server.cfg.agents.room_turns = 1;
+        let thread = h.new_agent();
+        say(&mut h, thread, &["ada"], "loop @bob @ada");
+        // bob joins on the one turn; its hand back waits for the user.
+        assert_eq!(replies(&h, thread), ["ada", "bob"]);
+        assert_eq!(
+            handoff_steps(&h, thread),
+            [(Some("ada".into()), "bob".into(), true)]
+        );
+        assert!(notices(&h, thread).contains("agents took 1 turns without you"));
+        // With no turns at all, no profile is started.
+        h.server.cfg.agents.room_turns = 0;
+        let thread = h.new_agent();
+        let panes = h.server.panes.len();
+        say(&mut h, thread, &["ada"], "say @bob take it");
+        assert_eq!(h.server.panes.len(), panes + 1);
+    }
+
+    #[test]
+    fn a_profile_perch_refuses_to_load_is_named_not_skipped() {
+        let mut h = harness("room-broken");
+        let path = h.server.profile_dir.join("carol.toml");
+        std::fs::write(&path, "name = \"Carol\"\ninstructions = \"x\"").unwrap();
+        std::fs::set_permissions(&path, std::os::unix::fs::PermissionsExt::from_mode(0o644))
+            .unwrap();
+        let reply = h.server.request(Request::Profiles);
+        assert_eq!(reply["broken"][0]["handle"], "carol", "{reply}");
+        assert!(
+            reply["broken"][0]["error"]
+                .as_str()
+                .unwrap()
+                .contains("0600")
+        );
+        assert!(!reply["profiles"].to_string().contains("carol"));
+        let thread = h.new_agent();
+        let panes = h.server.panes.len();
+        say(&mut h, thread, &["ada"], "say @carol hi");
         assert_eq!(h.server.panes.len(), panes + 1);
         let text = notices(&h, thread);
         assert!(
-            text.contains("named @bob, who is not in this room"),
+            text.contains("Not passed to @carol") && text.contains("0600"),
             "{text}"
         );
-        assert!(!text.contains("nobody"), "{text}");
     }
 
     #[test]
