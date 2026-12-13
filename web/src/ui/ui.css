@@ -648,6 +648,104 @@ kbd {
   font-size: var(--fs-s);
 }
 
+/* A theme picker (ThemeGrid, ThemeCard): cards with a preview drawn in the
+   theme's own tokens, a dark and a light half where it has both. The radio
+   is hidden; the card shows the choice and the keyboard focus. */
+.k-themes {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(9.5rem, 1fr));
+  gap: var(--s-2);
+}
+.k-theme {
+  position: relative;
+  min-width: 0;
+  display: grid;
+  gap: var(--s-2);
+  padding: var(--s-2);
+  border-radius: var(--r-lg);
+  background: var(--field);
+  box-shadow: var(--shadow-edge);
+  cursor: pointer;
+}
+.k-theme:hover:not(.is-on):not(.is-off) {
+  background: var(--field-hover);
+}
+.k-theme.is-on {
+  background: var(--sel);
+  box-shadow: inset 0 0 0 var(--ring-strong) var(--text-2);
+}
+.k-theme:has(.k-theme-in:focus-visible) {
+  box-shadow: 0 0 0 var(--ring-strong) var(--focus);
+}
+.k-theme.is-off {
+  cursor: not-allowed;
+  opacity: 0.55;
+}
+.k-theme-in {
+  position: absolute;
+  inset: 0;
+  margin: 0;
+  opacity: 0;
+  pointer-events: none;
+}
+.k-theme-pv {
+  display: flex;
+  overflow: hidden;
+  border-radius: var(--r);
+  box-shadow: var(--shadow-edge);
+}
+.k-theme-sch {
+  flex: 1 1 0;
+  min-width: 0;
+  display: grid;
+  gap: var(--s-2);
+  padding: var(--s-2);
+  background: var(--canvas);
+}
+.k-theme-card {
+  display: grid;
+  gap: var(--s-1);
+  padding: var(--s-2);
+  border-radius: var(--r-xs);
+  background: var(--card);
+}
+.k-theme-line {
+  display: block;
+  height: var(--s-1);
+  border-radius: var(--r-xs);
+  background: var(--text);
+}
+.k-theme-line.is-muted {
+  width: 60%;
+  background: var(--text-3);
+}
+.k-theme-dots {
+  display: flex;
+  gap: var(--s-1);
+}
+.k-theme-dot {
+  width: var(--s-3);
+  height: var(--s-3);
+  border-radius: 50%;
+  corner-shape: round;
+  background: var(--btn);
+}
+.k-theme-dot.is-need {
+  background: var(--need);
+}
+.k-theme-txt {
+  display: grid;
+  gap: var(--s-half);
+  min-width: 0;
+}
+.k-theme-txt b {
+  font-weight: var(--w-m);
+}
+.k-theme-txt > span {
+  color: var(--text-2);
+  font-size: var(--fs-s);
+}
+
 /* ---------------------------------------------------------------- states */
 
 button:disabled {
@@ -1483,6 +1581,10 @@ button.is-loading::after {
 }
 .k-set-row > .k-status {
   flex-basis: 100%;
+}
+.k-set-below {
+  flex-basis: 100%;
+  min-width: 0;
 }
 .k-status {
   display: flex;

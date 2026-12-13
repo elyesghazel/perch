@@ -1,6 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
+import { THEMES } from "../src/themes.ts";
 
 // Text colours pass WCAG AA (4.5:1, small text) on every surface of the dark
 // and light themes (#247): each opaque surface on its own and under every
@@ -73,6 +74,81 @@ for (const [name, tokens] of themes) {
       }
     }
     const failing = all.filter((p) => p.ratio < 4.5).map((p) => `${p.text} on ${p.ground}: ${p.ratio.toFixed(2)}`);
+    assert.deepEqual(failing, []);
+  });
+}
+
+// The app themes (themes.ts) keep their schemes' own colours, so they are held
+// to what those can reach: body text passes AA on every surface and under
+// every tint; muted text passes AA on every surface and 3:1 under a tint;
+// text on a solid fill (primary button, "needs you" and error badges) passes
+// AA; state colours and the focus ring reach 3:1 on the canvas. What a scheme
+// cannot reach with its own colours is listed in SHORT with the floor it
+// does reach, so it stays known and cannot get worse.
+const REQUIRED = [
+  "--canvas", "--chrome", "--raised", "--raised-2", "--float", "--inset", "--inset-on-card", "--card",
+  "--text", "--text-2", "--text-3", "--focus", "--btn", "--btn-ink",
+  "--need", "--need-soft", "--need-line", "--need-ink", "--work", "--work-soft",
+  "--ok", "--ok-soft", "--bad", "--bad-soft", "--bad-ink",
+];
+const SHORT: Record<string, number> = {
+  // Latte's peach, its warm accent, is light: "needs you" on the canvas and
+  // the canvas on it reach 2.6:1.
+  "catppuccin light ink": 2.6,
+  "catppuccin light state": 2.6,
+  // Day is a low-contrast scheme: its text blue reaches 4.5:1 only on the
+  // bare canvas, its button blue 3.1:1.
+  "tokyo_night light body": 3,
+  "tokyo_night light muted": 3.5,
+  "tokyo_night light ink": 3.1,
+  // Error and "needs you" fills in Dawn, Solarized and Nord: their reds and
+  // orange sit between dark and light text.
+  "rose_pine light ink": 4,
+  "solarized dark ink": 4.2,
+  "solarized light ink": 4.2,
+  "nord dark ink": 3.5,
+  // Solarized's green on its light canvas.
+  "solarized light state": 2.9,
+};
+
+const appThemes = THEMES.filter((t) => t.id !== "perch" && t.id !== "high_contrast").flatMap((t) =>
+  (t.light === null ? ["dark"] : ["dark", "light"]).map((scheme) => {
+    const own = block(`[data-theme="${t.id}"][data-color-scheme="${scheme}"]`);
+    const base = scheme === "dark" ? dark : themes[1][1];
+    return { name: `${t.id} ${scheme}`, own, tokens: { ...base, ...own } };
+  }),
+);
+
+test("every app theme variant sets every required token", () => {
+  assert.equal(appThemes.length, 15);
+  for (const { name, own } of appThemes) {
+    assert.deepEqual(REQUIRED.filter((k) => !(k in own)), [], name);
+  }
+});
+
+function checks(tokens: Record<string, string>) {
+  const all = pairs(tokens);
+  const min = (list: { ratio: number }[]) => Math.min(...list.map((p) => p.ratio));
+  const muted = all.filter((p) => p.text !== "--text");
+  const on = (fg: string, bg: string) => ratio(parse(tokens[fg]), parse(tokens[bg]));
+  return {
+    body: [min(all.filter((p) => p.text === "--text")), 4.5],
+    muted: [min(muted.filter((p) => SURFACES.includes(p.ground))), 4.5],
+    "muted tinted": [min(muted), 3],
+    ink: [Math.min(on("--btn-ink", "--btn"), on("--need-ink", "--need"), on("--bad-ink", "--bad")), 4.5],
+    state: [Math.min(...["--need", "--work", "--ok", "--bad", "--focus"].map((k) => on(k, "--canvas"))), 3],
+  } as Record<string, [number, number]>;
+}
+
+for (const { name, tokens } of appThemes) {
+  test(`${name}: text and state colours reach their contrast`, () => {
+    const failing: string[] = [];
+    for (const [check, [got, want]] of Object.entries(checks(tokens))) {
+      const key = `${name} ${check}`;
+      if (process.env.CONTRAST_TABLE) process.stderr.write(`${key}: ${got.toFixed(2)} (want ${want})\n`);
+      const floor = SHORT[key];
+      if (floor === undefined ? got < want : got < floor || got >= want) failing.push(`${key}: ${got.toFixed(2)}`);
+    }
     assert.deepEqual(failing, []);
   });
 }

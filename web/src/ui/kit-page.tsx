@@ -8,7 +8,7 @@ import {
   CallAction, CallConfirm, CallOrb, CallPanel, CallPill, AccountDot, ActivityRow, CardHead, FeedRow, GroupRow, ListCard, ListHead, MeterGroup, MeterRow, NavTabs, NeedCard, ProgressBar, ProviderAvatar,
   MachinePill, ProviderCard, CopyField, SectionLabel, SideAction, StatusTag, TaskRow, ThreadRow,
   Badge, Button, ButtonLink, Card, Checkbox, Chip, Count, Dialog, EmptyState, Field, IconButton, Input, Kbd, KeyButton, LinkButton, ListRow, LongPath, Menu, RowButton, Swatch,
-  MenuHead, MenuItem, MenuNote, MenuSeparator, Popover, Pressable, Sheet, RadioCard, RingAvatar, RowStatus, Segmented, Select, SettingRow,
+  MenuHead, MenuItem, MenuNote, MenuSeparator, Popover, Pressable, Sheet, RadioCard, RingAvatar, ThemeCard, ThemeGrid, RowStatus, Segmented, Select, SettingRow,
   SettingsGroup, ErrorText, Loading, Note, Skeleton, Slider, SwitchRow, Tabs, Tag, Textarea, Toggle, Tooltip, Banner, ToastStack, Toasts, toast, MenuButton, MenuCheck, MenuLabel, PaneStrip,
   Disclosure, FieldRow, Panel, CodeBlock, SearchField, FormDialog, FormSection, NumberInput, Suggestions, ToggleField, ImageThumbnail, WorkedRow, SecretInput,
 } from "./index.ts";
@@ -264,6 +264,11 @@ function Components({ id }: { id: string }) {
           <RadioCard name={`${id}-radio`} title="Not selected" checked={false} onSelect={noop}>One sentence about this one.</RadioCard>
           <RadioCard name={`${id}-radio`} title="Disabled" checked={false} disabled>Not available yet.</RadioCard>
         </div>
+        <ThemeGrid label="Theme">
+          <ThemeCard name={`${id}-theme`} theme="perch" schemes={["dark", "light"]} title="Selected" hint="Dark and light" checked onSelect={noop} />
+          <ThemeCard name={`${id}-theme`} theme="nord" schemes={["dark"]} title="One variant" hint="Dark only" checked={false} onSelect={noop} />
+          <ThemeCard name={`${id}-theme`} theme="gruvbox" schemes={["dark", "light"]} title="Disabled" hint="Not available" checked={false} disabled onSelect={noop} />
+        </ThemeGrid>
       </Section>
       <Section title="Activity rows">
         <WorkedRow title="Worked for 58s">

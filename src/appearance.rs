@@ -9,12 +9,68 @@ pub enum ColorMode {
     Dark,
 }
 
-#[derive(Debug, Default, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+/// The app theme: perch's own two and well-known colour schemes (the web
+/// lists them in web/src/themes.ts). A name this build does not know, from a
+/// newer client or file, reads as Perch instead of failing the whole value.
+#[derive(Debug, Default, Clone, Copy, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "snake_case")]
 pub enum ColorTheme {
     #[default]
     Perch,
     HighContrast,
+    Catppuccin,
+    TokyoNight,
+    RosePine,
+    Gruvbox,
+    Solarized,
+    Nord,
+    Dracula,
+    One,
+}
+
+impl ColorTheme {
+    pub const ALL: [ColorTheme; 10] = [
+        Self::Perch,
+        Self::HighContrast,
+        Self::Catppuccin,
+        Self::TokyoNight,
+        Self::RosePine,
+        Self::Gruvbox,
+        Self::Solarized,
+        Self::Nord,
+        Self::Dracula,
+        Self::One,
+    ];
+
+    pub fn name(self) -> &'static str {
+        match self {
+            Self::Perch => "perch",
+            Self::HighContrast => "high_contrast",
+            Self::Catppuccin => "catppuccin",
+            Self::TokyoNight => "tokyo_night",
+            Self::RosePine => "rose_pine",
+            Self::Gruvbox => "gruvbox",
+            Self::Solarized => "solarized",
+            Self::Nord => "nord",
+            Self::Dracula => "dracula",
+            Self::One => "one",
+        }
+    }
+
+    /// Nord has no light variant: it stays dark in light mode.
+    pub fn dark_only(self) -> bool {
+        self == Self::Nord
+    }
+}
+
+impl<'de> Deserialize<'de> for ColorTheme {
+    fn deserialize<D: serde::Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
+        let name = std::borrow::Cow::<str>::deserialize(deserializer)?;
+        Ok(Self::ALL
+            .into_iter()
+            .find(|theme| theme.name() == name)
+            .unwrap_or_default())
+    }
 }
 
 #[derive(Debug, Default, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -63,5 +119,58 @@ impl AppearanceEdit {
             Self::Import(appearance) => current = appearance,
         }
         current.validate()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn theme_names_round_trip_and_unknown_ones_read_as_perch() {
+        for theme in ColorTheme::ALL {
+            let json = serde_json::to_string(&theme).unwrap();
+            assert_eq!(json, format!("\"{}\"", theme.name()));
+            assert_eq!(serde_json::from_str::<ColorTheme>(&json).unwrap(), theme);
+        }
+        assert_eq!(
+            serde_json::from_str::<ColorTheme>(r#""tokyo_night""#).unwrap(),
+            ColorTheme::TokyoNight
+        );
+        for unknown in [r#""solarized_osaka""#, r#""""#, r#""Perch""#] {
+            assert_eq!(
+                serde_json::from_str::<ColorTheme>(unknown).unwrap(),
+                ColorTheme::Perch
+            );
+        }
+        assert!(serde_json::from_str::<ColorTheme>("7").is_err());
+        let saved: Appearance = serde_json::from_str(
+            r#"{"mode":"light","theme":"a_newer_theme","chat_size":16,"terminal_size":null}"#,
+        )
+        .unwrap();
+        assert_eq!(
+            saved,
+            Appearance {
+                mode: ColorMode::Light,
+                theme: ColorTheme::Perch,
+                chat_size: Some(16),
+                terminal_size: None,
+            }
+        );
+        let edit: AppearanceEdit =
+            serde_json::from_str(r#"{"field":"theme","value":"rose_pine"}"#).unwrap();
+        assert_eq!(
+            edit.apply(Appearance::default()).unwrap().theme,
+            ColorTheme::RosePine
+        );
+    }
+
+    #[test]
+    fn only_nord_is_dark_only() {
+        let dark_only: Vec<_> = ColorTheme::ALL
+            .into_iter()
+            .filter(|t| t.dark_only())
+            .collect();
+        assert_eq!(dark_only, [ColorTheme::Nord]);
     }
 }

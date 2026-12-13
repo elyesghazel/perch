@@ -2,10 +2,11 @@ import { useEffect, useId, useRef, useState } from "react";
 import {
   APPEARANCE_MAX_BYTES, FONT_MAX, FONT_MIN,
   exportAppearance, importAppearance,
-  type Appearance, type AppearanceEdit, type ColorMode, type ColorTheme,
+  type Appearance, type AppearanceEdit, type ColorMode,
 } from "./appearance";
 import type { ReplyResult, Request } from "./protocol";
-import { Button, RowStatus, Select, SettingRow, SettingsGroup, Textarea, Input } from "./ui";
+import { darkOnly, THEMES, themeInfo, variantsLabel } from "./themes";
+import { Button, RowStatus, Select, SettingRow, SettingsGroup, Textarea, Input, ThemeCard, ThemeGrid } from "./ui";
 
 const sizes = Array.from({ length: FONT_MAX - FONT_MIN + 1 }, (_, index) => FONT_MIN + index);
 
@@ -34,7 +35,7 @@ export function AppearanceSettings({ appearance, supported, live, request }: {
   request(req: Request): Promise<ReplyResult>;
 }) {
   const modeId = useId();
-  const themeId = useId();
+  const themeName = useId();
   const input = useRef<HTMLInputElement>(null);
   const exportBox = useRef<HTMLTextAreaElement>(null);
   const [message, setMessage] = useState("");
@@ -92,7 +93,9 @@ export function AppearanceSettings({ appearance, supported, live, request }: {
       note={supported ? "Shared by clients connected to this environment." : undefined}
     >
       {!supported && <RowStatus tone="info">Update this environment to change shared appearance.</RowStatus>}
-      <SettingRow label="Color mode" help="light, dark, or what the device uses" htmlFor={modeId}>
+      <SettingRow label="Color mode" help={darkOnly(appearance.theme) && appearance.mode !== "dark"
+        ? `${themeInfo(appearance.theme).name} has no light variant, so it stays dark`
+        : "light, dark, or what the device uses"} htmlFor={modeId}>
         <Select id={modeId} value={appearance.mode} disabled={disabled}
           onChange={(event) => void save({ field: "mode", value: event.target.value as ColorMode })}>
           <option value="system">System</option>
@@ -100,13 +103,17 @@ export function AppearanceSettings({ appearance, supported, live, request }: {
           <option value="dark">Dark</option>
         </Select>
       </SettingRow>
-      <SettingRow label="Theme" help="High contrast makes text and lines stronger" htmlFor={themeId}>
-        <Select id={themeId} value={appearance.theme} disabled={disabled}
-          onChange={(event) => void save({ field: "theme", value: event.target.value as ColorTheme })}>
-          <option value="perch">Perch</option>
-          <option value="high_contrast">High contrast</option>
-        </Select>
-      </SettingRow>
+      <SettingRow label="Theme" help="for the app, terminals and, if code follows it, code blocks" below={
+        <ThemeGrid label="Theme">
+          {THEMES.map((t) => (
+            <ThemeCard key={t.id} name={themeName} theme={t.id} title={t.name}
+              schemes={t.light === null ? ["dark"] : ["dark", "light"]}
+              hint={t.id === "high_contrast" ? "Stronger text and lines" : variantsLabel(t.id)}
+              checked={appearance.theme === t.id} disabled={disabled}
+              onSelect={() => void save({ field: "theme", value: t.id })} />
+          ))}
+        </ThemeGrid>
+      } />
       <FontSize label="Chat font size" value={appearance.chat_size} disabled={disabled}
         update={(value) => void save({ field: "chat_size", value })} />
       <FontSize label="Terminal font size" value={appearance.terminal_size} disabled={disabled}

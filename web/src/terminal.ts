@@ -8,6 +8,7 @@ import { Terminal, type ITheme } from "@xterm/xterm";
 import { FitAddon } from "@xterm/addon-fit";
 import { WebglAddon } from "@xterm/addon-webgl";
 import type { ColorTheme } from "./appearance";
+import { TERM_THEMES } from "./term-themes";
 import { detectMac } from "./keymap";
 import type { Frame, PaneId } from "./protocol";
 import { clipboardKey, selectedText, type TerminalClipboardPrefs } from "./terminal-clipboard";
@@ -89,6 +90,10 @@ const light: ITheme = {
 };
 
 export function termTheme(isLight: boolean, theme: ColorTheme): ITheme {
+  if (theme !== "perch" && theme !== "high_contrast") {
+    const scheme = TERM_THEMES[theme];
+    return (isLight && scheme.light) || scheme.dark;
+  }
   const palette = isLight ? light : dark;
   if (theme === "perch") return palette;
   const foreground = isLight ? "#000000" : "#ffffff";

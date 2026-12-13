@@ -183,7 +183,7 @@
   color-scheme: light;
 }
 
-:root[data-theme="high_contrast"] {
+[data-theme="high_contrast"][data-color-scheme] {
   /* High contrast keeps the plain body weight and grayscale smoothing in
      both schemes; its greys are its own. */
   --w-body: 400;
@@ -203,12 +203,454 @@
   --field-on-card-hover: var(--inset);
   --btn-2: var(--raised-2);
 }
-:root[data-theme="high_contrast"][data-color-scheme="light"] {
+[data-theme="high_contrast"][data-color-scheme="light"] {
   --btn-2: #ffffff;
   --text: #000000;
   --text-2: #303030;
   --text-3: #4a4a4a;
   --line: #7a7a7a;
+}
+
+/* App themes, picked in Settings > Appearance (themes.ts lists them). Each
+   maps a published colour scheme onto the surfaces, text levels and state
+   colours above; the scheme's translucent tints, type and spacing stay.
+   Text levels follow the scheme's own muted colours where those reach WCAG
+   AA (4.5:1) on every surface, and its body colour where they do not
+   (test/contrast.test.ts). The selectors carry no :root so a preview in the
+   theme picker can draw any theme inside the page. */
+/* Catppuccin: Mocha and Latte, from the published palette. */
+[data-theme="catppuccin"][data-color-scheme="dark"] {
+  --canvas: #1e1e2e;
+  --chrome: #181825;
+  --raised: #181825;
+  --raised-2: #313244;
+  --float: #313244;
+  --inset: #11111b;
+  --inset-on-card: #11111b;
+  --card: #181825;
+  --text: #cdd6f4;
+  --text-2: #bac2de;
+  --text-3: #a6adc8;
+  --focus: #cba6f7;
+  --btn: #cba6f7;
+  --btn-ink: #11111b;
+  --need: #f9e2af;
+  --need-soft: rgba(249, 226, 175, 0.12);
+  --need-line: rgba(249, 226, 175, 0.32);
+  --need-ink: #11111b;
+  --work: #89b4fa;
+  --work-soft: rgba(137, 180, 250, 0.2);
+  --ok: #a6e3a1;
+  --ok-soft: rgba(166, 227, 161, 0.12);
+  --bad: #f38ba8;
+  --bad-soft: rgba(243, 139, 168, 0.12);
+  --bad-ink: #11111b;
+}
+[data-theme="catppuccin"][data-color-scheme="light"] {
+  --canvas: #eff1f5;
+  --chrome: #e6e9ef;
+  --raised: #e6e9ef;
+  --raised-2: #dce0e8;
+  --float: #eff1f5;
+  --inset: #dce0e8;
+  --inset-on-card: #eff1f5;
+  --card: #e6e9ef;
+  --field-on-card: #eff1f5;
+  --field-on-card-hover: #eff1f5;
+  --text: #4c4f69;
+  --text-2: #5c5f77;
+  --text-3: #5c5f77;
+  --focus: #8839ef;
+  --btn: #8839ef;
+  --btn-ink: #eff1f5;
+  --need: #fe640b;
+  --need-soft: rgba(254, 100, 11, 0.1);
+  --need-line: rgba(254, 100, 11, 0.32);
+  --need-ink: #eff1f5;
+  --work: #1e66f5;
+  --work-soft: rgba(30, 102, 245, 0.18);
+  --ok: #40a02b;
+  --ok-soft: rgba(64, 160, 43, 0.09);
+  --bad: #d20f39;
+  --bad-soft: rgba(210, 15, 57, 0.08);
+  --bad-ink: #eff1f5;
+}
+
+/* Tokyo Night: Night and Day, from the published palette. */
+[data-theme="tokyo_night"][data-color-scheme="dark"] {
+  --canvas: #1a1b26;
+  --chrome: #16161e;
+  --raised: #1f2335;
+  --raised-2: #292e42;
+  --float: #24283b;
+  --inset: #16161e;
+  --inset-on-card: #16161e;
+  --card: #16161e;
+  --text: #c0caf5;
+  --text-2: #a9b1d6;
+  --text-3: #a9b1d6;
+  --focus: #7aa2f7;
+  --btn: #7aa2f7;
+  --btn-ink: #16161e;
+  --need: #e0af68;
+  --need-soft: rgba(224, 175, 104, 0.12);
+  --need-line: rgba(224, 175, 104, 0.32);
+  --need-ink: #16161e;
+  --work: #7dcfff;
+  --work-soft: rgba(125, 207, 255, 0.2);
+  --ok: #9ece6a;
+  --ok-soft: rgba(158, 206, 106, 0.12);
+  --bad: #f7768e;
+  --bad-soft: rgba(247, 118, 142, 0.12);
+  --bad-ink: #16161e;
+}
+[data-theme="tokyo_night"][data-color-scheme="light"] {
+  --canvas: #e1e2e7;
+  --chrome: #d0d5e3;
+  --raised: #d0d5e3;
+  --raised-2: #c4c8da;
+  --float: #e1e2e7;
+  --inset: #d0d5e3;
+  --inset-on-card: #e1e2e7;
+  --card: #d0d5e3;
+  --field-on-card: #e1e2e7;
+  --field-on-card-hover: #e1e2e7;
+  --text: #3760bf;
+  --text-2: #3760bf;
+  --text-3: #3760bf;
+  --focus: #2e7de9;
+  --btn: #2e7de9;
+  --btn-ink: #e1e2e7;
+  --need: #b15c00;
+  --need-soft: rgba(177, 92, 0, 0.1);
+  --need-line: rgba(177, 92, 0, 0.32);
+  --need-ink: #e1e2e7;
+  --work: #007197;
+  --work-soft: rgba(0, 113, 151, 0.18);
+  --ok: #587539;
+  --ok-soft: rgba(88, 117, 57, 0.09);
+  --bad: #c64343;
+  --bad-soft: rgba(198, 67, 67, 0.08);
+  --bad-ink: #e1e2e7;
+}
+
+/* Rosé Pine: Main and Dawn, from the published palette. */
+[data-theme="rose_pine"][data-color-scheme="dark"] {
+  --canvas: #191724;
+  --chrome: #1f1d2e;
+  --raised: #1f1d2e;
+  --raised-2: #26233a;
+  --float: #1f1d2e;
+  --inset: #191724;
+  --inset-on-card: #191724;
+  --card: #1f1d2e;
+  --text: #e0def4;
+  --text-2: #908caa;
+  --text-3: #908caa;
+  --focus: #ebbcba;
+  --btn: #ebbcba;
+  --btn-ink: #191724;
+  --need: #f6c177;
+  --need-soft: rgba(246, 193, 119, 0.12);
+  --need-line: rgba(246, 193, 119, 0.32);
+  --need-ink: #191724;
+  --work: #9ccfd8;
+  --work-soft: rgba(156, 207, 216, 0.2);
+  --ok: #9ccfd8;
+  --ok-soft: rgba(156, 207, 216, 0.12);
+  --bad: #eb6f92;
+  --bad-soft: rgba(235, 111, 146, 0.12);
+  --bad-ink: #191724;
+}
+[data-theme="rose_pine"][data-color-scheme="light"] {
+  --canvas: #faf4ed;
+  --chrome: #fffaf3;
+  --raised: #fffaf3;
+  --raised-2: #f2e9e1;
+  --float: #fffaf3;
+  --inset: #faf4ed;
+  --inset-on-card: #faf4ed;
+  --card: #fffaf3;
+  --field-on-card: #faf4ed;
+  --field-on-card-hover: #faf4ed;
+  --text: #575279;
+  --text-2: #575279;
+  --text-3: #575279;
+  --focus: #286983;
+  --btn: #286983;
+  --btn-ink: #fffaf3;
+  --need: #b4637a;
+  --need-soft: rgba(180, 99, 122, 0.1);
+  --need-line: rgba(180, 99, 122, 0.32);
+  --need-ink: #fffaf3;
+  --work: #286983;
+  --work-soft: rgba(40, 105, 131, 0.18);
+  --ok: #286983;
+  --ok-soft: rgba(40, 105, 131, 0.09);
+  --bad: #b4637a;
+  --bad-soft: rgba(180, 99, 122, 0.08);
+  --bad-ink: #fffaf3;
+}
+
+/* Gruvbox: Dark and Light, from the published palette. */
+[data-theme="gruvbox"][data-color-scheme="dark"] {
+  --canvas: #282828;
+  --chrome: #1d2021;
+  --raised: #32302f;
+  --raised-2: #3c3836;
+  --float: #3c3836;
+  --inset: #1d2021;
+  --inset-on-card: #1d2021;
+  --card: #32302f;
+  --text: #ebdbb2;
+  --text-2: #d5c4a1;
+  --text-3: #bdae93;
+  --focus: #fabd2f;
+  --btn: #fabd2f;
+  --btn-ink: #1d2021;
+  --need: #fe8019;
+  --need-soft: rgba(254, 128, 25, 0.12);
+  --need-line: rgba(254, 128, 25, 0.32);
+  --need-ink: #1d2021;
+  --work: #83a598;
+  --work-soft: rgba(131, 165, 152, 0.2);
+  --ok: #b8bb26;
+  --ok-soft: rgba(184, 187, 38, 0.12);
+  --bad: #fb4934;
+  --bad-soft: rgba(251, 73, 52, 0.12);
+  --bad-ink: #1d2021;
+}
+[data-theme="gruvbox"][data-color-scheme="light"] {
+  --canvas: #fbf1c7;
+  --chrome: #f2e5bc;
+  --raised: #f2e5bc;
+  --raised-2: #ebdbb2;
+  --float: #f9f5d7;
+  --inset: #f9f5d7;
+  --inset-on-card: #fbf1c7;
+  --card: #f2e5bc;
+  --field-on-card: #fbf1c7;
+  --field-on-card-hover: #fbf1c7;
+  --text: #3c3836;
+  --text-2: #504945;
+  --text-3: #665c54;
+  --focus: #076678;
+  --btn: #076678;
+  --btn-ink: #f9f5d7;
+  --need: #af3a03;
+  --need-soft: rgba(175, 58, 3, 0.1);
+  --need-line: rgba(175, 58, 3, 0.32);
+  --need-ink: #f9f5d7;
+  --work: #076678;
+  --work-soft: rgba(7, 102, 120, 0.18);
+  --ok: #79740e;
+  --ok-soft: rgba(121, 116, 14, 0.09);
+  --bad: #9d0006;
+  --bad-soft: rgba(157, 0, 6, 0.08);
+  --bad-ink: #f9f5d7;
+}
+
+/* Solarized: Dark and Light, from the published palette. */
+[data-theme="solarized"][data-color-scheme="dark"] {
+  --canvas: #002b36;
+  --chrome: #073642;
+  --raised: #073642;
+  --raised-2: #073642;
+  --float: #073642;
+  --inset: #002b36;
+  --inset-on-card: #002b36;
+  --card: #073642;
+  --text: #eee8d5;
+  --text-2: #93a1a1;
+  --text-3: #93a1a1;
+  --focus: #eee8d5;
+  --btn: #eee8d5;
+  --btn-ink: #002b36;
+  --need: #b58900;
+  --need-soft: rgba(181, 137, 0, 0.12);
+  --need-line: rgba(181, 137, 0, 0.32);
+  --need-ink: #002b36;
+  --work: #268bd2;
+  --work-soft: rgba(38, 139, 210, 0.2);
+  --ok: #859900;
+  --ok-soft: rgba(133, 153, 0, 0.12);
+  --bad: #dc322f;
+  --bad-soft: rgba(220, 50, 47, 0.12);
+  --bad-ink: #fdf6e3;
+}
+[data-theme="solarized"][data-color-scheme="light"] {
+  --canvas: #fdf6e3;
+  --chrome: #eee8d5;
+  --raised: #eee8d5;
+  --raised-2: #eee8d5;
+  --float: #fdf6e3;
+  --inset: #fdf6e3;
+  --inset-on-card: #fdf6e3;
+  --card: #eee8d5;
+  --field-on-card: #fdf6e3;
+  --field-on-card-hover: #fdf6e3;
+  --text: #073642;
+  --text-2: #073642;
+  --text-3: #073642;
+  --focus: #073642;
+  --btn: #073642;
+  --btn-ink: #fdf6e3;
+  --need: #cb4b16;
+  --need-soft: rgba(203, 75, 22, 0.1);
+  --need-line: rgba(203, 75, 22, 0.32);
+  --need-ink: #fdf6e3;
+  --work: #268bd2;
+  --work-soft: rgba(38, 139, 210, 0.18);
+  --ok: #859900;
+  --ok-soft: rgba(133, 153, 0, 0.09);
+  --bad: #dc322f;
+  --bad-soft: rgba(220, 50, 47, 0.08);
+  --bad-ink: #fdf6e3;
+}
+
+/* Nord: Dark only, from the published palette. */
+[data-theme="nord"][data-color-scheme="dark"] {
+  --canvas: #2e3440;
+  --chrome: #3b4252;
+  --raised: #3b4252;
+  --raised-2: #434c5e;
+  --float: #3b4252;
+  --inset: #2e3440;
+  --inset-on-card: #2e3440;
+  --card: #3b4252;
+  --text: #eceff4;
+  --text-2: #e5e9f0;
+  --text-3: #d8dee9;
+  --focus: #88c0d0;
+  --btn: #88c0d0;
+  --btn-ink: #2e3440;
+  --need: #ebcb8b;
+  --need-soft: rgba(235, 203, 139, 0.12);
+  --need-line: rgba(235, 203, 139, 0.32);
+  --need-ink: #2e3440;
+  --work: #81a1c1;
+  --work-soft: rgba(129, 161, 193, 0.2);
+  --ok: #a3be8c;
+  --ok-soft: rgba(163, 190, 140, 0.12);
+  --bad: #bf616a;
+  --bad-soft: rgba(191, 97, 106, 0.12);
+  --bad-ink: #eceff4;
+}
+
+/* Dracula: Dracula and Alucard, from the published palette. */
+[data-theme="dracula"][data-color-scheme="dark"] {
+  --canvas: #282a36;
+  --chrome: #21222c;
+  --raised: #343746;
+  --raised-2: #424450;
+  --float: #343746;
+  --inset: #191a21;
+  --inset-on-card: #191a21;
+  --card: #21222c;
+  --text: #f8f8f2;
+  --text-2: #f8f8f2;
+  --text-3: #f8f8f2;
+  --focus: #bd93f9;
+  --btn: #bd93f9;
+  --btn-ink: #191a21;
+  --need: #ffb86c;
+  --need-soft: rgba(255, 184, 108, 0.12);
+  --need-line: rgba(255, 184, 108, 0.32);
+  --need-ink: #191a21;
+  --work: #8be9fd;
+  --work-soft: rgba(139, 233, 253, 0.2);
+  --ok: #50fa7b;
+  --ok-soft: rgba(80, 250, 123, 0.12);
+  --bad: #ff5555;
+  --bad-soft: rgba(255, 85, 85, 0.12);
+  --bad-ink: #191a21;
+}
+[data-theme="dracula"][data-color-scheme="light"] {
+  --canvas: #fffbeb;
+  --chrome: #efeddc;
+  --raised: #efeddc;
+  --raised-2: #ece9df;
+  --float: #fffbeb;
+  --inset: #efeddc;
+  --inset-on-card: #fffbeb;
+  --card: #efeddc;
+  --field-on-card: #fffbeb;
+  --field-on-card-hover: #fffbeb;
+  --text: #1f1f1f;
+  --text-2: #6c664b;
+  --text-3: #6c664b;
+  --focus: #644ac9;
+  --btn: #644ac9;
+  --btn-ink: #fffbeb;
+  --need: #a34d14;
+  --need-soft: rgba(163, 77, 20, 0.1);
+  --need-line: rgba(163, 77, 20, 0.32);
+  --need-ink: #fffbeb;
+  --work: #036a96;
+  --work-soft: rgba(3, 106, 150, 0.18);
+  --ok: #14710a;
+  --ok-soft: rgba(20, 113, 10, 0.09);
+  --bad: #cb3a2a;
+  --bad-soft: rgba(203, 58, 42, 0.08);
+  --bad-ink: #fffbeb;
+}
+
+/* One: Dark and Light, from the published palette. */
+[data-theme="one"][data-color-scheme="dark"] {
+  --canvas: #282c34;
+  --chrome: #21252b;
+  --raised: #21252b;
+  --raised-2: #2c313a;
+  --float: #2c313a;
+  --inset: #21252b;
+  --inset-on-card: #21252b;
+  --card: #21252b;
+  --text: #abb2bf;
+  --text-2: #abb2bf;
+  --text-3: #abb2bf;
+  --focus: #61afef;
+  --btn: #61afef;
+  --btn-ink: #21252b;
+  --need: #e5c07b;
+  --need-soft: rgba(229, 192, 123, 0.12);
+  --need-line: rgba(229, 192, 123, 0.32);
+  --need-ink: #21252b;
+  --work: #56b6c2;
+  --work-soft: rgba(86, 182, 194, 0.2);
+  --ok: #98c379;
+  --ok-soft: rgba(152, 195, 121, 0.12);
+  --bad: #e06c75;
+  --bad-soft: rgba(224, 108, 117, 0.12);
+  --bad-ink: #21252b;
+}
+[data-theme="one"][data-color-scheme="light"] {
+  --canvas: #fafafa;
+  --chrome: #eaeaeb;
+  --raised: #eaeaeb;
+  --raised-2: #e5e5e6;
+  --float: #ffffff;
+  --inset: #eaeaeb;
+  --inset-on-card: #fafafa;
+  --card: #eaeaeb;
+  --field-on-card: #fafafa;
+  --field-on-card-hover: #fafafa;
+  --text: #383a42;
+  --text-2: #383a42;
+  --text-3: #383a42;
+  --focus: #383a42;
+  --btn: #383a42;
+  --btn-ink: #ffffff;
+  --need: #986801;
+  --need-soft: rgba(152, 104, 1, 0.1);
+  --need-line: rgba(152, 104, 1, 0.32);
+  --need-ink: #fafafa;
+  --work: #0184bc;
+  --work-soft: rgba(1, 132, 188, 0.18);
+  --ok: #50a14f;
+  --ok-soft: rgba(80, 161, 79, 0.09);
+  --bad: #ca1243;
+  --bad-soft: rgba(202, 18, 67, 0.08);
+  --bad-ink: #fafafa;
 }
 
 /* Code highlighting themes (#176), picked in Settings > Appearance > Code.
@@ -292,6 +734,100 @@
   --hl-fn: #427b58;
   --hl-prop: #076678;
   --hl-var: #af3a03;
+}
+
+/* Code themes for the app themes without a sibling above. "Match app
+   theme" picks them (code-style.ts); Nord has no light variant, like its
+   app theme. */
+:root[data-code-theme="catppuccin"] {
+  --hl-comment: #9399b2;
+  --hl-keyword: #cba6f7;
+  --hl-string: #a6e3a1;
+  --hl-number: #fab387;
+  --hl-type: #f9e2af;
+  --hl-fn: #89b4fa;
+  --hl-prop: #b4befe;
+  --hl-var: #eba0ac;
+}
+:root[data-code-theme="catppuccin"][data-color-scheme="light"] {
+  --hl-comment: #7c7f93;
+  --hl-keyword: #8839ef;
+  --hl-string: #40a02b;
+  --hl-number: #fe640b;
+  --hl-type: #df8e1d;
+  --hl-fn: #1e66f5;
+  --hl-prop: #7287fd;
+  --hl-var: #e64553;
+}
+:root[data-code-theme="tokyo_night"] {
+  --hl-comment: #737aa2;
+  --hl-keyword: #bb9af7;
+  --hl-string: #9ece6a;
+  --hl-number: #ff9e64;
+  --hl-type: #2ac3de;
+  --hl-fn: #7aa2f7;
+  --hl-prop: #73daca;
+  --hl-var: #f7768e;
+}
+:root[data-code-theme="tokyo_night"][data-color-scheme="light"] {
+  --hl-comment: #68709a;
+  --hl-keyword: #9854f1;
+  --hl-string: #587539;
+  --hl-number: #b15c00;
+  --hl-type: #188092;
+  --hl-fn: #2e7de9;
+  --hl-prop: #387068;
+  --hl-var: #c64343;
+}
+:root[data-code-theme="rose_pine"] {
+  --hl-comment: #908caa;
+  --hl-keyword: #31748f;
+  --hl-string: #f6c177;
+  --hl-number: #f6c177;
+  --hl-type: #9ccfd8;
+  --hl-fn: #ebbcba;
+  --hl-prop: #9ccfd8;
+  --hl-var: #c4a7e7;
+}
+:root[data-code-theme="rose_pine"][data-color-scheme="light"] {
+  --hl-comment: #797593;
+  --hl-keyword: #286983;
+  --hl-string: #ea9d34;
+  --hl-number: #ea9d34;
+  --hl-type: #56949f;
+  --hl-fn: #d7827e;
+  --hl-prop: #56949f;
+  --hl-var: #907aa9;
+}
+:root[data-code-theme="nord"] {
+  --hl-comment: #616e88;
+  --hl-keyword: #81a1c1;
+  --hl-string: #a3be8c;
+  --hl-number: #b48ead;
+  --hl-type: #8fbcbb;
+  --hl-fn: #88c0d0;
+  --hl-prop: #d8dee9;
+  --hl-var: #d08770;
+}
+:root[data-code-theme="dracula"] {
+  --hl-comment: #6272a4;
+  --hl-keyword: #ff79c6;
+  --hl-string: #f1fa8c;
+  --hl-number: #bd93f9;
+  --hl-type: #8be9fd;
+  --hl-fn: #50fa7b;
+  --hl-prop: #8be9fd;
+  --hl-var: #ffb86c;
+}
+:root[data-code-theme="dracula"][data-color-scheme="light"] {
+  --hl-comment: #6c664b;
+  --hl-keyword: #a3144d;
+  --hl-string: #846e15;
+  --hl-number: #644ac9;
+  --hl-type: #036a96;
+  --hl-fn: #14710a;
+  --hl-prop: #036a96;
+  --hl-var: #a34d14;
 }
 
 /* The phone layout (PHONE_QUERY in viewport.ts) reads at 15px. */
