@@ -58,6 +58,8 @@ export interface ModelPickerProps {
   /** The model id a thread reports running (shown on Default). */
   running?: string | null;
   disabled?: boolean;
+  /** Leave out the reasoning effort row (a pet's model has no effort). */
+  noEffort?: boolean;
   /** Open the list below the chip (a composer at the top of the page). */
   below?: boolean;
   /** Ask the daemon again for the accounts' models. */
@@ -78,7 +80,7 @@ function Mark({ provider, color }: { provider: string; color: string | null }) {
   return <ProviderAvatar bare mark={<ProviderMark provider={provider} />} color={color} />;
 }
 
-export function ModelPicker({ accounts: given, preset, provider, choice, named, running, disabled, below, onOpen, onPick, auto, onAuto }: ModelPickerProps) {
+export function ModelPicker({ accounts: given, preset, provider, choice, named, running, disabled, noEffort, below, onOpen, onPick, auto, onAuto }: ModelPickerProps) {
   const [open, setOpen] = useState(false);
   // In the phone layout the list is a sheet from the bottom edge (02).
   const [sheet, setSheet] = useState(false);
@@ -127,7 +129,7 @@ export function ModelPicker({ accounts: given, preset, provider, choice, named, 
   // Auto model is for Claude accounts: the one picked, else the first.
   const autoAccount = onAuto && auto ? (account?.provider === "claude" ? account : accounts.find((a) => a.provider === "claude")) : undefined;
   const autoOn = !!autoAccount && !!auto?.on && provider === "claude";
-  const efforts = modelEfforts(account, provider, autoOn ? (auto?.picked ?? null) : choice.model);
+  const efforts = noEffort ? [] : modelEfforts(account, provider, autoOn ? (auto?.picked ?? null) : choice.model);
   const fallbackName = defaultName(account);
   const shown = autoOn
     ? auto?.picked
@@ -309,6 +311,8 @@ export function ModelPicker({ accounts: given, preset, provider, choice, named, 
             <MenuHead
               onSubmit={(e) => {
                 e.preventDefault();
+                // Inside another form (a pet's editor) this must not submit it too.
+                e.stopPropagation();
                 const id = typed.trim();
                 if (!id) return;
                 if (!validModel(id)) {
