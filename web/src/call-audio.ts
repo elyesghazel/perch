@@ -1,7 +1,9 @@
 import { SAMPLE_RATE, encodeWav } from "./dictation";
 import { VoiceSegmenter, spokenText } from "./call-turn";
 
-export async function listen(maxSeconds: number, signal: AbortSignal, began: () => void, utterance: (wav: ArrayBuffer) => void, lost: () => void) {
+/** `ended` follows every `began`; `wav` is missing when the sound was too
+ * short to be speech. */
+export async function listen(maxSeconds: number, signal: AbortSignal, began: () => void, ended: (wav?: ArrayBuffer) => void, lost: () => void) {
   const stream = await navigator.mediaDevices.getUserMedia({ audio: { channelCount: 1, echoCancellation: true, noiseSuppression: true } });
   const tracks = stream.getTracks();
   let context: AudioContext | undefined;
@@ -23,7 +25,7 @@ export async function listen(maxSeconds: number, signal: AbortSignal, began: () 
       if (muted || signal.aborted) return;
       const result = segmenter.push(e.inputBuffer.getChannelData(0));
       if (result.began) began();
-      if (result.utterance) utterance(encodeWav(result.utterance));
+      if (result.ended) ended(result.utterance && encodeWav(result.utterance));
     };
     input.connect(node);
     node.connect(context.destination);

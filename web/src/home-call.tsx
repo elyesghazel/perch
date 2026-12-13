@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import type { AgentHost } from "./agent";
 import { listen, speak, unlockVoice, type Voice } from "./call-audio";
-import { callTranscript, voiceDecision, type CallLine } from "./call-turn";
+import { TurnJoiner, callTranscript, voiceDecision, type CallLine } from "./call-turn";
 import { clock, dictationPrefs, fetchStatus, pickModel, transcribe } from "./dictation";
 import type { InboxActions } from "./inbox";
 import { useNow } from "./meters";
@@ -17,6 +17,7 @@ interface Session {
   speaker: boolean;
   speech: boolean;
   capture?: (muted: boolean) => void;
+  joiner?: TurnJoiner<PendingPermission>;
   playback?: AbortController;
   voice: Voice;
   lastSpoken: number;
@@ -72,6 +73,7 @@ export function useHomeCall(host: AgentHost, actions: InboxActions, archive: Arc
     active.current = null;
     s?.abort.abort();
     s?.playback?.abort();
+    s?.joiner?.clear();
     setSession(null);
     setTarget(null);
   }
@@ -136,28 +138,12 @@ export function useHomeCall(host: AgentHost, actions: InboxActions, archive: Arc
       if (!status?.available) throw new Error(status?.reason ?? "Dictation is unavailable on this device.");
       const prefs = dictationPrefs.get();
       const model = pickModel(status,prefs.model);
-      let expected: PendingPermission | undefined;
       let waiting = 0;
       let chain = Promise.resolve();
-      const capture = await listen(status.maxSeconds,signal,() => {
-        // Never allow a reply heard through the speakers to answer a card.
-        expected = s.playback ? undefined : current.current.pending;
-        s.playback?.abort();
-        setPhase("Listening");
-      }, wav => {
-        const card = expected;
-        const epoch = s.epoch;
-        if (waiting >= 3) { setError("Transcription is busy. Please repeat that last sentence."); return; }
-        waiting++;
-        chain = chain.then(async () => {
-          if (signal.aborted || s.epoch !== epoch) return;
-          setPhase("Transcribing");
-          const result = await transcribe(wav, model, prefs.language, signal);
-          if (signal.aborted || s.epoch !== epoch) return;
-          if ("Err" in result) { setError(result.Err); return; }
-          const words = result.Ok.trim();
-          if (!words) return;
-          setError("");
+      let sending = Promise.resolve();
+      const send = (words: string, card: PendingPermission | undefined) => {
+        sending = sending.then(async () => {
+          if (signal.aborted) return;
           const decision = voiceDecision(words);
           const c = current.current;
           if (decision && card && c.expanded && c.pending?.event === card.event && c.pending.request_id === card.request_id &&
@@ -175,6 +161,39 @@ export function useHomeCall(host: AgentHost, actions: InboxActions, archive: Arc
           setTarget({pane:reply.pane, agent:reply.agent});
           const event = reply.event;
           setTurns(previous => new Set([...previous,event]));
+        }).catch(() => { if (!signal.aborted) setError("The voice turn failed."); });
+      };
+      // Utterances of one spoken turn become one prompt.
+      const joiner = new TurnJoiner<PendingPermission>(send);
+      s.joiner = joiner;
+      const capture = await listen(status.maxSeconds,signal,() => {
+        // Never allow a reply heard through the speakers to answer a card.
+        joiner.began(s.playback ? undefined : current.current.pending);
+        s.playback?.abort();
+        setPhase("Listening");
+      }, wav => {
+        if (!wav) { joiner.ended(false); return; }
+        if (waiting >= 3) {
+          // A missing piece would garble the turn: drop all of it.
+          s.epoch++; joiner.clear();
+          setError("Transcription is busy. Please say that again."); return;
+        }
+        joiner.ended(true);
+        const epoch = s.epoch;
+        waiting++;
+        chain = chain.then(async () => {
+          let words = "";
+          try {
+            if (signal.aborted || s.epoch !== epoch) return;
+            setPhase("Transcribing");
+            const result = await transcribe(wav, model, prefs.language, signal);
+            if (signal.aborted || s.epoch !== epoch) return;
+            if ("Err" in result) { setError(result.Err); return; }
+            words = result.Ok.trim();
+            if (words) setError("");
+          } finally {
+            if (!signal.aborted && s.epoch === epoch) joiner.transcribed(words);
+          }
         }).catch(() => { if (!signal.aborted) setError("The voice turn failed."); }).finally(() => {
           waiting--;
           if (!signal.aborted && !waiting) setPhase("Listening");
@@ -238,7 +257,7 @@ export function useHomeCall(host: AgentHost, actions: InboxActions, archive: Arc
   });
   const now = useNow(session?.began);
   const controls = {time:clock(Math.max(0,now-(session?.began ?? now))/1000), muted, onEnd:end, onMute:() => {
-    if (session) { session.muted = !session.muted; session.epoch++; session.capture?.(session.muted); setMuted(session.muted); }
+    if (session) { session.muted = !session.muted; session.epoch++; session.joiner?.clear(); session.capture?.(session.muted); setMuted(session.muted); }
   }};
   const open = () => { returnHome(); setMini(false); };
   const confirm = pending && session && <CallConfirm
