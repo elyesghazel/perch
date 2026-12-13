@@ -285,7 +285,7 @@ function nowLine(threads: PetThread[]): string {
   if (need) return `Needs you in ${need} ${need === 1 ? "thread" : "threads"}`;
   const busy = threads.filter((t) => t.mood === "work" || t.mood === "hot").length;
   if (busy) return `Working in ${busy} of ${threads.length} ${threads.length === 1 ? "thread" : "threads"}`;
-  return `Resting in ${threads.length} ${threads.length === 1 ? "thread" : "threads"}`;
+  return `Asleep in ${threads.length} ${threads.length === 1 ? "thread" : "threads"}`;
 }
 
 /** "Describe a new pet": one sentence, read by `petFromSentence`. */

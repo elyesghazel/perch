@@ -10,6 +10,7 @@ import {
   handoffLine,
   knownBird,
   mayLabel,
+  MOOD_LABEL,
   mayOf,
   petFromSentence,
   petMood,
@@ -196,3 +197,15 @@ test("an animated state moves, and the sprite steps on one shared timer", () => 
   assert.match(sprite, /image-rendering|Math\.round\(scale \* ratio\)/);
   assert.equal(sprite.match(/setInterval\(/g)?.length, 1);
 });
+
+test("a resting pet reads asleep everywhere, not done or resting", () => {
+  // The header chip says MOOD_LABEL; the helpers menu and the folded strip
+  // take the same word for a pet, and so does the Pets card.
+  assert.equal(MOOD_LABEL.sleep, "asleep");
+  const look = read("../src/helper-strip.tsx");
+  assert.match(look, /if \(meta\.agent\?\.profile && !failed && state !== "parked"\) \{\s*const mood = petMood\(meta\.agent\);\s*const word = MOOD_LABEL\[mood\]/);
+  const page = read("../src/pets-page.tsx");
+  assert.match(page, /Asleep in \$\{threads\.length\}/);
+  assert.doesNotMatch(page, /Resting/);
+});
+
