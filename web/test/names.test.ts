@@ -28,7 +28,9 @@ test("the palette has Automations, Home and no Terminals entry (#322)", () => {
   const app = code(readFileSync(new URL("App.tsx", dir), "utf8"));
   assert.ok(!app.includes('label: "Watchers"'));
   assert.ok(!app.includes('label: "Terminals"'));
-  assert.ok(app.includes('label: "Automations"'));
+  const automations = code(readFileSync(new URL("automation-palette.ts", dir), "utf8"));
+  assert.ok(app.includes("automationPaletteItems("));
+  assert.ok(automations.includes('label: "Automations"'));
   assert.ok(app.includes('id: "home", icon: "logo"'));
   // Thread entries leave the Home thread out.
   assert.match(app, /w\.agents\.filter\(\(\{ pane \}\) => !pane\.agent\?\.home\)\.map\(\(\{ pane \}\) => \(\{\s*id: `pane-/);
