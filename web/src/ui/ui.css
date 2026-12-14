@@ -3000,6 +3000,44 @@ button.k-machine:not(.is-on):hover:enabled {
 .k-strip.is-need .k-strip-state {
   color: var(--need);
 }
+/* The rail the folded panes of a view collect in, at the right edge of the
+   pane area: one upright item per pane, in layout order. An item shows a
+   long piece of its name (up to 15 rem) and the rail scrolls when they
+   don't fit. */
+.k-rail {
+  display: flex;
+  flex: none;
+  flex-direction: column;
+  gap: var(--s-1);
+  width: 2.75rem;
+  min-height: 0;
+  padding: var(--s-1);
+  overflow-x: hidden;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: none;
+  background: var(--chrome);
+  box-shadow: inset var(--ring) 0 0 var(--line);
+}
+.k-strip.is-rail {
+  flex: none;
+  width: 100%;
+  height: auto;
+  max-height: 15rem;
+  padding: var(--s-2) 0;
+  border-radius: var(--r-xs);
+  background: transparent;
+}
+.k-strip.is-rail:hover,
+.k-strip.is-rail:focus-visible {
+  background: var(--raised);
+}
+.k-strip.is-rail.is-need,
+.k-strip.is-rail.is-need:hover,
+.k-strip.is-rail.is-need:focus-visible {
+  background: var(--need-soft);
+  box-shadow: inset var(--s-half) 0 0 var(--need), inset 0 0 0 var(--ring) var(--need-edge);
+}
 .pop.k-strip-tip {
   position: fixed;
   z-index: var(--z-tooltip);

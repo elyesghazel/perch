@@ -3,6 +3,10 @@
 // bottom), below it it lies flat. A press unfolds it; hover or focus shows
 // the name, the state and its last line. One that needs you is tinted with
 // an edge, never hidden.
+//
+// In the rail (`PaneRail`) every folded pane of the view stands upright at
+// the right edge with its icon and its name only; the state and the last
+// line are in the tooltip and the label.
 
 import { type ReactNode, useCallback, useRef, useState } from "react";
 import { createPortal } from "react-dom";
@@ -10,7 +14,7 @@ import { Pressable } from "./button.tsx";
 import { cx } from "./cx.ts";
 import type { StatusTone } from "./shell.tsx";
 
-export function PaneStrip({ name, state, tone, icon, detail, flat, onExpand }: {
+export function PaneStrip({ name, state, tone, icon, detail, flat, rail, label, onExpand }: {
   name: string;
   /** The state in words: "Working", "Needs you", "Done". */
   state: string;
@@ -22,6 +26,10 @@ export function PaneStrip({ name, state, tone, icon, detail, flat, onExpand }: {
   detail?: string | null;
   /** Lying flat under its neighbour instead of upright beside it. */
   flat?: boolean;
+  /** An item of a `PaneRail`: the icon and the name, nothing else. */
+  rail?: boolean;
+  /** The accessible label; by default the name and the state. */
+  label?: string;
   onExpand(): void;
 }) {
   const box = useRef<HTMLButtonElement>(null);
@@ -37,9 +45,9 @@ export function PaneStrip({ name, state, tone, icon, detail, flat, onExpand }: {
     <>
       <Pressable
         ref={box}
-        className={cx("k-strip", flat && "is-flat", tone && `is-${tone}`)}
+        className={cx("k-strip", flat && "is-flat", rail && "is-rail", tone && `is-${tone}`)}
         aria-expanded={false}
-        aria-label={`${name}, ${state}. Expand`}
+        aria-label={label ?? `${name}, ${state}. Expand`}
         onClick={() => {
           setTip(null);
           onExpand();
@@ -51,10 +59,12 @@ export function PaneStrip({ name, state, tone, icon, detail, flat, onExpand }: {
       >
         {icon && <span className="k-strip-icon">{icon}</span>}
         <span className="k-strip-name">{name}</span>
-        <span className="k-strip-state">
-          {state}
-          {flat && detail ? <span className="k-strip-line"> · {detail}</span> : null}
-        </span>
+        {!rail && (
+          <span className="k-strip-state">
+            {state}
+            {flat && detail ? <span className="k-strip-line"> · {detail}</span> : null}
+          </span>
+        )}
       </Pressable>
       {tip && createPortal(
         <div
@@ -69,5 +79,15 @@ export function PaneStrip({ name, state, tone, icon, detail, flat, onExpand }: {
         document.body,
       )}
     </>
+  );
+}
+
+/** The rail at the right edge of the pane area that the folded panes
+ * (`PaneStrip rail`) collect in; it scrolls when they don't fit. */
+export function PaneRail({ label = "Collapsed panes", children }: { label?: string; children: ReactNode }) {
+  return (
+    <nav className="k-rail" aria-label={label}>
+      {children}
+    </nav>
   );
 }

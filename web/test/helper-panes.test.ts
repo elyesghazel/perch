@@ -3,7 +3,7 @@ import { test } from "node:test";
 import {
   FOLD_MAX,
   PANE_MIN,
-  STRIP,
+  RAIL,
   autoFold,
   everyLeaf,
   foldedShown,
@@ -11,6 +11,8 @@ import {
   foldKey,
   helpersOf,
   openWeights,
+  railLabel,
+  railPanes,
   ratioForShare,
   shownShare,
   pruneReopened,
@@ -187,17 +189,32 @@ test("the last open pane stays open whatever is folded", () => {
   assert.equal(foldedShown(root, new Set(), some, 1), some);
 });
 
-test("the room a layout needs counts open panes and strips", () => {
+test("the room a layout needs counts open panes only", () => {
   const root = split(leaf(1), split(leaf(2), leaf(3)));
   assert.deepEqual(needs(root, new Set(), new Set()), { w: PANE_MIN.w * 3, h: PANE_MIN.h });
-  assert.deepEqual(needs(root, new Set(), new Set([3])), { w: PANE_MIN.w * 2 + STRIP.w, h: PANE_MIN.h });
-  // Both helpers folded: one group of upright strips side by side.
-  assert.deepEqual(needs(root, new Set(), new Set([2, 3])), { w: PANE_MIN.w + STRIP.w * 2, h: PANE_MIN.h });
-  // Stacked: a flat strip under the open pane.
+  // A folded pane sits in the rail: its slot takes no room.
+  assert.deepEqual(needs(root, new Set(), new Set([3])), { w: PANE_MIN.w * 2, h: PANE_MIN.h });
+  assert.deepEqual(needs(root, new Set(), new Set([2, 3])), PANE_MIN);
   const stacked = split(leaf(1), leaf(2), "Vertical");
-  assert.deepEqual(needs(stacked, new Set(), new Set([2])), { w: PANE_MIN.w, h: PANE_MIN.h + STRIP.h });
+  assert.deepEqual(needs(stacked, new Set(), new Set()), { w: PANE_MIN.w, h: PANE_MIN.h * 2 });
+  assert.deepEqual(needs(stacked, new Set(), new Set([2])), PANE_MIN);
   // A closed pane takes no room.
   assert.deepEqual(needs(root, new Set([2, 3]), new Set()), PANE_MIN);
+});
+
+test("the rail lists the folded panes in layout order", () => {
+  // 1 | (4 / (2 | 3)): the layout reads 1, 4, 2, 3.
+  const root = split(leaf(1), split(leaf(4), split(leaf(2), leaf(3)), "Vertical"));
+  assert.deepEqual(railPanes(root, new Set(), new Set<PaneId>([3, 2, 4])), [4, 2, 3]);
+  // Open panes are not in it, nor closed ones, nor folded panes of another view.
+  assert.deepEqual(railPanes(root, new Set([4]), new Set<PaneId>([4, 3, 9])), [3]);
+  assert.deepEqual(railPanes(root, new Set(), new Set()), []);
+});
+
+test("a rail item reads its full title, state and last line", () => {
+  assert.equal(railLabel("Fix the flaky upload test", "Done", "Nothing is committed yet."), "Fix the flaky upload test, Done: Nothing is committed yet. Expand");
+  assert.equal(railLabel("tests", "Needs you", null), "tests, Needs you. Expand");
+  assert.equal(railLabel("tests", "Working", "   "), "tests, Working. Expand");
 });
 
 test("a narrow window folds the oldest helper first, never the focused pane", () => {
@@ -205,7 +222,7 @@ test("a narrow window folds the oldest helper first, never the focused pane", ()
   // three panes don't fit, two do.
   const root = split(leaf(1), split(leaf(2), leaf(3)));
   const metas = new Map([pane(1), pane(2, { parent: 1 }), pane(3, { parent: 1 })].map((p) => [p.id, p]));
-  const room = { w: PANE_MIN.w * 2 + STRIP.w + 1, h: 40 };
+  const room = { w: PANE_MIN.w * 2 + RAIL.w + 1, h: 40 };
   assert.deepEqual([...autoFold(root, room, new Set(), new Set(), metas, 1)], [2]);
   // The oldest helper has the focus: the other one folds.
   assert.deepEqual([...autoFold(root, room, new Set(), new Set(), metas, 2)], [3]);
@@ -217,4 +234,7 @@ test("a narrow window folds the oldest helper first, never the focused pane", ()
   assert.equal(autoFold(root, { w: 80, h: 40 }, new Set(), new Set(), metas, 1).size, 0);
   // A pane the user folded already makes the room.
   assert.equal(autoFold(root, room, new Set(), new Set([3]), metas, 1).size, 0);
+  // Two panes fit only without the rail beside them: one more folds.
+  const tight = { w: PANE_MIN.w * 2 + RAIL.w / 2, h: 40 };
+  assert.deepEqual([...autoFold(root, tight, new Set(), new Set(), metas, 1)], [2, 3]);
 });
