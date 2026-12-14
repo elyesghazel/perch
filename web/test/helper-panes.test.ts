@@ -2,7 +2,12 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import {
   FOLD_MAX,
+  PANE_MIN,
+  STRIP,
+  autoFold,
   everyLeaf,
+  foldedShown,
+  needs,
   foldKey,
   helpersOf,
   openWeights,
@@ -87,10 +92,8 @@ test("a reopened thread that is unsettled is forgotten, so settling it again clo
 
 // Part 2: folding helper panes.
 
-test("only helper threads fold, keyed by their thread id", () => {
+test("a helper folds keyed by its thread id", () => {
   assert.equal(foldKey(pane(5, { parent: 1 })), "agent-5");
-  assert.equal(foldKey(pane(1)), null);
-  assert.equal(foldKey(pane(6, { parent: 1 }, null)), null);
 });
 
 test("a thread's helpers are the panes it started, archived ones left out", () => {
@@ -157,4 +160,61 @@ test("a parent beside three helpers, two folded, shares the room with the one le
   assert.ok(Math.abs(shownShare(ratio, weights) - 0.4) < 1e-9);
   // Nothing folded: the ratio as it is.
   assert.equal(shownShare(0.25, openWeights(leaf(1), helpers, new Set(), new Set())), 0.25);
+});
+
+// Part 3: any pane folds, and none gets squeezed.
+
+test("any pane folds: a thread by its id, a terminal for this page only", () => {
+  assert.equal(foldKey(pane(1)), "agent-1");
+  assert.equal(foldKey(pane(6, {}, null)), "pane:6");
+  assert.equal(foldKey(undefined), null);
+  // Thread ids saved before any pane could fold read back the same.
+  const text = writeFoldPrefs(new Set(["agent-2", "pane:6"]), true);
+  assert.deepEqual(readFoldPrefs(text), { folded: ["agent-2"], autoExpand: true });
+  assert.deepEqual(readFoldPrefs(JSON.stringify({ folded: ["agent-2", "pane:3"] })).folded, ["agent-2"]);
+});
+
+test("the last open pane stays open whatever is folded", () => {
+  const root = split(leaf(1), split(leaf(2), leaf(3)));
+  const all = new Set<PaneId>([1, 2, 3]);
+  assert.deepEqual([...foldedShown(root, new Set(), all, 2)].sort(), [1, 3]);
+  // No focus: the first pane.
+  assert.deepEqual([...foldedShown(root, new Set(), all, null)].sort(), [2, 3]);
+  // A closed pane does not count as open.
+  assert.deepEqual([...foldedShown(root, new Set([1]), new Set<PaneId>([2, 3]), null)], [3]);
+  // One open already: as it is.
+  const some = new Set<PaneId>([2]);
+  assert.equal(foldedShown(root, new Set(), some, 1), some);
+});
+
+test("the room a layout needs counts open panes and strips", () => {
+  const root = split(leaf(1), split(leaf(2), leaf(3)));
+  assert.deepEqual(needs(root, new Set(), new Set()), { w: PANE_MIN.w * 3, h: PANE_MIN.h });
+  assert.deepEqual(needs(root, new Set(), new Set([3])), { w: PANE_MIN.w * 2 + STRIP.w, h: PANE_MIN.h });
+  // Both helpers folded: one group of upright strips side by side.
+  assert.deepEqual(needs(root, new Set(), new Set([2, 3])), { w: PANE_MIN.w + STRIP.w * 2, h: PANE_MIN.h });
+  // Stacked: a flat strip under the open pane.
+  const stacked = split(leaf(1), leaf(2), "Vertical");
+  assert.deepEqual(needs(stacked, new Set(), new Set([2])), { w: PANE_MIN.w, h: PANE_MIN.h + STRIP.h });
+  // A closed pane takes no room.
+  assert.deepEqual(needs(root, new Set([2, 3]), new Set()), PANE_MIN);
+});
+
+test("a narrow window folds the oldest helper first, never the focused pane", () => {
+  // The main thread and two helpers side by side at 1280 px less a sidebar:
+  // three panes don't fit, two do.
+  const root = split(leaf(1), split(leaf(2), leaf(3)));
+  const metas = new Map([pane(1), pane(2, { parent: 1 }), pane(3, { parent: 1 })].map((p) => [p.id, p]));
+  const room = { w: PANE_MIN.w * 2 + STRIP.w + 1, h: 40 };
+  assert.deepEqual([...autoFold(root, room, new Set(), new Set(), metas, 1)], [2]);
+  // The oldest helper has the focus: the other one folds.
+  assert.deepEqual([...autoFold(root, room, new Set(), new Set(), metas, 2)], [3]);
+  // Room for one pane only: both helpers, the main thread stays.
+  assert.deepEqual([...autoFold(root, { w: 25, h: 40 }, new Set(), new Set(), metas, 1)], [2, 3]);
+  // Not even that: the focused pane still stays open.
+  assert.deepEqual([...autoFold(root, { w: 5, h: 40 }, new Set(), new Set(), metas, 3)], [2, 1]);
+  // Room for all three: nothing folds.
+  assert.equal(autoFold(root, { w: 80, h: 40 }, new Set(), new Set(), metas, 1).size, 0);
+  // A pane the user folded already makes the room.
+  assert.equal(autoFold(root, room, new Set(), new Set([3]), metas, 1).size, 0);
 });

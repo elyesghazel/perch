@@ -29,6 +29,12 @@ An agent can start sub-agents and wait for them. Mention a profile such as `@rev
 
 <p align="center"><img src="../assets/readme/rooms.jpg" width="840" alt="A thread where a reviewer profile checks the last commit, asks for a change and approves it"></p>
 
+## Split panes
+
+Open threads side by side or stacked with the split button in a pane's header, or drag a thread onto a pane. Any pane in a split can collapse into a slim strip with its **Collapse pane** button or the **Collapse pane** entry in the thread's "..." menu: the thread keeps running, the strip shows its state, and a press opens it again. The last open pane can't collapse. A collapsed thread that starts to need you opens by itself (turn that off in a parent's **Helpers** menu). Collapsed threads stay collapsed in that browser across reloads; a collapsed terminal opens again on reload.
+
+A pane never gets narrower than about 20 rem (shorter than about 14 rem). When the window has no room for all of them, perch collapses helper threads first, the oldest first, then other panes, never the one you work in. Clicking such a strip opens it and collapses another in its place; they open again once the window has room.
+
 ## Usage limits
 
 When a provider hits its usage limit, the thread continues on another provider or resumes when the limit resets (`fallback`, `auto_resume` in [the guardrails](agents.md#agents-that-run-agents)).

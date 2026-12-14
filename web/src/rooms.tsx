@@ -69,21 +69,32 @@ export function RoomReply({
   text,
   failed,
   open,
+  note,
 }: {
   id: number;
-  from: Profile;
+  /** null: the thread's main agent, which has no profile. */
+  from: Profile | null;
   text: string;
   failed: boolean;
   /** Absent once the profile's pane is closed. */
   open?: () => void;
+  /** A word after the name: "handed over". */
+  note?: string;
 }) {
   return (
     <div className={`room-reply${failed ? " failed" : ""}`} data-event={id}>
       <div className="room-who">
-        <Avatar profile={from} scale={2} />
-        <span className="strong">{visible(from.name)}</span>
-        <span className="faint">@{visible(from.handle)}</span>
-        {from.role && <span className="room-role">{visible(from.role)}</span>}
+        {from ? (
+          <>
+            <Avatar profile={from} scale={2} />
+            <span className="strong">{visible(from.name)}</span>
+            <span className="faint">@{visible(from.handle)}</span>
+            {from.role && <span className="room-role">{visible(from.role)}</span>}
+          </>
+        ) : (
+          <span className="strong">Main agent</span>
+        )}
+        {note && <span className="faint">{note}</span>}
         {failed && <span className="faint">turn failed</span>}
         <span className="spacer" />
         {open && (

@@ -550,7 +550,10 @@ only that agent.
     profile, inside `<agent-message id="…">` marks with a fresh nonce, as another agent's message (at most 4
     handles per reply). A profile with no session in the thread yet is started there first, like a user
     mention would; a name that is no profile stays text, and a profile never starts itself. This also holds
-    for a reply of the thread's own agent to a prompt a client outside every pane sent.
+    for a reply of the thread's own agent to a prompt a client outside every pane sent. The marks and the
+    room note stay in what the agent reads; its `user` event adds `shown` (the reply alone) and
+    `handover{from, agent}` (the member's profile, null for the thread's own agent, and its thread), so
+    clients show it as that member's message. A user's message to a member carries `shown` without the note.
   - Threat: agent output is untrusted and now becomes a prompt, which opens #34's "profiles take input from
     outside panes only" for text the user's room produced. Limits: only to profiles that exist in the
     profile folder, never to one in Auto, Bypass or `acceptEdits`, never to a busy or archived one, and

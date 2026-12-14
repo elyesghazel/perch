@@ -2225,6 +2225,17 @@ const RESET: &str = "\x1b[0m";
 pub fn render(event: &Value) -> String {
     let text = |key: &str| plain(str_at(event, key).unwrap_or(""));
     match str_at(event, "kind").unwrap_or("") {
+        // A room's prompt shows without its marks and note (#36).
+        "user" | "room_user" if event["shown"].is_string() => {
+            let words = text("shown");
+            match event["handover"].as_object() {
+                Some(by) => match by.get("from").and_then(|f| f["handle"].as_str()) {
+                    Some(handle) => format!("\x1b[1;35m@{}{RESET} {words}", plain(handle)),
+                    None => format!("\x1b[1;35mmain agent{RESET} {words}"),
+                },
+                None => format!("\x1b[1;36m> {RESET}{words}"),
+            }
+        }
         "user" | "room_user" => match event["room_replies"].as_u64() {
             Some(n) => format!(
                 "\x1b[1;36m> {RESET}{} {DIM}(+{n} room repl{}){RESET}",

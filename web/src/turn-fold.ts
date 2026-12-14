@@ -1,7 +1,7 @@
 // Shape the transcript once tool results and approvals have been paired.
 import { PLAN_TOOL, type Approval } from "./approvals.ts";
 import { inFolder, rasterImage } from "./files.ts";
-import type { Profile } from "./mentions.ts";
+import { type Profile, profileOf } from "./mentions.ts";
 import type { AgentEvent } from "./protocol.ts";
 import { readPaths, toolView } from "./tool-view.ts";
 import { elapsed } from "./working.ts";
@@ -18,6 +18,9 @@ export type Item =
       /** Images that went as images; `inline` false: only by path (#181). */
       images?: { path: string; inline?: boolean }[];
       imageNote?: string;
+      /** Another agent's reply a room passed on (#36): the member that wrote
+       * it (null: the thread's main agent) and its thread. */
+      handover?: { from: Profile | null; agent: string };
     }
   | { type: "text"; id: number; ts: number; text: string; inherited: boolean }
   | { type: "reasoning"; id: number; ts: number; text: string }
@@ -44,6 +47,7 @@ export type Item =
   /** One pet handing the thread over to another (pets). */
   | { type: "pass"; id: number; from: Profile | null; to: Profile; left: number; joined?: boolean };
 
+export type UserItem = Extract<Item, { type: "user" }>;
 export type ToolItem = Extract<Item, { type: "tool" }>;
 type TurnEnd = Extract<Item, { type: "turn" }>;
 type Note = Omit<Extract<Item, { type: "text" }>, "type"> & { type: "note" };
@@ -52,6 +56,25 @@ export type StepRow = Item | Note | { type: "group"; id: number; tools: ToolItem
 export type TranscriptRow = StepRow
   | { type: "worked"; id: number; label: string; rows: StepRow[] }
   | { type: "completion"; id: number; item: TurnEnd };
+
+/** A `user` event as the thread shows it. A prompt a room wrapped in marks
+ * and notes shows its `shown` words; one another agent handed over says
+ * who. Events from older daemons show their text as sent. */
+export function userItem(e: AgentEvent): UserItem {
+  const str = (v: unknown): string => (typeof v === "string" ? v : "");
+  const replies = typeof e.room_replies === "number" && e.room_replies > 0 ? e.room_replies : undefined;
+  const images = Array.isArray(e.images)
+    ? (e.images as unknown[]).flatMap((i) => {
+        const image = i as { path?: unknown; inline?: unknown };
+        return typeof image?.path === "string" ? [{ path: image.path, inline: image.inline !== false }] : [];
+      })
+    : undefined;
+  const imageNote = typeof e.image_note === "string" ? e.image_note : undefined;
+  const by = e.handover as { from?: unknown; agent?: unknown } | null | undefined;
+  const handover = by && typeof by === "object" ? { from: profileOf(by.from), agent: str(by.agent) } : undefined;
+  const text = typeof e.shown === "string" ? e.shown : str(e.text);
+  return { type: "user", id: e.id, ts: e.ts, steer: e.steer === true, text, replies, images, imageNote, handover };
+}
 
 export function requestOf(item: Item): number | undefined {
   return item.type === "permission" ? item.id : item.type === "tool" ? item.approval?.id : undefined;

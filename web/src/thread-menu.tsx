@@ -15,6 +15,7 @@ export function ThreadMenu({
   onAction,
   onChatMove,
   onSplit,
+  onCollapse,
   preview,
   scratch,
   size = "small",
@@ -26,6 +27,9 @@ export function ThreadMenu({
   onChatMove?: (meta: PaneMeta) => void;
   /** Splits the thread's pane (#123); absent where only one pane shows. */
   onSplit?: (split: Split) => void;
+  /** Folds the pane into a strip, the thread running on (#238); absent
+   * where it can't fold. */
+  onCollapse?: () => void;
   /** A port the thread listens on, to preview or stop previewing (phone, #243). */
   preview?: { label: string; open: boolean; onToggle(): void };
   /** Opens or closes the Scratch tab where there is no button for it (#113). */
@@ -124,6 +128,18 @@ export function ThreadMenu({
                 </MenuItem>
               ))}
             </>
+          )}
+          {onCollapse && (
+            <MenuItem
+              onClick={() => {
+                setOpen(false);
+                onCollapse();
+              }}
+              icon={<Icon name="minimize" />}
+              note="the thread keeps running"
+            >
+              Collapse pane
+            </MenuItem>
           )}
           {onChatMove && (
             <MenuItem

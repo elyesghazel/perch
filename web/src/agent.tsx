@@ -57,7 +57,7 @@ import { visible } from "./visible";
 import { changedPaths, codexChanges, inputSummary, mainKey, mainText, quickAllow, showsAllInput } from "./request-view";
 import { elapsed, waitingLabel, workingSince } from "./working";
 import { ActivityRow, WorkedRow, Badge, Button, Dialog, Checkbox, IconButton, LinkButton, LongPath, MenuButton, MenuItem, MenuLabel, MenuSeparator, RadioCard, Select, StatusTag, Input, Textarea, ErrorText, EmptyState, toast } from "./ui";
-import { type Item, type ToolItem, type StepRow, readImages, requestOf, transcriptRows } from "./turn-fold";
+import { type Item, type ToolItem, type StepRow, readImages, requestOf, transcriptRows, userItem } from "./turn-fold";
 import { PLAN_TOOL, decisionBadge, foldApprovals, otherFields, planOutcome, planParts } from "./approvals";
 import { runTitle, thoughtLine, toolLabel, toolView } from "./tool-view";
 
@@ -426,15 +426,7 @@ function toItems(events: AgentEvent[]): Item[] {
   for (const e of events) {
     switch (e.kind) {
       case "user": {
-        const replies = typeof e.room_replies === "number" && e.room_replies > 0 ? e.room_replies : undefined;
-        const images = Array.isArray(e.images)
-          ? (e.images as unknown[]).flatMap((i) => {
-              const image = i as { path?: unknown; inline?: unknown };
-              return typeof image?.path === "string" ? [{ path: image.path, inline: image.inline !== false }] : [];
-            })
-          : undefined;
-        const imageNote = typeof e.image_note === "string" ? e.image_note : undefined;
-        const user = { type: "user" as const, id: e.id, ts: e.ts, steer: e.steer === true, text: str(e.text), replies, images, imageNote };
+        const user = userItem(e);
         if (e.steer !== true) userTurn = user;
         items.push(user);
         break;
@@ -1631,6 +1623,15 @@ function ChatItem({
   const menuRef = menu ? contextTarget(menu) : undefined;
   switch (item.type) {
     case "user": {
+      // Another agent's reply a room passed on (#36): shown as its message.
+      if (item.handover) {
+        const pane = item.handover.agent ? host.paneOf(item.handover.agent) : null;
+        const reply = (
+          <RoomReply id={item.id} from={item.handover.from} text={item.text} failed={false} note="handed over"
+            open={pane === null ? undefined : () => host.openPane(pane)} />
+        );
+        return forkControls ? <div className="fork-user">{reply}{forkControls}</div> : reply;
+      }
       // The "Attached files:" note shows as the files themselves (#181).
       const { words, paths } = sent ? splitAttached(item.text) : { words: item.text, paths: [] };
       let bubble = (
