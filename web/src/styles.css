@@ -6247,6 +6247,11 @@ div.run {
   font-weight: var(--w-h);
   letter-spacing: var(--track-h);
 }
+/* The phone's own header names the page, as on Automations and Usage. */
+.phone .pets-head h1,
+.phone .pets > h1 {
+  display: none;
+}
 .pets-head {
   display: flex;
   align-items: center;

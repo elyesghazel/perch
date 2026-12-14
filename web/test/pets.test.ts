@@ -220,3 +220,10 @@ test("a resting pet reads asleep everywhere, not done or resting", () => {
   assert.doesNotMatch(page, /Resting/);
 });
 
+test("on the phone the Pets title shows once, in the phone's own header", () => {
+  assert.match(read("../src/phone.tsx"), /pets: "Pets"/);
+  const css = read("../src/styles.css").replace(/\/\*[\s\S]*?\*\//g, "");
+  assert.match(css, /\.phone \.pets-head h1,\s*\.phone \.pets > h1 \{\s*display: none;/);
+  // The page keeps its own h1 for the wide layout.
+  assert.match(read("../src/pets-page.tsx"), /<header className="pets-head">\s*<h1>Pets<\/h1>/);
+});
