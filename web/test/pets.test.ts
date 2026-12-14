@@ -17,6 +17,7 @@ import {
   petOf,
   pickerPets,
   templateForm,
+  petsNeeding,
   threadPets,
 } from "../src/pets.ts";
 import { fieldsOf } from "../src/profiles.ts";
@@ -86,6 +87,14 @@ test("a thread's pets are its profile sessions, oldest first, each once", () => 
   assert.deepEqual(pets.map((p) => [p.pet.handle, p.pane, p.mood]), [["reviewer", 3, "need"], ["tester", 5, "work"]]);
   assert.equal(pets[0]!.pet.bird, "owl");
   assert.deepEqual(threadPets(panes, 4), []);
+});
+
+test("a pet waiting on the user is picked out for the thread's row", () => {
+  const panes = [pane(1, null, null), pane(3, 1, "reviewer"), pane(5, 1, "tester", { pending: [{}] })];
+  assert.deepEqual(petsNeeding(threadPets(panes, 1)).map((p) => p.pet.handle), ["tester"]);
+  assert.deepEqual(petsNeeding(threadPets([pane(3, 1, "reviewer")], 1)), []);
+  // The row's avatars put it first, so "+n" never hides it.
+  assert.match(read("../src/pet-strip.tsx"), /list\.filter\(\(p\) => p\.mood === "need"\), \.\.\.list\.filter/);
 });
 
 test("the Add pet picker offers the pets not in the thread, filtered by name or handle", () => {

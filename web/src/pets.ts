@@ -259,6 +259,11 @@ export function threadPets(panes: Iterable<PaneLike>, thread: number): ThreadPet
   return out;
 }
 
+/** The pets of a thread that wait on the user. */
+export function petsNeeding(list: ThreadPet[]): ThreadPet[] {
+  return list.filter((p) => p.mood === "need");
+}
+
 /** The pets the "Add pet" picker offers for a thread: the ones not in it yet,
  * in the list's order, those whose name or handle fits `query` only. */
 export function pickerPets(pets: Pet[], inThread: Iterable<string>, query = ""): Pet[] {

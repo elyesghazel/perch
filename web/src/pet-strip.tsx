@@ -96,9 +96,11 @@ export function PetStrip({
 export function ThreadPets({ list, max = 3 }: { list: ThreadPet[]; max?: number }) {
   if (!list.length) return null;
   const names = list.map((p) => `${visible(p.pet.name)} ${MOOD_LABEL[p.mood]}`).join(", ");
+  // One waiting on the user is never cut off behind "+n".
+  const shown = [...list.filter((p) => p.mood === "need"), ...list.filter((p) => p.mood !== "need")];
   return (
     <span className="thread-pets" role="img" aria-label={`Pets: ${names}`} title={names}>
-      {list.slice(0, max).map((p) => (
+      {shown.slice(0, max).map((p) => (
         <Avatar key={p.pet.handle} profile={p.pet} mood={p.mood} still={false} />
       ))}
       {list.length > max && <span className="thread-pets-more">+{list.length - max}</span>}

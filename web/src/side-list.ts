@@ -276,6 +276,13 @@ export function threadList(projects: ProjectView[], opts: ListOptions): ListGrou
   });
 }
 
+/** The helpers a thread's "sub-agents" fold lists. Pets (profile sessions)
+ * have their own place on the row, so they are not listed again as plain
+ * sub-agents; the helpers a pet started are, in its stead. */
+export function subHelpers(t: ThreadItem): ThreadItem[] {
+  return t.helpers.flatMap((h) => (h.pane.agent?.profile ? subHelpers(h) : [h]));
+}
+
 /** Whether a thread's helper list is open: as set by hand, else while a
  * helper works or waits on you. */
 export function helpersOpen(
