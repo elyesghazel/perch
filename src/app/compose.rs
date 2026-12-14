@@ -32,6 +32,13 @@ pub struct Profile {
     pub name: String,
 }
 
+/// A profile file the daemon refuses to load, and why (#350).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Broken {
+    pub handle: String,
+    pub error: String,
+}
+
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Completion {
     pub label: String,
@@ -56,6 +63,7 @@ pub(super) struct Composer {
     asked: std::collections::HashMap<u64, Asked>,
     commands: std::collections::HashMap<PaneId, Vec<SlashCommand>>,
     profiles: Vec<Profile>,
+    broken: Vec<Broken>,
     /// The last file search and what it found.
     files: Option<(PaneId, String, Vec<String>)>,
     wanted: Option<(PaneId, String)>,
@@ -115,6 +123,40 @@ pub fn mentioned(text: &str, profiles: &[Profile]) -> Vec<String> {
     out
 }
 
+/// Where a message goes: to the profiles it names, nowhere (it names a
+/// profile the daemon cannot load, which must not quietly reach the
+/// thread's own agent instead), or to the thread.
+#[derive(Debug, PartialEq, Eq)]
+pub enum Route {
+    Room(Vec<String>),
+    Refused(String),
+    Thread,
+}
+
+pub fn route(text: &str, profiles: &[Profile], broken: &[Broken]) -> Route {
+    let handles = mentioned(text, profiles);
+    if !handles.is_empty() {
+        return Route::Room(handles);
+    }
+    let named: Vec<Profile> = broken
+        .iter()
+        .map(|b| Profile {
+            handle: b.handle.clone(),
+            name: b.handle.clone(),
+        })
+        .collect();
+    match mentioned(text, &named).first() {
+        Some(handle) => {
+            let error = broken
+                .iter()
+                .find(|b| &b.handle == handle)
+                .map_or("", |b| b.error.as_str());
+            Route::Refused(format!("@{handle} can't be asked: {error}"))
+        }
+        None => Route::Thread,
+    }
+}
+
 fn commands_of(v: &Value) -> Vec<SlashCommand> {
     let text = |v: &Value, max: usize| -> String {
         clean(v.as_str().unwrap_or("")).chars().take(max).collect()
@@ -164,6 +206,21 @@ fn profiles_of(v: &Value) -> Vec<Profile> {
             Some(Profile {
                 handle: p["handle"].as_str().filter(|h| handle_name(h))?.into(),
                 name: clean(p["name"].as_str()?),
+            })
+        })
+        .collect()
+}
+
+/// The `broken` part of the `profiles` reply.
+fn broken_of(v: &Value) -> Vec<Broken> {
+    v["broken"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .filter_map(|b| {
+            Some(Broken {
+                handle: b["handle"].as_str().filter(|h| handle_name(h))?.into(),
+                error: clean(b["error"].as_str()?).chars().take(300).collect(),
             })
         })
         .collect()
@@ -404,7 +461,10 @@ impl App {
                     self.composer.files = Some((pane, query, files_of(v)));
                 }
             }
-            (Asked::Profiles, Some(v)) => self.composer.profiles = profiles_of(v),
+            (Asked::Profiles, Some(v)) => {
+                self.composer.profiles = profiles_of(v);
+                self.composer.broken = broken_of(v);
+            }
             (Asked::Room(pane, text), None) => {
                 let why = match result {
                     Ok(v) => clean(v["error"].as_str().unwrap_or("not sent")),
@@ -527,15 +587,27 @@ impl App {
         true
     }
 
-    /// Sends `text` to the profiles it names. False when it names none.
+    /// Sends `text` to the profiles it names. False when it names none. A
+    /// message that names only a profile the daemon cannot load goes
+    /// nowhere: the reason shows and the draft comes back.
     pub(super) fn say_to_room(&mut self, pane: PaneId, text: &str) -> bool {
         if !self.has_feature("rooms") || self.agent_meta(pane).is_none_or(|m| m.profile.is_some()) {
             return false;
         }
-        let handles = mentioned(text, &self.composer.profiles);
-        if handles.is_empty() {
-            return false;
-        }
+        let handles = match route(text, &self.composer.profiles, &self.composer.broken) {
+            Route::Thread => return false,
+            Route::Room(handles) => handles,
+            Route::Refused(why) => {
+                self.flash(why, true);
+                let ui = self.chats.entry(pane).or_default();
+                if ui.draft.is_empty() {
+                    ui.draft = text.into();
+                }
+                // The file may have been fixed since: ask again.
+                self.ask_profiles();
+                return true;
+            }
+        };
         self.ask(
             Asked::Room(pane, text.into()),
             Request::RoomSay {
@@ -592,5 +664,43 @@ mod tests {
             {"handle": "ada", "name": "A"}, {"handle": "A B", "name": "x"},
         ]}));
         assert_eq!(profiles.len(), 1);
+        let broken = broken_of(&json!({"broken": [
+            {"handle": "tester", "error": "profile @tester must be mode 0600"},
+            {"handle": 3, "error": "x"}, {"handle": "bob"},
+        ]}));
+        assert_eq!(
+            broken,
+            [Broken {
+                handle: "tester".into(),
+                error: "profile @tester must be mode 0600".into(),
+            }]
+        );
+    }
+
+    #[test]
+    fn a_broken_profile_is_refused_with_its_reason_not_sent_as_text() {
+        let profiles = [Profile {
+            handle: "ada".into(),
+            name: "Ada".into(),
+        }];
+        let broken = [Broken {
+            handle: "tester".into(),
+            error: "profile @tester must be mode 0600".into(),
+        }];
+        assert_eq!(
+            route("@tester look at this", &profiles, &broken),
+            Route::Refused("@tester can't be asked: profile @tester must be mode 0600".into())
+        );
+        // A working profile named too wins: the message goes to it.
+        assert_eq!(
+            route("@ada hi\n@tester too", &profiles, &broken),
+            Route::Room(vec!["ada".into()])
+        );
+        // Mid-line or unknown names stay text for the thread.
+        assert_eq!(
+            route("ask @tester later", &profiles, &broken),
+            Route::Thread
+        );
+        assert_eq!(route("@nobody hi", &profiles, &broken), Route::Thread);
     }
 }

@@ -95,7 +95,7 @@ import { Overview, OverviewUsage } from "./overview";
 import { type StartScreen, homeAssistantOn, loadStart, saveStart, viewItems } from "./start-screen";
 import { useDaemonSettings } from "./daemon-settings";
 import { Home, type HomeStart } from "./home";
-import { type BrowseFn, listingOf } from "./folder-browse";
+import { type BrowseFn, browseReply } from "./folder-browse";
 import { sameModes } from "./home-send";
 import { Icon, type IconName, Logo } from "./icons";
 import { SearchView } from "./search";
@@ -2002,10 +2002,7 @@ function Session({ name, openOverview, systemLight, onRetry, onPaired }: Session
   /** The folder browser and path autocomplete on the start screen (#75). */
   const browseFolders: BrowseFn | undefined = features.includes("browse_folders")
     ? async (path, prefix, hidden) => {
-        const result = await request({ op: "browse_folders", path, prefix, hidden });
-        if ("Err" in result) return { error: result.Err };
-        const listing = listingOf(result.Ok);
-        return listing ? { listing } : { error: "The server sent a folder list perch could not read." };
+        return browseReply(await request({ op: "browse_folders", path, prefix, hidden }));
       }
     : undefined;
   /** Auto model in the new-task box (#159). */

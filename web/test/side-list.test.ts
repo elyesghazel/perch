@@ -1,9 +1,10 @@
+import { readFileSync } from "node:fs";
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { CHATS_KEY } from "../src/chats.ts";
 import type { Activity, ProjectView, WorkspaceView } from "../src/model.ts";
 import type { PaneMeta } from "../src/protocol.ts";
-import { ago, helpersOpen, lastActive, readPrefs, threadList, toggleKey, type ListGroup } from "../src/side-list.ts";
+import { ago, helpersOpen, lastActive, readPrefs, subHelpers, threadList, toggleKey, type ListGroup, type ThreadItem } from "../src/side-list.ts";
 
 const pane = (id: number, patch: Partial<PaneMeta> & { state?: Activity; at?: number; settled?: boolean } = {}): PaneMeta => {
   const { state = "idle", at = 0, settled, ...rest } = patch;
@@ -129,6 +130,26 @@ test("a helper list opens by hand, else while a helper works or needs you", () =
   assert.equal(helpersOpen(p, [{ state: "working" }], {}), true);
   assert.equal(helpersOpen(p, [{ state: "needs" }], { 7: false }), false);
   assert.equal(helpersOpen(p, [{ state: "done" }], { 7: true }), true);
+});
+
+test("pets are not listed again as sub-agents, plain helpers are", () => {
+  const w = ws(1, [pane(1)]);
+  const item = (p: PaneMeta, helpers: ThreadItem[] = []): ThreadItem => ({ pane: p, ws: w, helpers });
+  const pet = (id: number, handle: string) =>
+    pane(id, { parent: 1, agent: { ...pane(id).agent!, profile: { handle, name: handle } } as PaneMeta["agent"] });
+  // Only pets: no fold at all, not an empty "0 sub-agents".
+  assert.deepEqual(subHelpers(item(pane(1), [item(pet(2, "tock")), item(pet(3, "hoot"))])), []);
+  // A plain helper stays; a helper a pet started is listed in the pet's stead.
+  const thread = item(pane(1), [item(pet(2, "tock"), [item(pane(5, { parent: 2 }))]), item(pane(4, { parent: 1 }))]);
+  assert.deepEqual(subHelpers(thread).map((h) => h.pane.id), [5, 4]);
+});
+
+test("the sidebar counts only those helpers and shows a waiting pet on the row", () => {
+  const src = readFileSync(new URL("../src/sidebar.tsx", import.meta.url), "utf8");
+  assert.match(src, /const helpers = subHelpers\(t\);\s*const total = helpers\.length \+ native\.length;/);
+  assert.doesNotMatch(src, /t\.helpers\.length \+ native/);
+  assert.match(src, /petsNeeding\(petList\)/);
+  assert.match(src, /waiting\.length \? rowLook\(pane, "needs"\)/);
 });
 
 test("prefs read back, with nonsense falling back to the defaults", () => {

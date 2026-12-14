@@ -43,6 +43,32 @@ export function listingOf(value: unknown): Listing | null {
   return { path, parent: str(o.parent), dirs, truncated: o.truncated === true };
 }
 
+/** What is wrong with a `browse_folders` reply listingOf can't read. */
+function unreadable(value: unknown): string {
+  if (!value || typeof value !== "object" || Array.isArray(value)) return "it is not an object";
+  const o = value as Record<string, unknown>;
+  const path = str(o.path);
+  if (path === null) return "it names no folder";
+  if (!path.startsWith("/")) return `the folder ${JSON.stringify(path.slice(0, 80))} is not a full path`;
+  if (!Array.isArray(o.dirs)) return "it holds no folder list";
+  return "its shape is unknown";
+}
+
+/** The daemon's whole answer to `browse_folders` as a listing or the reason
+ * there is none. A refusal comes back inside `Ok` as `{ok: false, error}`
+ * (too many listings at once, a folder that took too long, no home folder):
+ * that is the daemon's own words, not a reply perch can't read. */
+export function browseReply(result: { Ok: unknown } | { Err: string }): BrowseResult {
+  if ("Err" in result) return { error: result.Err };
+  const body = result.Ok;
+  if (body && typeof body === "object" && (body as { ok?: unknown }).ok === false) {
+    const error = str((body as { error?: unknown }).error);
+    return { error: error || "The server could not list the folder." };
+  }
+  const listing = listingOf(body);
+  return listing ? { listing } : { error: `The server sent a folder list perch could not read: ${unreadable(body)}.` };
+}
+
 /** Join a folder and a name from a listing. */
 export function joinPath(dir: string, name: string): string {
   return dir.endsWith("/") ? dir + name : `${dir}/${name}`;

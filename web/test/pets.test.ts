@@ -17,6 +17,7 @@ import {
   petOf,
   pickerPets,
   templateForm,
+  petsNeeding,
   threadPets,
 } from "../src/pets.ts";
 import { fieldsOf } from "../src/profiles.ts";
@@ -86,6 +87,14 @@ test("a thread's pets are its profile sessions, oldest first, each once", () => 
   assert.deepEqual(pets.map((p) => [p.pet.handle, p.pane, p.mood]), [["reviewer", 3, "need"], ["tester", 5, "work"]]);
   assert.equal(pets[0]!.pet.bird, "owl");
   assert.deepEqual(threadPets(panes, 4), []);
+});
+
+test("a pet waiting on the user is picked out for the thread's row", () => {
+  const panes = [pane(1, null, null), pane(3, 1, "reviewer"), pane(5, 1, "tester", { pending: [{}] })];
+  assert.deepEqual(petsNeeding(threadPets(panes, 1)).map((p) => p.pet.handle), ["tester"]);
+  assert.deepEqual(petsNeeding(threadPets([pane(3, 1, "reviewer")], 1)), []);
+  // The row's avatars put it first, so "+n" never hides it.
+  assert.match(read("../src/pet-strip.tsx"), /list\.filter\(\(p\) => p\.mood === "need"\), \.\.\.list\.filter/);
 });
 
 test("the Add pet picker offers the pets not in the thread, filtered by name or handle", () => {
@@ -211,3 +220,10 @@ test("a resting pet reads asleep everywhere, not done or resting", () => {
   assert.doesNotMatch(page, /Resting/);
 });
 
+test("on the phone the Pets title shows once, in the phone's own header", () => {
+  assert.match(read("../src/phone.tsx"), /pets: "Pets"/);
+  const css = read("../src/styles.css").replace(/\/\*[\s\S]*?\*\//g, "");
+  assert.match(css, /\.phone \.pets-head h1,\s*\.phone \.pets > h1 \{\s*display: none;/);
+  // The page keeps its own h1 for the wide layout.
+  assert.match(read("../src/pets-page.tsx"), /<header className="pets-head">\s*<h1>Pets<\/h1>/);
+});

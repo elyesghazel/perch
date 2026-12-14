@@ -26,6 +26,7 @@ import {
   helpersOpen,
   lastActive,
   readPrefs,
+  subHelpers,
   threadList,
   toggleKey,
 } from "./side-list";
@@ -33,7 +34,7 @@ import type { RoomRow } from "./side-rows";
 import { workspaceName } from "./side-tree";
 import { PANE_DRAG, dragged } from "./splits";
 import { useThreadTitle } from "./thread-titles";
-import { threadPets } from "./pets";
+import { petsNeeding, threadPets } from "./pets";
 import { ThreadPets } from "./pet-strip";
 import { AccountDot, Button, GroupRow, IconButton, MachinePill, Menu, MenuItem, MenuLabel, MenuSeparator, RowButton, SectionLabel, SideAction, StatusTag, type StatusTone, ThreadRow, EmptyState } from "./ui";
 
@@ -276,6 +277,11 @@ function rowLook(pane: PaneMeta, state: Activity): RowLook | null {
   }
 }
 
+/** Who of a thread's pets waits on the user, as the row's hint says it. */
+function petsNeedHint(names: string[]): string {
+  return `${names.map(visible).join(", ")} ${names.length === 1 ? "needs" : "need"} you`;
+}
+
 const subLook: Record<SubAgent["state"], RowLook | null> = {
   working: { tone: "work", icon: "arc", word: "Working", spin: true },
   done: { tone: "done", icon: "doneCircle", word: "Done" },
@@ -331,10 +337,11 @@ function ThreadList(props: SidebarProps) {
 
   const subs = (t: ThreadItem, depth: number): ReactNode => {
     const native = t.pane.agent?.subagents ?? [];
-    const total = t.helpers.length + native.length;
+    const helpers = subHelpers(t);
+    const total = helpers.length + native.length;
     if (total === 0) return null;
     const states = [
-      ...t.helpers.map((h) => ({ state: activity(h.pane) })),
+      ...helpers.map((h) => ({ state: activity(h.pane) })),
       ...native.map((n) => ({ state: n.state === "failed" ? ("failed" as const) : n.state })),
     ];
     const open = helpersOpen(t.pane, states, prefs.subs);
@@ -358,7 +365,7 @@ function ThreadList(props: SidebarProps) {
         </RowButton>
         {open && (
           <div className="side-sublist" role="group" aria-label={`Sub-agents of ${titleOf(t.pane)}`}>
-            {t.helpers.map((h) => {
+            {helpers.map((h) => {
               const state = activity(h.pane);
               const look = state === "parked" ? { tone: "pause" as const, icon: "pauseCircle" as const, word: "Paused" } : rowLook(h.pane, state);
               return (
@@ -407,8 +414,11 @@ function ThreadList(props: SidebarProps) {
   const row = (t: ThreadItem, group: ListGroup) => {
     const { pane } = t;
     const state = activity(pane);
-    const pets = <ThreadPets list={threadPets(t.helpers.map((h) => h.pane), pane.id)} />;
-    const look = rowLook(pane, state);
+    const petList = threadPets(t.helpers.map((h) => h.pane), pane.id);
+    const pets = <ThreadPets list={petList} />;
+    // Pets are not in the sub-agents fold, so one waiting on you shows here.
+    const waiting = state === "needs" ? [] : petsNeeding(petList);
+    const look = waiting.length ? rowLook(pane, "needs") : rowLook(pane, state);
     const note = panePreview(pane);
     const folder = group.kind === "all" ? (pane.cwd ? workspaceName(t.ws) : "No folder") : "";
     const meta = [folder, look && look.tone !== "work" ? note : ""].filter(Boolean).join(" · ");
@@ -417,7 +427,7 @@ function ThreadList(props: SidebarProps) {
       <div key={pane.id} className="side-th">
         <ThreadRow
           title={titleOf(pane)}
-          hint={state === "parked" ? parkedHint(pane) : note || titleOf(pane)}
+          hint={waiting.length ? petsNeedHint(waiting.map((p) => p.pet.name)) : state === "parked" ? parkedHint(pane) : note || titleOf(pane)}
           selected={current(pane)}
           ref={contextTarget(rowContext(t))}
           onClick={() => onPane(t.ws.ws.id, pane.id)}
