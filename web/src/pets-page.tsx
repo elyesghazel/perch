@@ -22,7 +22,9 @@ import {
   READ_ONLY_TOOLS,
   templateForm,
 } from "./pets";
-import { emptyForm, fieldsFrom, fieldsOf, formOf, HANDLE, handleFrom, type ProfileFields, type ProfileForm, toolList } from "./profiles";
+import { ModelPicker } from "./model-picker";
+import type { Account } from "./model-choice";
+import { petModelChoice, petModelValue, emptyForm, fieldsFrom, fieldsOf, formOf, HANDLE, handleFrom, type ProfileFields, type ProfileForm, toolList } from "./profiles";
 import type { ReplyResult, Request } from "./protocol";
 import { Button, Card, Chip, EmptyState, ErrorText, Field, Input, Loading, RowButton, Segmented, Textarea } from "./ui";
 import { visible } from "./visible";
@@ -53,6 +55,8 @@ type Open = { create: true; form: ProfileForm } | { create: false; form: Profile
 export interface PetsPageProps {
   request: Ask;
   live: boolean;
+  /** The accounts the daemon offers; a pet's model list is the Claude one. */
+  accounts?: Account[];
   supported: boolean;
   /** Opened to make a pet (the composer's "New pet", an empty "Add pet"). */
   createNow: boolean;
@@ -62,7 +66,7 @@ export interface PetsPageProps {
   changed(): void;
 }
 
-export function PetsPage({ request, live, supported, createNow, threadsOf, openThread, changed }: PetsPageProps) {
+export function PetsPage({ request, live, accounts = [], supported, createNow, threadsOf, openThread, changed }: PetsPageProps) {
   const [pets, setPets] = useState<Listed[] | null>(null);
   const [open, setOpen] = useState<Open | null>(null);
   const [making, setMaking] = useState(createNow);
@@ -131,6 +135,7 @@ export function PetsPage({ request, live, supported, createNow, threadsOf, openT
             open={open}
             live={live}
             request={request}
+            accounts={accounts}
             threads={open.create ? [] : threadsOf(open.form.handle)}
             openThread={openThread}
             onClose={() => setOpen(null)}
@@ -369,6 +374,7 @@ function PetEditor({
   open,
   live,
   request,
+  accounts,
   threads,
   openThread,
   onClose,
@@ -378,6 +384,7 @@ function PetEditor({
   open: Open;
   live: boolean;
   request: Ask;
+  accounts: Account[];
   threads: PetThread[];
   openThread(pane: number): void;
   onClose(): void;
@@ -396,6 +403,8 @@ function PetEditor({
     const frame = requestAnimationFrame(() => first.current?.focus({ preventScroll: true }));
     return () => cancelAnimationFrame(frame);
   }, []);
+  // Pets run on Claude: its models, the first Claude account's list.
+  const claude = accounts.find((a) => a.provider === "claude");
   const set = (change: Partial<ProfileForm>) => setForm((f) => ({ ...f, ...change }));
   const ready = HANDLE.test(form.handle) && form.name.trim() !== "" && form.instructions.trim() !== "";
   const may: May = form.limit ? mayOf(toolList(form.tools)) : "ask";
@@ -499,15 +508,18 @@ function PetEditor({
           <Field label="Role" hint="A few words: what it is for.">
             <Input value={form.role} maxLength={40} placeholder="Reviewer" onChange={(e) => set({ role: e.target.value })} />
           </Field>
-          <Field label="Model" hint="Empty: the default Claude model.">
-            <Input
-              className="mono"
-              value={form.model}
-              maxLength={100}
-              placeholder="opus, sonnet, haiku"
-              spellCheck={false}
-              autoCapitalize="none"
-              onChange={(e) => set({ model: e.target.value })}
+          <Field label="Model" hint="Default: the default Claude model.">
+            <ModelPicker
+              noEffort
+              below
+              accounts={claude ? [claude] : []}
+              preset={claude?.preset ?? null}
+              provider="claude"
+              choice={petModelChoice(form.model)}
+              onPick={async (choice) => {
+                set({ model: petModelValue(choice) });
+                return null;
+              }}
             />
           </Field>
           <Field label="May" group hint={may === "pick" ? "Only these Claude tools, and no MCP servers." : may === "read" ? "Read, Grep and Glob: it looks, it changes nothing." : "Any tool; it asks you first, as every thread does."}>

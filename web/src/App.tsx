@@ -1266,6 +1266,7 @@ function Session({ name, openOverview, systemLight, onRetry, onPaired }: Session
       key={petsNew}
       request={request}
       live={live}
+      accounts={accounts}
       supported={features.includes("profile_edit")}
       createNow={petsNew > 0}
       threadsOf={petThreads}

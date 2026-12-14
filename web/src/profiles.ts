@@ -105,3 +105,16 @@ export function fieldsFrom(value: unknown): ProfileFields | null {
     memory: text(p.memory),
   };
 }
+
+/** A pet's model as the picker's choice: empty is Default (no model), any
+ * other value, a custom one too, is kept as it is. */
+export function petModelChoice(model: string): { model: string | null; effort: null } {
+  const m = model.trim();
+  return { model: m === "" ? null : m, effort: null };
+}
+
+/** The picker's choice as the form's model: Default is empty (the daemon
+ * saves no model), which is the default Claude model. */
+export function petModelValue(choice: { model: string | null }): string {
+  return choice.model?.trim() ?? "";
+}
