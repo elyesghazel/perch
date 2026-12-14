@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { covers, joinPath, listedDirs, listingOf, splitTyped, wanted } from "../src/folder-browse.ts";
+import { browseReply, covers, joinPath, listedDirs, listingOf, splitTyped, wanted } from "../src/folder-browse.ts";
 import { folderChoices } from "../src/home-send.ts";
 
 const listing = (names: string[], truncated = false) => ({
@@ -95,4 +95,27 @@ test("the daemon's reply is read defensively", () => {
   assert.equal(listingOf({ path: "/", dirs: "no" }), null);
   assert.equal(listingOf(null), null);
   assert.equal(listingOf({ path: "/", parent: null, dirs: [] })?.parent, null);
+});
+
+test("a refusal from the daemon shows its own words, not an unreadable list", () => {
+  // The daemon answers a failed listing inside Ok, like every request.
+  assert.deepEqual(browseReply({ Ok: { ok: false, error: "too many folder listings running" } }), {
+    error: "too many folder listings running",
+  });
+  assert.deepEqual(browseReply({ Ok: { ok: false } }), { error: "The server could not list the folder." });
+  assert.deepEqual(browseReply({ Err: "not connected" }), { error: "not connected" });
+  const good = browseReply({ Ok: { ok: true, ...listing(["app"]) } });
+  assert.ok("listing" in good && good.listing.dirs[0].name === "app");
+  // A root listing has no parent and may hold nothing.
+  const root = browseReply({ Ok: { ok: true, path: "/", parent: null, dirs: [], truncated: false } });
+  assert.ok("listing" in root && root.listing.parent === null);
+  // What really is unreadable says what was wrong with it.
+  const bad = (body: unknown) => {
+    const r = browseReply({ Ok: body });
+    return "error" in r ? r.error : "";
+  };
+  assert.match(bad(null), /not an object/);
+  assert.match(bad({ dirs: [] }), /names no folder/);
+  assert.match(bad({ path: "~/src", dirs: [] }), /"~\/src" is not a full path/);
+  assert.match(bad({ path: "/srv" }), /no folder list/);
 });
