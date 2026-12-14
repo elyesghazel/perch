@@ -284,9 +284,12 @@ mod tests {
         });
     }
 
+    /// The fake agent's log so far. It may be mid-write: only whole lines
+    /// (those ending in a newline) are read.
     fn log(h: &Harness, key: &str) -> Vec<Value> {
-        std::fs::read_to_string(h.dir.join("fake.log"))
-            .unwrap_or_default()
+        let text = std::fs::read_to_string(h.dir.join("fake.log")).unwrap_or_default();
+        let whole = &text[..text.rfind('\n').map_or(0, |i| i + 1)];
+        whole
             .lines()
             .map(|l| serde_json::from_str::<Value>(l).unwrap())
             .filter_map(|v| v.get(key).cloned())
