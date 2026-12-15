@@ -141,7 +141,10 @@ pub(super) fn page(store: &Store, req: HistoryExportReq) -> Result<Value> {
         "?4 IS NULL"
     };
     let mut statement = db.prepare_cached(&format!(
-        "SELECT f.seq, f.agent, f.event, f.ts, f.provider, f.model, a.cwd, e.kind, e.body
+        "SELECT f.seq, f.agent, f.event, f.ts,
+                CASE f.provider WHEN 'claude-profile' THEN 'claude'
+                                WHEN 'codex-profile' THEN 'codex' ELSE f.provider END,
+                f.model, a.cwd, e.kind, e.body
          FROM history_feed f
          LEFT JOIN events e ON e.agent = f.agent AND e.id = f.event
          LEFT JOIN agents a ON a.id = f.agent

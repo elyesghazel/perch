@@ -14,7 +14,10 @@
 # context, "compact-quiet" compacts without reporting it; "plan N" reports a
 # plan of N steps, the first done and the second in progress ("plan-other N"
 # for another thread); anything else is
-# echoed back as an agent message. FAKE_RESETS=N reports N reset credits;
+# echoed back as an agent message. While the file FAKE_CODEX_REFUSE names
+# exists, `initialize` is refused; while FAKE_CODEX_EXIT's does, it exits
+# instead, and while FAKE_CODEX_HOLD's does, no thread opens (no answer to
+# thread/start or thread/resume). FAKE_RESETS=N reports N reset credits;
 # FAKE_RESET_OUTCOME names what spending one answers ("silent": nothing,
 # "error": a JSON-RPC error). `account/read` answers with a made-up ChatGPT
 # sign-in (FAKE_CODEX_ACCOUNT replaces the account, FAKE_CODEX_USER and
@@ -66,6 +69,8 @@ def check_thread(params):
         fail(f"sandbox {params.get('sandbox')!r}")
     if params.get("approvalsReviewer") != "user":
         fail(f"approvalsReviewer {params.get('approvalsReviewer')!r}")
+    if not isinstance(params.get("developerInstructions", ""), str):
+        fail("developerInstructions is not a string")
 
 def known_threads():
     try:
@@ -137,7 +142,14 @@ for line in sys.stdin:
         record({"request": method, "params": params})
     elif method is not None:
         record({"notification": method})
-    if method == "initialize":
+    if method == "initialize" and os.path.exists(os.environ.get("FAKE_CODEX_EXIT") or "/nonexistent"):
+        sys.exit(1)
+    if method in ("thread/start", "thread/resume") and os.path.exists(os.environ.get("FAKE_CODEX_HOLD") or "/nonexistent"):
+        continue
+    if method == "initialize" and os.path.exists(os.environ.get("FAKE_CODEX_REFUSE") or "/nonexistent"):
+        # Refuses to start, and stays: perch has to stop it.
+        out({"id": message["id"], "error": {"code": -32603, "message": "refused"}})
+    elif method == "initialize":
         need(params, "clientInfo", "capabilities")
         need(params["clientInfo"], "name", "version")
         need(params["capabilities"], "experimentalApi", "requestAttestation")

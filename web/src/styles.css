@@ -6266,6 +6266,15 @@ div.run {
   color: var(--text-2);
   font-size: var(--t-xs);
 }
+.pet-provider {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--s-1);
+}
+.pet-provider .pmark {
+  width: 0.875rem;
+  height: 0.875rem;
+}
 .pets-lead {
   max-width: 48rem;
   margin: 0;

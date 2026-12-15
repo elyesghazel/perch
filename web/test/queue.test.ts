@@ -1,7 +1,7 @@
 // node --test test/  (Node 22.6+ strips the types)
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { composerQueues, sendNowLabel, steerQueued, stepTo, steers } from "../src/queue.ts";
+import { composerQueues, sendNowLabel, steerQueued, stepTo, steers, stops } from "../src/queue.ts";
 
 const q = [
   { id: 4, text: "a" },
@@ -28,8 +28,19 @@ test("send now steers only a running turn of a provider that can", () => {
   assert.equal(sendNowLabel({ busy: false, provider: "claude" }).label, "Send now");
   assert.equal(sendNowLabel({ busy: true, provider: "codex" }).title, "Add it to the running turn now");
   assert.match(sendNowLabel({ busy: true, provider: "acp" }).title, /takes no message/);
+  // A Codex pet takes nothing into a running turn: Send puts it next.
+  const pet = { busy: true, provider: "codex", profile: { handle: "ada" } as never };
+  assert.equal(sendNowLabel(pet).label, "Next");
+  assert.match(sendNowLabel(pet).title, /once the turn ends/);
+  assert.equal(sendNowLabel({ ...pet, busy: false }).label, "Send now");
   assert.equal(steers("claude"), true);
   assert.equal(steers("other"), false);
+});
+
+test("Stop shows while a Codex pet's thread opens, not only in a turn", () => {
+  assert.equal(stops({ busy: true }), true);
+  assert.equal(stops({ busy: false, starting: true }), true);
+  assert.equal(stops({ busy: false }), false);
 });
 
 test("the steer key only adds to a running turn, never starts one (#122)", () => {
@@ -38,6 +49,7 @@ test("the steer key only adds to a running turn, never starts one (#122)", () =>
   assert.deepEqual(steerQueued({ ...on, provider: "codex" }), { item: 4 });
   assert.ok("notice" in steerQueued({ ...on, busy: false }));
   assert.ok("notice" in steerQueued({ ...on, provider: "acp" }));
+  assert.ok("notice" in steerQueued({ ...on, provider: "codex", profile: { handle: "ada" } as never }));
   assert.ok("notice" in steerQueued({ ...on, queue: [] }));
   assert.ok("notice" in steerQueued(undefined));
   assert.ok("notice" in steerQueued({ ...on, brief: { state: "writing" } as never }));
