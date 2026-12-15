@@ -2669,20 +2669,11 @@ function Session({ name, openOverview, systemLight, onRetry, onPaired }: Session
     onRefreshModels: refreshModels,
     attach: files && features.includes("new_task_files"),
   };
-  // The next scheduled run by name, for Overview's automations line.
-  const nextSchedule = (schedules ?? [])
-    .filter((schedule) => schedule.enabled && schedule.next_run !== undefined)
-    .sort((a, b) => a.next_run! - b.next_run!)[0];
   const overview = (
-    <Overview projects={projects} needs={needs} needCard={needCard} feed={feed} actions={inboxActions} live={live} phone={phone}
+    <Overview projects={projects} needs={needs} needCard={needCard} actions={inboxActions} live={live} phone={phone}
       composer={phone ? undefined : <Home key="overview" embedded {...newTaskProps} />}
-      automations={phone ? undefined : {
-        next: nextSchedule ? { name: nextSchedule.name, at: when(nextSchedule.next_run!, now * 1000) } : null,
-        count: schedules && watchers ? schedules.filter((s) => s.enabled).length + watchers.filter((w) => w.enabled).length : null,
-      }}
-      onAutomations={() => showWatchers(null)}
       usage={!phone && features.includes("usage")
-        ? <OverviewUsage rows={rows} accounts={accounts} now={now} onOpen={() => show("usage")} />
+        ? <OverviewUsage rows={rows} accounts={accounts} now={now} />
         : undefined} />
   );
   const assistantHome = <AssistantHome projects={projects} needs={needs} needCard={needCard} call={features.includes("home_call") ? call : undefined} feed={feed} actions={inboxActions} live={live}
@@ -3097,14 +3088,16 @@ function Session({ name, openOverview, systemLight, onRetry, onPaired }: Session
           </section>
         </div>
         <footer className="statusbar">
-          {envs.list.length ? (
+          {/* The sidebar names the environment and switches it; while it is
+              hidden, the status bar does. */}
+          {side.hidden && (envs.list.length ? (
             <EnvStatus envs={envs} live={status.kind === "live"} />
           ) : (
             <span className="st-env">
               <span className={`sd ${status.kind === "live" ? "done" : status.kind === "connecting" ? "working" : "needs"}`} />
               {env}
             </span>
-          )}
+          ))}
           {status.kind !== "live" && <StatusLine status={status} />}
           <span className="spacer" />
           {status.kind === "live" && <StatusLine status={status} />}

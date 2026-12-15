@@ -1,7 +1,7 @@
 // node --test test/  (Node 22.6+ strips the types)
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { ago, confirmText, ownReadLine, providerShare, ringShare, rowName, shareRows, sharedUsage, unmatched, usageRows, withEnvironments } from "../src/usage.ts";
+import { ago, confirmText, limitBars, overviewUsage, ownReadLine, providerShare, ringShare, rowName, shareRows, sharedUsage, unmatched, usagePeak, usageRows, withEnvironments } from "../src/usage.ts";
 import { TRAY_DEFAULTS, loadTray, menuText, saveTray, trayAction, trayModel, type TrayInput } from "../src/tray.ts";
 import type { PaneMeta, ProviderUsage } from "../src/protocol.ts";
 
@@ -307,4 +307,47 @@ test("a window of another environment past its reset is left out", () => {
   assert.equal(row.provider, "codex");
   assert.equal(row.fiveHour, null);
   assert.equal(row.atLimit, false);
+});
+
+test("Overview: one login read in two environments is one row, tagged only when another read it", () => {
+  // Both daemons read the sign-in at start, so the shell matched the vps
+  // row to this one: no second Claude row, and this read needs no tag.
+  const own = usageRows([usage("claude", { identity: ME }), usage("codex", { windows: [], updated_at: 0, identity: ME })], [], NOW);
+  const vps = shared("pc", {
+    name: "vps",
+    rows: [
+      report("claude", "g1", 41, NOW - 60, "claude", { mine: ACCOUNT.claude }),
+      { ...report("codex", "g2", 0, NOW - 60, "codex", { mine: ACCOUNT.codex }), windows: [{ kind: "weekly", used: 14, resets_at: NOW + 86_400 }] },
+    ],
+  });
+  const rows = withEnvironments(own, vps, NOW);
+  const { shown, quiet } = overviewUsage(rows);
+  assert.deepEqual(shown.map((r) => [r.provider, r.from]), [["claude", null], ["codex", "vps"]]);
+  assert.equal(quiet, "");
+  // The Codex reading has no 5-hour window: no empty bar for it.
+  assert.deepEqual(limitBars(shown[1], true).map((b) => b.kind), ["weekly"]);
+  assert.deepEqual(limitBars(shown[1]).map((b) => [b.kind, b.window?.used ?? null]), [["five_hour", null], ["weekly", 14]]);
+  // The sidebar ring is drawn from the same rows: this environment's Claude
+  // read (42%), never the vps read the card doesn't show.
+  assert.equal(providerShare(rows, "claude"), 42);
+  assert.equal(usagePeak(rows), Math.max(...shown.map((r) => ringShare(r) ?? 0)));
+});
+
+test("Overview: a login that can't be matched shows once per environment, tagged", () => {
+  const own = usageRows([usage("claude")], [], NOW);
+  const rows = withEnvironments(own, shared("pc", { name: "vps", rows: [report("claude", "g1", 80, NOW - 60, "claude", { known: false })] }), NOW);
+  const { shown } = overviewUsage(rows);
+  assert.deepEqual(shown.map((r) => r.from), [null, "vps"]);
+  assert.equal(usagePeak(rows), 80, "the ring counts the tagged row the card shows");
+});
+
+test("Overview: providers without limits collapse into one faint line", () => {
+  const acp = (env: string) => usage("acp", { account: `00000000000000c${env}`, windows: [], updated_at: 0, note: "This provider doesn't report usage." });
+  const own = usageRows([usage("claude"), acp("1"), acp("2"), usage("codex", { windows: [], updated_at: 0 })], [], NOW);
+  const { shown, quiet } = overviewUsage(own);
+  assert.deepEqual(shown.map((r) => r.provider), ["claude"]);
+  assert.equal(quiet, "OpenCode reports no limits · No current report from Codex");
+  assert.equal(overviewUsage(usageRows([acp("1"), usage("gemini", { windows: [], updated_at: 0 })], [], NOW)).quiet, "OpenCode and gemini report no limits");
+  // A provider with a reading elsewhere isn't named again.
+  assert.equal(overviewUsage(usageRows([usage("claude"), usage("claude", { account: "00000000000000dd", windows: [], updated_at: 0 })], [], NOW)).quiet, "");
 });

@@ -6,19 +6,18 @@
 import { Fragment, type ReactNode, useEffect, useState } from "react";
 import type { FeedEvent } from "./activity-feed";
 import { type Answer, type AnswerQuestion, QuestionAnswer, visible } from "./agent";
-import { FINISHED_SHOWN, finishedFrom, homeBrief, readLooked, turnTime, writeLooked } from "./home-brief";
+import { FINISHED_SHOWN, doneLine, finishedFrom, homeBrief, readLooked, turnTime, workLine, writeLooked } from "./home-brief";
 import { ActivityToday } from "./home-activity";
 import { Icon, ProviderMark } from "./icons";
 import type { InboxActions } from "./inbox";
 import { useNow } from "./meters";
 import type { ProjectView } from "./model";
 import type { Need } from "./needs-you";
-import { planSummary } from "./plan";
-import { panePreview } from "./preview";
 import type { PaneMeta, PendingPermission } from "./protocol";
-import { inputSummary } from "./request-view";
+import { changedPaths, inputSummary, quickAllow } from "./request-view";
 import { useThreadTitle } from "./thread-titles";
-import { Button, ListCard, ListHead, NeedCard, RingAvatar, TaskRow } from "./ui";
+import { ago } from "./usage";
+import { Button, ListCard, ListHead, ProgressBar, RingAvatar, TaskRow } from "./ui";
 import { threadPets } from "./pets";
 import { ThreadPets } from "./pet-strip";
 
@@ -31,8 +30,6 @@ function storage(): Storage | null {
   }
 }
 
-const clock = (ms: number) => new Date(ms).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
-
 export interface BriefProps {
   projects: ProjectView[];
   /** Everything that waits on you, oldest first (`needsYou`). */
@@ -40,8 +37,8 @@ export interface BriefProps {
   /** The card for a need other than an agent's permission: the secret,
    * proposal, watcher, parked thread or terminal card. */
   needCard(need: Need): ReactNode;
-  /** The activity feed, for the "Activity today" fold. */
-  feed: readonly FeedEvent[];
+  /** The activity feed, for the "Activity today" fold; none on Overview. */
+  feed?: readonly FeedEvent[];
   actions: InboxActions;
   live: boolean;
 }
@@ -68,25 +65,32 @@ export function useBrief({ projects, needs, needCard, feed, actions, live }: Bri
   const brief = homeBrief(projects, since);
   const { home, threads, running, finished } = brief;
   const whereOf = new Map([...threads, ...(home ? [home] : [])].map((row) => [row.pane.id, row.where]));
-  // Ticks once a second while anything runs, for the turn times.
-  const now = useNow(running.length ? running.length : undefined);
+  // Ticks once a second while anything runs or is listed as done, for the
+  // turn times and how long ago a turn ended.
+  const now = useNow(running.length || finished.length ? running.length : undefined);
   // The pets in each thread, small, at the row's end (pets).
   const allPanes = projects.flatMap((p) => p.workspaces.flatMap((w) => w.agents.map((a) => a.pane)));
   const petsOf = (pane: number) => <ThreadPets list={threadPets(allPanes, pane)} />;
 
   const nowList = (
     <section className="home-now" aria-label="Working">
-      <ListHead title="Working" count={running.length} aside={running.length ? "Time in the current turn" : undefined} />
+      <ListHead title="Working" count={running.length} />
       <ListCard label="Working threads">
         {running.map(({ pane, where }) => {
           const agent = pane.agent!;
-          const plan = agent.plan && planSummary(agent.plan);
+          const { text, plan } = workLine(pane);
           const started = agent.meters?.turn_started_ms;
           return (
             <TaskRow key={pane.id} title={titleOf(pane)} where={where ?? undefined} onOpen={() => actions.open(pane.id)}
               lead={<RingAvatar state="working"><ProviderMark provider={agent.provider} /></RingAvatar>}
-              preview={[plan?.line || panePreview(pane) || "Working", plan && plan.total > 0 ? `plan ${plan.done} of ${plan.total}` : ""].filter(Boolean).join(" · ")}
-              aside={petsOf(pane.id)}
+              preview={text}
+              aside={<>
+                {petsOf(pane.id)}
+                {plan && <>
+                  <ProgressBar value={plan.done} max={plan.total} label="Plan" valueText={`Step ${Math.min(plan.done + 1, plan.total)} of ${plan.total}`} />
+                  <span>{plan.done} of {plan.total}</span>
+                </>}
+              </>}
               time={started !== undefined ? turnTime(now - started) : undefined} />
           );
         })}
@@ -97,8 +101,7 @@ export function useBrief({ projects, needs, needCard, feed, actions, live }: Bri
 
   const needsList = (
     <section className="home-needs" aria-label="Needs you">
-      <ListHead title="Needs you" count={needs.length} tone={needs.length ? "need" : undefined}
-        aside={needs.length ? "Every request, from threads and automations" : undefined} />
+      <ListHead title="Needs you" count={needs.length} tone={needs.length ? "need" : undefined} />
       {needs.length > 0 && (
         <ul className="home-needs-list">
           {needs.map((need) => need.kind === "permission" ? (
@@ -118,14 +121,14 @@ export function useBrief({ projects, needs, needCard, feed, actions, live }: Bri
   const shownFinished = allFinished ? finished : finished.slice(0, FINISHED_SHOWN);
   const finishedList = (
     <section className="home-finished" aria-label="Done">
-      <ListHead title="Done" count={finished.length}
-        aside={looked !== null ? `Since you looked, ${clock(looked)}` : "In the last day"} />
+      <ListHead title="Done" count={finished.length} />
       <ListCard label="Done threads">
         {shownFinished.map(({ pane, where }) => {
           const lines = pane.agent?.changed_lines;
           return (
             <TaskRow key={pane.id} title={titleOf(pane)} where={where ?? undefined} lead={<Icon name="doneCircle" />}
-              onOpen={() => actions.open(pane.id)}
+              onOpen={() => actions.open(pane.id)} preview={doneLine(pane) || undefined}
+              time={ago(Math.floor(now / 1000), Math.floor(pane.agent!.finished_ms! / 1000))}
               aside={<>
                 {petsOf(pane.id)}
                 {lines && (lines[0] || lines[1])
@@ -140,7 +143,7 @@ export function useBrief({ projects, needs, needCard, feed, actions, live }: Bri
             {allFinished ? "Show fewer" : `Show all ${finished.length}`}
           </Button>
         )}
-        <ActivityToday feed={feed} panes={panesById} now={Date.now()} open={actions.open} />
+        {feed && <ActivityToday feed={feed} panes={panesById} now={Date.now()} open={actions.open} />}
       </ListCard>
     </section>
   );
@@ -148,9 +151,9 @@ export function useBrief({ projects, needs, needCard, feed, actions, live }: Bri
   return { brief, needsList, nowList, finishedList };
 }
 
-/** One open request, small: what it runs, Home's note, Deny and Allow. A
- * question is answered in place; an input a summary could hide part of
- * opens its thread. */
+/** One open request as one row: who asks, what it would run, Deny and
+ * Allow. The row opens its thread. A question is answered in place; an input
+ * the line can't show whole is reviewed in its thread. */
 function HomeAsk({ pane, where, title, request, live, answer, answerQuestion, open }: {
   pane: PaneMeta;
   where: string | null;
@@ -166,7 +169,6 @@ function HomeAsk({ pane, where, title, request, live, answer, answerQuestion, op
   const [answering, setAnswering] = useState(false);
   const questions = request.questions ?? [];
   const question = questions.length > 0;
-  const review = question || !!request.needs_review || !!request.truncated;
   async function send(decision: "allow" | "deny") {
     setBusy(true);
     setError("");
@@ -176,23 +178,24 @@ function HomeAsk({ pane, where, title, request, live, answer, answerQuestion, op
   }
   // A question shows what it asks and is answered here on request (#314).
   const asks = question ? `${visible(questions[0]!.question)}${questions.length > 1 ? ` (and ${questions.length - 1} more)` : ""}` : null;
-  const note = asks ?? request.home_note ?? request.description ?? "Waiting for your permission.";
+  const code = question ? "" : inputSummary(request.input, request.tool_name);
+  // "edit a.ts" says what it does; a command is run; anything else by tool.
+  const verb = changedPaths(request.tool_name, request.input) !== null ? "" : request.tool_name === "Bash" ? "Run" : request.tool_name;
   return (
-    <NeedCard data-pane={pane.id} title={title} where={where ?? undefined} onOpen={open}
-      openLabel={review && !question ? "Review" : "Open"}
-      lead={<RingAvatar state="needs"><ProviderMark provider={pane.agent!.provider} /></RingAvatar>}
-      kind={question ? "Has a question" : `Wants to run ${request.tool_name}`}
-      code={question ? undefined : inputSummary(request.input, request.tool_name)}
-      // Only Home's own note carries its name.
-      label={!question && request.home_note ? "Home" : undefined} note={note}
-      error={error || undefined}
-      actions={question
-        ? !answering && <Button size="small" variant="primary" disabled={!live} onClick={() => setAnswering(true)}>Answer</Button>
-        : !review && <>
-          <Button size="small" disabled={!live || busy} onClick={() => void send("deny")}>Deny</Button>
-          <Button size="small" variant="primary" disabled={!live || busy} onClick={() => void send("allow")}>Allow</Button>
-        </>}>
-      {question && answering && <QuestionAnswer pending={request} live={live} answer={answerQuestion} />}
-    </NeedCard>
+    <li className="k-list home-ask" data-pane={pane.id}>
+      <TaskRow title={title} where={where ?? undefined} onOpen={open}
+        // Only Home's own note carries its name.
+        hint={request.home_note ? `Home: ${request.home_note}` : (request.description ?? undefined)}
+        lead={<RingAvatar state="needs"><ProviderMark provider={pane.agent!.provider} /></RingAvatar>}
+        preview={asks ?? <span>{verb && `${verb} `}<code title={code}>{code}</code></span>}
+        actions={question
+          ? !answering && <Button size="small" variant="primary" disabled={!live} onClick={() => setAnswering(true)}>Answer</Button>
+          : quickAllow(request) ? <>
+            <Button size="small" disabled={!live || busy} onClick={() => void send("deny")}>Deny</Button>
+            <Button size="small" variant="primary" disabled={!live || busy} onClick={() => void send("allow")}>Allow</Button>
+          </> : <Button size="small" onClick={open}>Review</Button>} />
+      {question && answering && <div className="home-ask-more"><QuestionAnswer pending={request} live={live} answer={answerQuestion} /></div>}
+      {error && <p className="home-ask-more k-need-err" role="alert">{error}</p>}
+    </li>
   );
 }
