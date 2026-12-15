@@ -1,6 +1,8 @@
 // @mentions in the composer (#36): which known profiles a message names, and
 // the name being typed at the caret.
 
+import { petMood, type PetMood } from "./pets.ts";
+
 export interface Profile {
   handle: string;
   name: string;
@@ -54,6 +56,11 @@ export function routeMessage(text: string, known: { profiles: Profile[]; broken:
 export interface Running {
   pane: number;
   title: string;
+  /** What the menu says beside the title: its state, model and provider. */
+  mood?: PetMood;
+  finishedMs?: number;
+  model?: string;
+  provider?: string;
 }
 
 /** The open agent threads other than `pane`: no profile sessions (those have
@@ -64,14 +71,38 @@ export function runningAgents(
     title: string;
     name: string | null;
     exited: number | null;
-    agent?: { profile?: unknown; settled?: boolean; archived?: boolean; running: boolean; generated_title?: string } | null;
+    agent?: {
+      profile?: unknown;
+      settled?: boolean;
+      archived?: boolean;
+      running: boolean;
+      busy?: boolean;
+      pending?: unknown[];
+      generated_title?: string;
+      finished_ms?: number;
+      model?: string;
+      model_name?: string;
+      provider?: string;
+    } | null;
   }>,
   pane: number,
 ): Running[] {
   return [...panes]
     .filter((p) => p.id !== pane && p.exited === null && p.agent?.running)
     .filter((p) => !p.agent!.profile && !p.agent!.settled && !p.agent!.archived)
-    .map((p) => ({ pane: p.id, title: p.name || p.agent!.generated_title || p.title }));
+    .map((p) => {
+      const agent = p.agent!;
+      const out: Running = {
+        pane: p.id,
+        title: p.name || agent.generated_title || p.title,
+        mood: petMood({ ...agent, busy: !!agent.busy, pending: agent.pending ?? [] }),
+      };
+      if (agent.finished_ms) out.finishedMs = agent.finished_ms;
+      const model = agent.model_name || agent.model;
+      if (model) out.model = model;
+      if (agent.provider) out.provider = agent.provider;
+      return out;
+    });
 }
 
 /** The running agents that fit what was typed: by title or pane number. */

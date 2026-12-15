@@ -700,8 +700,9 @@ export function ChatView({
         (() =>
           host.commands!(pane).then((list) => (host.side && !agent.side_of && !agent.profile ? withSideCommand(list) : list))),
       files: host.findFiles && ((query: string) => host.findFiles!(pane, query)),
+      folder: meta.cwd,
     }),
-    [room, host, pane, agent.side_of, agent.profile],
+    [room, host, pane, agent.side_of, agent.profile, meta.cwd],
   );
   const mentions = useComposerMenu(sources, text, caret, (completed, at) => {
     setText(completed);

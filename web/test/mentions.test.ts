@@ -63,7 +63,7 @@ test("other running agents are offered, never profile sessions or put-aside thre
     ],
     1,
   );
-  assert.deepEqual(found, [{ pane: 2, title: "Docs" }]);
+  assert.deepEqual(found, [{ pane: 2, title: "Docs", mood: "sleep" }]);
   assert.equal(agentSuggestions(found, "do").length, 1);
   assert.equal(agentSuggestions(found, "2").length, 1);
   assert.equal(agentSuggestions(found, "x").length, 0);
