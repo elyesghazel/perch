@@ -140,9 +140,10 @@ Nothing approves by itself, and an unattended run is never more permissive than 
 ```toml
 name = "Reviewer"
 avatar = "R"                 # optional, short text
-model = "sonnet"             # optional
+provider = "claude"          # optional: "claude" (default) or "codex"
+model = "sonnet"             # optional: the provider's default without it
 instructions = "Review the changes. Report bugs with file and line."
-tools = ["Read", "Grep"]     # optional: the only built-in tools it gets, and no MCP servers
+tools = ["Read", "Grep"]     # optional, Claude only: the only built-in tools it gets, and no MCP servers
 memory = "We use tabs."      # optional, added after the instructions
 ```
 
@@ -154,7 +155,27 @@ Mention it from a shell outside perch with the pane id of a thread:
 perch mention 3 @reviewer "check the last commit"
 ```
 
-The first mention starts a Claude session next to that thread, in its folder, and later ones go to the same session, also after the pane was closed or perch restarted. Every thread has its own session per profile. The file is read again at every start; a session whose profile is gone or invalid does not start. Profiles run on Claude only.
+The first mention starts a session next to that thread, in its folder, on the profile's provider, and later ones go to the same session, also after the pane was closed or perch restarted. Every thread has its own session per profile. The file is read again at every start; a session whose profile is gone or invalid does not start, and the web client lists such a profile with the reason. Any other `provider` than `claude` or `codex` makes the profile invalid.
+
+A session stays on the provider it started on: it is never handed off, and it never resumes on another provider. After you change a profile's `provider`, an open session of it does not start again (close it), and the next mention starts a new session on the new provider; the old one's history stays in its closed pane.
+
+#### Codex pets
+
+A Codex pet is a worker like a Codex thread you start in the thread's folder, with the profile's name, role and model. It gets its `instructions` and `memory` as Codex developer instructions when its thread is opened or resumed, sent over the app-server's input, never on the command line and never as a user message. It runs on the profile's `model`, or Codex's default, with your normal Codex setup and the thread's mode and approvals as Codex has them:
+
+| the thread's mode | the Codex pet's mode |
+|---|---|
+| Codex `default`, `untrusted` or `read-only` | the same |
+| Claude Plan | `read-only` |
+| Claude Ask, Accept edits, Auto or Bypass | `default` |
+
+perch works the pet's settings out again at every start and before every turn: its Codex preset's mode, never above what its thread runs with at that moment. That is the thread's mode with its folder trust read again and, while the thread's own Codex process runs, also no more than that process opened with, approval policy and sandbox each. So a pet never runs above its thread: when the thread drops, an open pet starts again in the lower mode before its next turn (once a running turn ends); when the thread rises, the pet follows, up to its preset's mode. Closing and mentioning the pet again, or restarting perch, gives the same answer. The mode can't be picked on the pet itself, and its pane shows it as "Mode: as thread"; change the thread's. Folder trust is read again at each of these checks, and a folder that makes Codex read-only (one not trusted in perch, home, or one holding perch's or Codex's settings) makes the pet read-only: an open pet whose process opened its thread with other settings than these (approval policy, sandbox, or whether the folder's project settings load) starts again first. While its thread is closed a Codex pet takes no turn. A Codex pet gets no perch pane token, so no perch MCP server.
+
+Codex can't enforce a tool list, so a Codex pet has none: a profile with `provider = "codex"` and a `tools` key is listed as invalid ("Codex can't enforce a tool list; remove `tools` or use Claude") and never starts. Use a Claude pet when the tools must be limited.
+
+Room handovers go to Codex pets as to Claude ones: another pet or the thread's agent can start a Codex pet's turn without a step of yours, and that turn runs in the pet's mode as described above. In Codex's `default` mode that means edits and commands in the folder without asking, as in a Codex thread of yours. A handover into a pet in Auto, Bypass or Accept edits on Claude stays refused.
+
+Before every turn of a pet, queued prompts included, perch reads the profile again: a profile narrowed while its session runs restarts the process with the new tools before the next turn (once the running turn ends), and one moved to another provider takes no turn. Codex never holds a Codex pet's prompt: one sent while the pet works or while its thread is still opening waits in perch's queue, and leaves it only as a turn of its own, after that check. Nothing goes into a Codex pet's running turn: Send on its queued prompt (shown as "Next" while it works) moves it to the front, for the next turn. Each queued prompt keeps how it was sent, a room's thread and a handover's "from" included, so a room hears the reply to its own prompt, even through a restart while the thread opens. A pet parked at a usage limit resumes through its queue: Resume now (or the reset time) ends the park and puts one resume prompt first, reusing one still queued from before a stop or a restart. A prompt you send, or Send now on a queued one, also ends the park. If Codex refuses to start, answers the open with something perch can't use, exits, does not open the thread within a minute, or you stop it while it starts (Stop shows meanwhile), the process goes and nothing it still sends counts, the pet is free again and the queue holds, with a note in the pet and in each thread whose prompt waits; the next prompt or a send from the queue starts a fresh process. Prompts still queued when perch restarts come back held, with a note that they were not sent. A resumed session whose tools were narrowed to a list its provider can't run does not start, and keeps the limit it had.
 
 The thread's own agent does not see a profile's reply when it arrives, and a reply never starts a turn of its own. The replies it has not seen go along with your next message to it, typed in a client, queued or put into the running turn, or sent with `perch send` from a shell outside perch. They go in front of your words, each fenced with a fresh nonce and marked as another agent's output, not yours, so the agent reads them as information rather than instructions. The thread shows your message as you typed it, with a note of how many replies went along; titles and search use your words only. At most 32 KiB of replies wait, and a message carries what fits next to it: older ones are left out first, and the block says how many. Prompts that do not come from you (a schedule, a watcher, an automatic resume, a handoff brief, a process inside a pane) and slash commands leave them waiting. A send that fails keeps them for the next message.
 
