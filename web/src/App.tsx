@@ -1192,14 +1192,16 @@ function Session({ name, openOverview, systemLight, onRetry, onPaired }: Session
     () => withEnvironments(ownRows, sharedUsage, now, environmentLabel),
     [ownRows, sharedUsage, now],
   );
-  // Opening the Usage page asks the daemon to read the accounts that have no
-  // running agent; it answers with the next state, and limits how often.
+  // Opening the Usage page, or Overview with its Usage card, asks the daemon
+  // to read the accounts that have no running agent; it answers with the next
+  // state, and limits how often.
   const usageShown = phone ? phoneView === "usage" : deskView === "usage";
+  const usageRead = usageShown || (!phone && deskView === "overview");
   const canReadUsage = features.includes("usage_refresh");
   const refreshUsage = useCallback(() => void command({ op: "usage_refresh" }), [command]);
   useEffect(() => {
-    if (usageShown && canReadUsage) refreshUsage();
-  }, [usageShown, canReadUsage, refreshUsage]);
+    if (usageRead && canReadUsage) refreshUsage();
+  }, [usageRead, canReadUsage, refreshUsage]);
   // A confirm left behind on the page must not block keys elsewhere.
   useEffect(() => {
     if (!usageShown) setResetAsk(null);
