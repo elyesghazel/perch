@@ -1,4 +1,7 @@
-//! Reusable Claude personas configured by the account that runs the daemon.
+//! Reusable personas configured by the account that runs the daemon: pets.
+//! A pet runs on Claude, or on Codex with `provider = "codex"`. A tool list
+//! is Claude's `--tools`; Codex can't enforce one, so a Codex pet has none
+//! and runs like a Codex thread of its thread, in that thread's mode.
 
 use sha2::{Digest, Sha256};
 use std::fs::{DirBuilder, Metadata, OpenOptions};
@@ -22,8 +25,9 @@ use super::state::Server;
 
 const MAX_PROFILE_BYTES: usize = 64 * 1024;
 /// The keys perch reads. Other keys are kept as they are and not used.
-const KNOWN_KEYS: [&str; 9] = [
+const KNOWN_KEYS: [&str; 10] = [
     "name",
+    "provider",
     "avatar",
     "model",
     "instructions",
@@ -33,6 +37,12 @@ const KNOWN_KEYS: [&str; 9] = [
     "bird",
     "picture",
 ];
+/// The providers a pet runs on: the ones with structured sessions whose
+/// tools perch can limit. The first is the default.
+/// Why a Codex pet has no tool list.
+const CODEX_TOOLS: &str = "Codex can't enforce a tool list; remove `tools` or use Claude";
+
+pub(super) const PET_PROVIDERS: [&str; 2] = ["claude", "codex"];
 /// Most profiles listed for the composer, and so most perch creates.
 pub(super) const MAX_PROFILES: usize = 64;
 
@@ -111,6 +121,7 @@ impl Binding {
                 role: None,
                 bird: Some(bird_for(&self.handle, &self.handle, None, None).into()),
                 picture: None,
+                provider: None,
             },
             |profile| profile.meta(dir, self),
         )
@@ -127,6 +138,8 @@ impl Binding {
 #[derive(Debug, Deserialize)]
 pub(super) struct Profile {
     name: String,
+    /// `claude` (the default) or `codex`.
+    provider: Option<String>,
     avatar: Option<String>,
     pub model: Option<String>,
     instructions: String,
@@ -208,6 +221,16 @@ impl Profile {
         if self.role.as_deref().is_some_and(|s| !valid_label(s, 40)) {
             return Err(format!("profile @{handle} needs a short role"));
         }
+        if self
+            .provider
+            .as_deref()
+            .is_some_and(|p| !PET_PROVIDERS.contains(&p))
+        {
+            return Err(format!(
+                "profile @{handle} names a provider pets cannot run on: use {}",
+                PET_PROVIDERS.join(" or ")
+            ));
+        }
         if let Some(tools) = &self.tools
             && (tools.len() > 64
                 || tools.iter().any(|tool| {
@@ -220,11 +243,25 @@ impl Profile {
                 "profile @{handle} tools must be Claude built-in tool names"
             ));
         }
-        Ok(())
+        self.check_launch(handle)
+    }
+
+    /// The provider the pet runs on.
+    pub fn provider(&self) -> &str {
+        self.provider.as_deref().unwrap_or(PET_PROVIDERS[0])
     }
 
     pub fn tools(&self) -> Option<&[String]> {
         self.tools.as_deref()
+    }
+
+    /// Whether the profile, as narrowed for a session, can start on its
+    /// provider: Codex takes no tool list, so a Codex pet has none.
+    pub fn check_launch(&self, handle: &str) -> Result<(), String> {
+        if self.provider() == "codex" && self.tools.is_some() {
+            return Err(format!("profile @{handle}: {CODEX_TOOLS}"));
+        }
+        Ok(())
     }
 
     /// Drop tools outside `limit`. Return whether the profile would have given more.
@@ -241,6 +278,7 @@ impl Profile {
     fn fields(self) -> ProfileFields {
         ProfileFields {
             name: self.name,
+            provider: self.provider,
             avatar: self.avatar,
             model: self.model,
             instructions: self.instructions,
@@ -269,6 +307,7 @@ impl Profile {
             avatar: self.avatar.clone(),
             role: self.role.clone(),
             bird: Some(bird.into()),
+            provider: Some(self.provider().into()),
             picture: self
                 .picture_ext(handle)
                 .and_then(|ext| picture_tag(&dir.join(format!("{handle}.{ext}")))),
@@ -344,6 +383,22 @@ impl Profile {
             }
         }
         Ok(file)
+    }
+
+    /// The persona of a Codex pet, which goes to Codex as developer
+    /// instructions over its stdin: never on the command line, never as a
+    /// user message. Refused for a profile with a tool list, which Codex
+    /// can't enforce.
+    pub fn codex_launch(&self) -> Result<String, String> {
+        if self.tools.is_some() {
+            return Err(CODEX_TOOLS.into());
+        }
+        let mut instructions = self.instructions.clone();
+        if let Some(memory) = &self.memory {
+            instructions.push_str("\n\nProfile memory:\n");
+            instructions.push_str(memory);
+        }
+        Ok(instructions)
     }
 }
 
@@ -425,6 +480,7 @@ fn profile_file(
 ) -> Result<String, String> {
     let ProfileFields {
         name,
+        provider,
         avatar,
         model,
         instructions,
@@ -448,6 +504,7 @@ fn profile_file(
         .map_err(|_| format!("profile @{handle} has invalid TOML or fields"))?;
     let text = |v: Option<String>| v.map(Value::from);
     set_key(&mut doc, "name", Some(name.into()));
+    set_key(&mut doc, "provider", text(provider));
     set_key(&mut doc, "role", text(role));
     set_key(&mut doc, "bird", text(bird));
     set_key(&mut doc, "avatar", text(avatar));
@@ -736,7 +793,7 @@ impl Server {
         }
         let area = inner(self.nominal(wi));
         let size = (area.height.max(10), area.width.max(20));
-        if let Some(pane) = self.reopen_profile(&thread_id, handle, size)? {
+        if let Some(pane) = self.reopen_profile(&thread_id, handle, profile.provider(), size)? {
             if let Some(session) = self.panes.get_mut(&pane) {
                 session.parent = Some(thread);
             }
@@ -753,11 +810,20 @@ impl Server {
         }
 
         let (preset, mut spec) = self.resolve_agent(
-            Some("claude".into()),
+            Some(profile.provider().into()),
             None,
             Some(dir),
             profile.model.clone(),
         )?;
+        // A Codex pet works like a Codex thread of its own thread: that
+        // thread's mode, as Codex has it, never more.
+        let cap = match spec.provider == "codex" {
+            true => Some(self.codex_pet_cap(&preset, &thread_id, handle)?),
+            false => None,
+        };
+        if let Some(cap) = cap {
+            spec.permission_mode = super::agent::codex_mode_of(cap).into();
+        }
         spec.validate()?;
         self.decide_folder_trust(&mut spec);
         let binding = Binding {
@@ -771,6 +837,8 @@ impl Server {
         agent.profile_meta = Some(meta.clone());
         agent.links.tool_limit = profile.tools.clone();
         agent.links.tool_limit_known = true;
+        // Its first process too opens under the whole cap, sandbox included.
+        agent.codex_cap = cap;
         let pane = self.spawn_structured_agent(
             &preset,
             agent,
@@ -789,12 +857,14 @@ impl Server {
     }
 
     /// Bring back the closed session `handle` has in `thread`, if there is
-    /// one: the same agent, history and session id. Its settings are checked
-    /// again like at a daemon restart.
+    /// one on `provider`: the same agent, history and session id. Its
+    /// settings are checked again like at a daemon restart. A session of
+    /// another provider stays closed: a session never moves providers.
     fn reopen_profile(
         &mut self,
         thread: &str,
         handle: &str,
+        provider: &str,
         size: (u16, u16),
     ) -> Result<Option<PaneId>, String> {
         let binding = Binding {
@@ -805,8 +875,8 @@ impl Server {
             .store
             .as_mut()
             .zip(binding.to_json())
-            .and_then(|(store, json)| store.closed_profile_agent(&json));
-        let Some(stored) = found else {
+            .and_then(|(store, json)| store.closed_profile_agent(&json, provider));
+        let Some(stored) = found.filter(|stored| stored.spec.provider == provider) else {
             return Ok(None);
         };
         let agent = stored.id.clone();
@@ -836,7 +906,7 @@ mod tests {
     use serde_json::Value;
 
     use super::*;
-    use crate::proto::{Command, Request, ThreadAction};
+    use crate::proto::{AgentDecision, Command, QueueAction, Request, ThreadAction};
     use crate::server::agent_panes::tests::Harness;
     use crate::server::store::Store;
 
@@ -1132,6 +1202,987 @@ memory = "Tabs, not spaces."
         );
     }
 
+    const CODEX_REVIEWER: &str = r#"
+name = "Reviewer"
+provider = "codex"
+model = "gpt-6.2-sol"
+instructions = "Review only. SECRET-PERSONA"
+memory = "Tabs, not spaces."
+"#;
+
+    /// The command lines of the Codex processes, oldest first.
+    fn codex_launches(h: &Harness) -> Vec<Vec<String>> {
+        log(h, "argv")
+            .into_iter()
+            .map(|e| serde_json::from_value::<Vec<String>>(e["argv"].clone()).unwrap())
+            .filter(|argv| argv.first().is_some_and(|a| a == "app-server"))
+            .collect()
+    }
+
+    /// The params of every `method` request the fake Codex got, oldest first.
+    fn codex_requests(h: &Harness, method: &str) -> Vec<Value> {
+        log(h, "request")
+            .into_iter()
+            .filter(|e| e["request"] == method)
+            .map(|e| e["params"].clone())
+            .collect()
+    }
+
+    fn policy_of(v: &Value) -> (Value, Value) {
+        (v["approvalPolicy"].clone(), v["sandbox"].clone())
+    }
+
+    #[test]
+    fn a_codex_pet_runs_on_codex_with_its_persona_as_developer_instructions() {
+        let mut h = harness("profile-codex");
+        write(&h, "reviewer", CODEX_REVIEWER);
+        let plain = h.new_codex(None);
+        h.pump("the plain thread", |s| {
+            s.panes[&plain].agent.as_deref().unwrap().codex_ready()
+        });
+        let thread = h.new_agent();
+        let pane = mention(&mut h, thread, "first").unwrap();
+        let agent = h.server.panes[&pane].agent.as_deref().unwrap();
+        assert_eq!(agent.spec.provider, "codex");
+        assert_eq!(agent.preset, "fake-codex");
+        let meta = agent.meta();
+        assert_eq!(meta.provider, "codex");
+        let profile = meta.profile.clone().unwrap();
+        assert_eq!(profile.provider.as_deref(), Some("codex"));
+        assert!(!serde_json::to_string(&meta).unwrap().contains("SECRET"));
+        assert!(launches(&h).is_empty(), "no Claude process");
+        // A Codex thread's process with nothing added, and without perch's
+        // own MCP server: a pet gets no pane token.
+        let argv = codex_launches(&h).pop().unwrap();
+        assert_eq!(argv, ["app-server"]);
+        assert!(!argv.join(" ").contains("SECRET"), "{argv:?}");
+        // The persona is the developer's word, the user's prompt stays theirs.
+        let starts = codex_requests(&h, "thread/start");
+        let start = starts.last().unwrap();
+        let developer = start["developerInstructions"].as_str().unwrap();
+        assert!(developer.contains("SECRET-PERSONA") && developer.contains("Tabs, not spaces."));
+        assert!(starts[0].get("developerInstructions").is_none());
+        assert_eq!(start["model"], "gpt-6.2-sol");
+        // A Claude thread that asks: the settings of a Codex thread of the
+        // folder in its default mode.
+        assert_eq!(policy_of(start), policy_of(&starts[0]));
+        assert_eq!(start["approvalPolicy"], "on-request");
+        assert_eq!(start["approvalsReviewer"], "user");
+        let turns = codex_requests(&h, "turn/start");
+        assert!(!turns.is_empty());
+        assert!(turns.iter().all(|t| !t.to_string().contains("SECRET")));
+        assert!(log(&h, "prompt").iter().any(|p| p["prompt"] == "first"));
+
+        // Closed and mentioned again: the same Codex thread, held the same way.
+        let thread_id = session(&h, pane);
+        h.server.command(0, Command::Close { pane }).unwrap();
+        let again = mention(&mut h, thread, "second").unwrap();
+        assert_eq!(session(&h, again), thread_id);
+        let resume = codex_requests(&h, "thread/resume").pop().unwrap();
+        assert_eq!(resume["threadId"], thread_id.as_str());
+        assert_eq!(policy_of(&resume), policy_of(&starts[0]));
+        assert!(
+            resume["developerInstructions"]
+                .as_str()
+                .unwrap()
+                .contains("SECRET-PERSONA")
+        );
+
+        // A handoff of a pet to another provider stays refused.
+        let error = h.server.agent_handoff(again, "claude", false).unwrap_err();
+        assert!(error.contains("profile"), "{error}");
+    }
+
+    /// The approval policy and sandbox a Codex pet starts with in a thread
+    /// on `provider` in `mode`.
+    fn codex_pet_policy(name: &str, provider: &str, mode: &str) -> (Value, Value) {
+        let mut h = harness(name);
+        write(&h, "reviewer", CODEX_REVIEWER);
+        let thread = match provider {
+            "codex" => h.new_codex(None),
+            _ => h.new_agent(),
+        };
+        h.server.agent_mut(thread).unwrap().spec.permission_mode = mode.into();
+        let pane = mention(&mut h, thread, "go").unwrap();
+        let mode = &h.server.panes[&pane]
+            .agent
+            .as_deref()
+            .unwrap()
+            .spec
+            .permission_mode;
+        assert!(
+            crate::server::agent::provider_modes("codex").contains(&mode.as_str()),
+            "{mode}"
+        );
+        policy_of(codex_requests(&h, "thread/start").last().unwrap())
+    }
+
+    #[test]
+    fn a_codex_pet_runs_in_its_threads_mode_never_above_it() {
+        let plain = codex_pet_policy("profile-codex-default", "codex", "default");
+        assert_eq!(plain.0, "on-request");
+        // A Codex thread's own mode.
+        let pet = codex_pet_policy("profile-codex-untrusted", "codex", "untrusted");
+        assert_eq!(pet, ("untrusted".into(), plain.1.clone()));
+        let pet = codex_pet_policy("profile-codex-read", "codex", "read-only");
+        assert_eq!(pet, ("on-request".into(), "read-only".into()));
+        // A Claude thread's, as Codex has it: Plan reads only, Ask, Accept
+        // edits and up are Codex's default.
+        let pet = codex_pet_policy("profile-codex-plan", "claude", "plan");
+        assert_eq!(pet, ("on-request".into(), "read-only".into()));
+        let pet = codex_pet_policy("profile-codex-bypass", "claude", "bypassPermissions");
+        assert_eq!(pet, plain);
+    }
+
+    #[test]
+    fn an_open_codex_pet_drops_to_its_threads_mode_before_its_next_turn() {
+        let mut h = harness("profile-codex-lower");
+        write(&h, "reviewer", CODEX_REVIEWER);
+        let thread = h.new_codex(None);
+        let pane = mention(&mut h, thread, "first").unwrap();
+        assert_eq!(
+            codex_requests(&h, "thread/start").last().unwrap()["sandbox"],
+            "workspace-write"
+        );
+        let launched = codex_launches(&h).len();
+        h.server.agent_mut(thread).unwrap().spec.permission_mode = "read-only".into();
+        assert_eq!(mention(&mut h, thread, "second").unwrap(), pane);
+        assert_eq!(codex_launches(&h).len(), launched + 1);
+        let agent = h.server.panes[&pane].agent.as_deref().unwrap();
+        assert_eq!(agent.spec.permission_mode, "read-only");
+        let resume = codex_requests(&h, "thread/resume").pop().unwrap();
+        assert_eq!(resume["sandbox"], "read-only");
+        // Back up: the pet follows, to its preset's mode and never past it.
+        h.server.agent_mut(thread).unwrap().spec.permission_mode = "default".into();
+        mention(&mut h, thread, "third").unwrap();
+        assert_eq!(codex_launches(&h).len(), launched + 2);
+        let resume = codex_requests(&h, "thread/resume").pop().unwrap();
+        assert_eq!(resume["sandbox"], "workspace-write");
+        // Unchanged: the same process takes the turn.
+        mention(&mut h, thread, "again").unwrap();
+        assert_eq!(codex_launches(&h).len(), launched + 2);
+        // Its mode is its thread's, not one to pick by hand.
+        let error = h
+            .server
+            .agent_set_mode(pane, "read-only", false)
+            .unwrap_err();
+        assert!(error.contains("thread's mode"), "{error}");
+        // Moved to another provider while it runs: no turn.
+        write(&h, "reviewer", REVIEWER);
+        let error = h.server.agent_prompt(pane, "fourth").unwrap_err();
+        assert!(error.contains("now runs on claude"), "{error}");
+    }
+
+    /// Pump until `pane` answered `text` and is idle.
+    fn answered(h: &mut Harness, pane: PaneId, text: &str) {
+        let want = format!("echo: {text}");
+        h.pump("the pet's answer", |s| {
+            let agent = s.panes[&pane].agent.as_deref().unwrap();
+            !agent.busy
+                && agent
+                    .in_memory(0, 10_000)
+                    .unwrap()
+                    .iter()
+                    .any(|(_, json)| json.contains(&want))
+        });
+    }
+
+    /// Pump until `pane` gave up a prompt, idle: the notice it shows.
+    fn not_sent(h: &mut Harness, pane: PaneId) -> String {
+        h.pump("the prompt to be refused", |s| {
+            let agent = s.panes[&pane].agent.as_deref().unwrap();
+            !agent.busy
+                && agent
+                    .in_memory(0, 10_000)
+                    .unwrap()
+                    .iter()
+                    .any(|(_, json)| json.contains("was not sent"))
+        });
+        let agent = h.server.panes[&pane].agent.as_deref().unwrap();
+        let events = agent.in_memory(0, 10_000).unwrap();
+        let (_, json) = events
+            .iter()
+            .rfind(|(_, json)| json.contains("was not sent"))
+            .unwrap();
+        json.to_string()
+    }
+
+    /// The position in the fake Codex's log of the last `method` request.
+    fn last_request(h: &Harness, method: &str) -> Option<usize> {
+        log(h, "request")
+            .iter()
+            .rposition(|e| e["request"] == method)
+    }
+
+    #[test]
+    fn a_codex_pets_first_prompt_goes_out_only_past_the_check() {
+        let mut h = harness("profile-codex-startup");
+        write(&h, "reviewer", CODEX_REVIEWER);
+        let thread = h.new_codex(None);
+        h.pump("the thread", |s| {
+            s.panes[&thread].agent.as_deref().unwrap().codex_ready()
+        });
+        let pane = h
+            .server
+            .profile_mention(thread, "reviewer".into(), "first")
+            .unwrap();
+        // The thread drops while the pet's thread opens: the prompt Codex
+        // would have sent from the open answer waits, and the pet opens
+        // again read-only before its turn.
+        h.server.agent_mut(thread).unwrap().spec.permission_mode = "read-only".into();
+        answered(&mut h, pane, "first");
+        let opens: Vec<Value> = log(&h, "request")
+            .into_iter()
+            .filter(|e| {
+                matches!(
+                    e["request"].as_str(),
+                    Some("thread/start" | "thread/resume")
+                )
+            })
+            .map(|e| e["params"]["sandbox"].clone())
+            .collect();
+        // The thread's, the pet's first, then the pet again (a thread with
+        // no turn yet does not resume, so it opens a new one), read-only.
+        assert_eq!(opens[1], "workspace-write");
+        assert!(opens[2..].iter().all(|s| s == "read-only"), "{opens:?}");
+        assert!(opens.len() > 2, "{opens:?}");
+        assert_eq!(codex_requests(&h, "turn/start").len(), 1);
+        let opened = last_request(&h, "thread/start").max(last_request(&h, "thread/resume"));
+        assert!(last_request(&h, "turn/start") > opened);
+        let agent = h.server.panes[&pane].agent.as_deref().unwrap();
+        assert_eq!(agent.spec.permission_mode, "read-only");
+
+        // Broken while it starts again: the prompt is not sent.
+        h.server.command(0, Command::Close { pane }).unwrap();
+        let pane = h
+            .server
+            .profile_mention(thread, "reviewer".into(), "second")
+            .unwrap();
+        write(
+            &h,
+            "reviewer",
+            &format!("{CODEX_REVIEWER}tools = [\"Read\"]\n"),
+        );
+        let notice = not_sent(&mut h, pane);
+        assert!(notice.contains("@reviewer"), "{notice}");
+        assert!(!notice.contains("SECRET"), "{notice}");
+        assert_eq!(codex_requests(&h, "turn/start").len(), 1);
+    }
+
+    #[test]
+    fn a_codex_pet_takes_no_turn_once_its_thread_is_closed() {
+        let mut h = harness("profile-codex-orphan");
+        write(&h, "reviewer", CODEX_REVIEWER);
+        let thread = h.new_codex(None);
+        let pane = mention(&mut h, thread, "first").unwrap();
+        let turns = codex_requests(&h, "turn/start").len();
+        h.server
+            .command(0, Command::Close { pane: thread })
+            .unwrap();
+        // Open: no turn, the queue neither.
+        let error = h.server.agent_prompt(pane, "second").unwrap_err();
+        assert!(error.contains("thread is closed"), "{error}");
+        h.server
+            .agent_queue(pane, QueueAction::Add, None, Some("third".into()), None)
+            .unwrap();
+        let item = h.server.panes[&pane].agent.as_deref().unwrap().queue[0].id;
+        h.server
+            .agent_queue(pane, QueueAction::Send, Some(item), None, None)
+            .unwrap();
+        let agent = h.server.panes[&pane].agent.as_deref().unwrap();
+        assert_eq!(agent.queue.len(), 1, "it stays queued");
+        // Stopped, it does not start again.
+        h.server.agent_mut(pane).unwrap().kill();
+        let launched = codex_launches(&h).len();
+        assert!(h.server.agent_prompt(pane, "fourth").is_err());
+        assert_eq!(codex_launches(&h).len(), launched);
+        assert_eq!(codex_requests(&h, "turn/start").len(), turns);
+    }
+
+    #[test]
+    fn a_codex_pets_thread_closing_while_it_starts_sends_nothing() {
+        let mut h = harness("profile-codex-orphan-start");
+        write(&h, "reviewer", CODEX_REVIEWER);
+        let thread = h.new_codex(None);
+        let pane = h
+            .server
+            .profile_mention(thread, "reviewer".into(), "first")
+            .unwrap();
+        h.server
+            .command(0, Command::Close { pane: thread })
+            .unwrap();
+        let notice = not_sent(&mut h, pane);
+        assert!(notice.contains("thread is closed"), "{notice}");
+        assert!(codex_requests(&h, "turn/start").is_empty());
+    }
+
+    #[test]
+    fn a_codex_pet_opens_read_only_once_its_folder_is_untrusted() {
+        let mut h = harness("profile-codex-untrust");
+        write(&h, "reviewer", CODEX_REVIEWER);
+        // A Claude thread that asks: the pet's mode stays Codex's default.
+        let thread = h.new_agent();
+        let pane = mention(&mut h, thread, "first").unwrap();
+        assert_eq!(
+            codex_requests(&h, "thread/start").pop().unwrap()["sandbox"],
+            "workspace-write"
+        );
+        let launched = codex_launches(&h).len();
+        let dir = h.dir.clone();
+        h.server.trust.untrust(&dir).unwrap();
+        // Open: what its process opened with no longer fits, so it starts
+        // again before the turn.
+        mention(&mut h, thread, "second").unwrap();
+        assert_eq!(codex_launches(&h).len(), launched + 1);
+        let resume = codex_requests(&h, "thread/resume").pop().unwrap();
+        assert_eq!(resume["sandbox"], "read-only");
+        assert!(last_request(&h, "turn/start") > last_request(&h, "thread/resume"));
+        // Closed and brought back: read-only from the start.
+        h.server.command(0, Command::Close { pane }).unwrap();
+        mention(&mut h, thread, "third").unwrap();
+        assert_eq!(codex_launches(&h).len(), launched + 2);
+        let resume = codex_requests(&h, "thread/resume").pop().unwrap();
+        assert_eq!(resume["sandbox"], "read-only");
+    }
+
+    #[test]
+    fn a_codex_pet_stays_within_its_thread_after_a_reopen_and_a_restart() {
+        let mut h = harness("profile-codex-reopen");
+        write(&h, "reviewer", CODEX_REVIEWER);
+        let thread = h.new_codex(None);
+        h.pump("the thread", |s| {
+            s.panes[&thread].agent.as_deref().unwrap().codex_ready()
+        });
+        let pane = mention(&mut h, thread, "first").unwrap();
+        h.server.agent_set_mode(thread, "read-only", false).unwrap();
+        mention(&mut h, thread, "second").unwrap();
+        assert_eq!(
+            codex_requests(&h, "thread/resume").pop().unwrap()["sandbox"],
+            "read-only"
+        );
+        // Closed and brought back: not its preset's mode again.
+        h.server.command(0, Command::Close { pane }).unwrap();
+        let pane = mention(&mut h, thread, "third").unwrap();
+        let agent = h.server.panes[&pane].agent.as_deref().unwrap();
+        assert_eq!(agent.spec.permission_mode, "read-only");
+        assert_eq!(
+            codex_requests(&h, "thread/resume").pop().unwrap()["sandbox"],
+            "read-only"
+        );
+        // Nor after a daemon restart.
+        let mut h = h.restart();
+        let thread = *h
+            .server
+            .panes
+            .iter()
+            .find(|(_, p)| p.agent.as_deref().unwrap().profile.is_none())
+            .unwrap()
+            .0;
+        let pane = mention(&mut h, thread, "fourth").unwrap();
+        let agent = h.server.panes[&pane].agent.as_deref().unwrap();
+        assert_eq!(agent.spec.permission_mode, "read-only");
+        let resume = codex_requests(&h, "thread/resume").pop().unwrap();
+        assert_eq!(resume["sandbox"], "read-only");
+    }
+
+    /// A file that, while it exists, makes the fake Codex refuse to start.
+    fn refusing(h: &mut Harness) -> std::path::PathBuf {
+        codex_flag(h, "FAKE_CODEX_REFUSE")
+    }
+
+    /// The file the fake Codex's `var` names (refuse, exit or hold while it
+    /// exists), not made yet.
+    fn codex_flag(h: &mut Harness, var: &str) -> std::path::PathBuf {
+        let flag = h.dir.join(var.to_lowercase());
+        for preset in h.server.cfg.presets.iter_mut() {
+            if preset.name == "fake-codex" {
+                preset.env.insert(var.into(), flag.display().to_string());
+            }
+        }
+        flag
+    }
+
+    /// Park `pane` at a usage limit that resets at `resets` (Unix seconds),
+    /// its process gone.
+    fn park(h: &mut Harness, pane: PaneId, resets: u64) {
+        let agent = h.server.agent_mut(pane).unwrap();
+        agent.kill();
+        agent.limit = Some(crate::proto::AgentLimit {
+            provider: "codex".into(),
+            event: 0,
+            reason: "usageLimitExceeded".into(),
+            resets_at: Some(resets),
+            resume_at: Some(resets),
+        });
+    }
+
+    #[test]
+    fn a_codex_pet_never_runs_above_its_threads_live_process() {
+        let mut h = harness("profile-codex-live-cap");
+        write(&h, "reviewer", CODEX_REVIEWER);
+        let dir = h.dir.clone();
+        h.server.trust.untrust(&dir).unwrap();
+        // The thread asks for every command and, untrusted, reads only.
+        let thread = h.new_codex(None);
+        h.pump("the thread", |s| {
+            s.panes[&thread].agent.as_deref().unwrap().codex_ready()
+        });
+        h.server.agent_set_mode(thread, "untrusted", false).unwrap();
+        h.pump("the thread again", |s| {
+            s.panes[&thread].agent.as_deref().unwrap().codex_ready()
+        });
+        let opened = codex_requests(&h, "thread/resume")
+            .pop()
+            .or_else(|| codex_requests(&h, "thread/start").pop())
+            .unwrap();
+        assert_eq!(policy_of(&opened), ("untrusted".into(), "read-only".into()));
+        // Trusted while the thread runs on as it opened: the pet gets no
+        // more than that process has, its approval policy included, from
+        // its first process on.
+        h.server.trust.trust(&dir).unwrap();
+        let launched = codex_launches(&h).len();
+        let opens = codex_requests(&h, "thread/start").len();
+        let pane = h.server.profile_session(thread, "reviewer").unwrap();
+        let agent = h.server.panes[&pane].agent.as_deref().unwrap();
+        assert_eq!(agent.codex_cap, Some(("untrusted", "read-only")));
+        assert_eq!(mention(&mut h, thread, "first").unwrap(), pane);
+        assert_eq!(codex_launches(&h).len(), launched + 1, "one process");
+        let starts = codex_requests(&h, "thread/start");
+        assert!(starts.len() > opens);
+        for start in &starts[opens..] {
+            assert_eq!(policy_of(start), ("untrusted".into(), "read-only".into()));
+        }
+        let agent = h.server.panes[&pane].agent.as_deref().unwrap();
+        assert_eq!(agent.spec.permission_mode, "untrusted");
+    }
+
+    #[test]
+    fn a_codex_pet_starts_again_when_its_folder_settings_change_alone() {
+        let mut h = harness("profile-codex-settings");
+        write(&h, "reviewer", CODEX_REVIEWER);
+        let thread = h.new_codex(None);
+        h.server.agent_mut(thread).unwrap().spec.permission_mode = "read-only".into();
+        mention(&mut h, thread, "first").unwrap();
+        let argv = codex_launches(&h).pop().unwrap();
+        assert!(!argv.join(" ").contains("trust_level"), "{argv:?}");
+        let launched = codex_launches(&h).len();
+        // Untrusted: still read-only, but the folder's settings must go.
+        let dir = h.dir.clone();
+        h.server.trust.untrust(&dir).unwrap();
+        mention(&mut h, thread, "second").unwrap();
+        assert_eq!(codex_launches(&h).len(), launched + 1);
+        let argv = codex_launches(&h).pop().unwrap();
+        assert!(argv.join(" ").contains("trust_level"), "{argv:?}");
+    }
+
+    #[test]
+    fn a_codex_pet_that_fails_to_start_is_free_again_and_its_prompt_waits() {
+        let mut h = harness("profile-codex-wedge");
+        write(&h, "reviewer", CODEX_REVIEWER);
+        let flag = refusing(&mut h);
+        std::fs::write(&flag, "").unwrap();
+        let thread = h.new_agent();
+        let pane = h
+            .server
+            .profile_mention(thread, "reviewer".into(), "first")
+            .unwrap();
+        let notice = not_sent(&mut h, pane);
+        assert!(notice.contains("refused"), "{notice}");
+        let agent = h.server.panes[&pane].agent.as_deref().unwrap();
+        assert!(!agent.running() && !agent.busy);
+        assert_eq!(agent.queue.len(), 1);
+        // Codex works again: a send from the queue starts a fresh process.
+        std::fs::remove_file(&flag).unwrap();
+        let launched = codex_launches(&h).len();
+        let item = agent.queue[0].id;
+        h.server
+            .agent_queue(pane, QueueAction::Send, Some(item), None, None)
+            .unwrap();
+        answered(&mut h, pane, "first");
+        assert_eq!(codex_launches(&h).len(), launched + 1);
+        assert!(
+            h.server.panes[&pane]
+                .agent
+                .as_deref()
+                .unwrap()
+                .queue
+                .is_empty()
+        );
+
+        // Stopped while it starts: the same way out.
+        h.server.agent_mut(pane).unwrap().kill();
+        h.server.agent_prompt(pane, "second").unwrap();
+        assert!(h.server.panes[&pane].agent.as_deref().unwrap().running());
+        h.server.agent_interrupt(pane).unwrap();
+        let agent = h.server.panes[&pane].agent.as_deref().unwrap();
+        assert!(!agent.running() && !agent.busy);
+        assert_eq!(agent.queue.len(), 1);
+        h.server.agent_prompt(pane, "third").unwrap();
+        answered(&mut h, pane, "second");
+        answered(&mut h, pane, "third");
+    }
+
+    #[test]
+    fn a_parked_codex_pets_resume_waits_for_its_thread_and_goes_once() {
+        let mut h = harness("profile-codex-resume");
+        write(&h, "reviewer", CODEX_REVIEWER);
+        let thread = h.new_agent();
+        let pane = mention(&mut h, thread, "first").unwrap();
+        // Parked, its process gone, and the reset time has come.
+        park(&mut h, pane, 1);
+        let turns = codex_requests(&h, "turn/start").len();
+        // Due again while its thread opens: still one resume, and the park
+        // is over, so a click on Resume adds none either.
+        h.server.resume_due();
+        h.server.resume_due();
+        assert!(h.server.agent_resume(pane, false).is_err());
+        assert_eq!(
+            h.server.panes[&pane].agent.as_deref().unwrap().queue.len(),
+            1
+        );
+        answered(&mut h, pane, crate::server::resume::RESUME_PROMPT);
+        let agent = h.server.panes[&pane].agent.as_deref().unwrap();
+        assert!(agent.limit.is_none() && agent.queue.is_empty());
+        h.server.resume_due();
+        assert_eq!(codex_requests(&h, "turn/start").len(), turns + 1);
+    }
+
+    #[test]
+    fn a_codex_pets_resume_stopped_while_it_opens_goes_on_from_the_queue() {
+        let mut h = harness("profile-codex-resume-stop");
+        write(&h, "reviewer", CODEX_REVIEWER);
+        let thread = h.new_agent();
+        let pane = mention(&mut h, thread, "first").unwrap();
+        park(&mut h, pane, u64::MAX);
+        let hold = codex_flag(&mut h, "FAKE_CODEX_HOLD");
+        std::fs::write(&hold, "").unwrap();
+        h.server.agent_resume(pane, false).unwrap();
+        h.server.agent_interrupt(pane).unwrap();
+        let agent = h.server.panes[&pane].agent.as_deref().unwrap();
+        assert!(agent.limit.is_none() && agent.queue_held && !agent.running());
+        // Not parked any more: Resume says so instead of doing nothing.
+        assert!(h.server.agent_resume(pane, false).is_err());
+        // Send now takes it on, the one resume.
+        std::fs::remove_file(&hold).unwrap();
+        let agent = h.server.panes[&pane].agent.as_deref().unwrap();
+        assert_eq!(agent.queue.len(), 1);
+        let item = agent.queue[0].id;
+        h.server
+            .agent_queue(pane, QueueAction::Send, Some(item), None, None)
+            .unwrap();
+        answered(&mut h, pane, crate::server::resume::RESUME_PROMPT);
+        assert!(
+            h.server.panes[&pane]
+                .agent
+                .as_deref()
+                .unwrap()
+                .queue
+                .is_empty()
+        );
+    }
+
+    #[test]
+    fn a_codex_pets_queued_resume_survives_a_restart_and_is_never_doubled() {
+        let mut h = harness("profile-codex-resume-restart");
+        write(&h, "reviewer", CODEX_REVIEWER);
+        let thread = h.new_agent();
+        let pane = mention(&mut h, thread, "first").unwrap();
+        park(&mut h, pane, u64::MAX);
+        let hold = codex_flag(&mut h, "FAKE_CODEX_HOLD");
+        std::fs::write(&hold, "").unwrap();
+        h.server.agent_resume(pane, false).unwrap();
+        let mut h = h.restart();
+        let pane = *h
+            .server
+            .panes
+            .iter()
+            .find(|(_, p)| p.agent.as_deref().unwrap().profile.is_some())
+            .unwrap()
+            .0;
+        let agent = h.server.panes[&pane].agent.as_deref().unwrap();
+        assert!(agent.queue[0].resume && agent.limit.is_none());
+        // Parked again before it went: Resume reuses it.
+        park(&mut h, pane, u64::MAX);
+        h.server.agent_resume(pane, false).unwrap();
+        let agent = h.server.panes[&pane].agent.as_deref().unwrap();
+        assert_eq!(agent.queue.len(), 1);
+        answered(&mut h, pane, crate::server::resume::RESUME_PROMPT);
+        let resumes = codex_requests(&h, "turn/start")
+            .iter()
+            .filter(|r| r.to_string().contains("The usage limit has reset"))
+            .count();
+        assert_eq!(resumes, 1);
+    }
+
+    #[test]
+    fn a_crash_after_the_resume_is_queued_still_resumes_once() {
+        let mut h = harness("profile-codex-resume-crash");
+        write(&h, "reviewer", CODEX_REVIEWER);
+        let thread = h.new_agent();
+        let pane = mention(&mut h, thread, "first").unwrap();
+        // What the store holds if perch dies between the two writes of a
+        // resume: the queue with the resume saved, the park not yet ended.
+        park(&mut h, pane, 1);
+        h.server.save_limit(pane);
+        let agent = h.server.agent_mut(pane).unwrap();
+        agent.queue.push(crate::proto::QueuedPrompt {
+            id: 7,
+            text: crate::server::resume::RESUME_PROMPT.into(),
+            resume: true,
+        });
+        h.server.queue_saved(pane);
+        let mut h = h.restart();
+        let pane = *h
+            .server
+            .panes
+            .iter()
+            .find(|(_, p)| p.agent.as_deref().unwrap().profile.is_some())
+            .unwrap()
+            .0;
+        let agent = h.server.panes[&pane].agent.as_deref().unwrap();
+        assert!(agent.limit.as_ref().is_some_and(|l| l.resume_at == Some(1)));
+        // The reset timer still fires, and reuses the queued resume.
+        h.server.resume_due();
+        assert_eq!(
+            h.server.panes[&pane].agent.as_deref().unwrap().queue.len(),
+            1
+        );
+        answered(&mut h, pane, crate::server::resume::RESUME_PROMPT);
+        let resumes = codex_requests(&h, "turn/start")
+            .iter()
+            .filter(|r| r.to_string().contains("The usage limit has reset"))
+            .count();
+        assert_eq!(resumes, 1);
+    }
+
+    #[test]
+    fn a_prompt_to_a_parked_codex_pet_ends_the_park_and_goes() {
+        let mut h = harness("profile-codex-park-prompt");
+        write(&h, "reviewer", CODEX_REVIEWER);
+        let thread = h.new_agent();
+        let pane = mention(&mut h, thread, "first").unwrap();
+        park(&mut h, pane, u64::MAX);
+        h.server.agent_prompt(pane, "after").unwrap();
+        answered(&mut h, pane, "after");
+        assert!(
+            h.server.panes[&pane]
+                .agent
+                .as_deref()
+                .unwrap()
+                .limit
+                .is_none()
+        );
+        // A prompt queued while parked waits; Send now is the go.
+        park(&mut h, pane, u64::MAX);
+        h.server
+            .agent_queue(pane, QueueAction::Add, None, Some("later".into()), None)
+            .unwrap();
+        let item = h.server.panes[&pane].agent.as_deref().unwrap().queue[0].id;
+        h.server
+            .agent_queue(pane, QueueAction::Send, Some(item), None, None)
+            .unwrap();
+        answered(&mut h, pane, "later");
+    }
+
+    #[test]
+    fn a_busy_codex_pets_queued_prompt_goes_next_never_into_the_turn() {
+        let mut h = harness("profile-codex-no-steer");
+        write(&h, "reviewer", CODEX_REVIEWER);
+        let thread = h.new_agent();
+        let pane = mention(&mut h, thread, "first").unwrap();
+        h.server.agent_prompt(pane, "hold").unwrap();
+        h.pump("the held turn", |s| {
+            s.panes[&pane].agent.as_deref().unwrap().busy
+        });
+        for text in ["a", "b"] {
+            h.server
+                .agent_queue(pane, QueueAction::Add, None, Some(text.into()), None)
+                .unwrap();
+        }
+        let b = h.server.panes[&pane].agent.as_deref().unwrap().queue[1].id;
+        h.server
+            .agent_queue(pane, QueueAction::Send, Some(b), None, None)
+            .unwrap();
+        let agent = h.server.panes[&pane].agent.as_deref().unwrap();
+        assert!(agent.busy);
+        let queued: Vec<&str> = agent.queue.iter().map(|q| q.text.as_str()).collect();
+        assert_eq!(queued, ["b", "a"]);
+        assert!(codex_requests(&h, "turn/steer").is_empty());
+    }
+
+    #[test]
+    fn a_codex_pets_queued_prompt_survives_a_daemon_restart_as_not_sent() {
+        let mut h = harness("profile-codex-restart-queue");
+        write(&h, "reviewer", CODEX_REVIEWER);
+        let thread = h.new_agent();
+        let pane = h
+            .server
+            .profile_mention(thread, "reviewer".into(), "first")
+            .unwrap();
+        // Codex has not opened the thread: the prompt is still perch's.
+        assert_eq!(
+            h.server.panes[&pane].agent.as_deref().unwrap().queue.len(),
+            1
+        );
+        assert!(codex_requests(&h, "turn/start").is_empty());
+        let h = h.restart();
+        let (_, agent) = h
+            .server
+            .panes
+            .iter()
+            .find_map(|(id, p)| {
+                let a = p.agent.as_deref().unwrap();
+                a.profile.is_some().then_some((*id, a))
+            })
+            .unwrap();
+        assert_eq!(agent.queue.len(), 1);
+        assert_eq!(agent.queue[0].text, "first");
+        assert!(agent.queue_held);
+        let events = agent.in_memory(0, 10_000).unwrap();
+        assert!(
+            events
+                .iter()
+                .any(|(_, e)| e.contains("1 queued prompt was not sent before perch restarted")),
+            "{events:?}"
+        );
+    }
+
+    #[test]
+    fn a_live_claude_pet_narrowed_runs_its_next_turn_with_the_new_tools() {
+        let mut h = harness("profile-claude-narrow");
+        let thread = h.new_agent();
+        mention(&mut h, thread, "first").unwrap();
+        assert_eq!(
+            after(&launches(&h).pop().unwrap(), "--tools"),
+            Some("Read,Grep")
+        );
+        let narrowed = REVIEWER.replace("\"Read\", \"Grep\"", "\"Read\"");
+        write(&h, "reviewer", &narrowed);
+        mention(&mut h, thread, "second").unwrap();
+        assert_eq!(after(&launches(&h).pop().unwrap(), "--tools"), Some("Read"));
+        // Given Grep back: the session keeps what it was narrowed to.
+        write(&h, "reviewer", REVIEWER);
+        let runs = launches(&h).len();
+        mention(&mut h, thread, "third").unwrap();
+        assert_eq!(launches(&h).len(), runs);
+    }
+
+    #[test]
+    fn a_queued_follow_up_of_a_narrowed_pet_waits_for_the_new_limits() {
+        let mut h = harness("profile-claude-queued");
+        let thread = h.new_agent();
+        let pane = h
+            .server
+            .profile_mention(thread, "reviewer".into(), "touch a.txt")
+            .unwrap();
+        h.pump("the pet to ask", |s| {
+            !s.panes[&pane].agent.as_deref().unwrap().pending.is_empty()
+        });
+        h.server
+            .agent_queue(pane, QueueAction::Add, None, Some("second".into()), None)
+            .unwrap();
+        // Into the running turn, after the narrowing: refused.
+        write(
+            &h,
+            "reviewer",
+            &REVIEWER.replace("\"Read\", \"Grep\"", "\"Read\""),
+        );
+        let item = h.server.panes[&pane].agent.as_deref().unwrap().queue[0].id;
+        assert!(
+            h.server
+                .agent_queue(pane, QueueAction::Send, Some(item), None, None)
+                .is_err()
+        );
+        let runs = launches(&h).len();
+        let request = h.server.panes[&pane].agent.as_deref().unwrap().pending[0]
+            .meta
+            .request_id
+            .clone();
+        h.server
+            .agent_answer(pane, &request, None, AgentDecision::Allow, None, None)
+            .unwrap();
+        h.pump("the queued prompt", |s| {
+            let agent = s.panes[&pane].agent.as_deref().unwrap();
+            agent.queue.is_empty() && !agent.busy
+        });
+        // It went out from a new process, with the narrowed tools.
+        assert_eq!(launches(&h).len(), runs + 1);
+        assert_eq!(after(&launches(&h).pop().unwrap(), "--tools"), Some("Read"));
+        let prompts = log(&h, "prompt");
+        assert_eq!(prompts.last().unwrap()["prompt"], "second");
+    }
+
+    #[test]
+    fn a_prompt_into_a_working_codex_pet_waits_in_perchs_queue() {
+        let mut h = harness("profile-codex-busy");
+        write(&h, "reviewer", CODEX_REVIEWER);
+        let thread = h.new_codex(None);
+        let pane = h
+            .server
+            .profile_mention(thread, "reviewer".into(), "touch a.txt")
+            .unwrap();
+        h.pump("the pet to ask", |s| {
+            !s.panes[&pane].agent.as_deref().unwrap().pending.is_empty()
+        });
+        h.server.agent_prompt(pane, "second").unwrap();
+        let agent = h.server.panes[&pane].agent.as_deref().unwrap();
+        assert_eq!(agent.queue.len(), 1);
+        assert_eq!(codex_requests(&h, "turn/start").len(), 1);
+    }
+
+    #[test]
+    fn a_codex_pet_with_a_tool_list_is_broken_and_never_starts() {
+        let mut h = harness("profile-codex-refused");
+        for tools in ["[]", r#"["Read"]"#, r#"["Read", "Bash", "Edit"]"#] {
+            write(
+                &h,
+                "reviewer",
+                &format!(
+                    "name = \"R\"\nprovider = \"codex\"\ninstructions = \"SECRET\"\ntools = {tools}\n"
+                ),
+            );
+            let broken = h.server.profile_broken();
+            let error = broken[0]["error"].as_str().unwrap();
+            assert!(
+                error.contains("@reviewer")
+                    && error
+                        .contains("Codex can't enforce a tool list; remove `tools` or use Claude"),
+                "{error}"
+            );
+            assert!(!error.contains("SECRET"), "{error}");
+            let thread = h.new_agent();
+            assert!(mention(&mut h, thread, "go").is_err());
+        }
+        assert!(codex_launches(&h).is_empty());
+        // Nor does a session that a tool limit would narrow to a list.
+        let mut profile: Profile = toml::from_str(CODEX_REVIEWER).unwrap();
+        assert!(profile.check_launch("reviewer").is_ok());
+        assert!(profile.keep_within(&["Read".to_string()]));
+        assert!(profile.check_launch("reviewer").is_err());
+        assert!(profile.codex_launch().is_err());
+    }
+
+    #[test]
+    fn a_pet_on_an_unknown_provider_is_broken() {
+        let h = harness("profile-provider-unknown");
+        write(
+            &h,
+            "reviewer",
+            "name = \"R\"\nprovider = \"gemini\"\ninstructions = \"i\"\n",
+        );
+        let broken = h.server.profile_broken();
+        assert_eq!(broken[0]["handle"], "reviewer");
+        let error = broken[0]["error"].as_str().unwrap();
+        assert!(
+            error.contains("provider") && error.contains("claude or codex"),
+            "{error}"
+        );
+        assert!(!error.contains("gemini"), "{error}");
+        assert!(h.server.profile_list().is_empty());
+        let mut fields = fields("R");
+        fields.provider = Some("acp".into());
+        let mut h = h;
+        assert!(h.server.profile_save("other", fields, true, None).is_err());
+    }
+
+    #[test]
+    fn a_session_never_resumes_on_another_provider() {
+        let mut h = harness("profile-provider-switch");
+        let thread = h.new_agent();
+        let pane = mention(&mut h, thread, "on claude").unwrap();
+        let claude_id = h.server.panes[&pane].agent.as_deref().unwrap().id.clone();
+        let claude_session = session(&h, pane);
+
+        // Open, and its profile moved to Codex: it does not start again.
+        let mut h = h.restart();
+        let pane = *h
+            .server
+            .panes
+            .iter()
+            .find(|(_, p)| p.agent.as_deref().unwrap().profile.is_some())
+            .unwrap()
+            .0;
+        write(&h, "reviewer", CODEX_REVIEWER);
+        let error = h.server.agent_prompt(pane, "go").unwrap_err();
+        assert!(error.contains("now runs on codex"), "{error}");
+        assert!(codex_launches(&h).is_empty());
+        let claude_runs = launches(&h).len();
+
+        // Closed: a mention starts a new Codex session; the Claude one stays closed.
+        let thread = *h
+            .server
+            .panes
+            .iter()
+            .find(|(_, p)| p.agent.as_deref().unwrap().profile.is_none())
+            .unwrap()
+            .0;
+        h.server.command(0, Command::Close { pane }).unwrap();
+        let codex = mention(&mut h, thread, "on codex").unwrap();
+        let agent = h.server.panes[&codex].agent.as_deref().unwrap();
+        assert_eq!(agent.spec.provider, "codex");
+        assert_ne!(agent.id, claude_id);
+        assert_ne!(session(&h, codex), claude_session);
+        assert_eq!(launches(&h).len(), claude_runs);
+        assert!(codex_requests(&h, "thread/resume").is_empty());
+
+        // And back: the Codex session is not resumed on Claude, and being
+        // newer it does not hide the Claude one, which comes back.
+        let codex_session = session(&h, codex);
+        h.server.command(0, Command::Close { pane: codex }).unwrap();
+        write(&h, "reviewer", REVIEWER);
+        let back = mention(&mut h, thread, "on claude again").unwrap();
+        let agent = h.server.panes[&back].agent.as_deref().unwrap();
+        assert_eq!(agent.spec.provider, "claude");
+        assert_eq!(agent.id, claude_id);
+        let argv = launches(&h).pop().unwrap();
+        assert!(resumes(&argv, &claude_session), "{argv:?}");
+        assert!(!resumes(&argv, &codex_session), "{argv:?}");
+    }
+
+    #[test]
+    fn a_codex_pet_comes_back_on_codex_after_a_restart() {
+        let mut h = harness("profile-codex-restart");
+        write(&h, "reviewer", CODEX_REVIEWER);
+        let thread = h.new_agent();
+        let pane = mention(&mut h, thread, "before").unwrap();
+        let thread_session = session(&h, pane);
+        let agent = h.server.panes[&pane].agent.as_deref().unwrap();
+        let stored: String = h
+            .server
+            .store
+            .as_ref()
+            .unwrap()
+            .db
+            .query_row(
+                "SELECT provider FROM agents WHERE id = ?1",
+                [&agent.id],
+                |r| r.get(0),
+            )
+            .unwrap();
+        // A perch from before Codex pets refuses it rather than run it as Claude.
+        assert_eq!(stored, "codex-profile");
+        let mut h = h.restart();
+        let (pane, agent) = h
+            .server
+            .panes
+            .iter()
+            .find_map(|(id, p)| {
+                let a = p.agent.as_deref().unwrap();
+                a.profile.is_some().then_some((*id, a))
+            })
+            .unwrap();
+        assert_eq!(agent.spec.provider, "codex");
+        assert_eq!(
+            agent.meta().profile.unwrap().provider.as_deref(),
+            Some("codex")
+        );
+        let thread = h.server.panes[&pane].parent.unwrap();
+        assert_eq!(mention(&mut h, thread, "after").unwrap(), pane);
+        let resume = codex_requests(&h, "thread/resume").pop().unwrap();
+        assert_eq!(resume["threadId"], thread_session.as_str());
+        assert_eq!(resume["approvalPolicy"], "on-request");
+    }
+
     #[test]
     fn a_profile_rejects_input_from_panes_on_every_prompt_path() {
         let mut h = harness("profile-input");
@@ -1280,7 +2331,7 @@ memory = "Tabs, not spaces."
         .to_json()
         .unwrap();
         let mut store = Store::open(&path).unwrap();
-        let closed = store.closed_profile_agent(&binding).unwrap();
+        let closed = store.closed_profile_agent(&binding, "claude").unwrap();
         assert_eq!(closed.session_id.as_deref(), Some(session_id.as_str()));
         assert_eq!(store.event_count(&closed.id), 0);
         // Once its thread is gone for good, so is the session.
@@ -1296,7 +2347,7 @@ memory = "Tabs, not spaces."
             .unwrap();
         drop(store);
         let mut store = Store::open(&path).unwrap();
-        assert!(store.closed_profile_agent(&binding).is_none());
+        assert!(store.closed_profile_agent(&binding, "claude").is_none());
     }
 
     #[test]
@@ -1409,6 +2460,7 @@ memory = "Tabs, not spaces."
     fn fields(name: &str) -> ProfileFields {
         ProfileFields {
             name: name.into(),
+            provider: None,
             avatar: Some("R".into()),
             model: Some("haiku".into()),
             instructions: "Review only.\nSECRET-PERSONA \"\"\" '''".into(),

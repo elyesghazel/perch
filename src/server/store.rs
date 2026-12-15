@@ -181,9 +181,31 @@ impl std::fmt::Display for Newer {
 }
 
 impl std::error::Error for Newer {}
-/// Pre-profile daemons reject this provider instead of resuming the session
-/// with the ordinary Claude preset. Current readers require its binding.
-const PROFILE_PROVIDER: &str = "claude-profile";
+/// A profile session's provider as stored: `claude-profile` or
+/// `codex-profile`. Pre-profile daemons reject it instead of resuming the
+/// session with the ordinary preset, and ones before Codex pets reject
+/// `codex-profile`. Current readers require its binding.
+const PROFILE_SUFFIX: &str = "-profile";
+/// The providers a profile session may be stored with.
+const PROFILE_PROVIDERS: [&str; 2] = ["claude", "codex"];
+
+fn stored_provider(provider: &str, profile: bool) -> String {
+    if profile {
+        format!("{provider}{PROFILE_SUFFIX}")
+    } else {
+        provider.into()
+    }
+}
+
+/// The provider a stored row runs: a profile row's without its suffix. A
+/// suffix on a row without a binding, or of a provider no pet runs on,
+/// stays as it is, which nothing starts.
+fn read_provider(stored: String, profile: bool) -> String {
+    match stored.strip_suffix(PROFILE_SUFFIX) {
+        Some(base) if profile && PROFILE_PROVIDERS.contains(&base) => base.into(),
+        _ => stored,
+    }
+}
 
 /// An agent that was open when the daemon stopped.
 pub struct StoredAgent {
@@ -458,7 +480,7 @@ impl Store {
         now_ms: u64,
     ) -> rusqlite::Result<usize> {
         let program = serde_json::to_string(&spec.program).unwrap_or_else(|_| "[]".into());
-        let provider = profile.map_or(spec.provider.as_str(), |_| PROFILE_PROVIDER);
+        let provider = stored_provider(&spec.provider, profile.is_some());
         self.db.execute(
             "INSERT OR REPLACE INTO agents
              (id, label, provider, program, cwd, model, permission_mode, session_id, created_ms,
@@ -616,11 +638,14 @@ impl Store {
         self.check("adding a profile session", result) == Some(1)
     }
 
-    /// The closed session with this binding, the latest closed one.
-    pub fn closed_profile_agent(&mut self, profile: &str) -> Option<StoredAgent> {
+    /// The latest closed session with this binding on `provider`: a newer
+    /// one on another provider never hides it.
+    pub fn closed_profile_agent(&mut self, profile: &str, provider: &str) -> Option<StoredAgent> {
+        let stored = stored_provider(provider, true);
         self.load_agents(
-            "closed_ms IS NOT NULL AND profile = ?1 ORDER BY closed_ms DESC LIMIT 1",
-            &[&profile],
+            "closed_ms IS NOT NULL AND profile = ?1 AND provider = ?2 \
+             ORDER BY closed_ms DESC LIMIT 1",
+            &[&profile, &stored],
         )
         .pop()
     }
@@ -936,11 +961,7 @@ impl Store {
                     let program: String = row.get(3)?;
                     let provider: String = row.get(2)?;
                     let profile: Option<String> = row.get(13)?;
-                    let provider = if provider == PROFILE_PROVIDER && profile.is_some() {
-                        "claude".into()
-                    } else {
-                        provider
-                    };
+                    let provider = read_provider(provider, profile.is_some());
                     // A level the provider doesn't take (any more) is its default.
                     let effort = row
                         .get::<_, Option<String>>(18)?
@@ -1218,6 +1239,32 @@ mod tests {
             project_settings: false,
             chat_folder: false,
         }
+    }
+
+    #[test]
+    fn a_newer_closed_session_on_another_provider_never_hides_a_pets_own() {
+        let dir = super::super::agent_panes::tests::scratch("store-closed-provider");
+        let mut store = Store::open(&Store::path(&dir, "test")).unwrap();
+        let codex = AgentSpec {
+            provider: "codex".into(),
+            program: vec!["codex".into()],
+            ..spec()
+        };
+        let binding = r#"{"thread":"t","handle":"rev"}"#;
+        assert!(store.add_profile_agent("on-codex", "R", &codex, binding, "{}", 1));
+        store.close_agent("on-codex", 2);
+        assert!(store.add_profile_agent("on-claude", "R", &spec(), binding, "{}", 3));
+        store.close_agent("on-claude", 4);
+        let id = |stored: Option<StoredAgent>| stored.map(|a| a.id);
+        assert_eq!(
+            id(store.closed_profile_agent(binding, "codex")).as_deref(),
+            Some("on-codex")
+        );
+        assert_eq!(
+            id(store.closed_profile_agent(binding, "claude")).as_deref(),
+            Some("on-claude")
+        );
+        assert!(store.closed_profile_agent(binding, "acp").is_none());
     }
 
     #[test]

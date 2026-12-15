@@ -256,7 +256,7 @@ impl Server {
     }
 
     /// The open pane of the thread with agent id `thread`.
-    fn thread_pane(&self, thread: &str) -> Option<PaneId> {
+    pub(super) fn thread_pane(&self, thread: &str) -> Option<PaneId> {
         self.panes.iter().find_map(|(&id, p)| {
             let agent = p.agent.as_deref()?;
             (agent.profile.is_none() && agent.id == thread).then_some(id)
@@ -307,13 +307,46 @@ impl Server {
         }
     }
 
+    /// The turn just sent to `pane` is the room's of `thread`. A Codex
+    /// pet's prompt that went into its queue carries the mark until its own
+    /// turn starts (`queue_next`).
     fn room_mark(&mut self, pane: PaneId, thread: &str) {
         if let Ok(agent) = self.agent_mut(pane) {
-            agent.room = Some(RoomTurn {
+            let turn = RoomTurn {
                 thread: thread.into(),
                 text: String::new(),
                 stopped: false,
-            });
+            };
+            match agent.queued_now.take() {
+                Some(id) if agent.queue_sends.contains_key(&id) => {
+                    agent.queue_sends.get_mut(&id).unwrap().room = Some(turn);
+                }
+                _ => agent.room = Some(turn),
+            }
+        }
+    }
+
+    /// A room's prompt to pet `pane` was not sent: say so in the thread it
+    /// came from, where the reply was awaited.
+    pub(super) fn room_unsent(&mut self, pane: PaneId, room: Option<RoomTurn>, why: &str) {
+        let Some(turn) = room else {
+            return;
+        };
+        let handle = self
+            .panes
+            .get(&pane)
+            .and_then(|p| p.agent.as_deref()?.profile.as_ref())
+            .map(|b| b.handle.clone())
+            .unwrap_or_default();
+        if let Some(host) = self.thread_pane(&turn.thread) {
+            self.agent_emit(
+                host,
+                vec![json!({
+                    "kind": "notice",
+                    "level": "error",
+                    "text": format!("@{handle}'s prompt was not sent: {why}"),
+                })],
+            );
         }
     }
 
@@ -619,7 +652,8 @@ impl Server {
             return refuse("it is still working");
         }
         // acceptEdits too: an agent's words must not become file edits
-        // nobody was asked about.
+        // nobody was asked about. A Codex pet runs in its thread's mode
+        // (never above it), as the thread's own work does.
         let mode = agent.spec.permission_mode.as_str();
         if agent::ELEVATED_MODES.contains(&mode) || mode == "acceptEdits" {
             return refuse("it edits or runs tools without asking, so only you may prompt it");
@@ -732,7 +766,8 @@ mod tests {
             .panes
             .values()
             .filter_map(|p| p.agent.as_deref())
-            .all(|a| !a.busy)
+            // A Codex pet's prompt waits in the queue while its thread opens.
+            .all(|a| !a.busy && a.queue.is_empty())
     }
 
     fn say(h: &mut Harness, thread: PaneId, handles: &[&str], text: &str) -> Vec<PaneId> {
@@ -1157,6 +1192,295 @@ mod tests {
         assert!(log.contains("@ada mentioned you."), "{log}");
         // A name that is no profile stays text: no pane, no notice.
         assert!(!notices(&h, thread).contains("nobody"));
+    }
+
+    #[test]
+    fn a_codex_pet_hands_over_and_takes_handovers_like_a_claude_one() {
+        let mut h = harness("room-codex");
+        OpenOptions::new()
+            .mode(0o600)
+            .write(true)
+            .truncate(true)
+            .open(h.server.profile_dir.join("ada.toml"))
+            .unwrap()
+            .write_all(b"name = \"Ada\"\nprovider = \"codex\"\ninstructions = \"SECRET\"")
+            .unwrap();
+        h.server.cfg.agents.room_turns = 2;
+        let thread = h.new_agent();
+        // Codex echoes the prompt: its second line hands over to bob.
+        say(&mut h, thread, &["ada"], "look\n@bob help");
+        let id = h.server.agent_mut(thread).unwrap().id.clone();
+        let ada = h.server.profile_pane(&id, "ada").unwrap();
+        assert_eq!(
+            h.server.panes[&ada].agent.as_deref().unwrap().spec.provider,
+            "codex"
+        );
+        assert_eq!(replies(&h, thread), ["ada", "bob"]);
+        assert_eq!(
+            handoff_steps(&h, thread),
+            [(Some("ada".into()), "bob".into(), true)]
+        );
+        let log = std::fs::read_to_string(h.dir.join("fake.log")).unwrap();
+        assert!(log.contains("@ada mentioned you."), "{log}");
+        // And back to the Codex pet, fenced with a nonce as for Claude.
+        say(&mut h, thread, &["bob"], "say @ada again");
+        let prompt = std::fs::read_to_string(h.dir.join("fake.log"))
+            .unwrap()
+            .lines()
+            .filter_map(|l| serde_json::from_str::<Value>(l).ok())
+            .filter_map(|v| v["prompt"].as_str().map(String::from))
+            .rfind(|p| p.starts_with("@bob mentioned you."))
+            .expect("ada got bob's message");
+        let start = prompt.find("<agent-message id=\"").unwrap() + 19;
+        let nonce = &prompt[start..start + 24];
+        assert!(
+            prompt.contains(&format!("</agent-message id=\"{nonce}\">")),
+            "{prompt}"
+        );
+        assert_eq!(replies(&h, thread), ["ada", "bob", "bob", "ada"]);
+    }
+
+    /// Make ada a Codex pet.
+    fn codex_ada(h: &Harness) {
+        OpenOptions::new()
+            .mode(0o600)
+            .write(true)
+            .truncate(true)
+            .open(h.server.profile_dir.join("ada.toml"))
+            .unwrap()
+            .write_all(b"name = \"Ada\"\nprovider = \"codex\"\ninstructions = \"i\"")
+            .unwrap();
+    }
+
+    #[test]
+    fn a_codex_pets_room_turn_keeps_its_thread_through_a_restart() {
+        let mut h = harness("room-codex-restart");
+        codex_ada(&h);
+        let thread = h.new_agent();
+        let handles = vec!["ada".to_string()];
+        let panes = h.server.room_say(thread, &handles, "look around").unwrap();
+        // The thread plans while ada's thread opens: ada starts again,
+        // read-only, before the turn, and still answers into the thread.
+        h.server.agent_mut(thread).unwrap().spec.permission_mode = "plan".into();
+        h.pump("the room to go quiet", quiet);
+        let agent = h.server.panes[&panes[0]].agent.as_deref().unwrap();
+        assert_eq!(agent.spec.permission_mode, "read-only");
+        let log = std::fs::read_to_string(h.dir.join("fake.log")).unwrap();
+        assert_eq!(log.matches("\"app-server\"").count(), 2, "{log}");
+        assert_eq!(replies(&h, thread), ["ada"]);
+    }
+
+    /// Set the fake Codex's `var` to a file that exists: refuse, exit or
+    /// hold while it does.
+    fn codex_flag(h: &mut Harness, var: &str) -> std::path::PathBuf {
+        let flag = h.dir.join(var.to_lowercase());
+        std::fs::write(&flag, "").unwrap();
+        for preset in h.server.cfg.presets.iter_mut() {
+            if preset.name == "fake-codex" {
+                preset.env.insert(var.into(), flag.display().to_string());
+            }
+        }
+        flag
+    }
+
+    /// Room replies into `thread`: who and what.
+    fn reply_texts(h: &Harness, thread: PaneId) -> Vec<String> {
+        of_kind(h, thread, "room_reply")
+            .iter()
+            .map(|e| e["text"].as_str().unwrap_or_default().to_string())
+            .collect()
+    }
+
+    #[test]
+    fn a_codex_pets_queued_room_prompt_keeps_its_own_mark() {
+        let mut h = harness("room-codex-own-mark");
+        codex_ada(&h);
+        let thread = h.new_agent();
+        // A prompt of the user's opens ada and waits; the room's comes next.
+        let ada = h.server.profile_session(thread, "ada").unwrap();
+        h.server.agent_prompt(ada, "first").unwrap();
+        let handles = vec!["ada".to_string()];
+        h.server.room_say(thread, &handles, "look around").unwrap();
+        assert_eq!(
+            h.server.panes[&ada].agent.as_deref().unwrap().queue.len(),
+            2
+        );
+        h.pump("the room to go quiet", quiet);
+        // The room hears the reply to its own prompt, not to the first.
+        let texts = reply_texts(&h, thread);
+        assert_eq!(texts.len(), 1, "{texts:?}");
+        assert!(texts[0].contains("look around"), "{texts:?}");
+        assert!(
+            last_user(&h, ada)["text"]
+                .as_str()
+                .unwrap()
+                .contains("look around")
+        );
+    }
+
+    #[test]
+    fn a_codex_pets_room_mark_survives_a_trust_restart_while_it_opens() {
+        let mut h = harness("room-codex-trust");
+        codex_ada(&h);
+        let dir = h.dir.clone();
+        h.server.trust.untrust(&dir).unwrap();
+        let thread = h.new_agent();
+        let hold = codex_flag(&mut h, "FAKE_CODEX_HOLD");
+        let handles = vec!["ada".to_string()];
+        let ada = h.server.room_say(thread, &handles, "look around").unwrap()[0];
+        h.pump("ada to ask for its thread", |s| {
+            s.panes[&ada].agent.as_deref().unwrap().running()
+        });
+        // /trust restarts the opening pet; the room still waits on its reply.
+        std::fs::remove_file(&hold).unwrap();
+        h.server.trust_folder(ada).unwrap();
+        h.pump("the room to go quiet", quiet);
+        assert_eq!(replies(&h, thread), ["ada"]);
+    }
+
+    #[test]
+    fn a_codex_pet_that_exits_before_its_thread_opens_tells_the_thread() {
+        let mut h = harness("room-codex-eof");
+        codex_ada(&h);
+        codex_flag(&mut h, "FAKE_CODEX_EXIT");
+        let thread = h.new_agent();
+        let handles = vec!["ada".to_string()];
+        let ada = h.server.room_say(thread, &handles, "look around").unwrap()[0];
+        h.pump("ada to give up", |s| {
+            let a = s.panes[&ada].agent.as_deref().unwrap();
+            !a.running() && a.queue_held
+        });
+        let text = notices(&h, thread);
+        assert!(text.contains("@ada's prompt was not sent"), "{text}");
+        assert!(notices(&h, ada).contains("waits in the queue"));
+        assert_eq!(
+            h.server.panes[&ada].agent.as_deref().unwrap().queue.len(),
+            1
+        );
+    }
+
+    #[test]
+    fn a_codex_pet_stopped_or_timed_out_while_it_opens_ends_one_way() {
+        use crate::server::agent::Line;
+        let mut h = harness("room-codex-stop");
+        codex_ada(&h);
+        codex_flag(&mut h, "FAKE_CODEX_HOLD");
+        let thread = h.new_agent();
+        let handles = vec!["ada".to_string()];
+        let ada = h.server.room_say(thread, &handles, "look around").unwrap()[0];
+        // Stop shows while it opens, and ends the start.
+        assert!(
+            h.server.panes[&ada]
+                .agent
+                .as_deref()
+                .unwrap()
+                .meta()
+                .starting
+        );
+        h.server.agent_interrupt(ada).unwrap();
+        let agent = h.server.panes[&ada].agent.as_deref().unwrap();
+        assert!(
+            !agent.running() && agent.queue_held && !agent.meta().starting,
+            "{} {} {} {:?}",
+            agent.running(),
+            agent.queue_held,
+            agent.meta().starting,
+            agent.queue
+        );
+        assert!(notices(&h, thread).contains("@ada's prompt was not sent"));
+
+        // Timed out: the same way out, and a reply still on its way from
+        // the old process is not taken.
+        let item = agent.queue[0].id;
+        h.server
+            .agent_queue(ada, crate::proto::QueueAction::Send, Some(item), None, None)
+            .unwrap();
+        let generation = h.server.panes[&ada].agent.as_deref().unwrap().generation;
+        let now = std::time::Instant::now();
+        h.server.forks_due(now);
+        h.server
+            .forks_due(now + std::time::Duration::from_secs(3600));
+        let agent = h.server.panes[&ada].agent.as_deref().unwrap();
+        assert!(!agent.running() && agent.queue_held);
+        assert_ne!(agent.generation, generation);
+        let shown = notices(&h, ada);
+        h.server.agent_line(ada, generation, Line::Oversize);
+        assert_eq!(notices(&h, ada), shown, "a late line of the old process");
+        assert!(notices(&h, thread).contains("did not open the thread in time"));
+        let log = std::fs::read_to_string(h.dir.join("fake.log")).unwrap();
+        assert!(!log.contains("\"turn/start\""), "{log}");
+    }
+
+    #[test]
+    fn a_codex_pets_room_prompt_that_fails_says_so_in_the_thread() {
+        let mut h = harness("room-codex-unsent");
+        codex_ada(&h);
+        codex_flag(&mut h, "FAKE_CODEX_REFUSE");
+        let thread = h.new_agent();
+        let handles = vec!["ada".to_string()];
+        let panes = h.server.room_say(thread, &handles, "look around").unwrap();
+        h.pump("ada to give up", |s| {
+            !s.panes[&panes[0]].agent.as_deref().unwrap().running()
+        });
+        let text = notices(&h, thread);
+        assert!(text.contains("@ada's prompt was not sent"), "{text}");
+        assert!(replies(&h, thread).is_empty());
+    }
+
+    #[test]
+    fn a_handover_into_a_codex_pet_starts_its_turn_in_the_threads_mode() {
+        let mut h = harness("room-codex-mode");
+        OpenOptions::new()
+            .mode(0o600)
+            .write(true)
+            .truncate(true)
+            .open(h.server.profile_dir.join("ada.toml"))
+            .unwrap()
+            .write_all(b"name = \"Ada\"\nprovider = \"codex\"\ninstructions = \"i\"")
+            .unwrap();
+        h.server.cfg.agents.room_turns = 2;
+        let thread = h.new_agent();
+        // The thread plans: its Codex pet reads only, as a Codex thread of
+        // it would.
+        h.server.agent_mut(thread).unwrap().spec.permission_mode = "plan".into();
+        // Bob's reply hands over to Ada with no step of the user's.
+        say(&mut h, thread, &["bob"], "say @ada look around");
+        assert_eq!(replies(&h, thread), ["bob", "ada"]);
+        let id = h.server.agent_mut(thread).unwrap().id.clone();
+        let ada = h.server.profile_pane(&id, "ada").unwrap();
+        let agent = h.server.panes[&ada].agent.as_deref().unwrap();
+        assert_eq!(agent.spec.permission_mode, "read-only");
+        // Queued while ada's thread opened, it still shows as Bob's words.
+        let passed = last_user(&h, ada);
+        assert!(
+            passed["shown"].as_str().unwrap().contains("look around"),
+            "{passed}"
+        );
+        assert_eq!(passed["handover"]["from"]["handle"], "bob", "{passed}");
+        let log: Vec<Value> = std::fs::read_to_string(h.dir.join("fake.log"))
+            .unwrap()
+            .lines()
+            .filter_map(|l| serde_json::from_str(l).ok())
+            .collect();
+        let start = log
+            .iter()
+            .rfind(|e| e["request"] == "thread/start")
+            .unwrap();
+        assert_eq!(start["params"]["sandbox"], "read-only");
+        assert!(
+            log.iter().any(|e| e["prompt"]
+                .as_str()
+                .is_some_and(|p| p.starts_with("@bob mentioned you."))),
+            "{log:?}"
+        );
+
+        // The thread goes back to asking: the pet's next turn follows it, up
+        // to its preset's mode and never past it.
+        h.server.agent_mut(thread).unwrap().spec.permission_mode = "default".into();
+        h.server.agent_prompt(ada, "again").unwrap();
+        h.pump("ada's turn", quiet);
+        let agent = h.server.panes[&ada].agent.as_deref().unwrap();
+        assert_eq!(agent.spec.permission_mode, "default");
     }
 
     #[test]

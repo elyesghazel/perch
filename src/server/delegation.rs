@@ -74,7 +74,7 @@ pub(super) struct Prepared {
 
 /// The highest mode `provider` offers at or below `level`: Auto falls back to
 /// Accept edits and then Ask where a provider has no Auto, never upward.
-fn express(provider: &str, level: PermissionLevel) -> &'static str {
+pub(super) fn express(provider: &str, level: PermissionLevel) -> &'static str {
     use PermissionLevel::*;
     let ladder: &[&str] = match level {
         ReadOnly if provider == "codex" => &["read-only"],
