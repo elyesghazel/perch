@@ -3,7 +3,7 @@
 // Everything in it comes from the daemon, the agent or the agent's folder:
 // shown as text, inserted as text.
 
-import { useEffect, useRef, useState } from "react";
+import { Fragment, useEffect, useRef, useState } from "react";
 import {
   commandSuggestions,
   MENU_SIZE,
@@ -13,10 +13,11 @@ import {
   slashAt,
 } from "./completions";
 import { agentSuggestions, complete, pointAt, type Profile, type Running, suggestions, without } from "./mentions";
-import { Icon } from "./icons";
+import { Icon, ProviderMark } from "./icons";
+import { folderName, petRows, type PetRow, sectionStarts, type Section, shortPath, standing, type DotTone } from "./mention-rows";
 import { Avatar, type RoomHost } from "./rooms";
 import { visible } from "./visible";
-import { Pressable } from "./ui";
+import { Pressable, Tag } from "./ui";
 
 export interface ComposerSources {
   /** Profiles to mention (#36); undefined where none can be. */
@@ -30,10 +31,12 @@ export interface ComposerSources {
   scope?: string;
   /** Files and folders in the agent's folder that fit a query. */
   files?: (query: string) => Promise<string[] | null>;
+  /** The agent's folder: paths in the menu read from it. */
+  folder?: string | null;
 }
 
 type Item =
-  | { kind: "profile"; key: string; profile: Profile }
+  | { kind: "profile"; key: string; profile: Profile; row: PetRow }
   | { kind: "agent"; key: string; agent: Running }
   | { kind: "new-profile"; key: string }
   | { kind: "command"; key: string; command: SlashCommand }
@@ -112,7 +115,13 @@ export function useComposerMenu(
     if (items.length === 1 && commands.some((c) => c.name === slash.query)) items = [];
   } else if (at && !closedHere) {
     const named = /^[a-z0-9-]*$/.test(at.query) ? suggestions(profiles, at.query) : [];
-    const people: Item[] = named.map((profile) => ({ kind: "profile", key: `@${profile.handle}`, profile }));
+    const members = sources.room && sources.pane !== undefined ? sources.room.members(sources.pane) : [];
+    const people: Item[] = petRows(named, members, Date.now()).map((row) => ({
+      kind: "profile",
+      key: `@${row.profile.handle}`,
+      profile: row.profile,
+      row,
+    }));
     // Paths answer an older query until the new answer is in: keep them only
     // while they still fit.
     const q = at.query.toLowerCase();
@@ -171,57 +180,137 @@ export function useComposerMenu(
     event.stopPropagation();
     return true;
   }
-  return { items, index, accept, key, label: slash ? "Commands" : "Mentions" };
+  return { items, index, accept, key, label: slash ? "Commands" : "Mentions", folder: folderName(sources.folder) };
+}
+
+const SECTION_TITLE: Record<Section, string> = { pets: "Pets", threads: "Threads", files: "Files" };
+
+function sectionOf(item: Item): Section | null {
+  return item.kind === "profile" ? "pets" : item.kind === "agent" ? "threads" : item.kind === "file" ? "files" : null;
+}
+
+/** A small state dot in the corner of what it marks. */
+function Dot({ tone }: { tone: DotTone }) {
+  return <i className={`menu-dot ${tone}`} aria-hidden="true" />;
+}
+
+function PetLine({ row }: { row: PetRow }) {
+  const { profile } = row;
+  return (
+    <>
+      <span className="menu-lead">
+        <Avatar profile={profile} />
+        {row.inThread && <Dot tone={row.standing.tone} />}
+      </span>
+      <span className="menu-main">
+        <span className="menu-first">
+          <span className="strong">{visible(profile.name)}</span>
+          <span className="faint">@{profile.handle}</span>
+        </span>
+        <span className="menu-sub faint">
+          {[profile.role && visible(profile.role), row.when, row.last && `last: \u201c${visible(row.last)}\u201d`]
+            .filter(Boolean)
+            .join(" \u00b7 ")}
+        </span>
+      </span>
+      {row.model && (
+        <span className="menu-tag">
+          <Tag icon={row.provider && row.provider !== "claude" ? <ProviderMark provider={row.provider} /> : undefined}>
+            {visible(row.model)}
+          </Tag>
+        </span>
+      )}
+    </>
+  );
+}
+
+function ThreadLine({ agent }: { agent: Running }) {
+  const state = standing(agent.mood ?? "sleep", agent.finishedMs);
+  return (
+    <>
+      <span className="menu-lead">
+        <Icon name="term" />
+        <Dot tone={state.tone} />
+      </span>
+      <span className="menu-main">
+        <span className="menu-first">
+          <span className="strong">{visible(agent.title)}</span>
+          <span className="faint">pane {agent.pane}</span>
+        </span>
+        <span className="menu-sub faint">{[state.word, agent.model && visible(agent.model)].filter(Boolean).join(" \u00b7 ")}</span>
+      </span>
+    </>
+  );
+}
+
+function FileLine({ path }: { path: string }) {
+  const { name, dir } = shortPath(path);
+  return (
+    <span className="menu-path" title={visible(path)}>
+      <span className="menu-file">{visible(name)}</span>
+      {dir && <span className="faint menu-dir">{visible(dir)}</span>}
+    </span>
+  );
 }
 
 export function ComposerMenu({ menu }: { menu: ReturnType<typeof useComposerMenu> }) {
   if (!menu.items.length) return null;
+  const mention = menu.label === "Mentions";
+  const starts = new Map(sectionStarts(menu.items.map(sectionOf)).map((s) => [s.at, s.section]));
+  const create = menu.items.find((i) => i.kind === "new-profile");
   return (
-    <ul className="mention-menu" role="listbox" aria-label={menu.label}>
-      {menu.items.map((item, i) => (
-        <li key={item.key} role="option" aria-selected={i === menu.index}>
-          <Pressable
-            tabIndex={-1}
-            // The box keeps its focus.
-            onMouseDown={(e) => e.preventDefault()}
-            onClick={() => menu.accept(item)}
+    <ul className={`mention-menu${mention ? " is-sections" : ""}`} role="listbox" aria-label={menu.label}>
+      {menu.items.map((item, i) => {
+        if (item.kind === "new-profile") return null;
+        const section = starts.get(i);
+        return (
+          <Fragment key={item.key}>
+            {mention && section && (
+              <li role="presentation" className="menu-head">
+                <span>{SECTION_TITLE[section]}</span>
+                {section === "pets" && <span className="faint">in this thread</span>}
+                {section === "files" && menu.folder && <span className="faint menu-folder">{visible(menu.folder)}</span>}
+              </li>
+            )}
+            <li role="option" aria-selected={i === menu.index}>
+              <Pressable
+                tabIndex={-1}
+                // The box keeps its focus.
+                onMouseDown={(e) => e.preventDefault()}
+                onClick={() => menu.accept(item)}
+              >
+                {item.kind === "profile" && <PetLine row={item.row} />}
+                {item.kind === "agent" && <ThreadLine agent={item.agent} />}
+                {item.kind === "command" && (
+                  <>
+                    <span className="strong menu-name">/{item.command.name}</span>
+                    <span className="faint">{visible(item.command.description || item.command.hint)}</span>
+                  </>
+                )}
+                {item.kind === "file" && <FileLine path={item.path} />}
+              </Pressable>
+            </li>
+          </Fragment>
+        );
+      })}
+      {mention &&
+        (create ? (
+          <li
+            role="option"
+            aria-selected={menu.items.indexOf(create) === menu.index}
+            className="menu-foot"
           >
-            {item.kind === "profile" && (
-              <>
-                <Avatar profile={item.profile} />
-                <span className="strong">@{item.profile.handle}</span>
-                <span className="faint">{visible(item.profile.name)}</span>
-              </>
-            )}
-            {item.kind === "agent" && (
-              <>
-                <Icon name="term" />
-                <span className="strong menu-name">agent in pane {item.agent.pane}</span>
-                <span className="faint">{visible(item.agent.title)}</span>
-              </>
-            )}
-            {item.kind === "new-profile" && (
-              <>
-                <Icon name="plus" />
-                <span className="strong">New pet</span>
-              </>
-            )}
-            {item.kind === "command" && (
-              <>
-                <span className="strong menu-name">/{item.command.name}</span>
-                <span className="faint">
-                  {visible(item.command.description || item.command.hint)}
-                </span>
-              </>
-            )}
-            {item.kind === "file" && (
-              <span className="menu-path" title={visible(item.path)}>
-                {visible(item.path)}
-              </span>
-            )}
-          </Pressable>
-        </li>
-      ))}
+            <span className="faint menu-keys">{"\u2191\u2193 choose \u00b7 \u21b5 insert"}</span>
+            <Pressable tabIndex={-1} onMouseDown={(e) => e.preventDefault()} onClick={() => menu.accept(create)}>
+              <Icon name="plus" />
+              <span>New pet</span>
+            </Pressable>
+          </li>
+        ) : (
+          <li role="presentation" className="menu-foot">
+            <span className="faint menu-keys">{"\u2191\u2193 choose \u00b7 \u21b5 insert"}</span>
+          </li>
+        ))}
     </ul>
   );
 }

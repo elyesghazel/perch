@@ -7431,6 +7431,139 @@ input[type="radio"] {
   font-size: var(--fs);
 }
 
+/* The @ menu in sections: pets, threads, files. */
+.mention-menu.is-sections {
+  width: min(26rem, 100%);
+  max-height: min(24rem, calc(var(--vh1) * 60));
+  overflow-y: auto;
+}
+.mention-menu .menu-head {
+  display: flex;
+  align-items: baseline;
+  gap: var(--s-2);
+  padding: var(--s-2) var(--s-2) var(--s-1);
+  color: var(--text-3);
+  font-size: var(--fs-s);
+}
+.mention-menu .menu-head .faint {
+  margin-left: auto;
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.mention-menu .menu-head .menu-folder {
+  font-family: var(--f-mono);
+}
+.mention-menu .menu-lead {
+  position: relative;
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+}
+.mention-menu .menu-dot {
+  position: absolute;
+  right: -0.125rem;
+  bottom: -0.125rem;
+  width: 0.5rem;
+  height: 0.5rem;
+  border-radius: 50%;
+  corner-shape: round;
+  background: var(--text-3);
+  box-shadow: 0 0 0 var(--ring) var(--raised);
+}
+.mention-menu li[aria-selected="true"] .menu-dot,
+.mention-menu button:hover .menu-dot {
+  box-shadow: 0 0 0 var(--ring) var(--raised-2);
+}
+.mention-menu .menu-dot.need {
+  background: var(--need);
+}
+.mention-menu .menu-dot.work {
+  background: var(--work);
+}
+.mention-menu .menu-dot.done {
+  background: var(--ok);
+}
+.mention-menu .menu-main {
+  display: grid;
+  flex: 1;
+  gap: 0;
+  min-width: 0;
+}
+.mention-menu .menu-first {
+  display: flex;
+  align-items: baseline;
+  gap: var(--s-2);
+  min-width: 0;
+}
+.mention-menu .menu-first .strong {
+  flex: 0 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.mention-menu .menu-first .faint {
+  flex: none;
+}
+.mention-menu .menu-sub {
+  font-size: var(--fs-s);
+}
+.mention-menu .menu-tag {
+  flex: none;
+}
+.mention-menu .menu-path {
+  display: flex;
+  flex: 1;
+  align-items: baseline;
+  gap: var(--s-3);
+  min-width: 0;
+}
+.mention-menu.is-sections button {
+  padding-block: var(--s-1);
+}
+.mention-menu .menu-file {
+  flex: none;
+  max-width: 70%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.mention-menu .menu-dir {
+  min-width: 0;
+  font-size: var(--fs-s);
+}
+.mention-menu .menu-foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--s-2);
+  margin-top: var(--s-1);
+  padding: var(--s-1) var(--s-2);
+  border-top: 1px solid var(--line);
+  background: var(--raised);
+  font-size: var(--fs-s);
+  position: sticky;
+  bottom: calc(var(--s-1) * -1);
+}
+.mention-menu .menu-foot button {
+  width: auto;
+  padding: var(--s-1) var(--s-2);
+  color: var(--text-2);
+}
+.mention-menu .menu-foot[aria-selected="true"] button {
+  background: var(--raised-2);
+}
+@media (max-width: 480px) {
+  .mention-menu .menu-tag {
+    display: none;
+  }
+  .mention-menu .menu-keys {
+    display: none;
+  }
+}
+
 /* Commit, push and PR (#83) */
 .ship {
   display: grid;
