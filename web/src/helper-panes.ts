@@ -1,6 +1,7 @@
 // Which panes the layout shows (#238): a settled thread's pane closes in
 // every window until it is opened again from Settled, and any pane of a
-// split can fold into a strip while its thread keeps running. Folded
+// split can fold into the rail at the right edge while its thread keeps
+// running; the open panes take its room. Folded
 // threads are kept per browser by thread id, so they stay folded across a
 // reload; a terminal folds for this page only. A folded pane that starts
 // to need you unfolds by itself unless that is turned off. When the room
@@ -140,39 +141,40 @@ export function ratioForShare(share: number, [ka, kb]: [number, number]): number
   return d > 0 ? (share * kb) / d : share;
 }
 
-/** How a folded pane lies: upright beside its neighbour, flat below it. */
+/** The direction of the split a pane sits in: upright beside its
+ * neighbour, flat below it. */
 export type Lie = "upright" | "flat";
 
 /** The smallest a pane gets, in rem: its head, a few lines of the thread
  * and the composer still fit, and cards wrap their buttons inside. */
 export const PANE_MIN = { w: 20, h: 14 } as const;
-/** A folded pane's strip, in rem (`.k-strip`): upright its width, flat its height. */
-export const STRIP = { w: 2.25, h: 2 } as const;
+/** The rail the folded panes collect in, in rem (`.k-rail`). */
+export const RAIL = { w: 2.75 } as const;
 
 export interface Room {
   w: number;
   h: number;
 }
 
-/** The room `node` needs at least, in rem: open panes `PANE_MIN`, folded
- * ones a strip lying the way of the split they sit in (inside a group of
- * folded panes, the group's way), closed ones nothing. */
-export function needs(node: Node, hidden: ReadonlySet<PaneId>, folded: ReadonlySet<PaneId>, lie?: Lie, group?: Lie): Room {
-  if ("Leaf" in node) {
-    const pane = node.Leaf;
-    if (hidden.has(pane)) return { w: 0, h: 0 };
-    const strip = group ?? (folded.has(pane) ? lie : undefined);
-    if (strip === "upright") return { w: STRIP.w, h: 0 };
-    if (strip === "flat") return { w: 0, h: STRIP.h };
-    return { ...PANE_MIN };
-  }
+/** The room `node` needs at least, in rem: open panes `PANE_MIN`; closed
+ * and folded ones nothing (folded ones sit in the rail). */
+export function needs(node: Node, hidden: ReadonlySet<PaneId>, folded: ReadonlySet<PaneId> = new Set()): Room {
+  if ("Leaf" in node) return hidden.has(node.Leaf) || folded.has(node.Leaf) ? { w: 0, h: 0 } : { ...PANE_MIN };
   const { split, a, b } = node.Split;
-  const row = split === "Horizontal";
-  const inner: Lie = row ? "upright" : "flat";
-  const all = (n: Node) => everyLeaf(n, (p) => hidden.has(p) || folded.has(p));
-  const side = (n: Node) => needs(n, hidden, folded, inner, group ?? (all(n) ? inner : undefined));
-  const [na, nb] = [side(a), side(b)];
-  return row ? { w: na.w + nb.w, h: Math.max(na.h, nb.h) } : { w: Math.max(na.w, nb.w), h: na.h + nb.h };
+  const [na, nb] = [needs(a, hidden, folded), needs(b, hidden, folded)];
+  return split === "Horizontal" ? { w: na.w + nb.w, h: Math.max(na.h, nb.h) } : { w: Math.max(na.w, nb.w), h: na.h + nb.h };
+}
+
+/** The folded panes the rail shows, in layout order. */
+export function railPanes(root: Node, hidden: ReadonlySet<PaneId>, folded: ReadonlySet<PaneId>): PaneId[] {
+  return shownLeaves(root, hidden).filter((p) => folded.has(p));
+}
+
+/** What a rail item says to a screen reader and in its tooltip: the full
+ * title, the state and the last line. */
+export function railLabel(title: string, state: string, detail?: string | null): string {
+  const line = detail?.trim().replace(/[.!?…]+$/, "");
+  return `${title}, ${state}${line ? `: ${line}` : ""}. Expand`;
 }
 
 /** The panes to fold on their own so the layout fits `room` (rem): helpers
@@ -189,9 +191,11 @@ export function autoFold(
 ): Set<PaneId> {
   const out = new Set<PaneId>();
   const all = new Set(folded);
+  // The rail takes its width as soon as one shown pane is folded.
   const fits = () => {
     const need = needs(root, hidden, all);
-    return need.w <= room.w + 0.01 && need.h <= room.h + 0.01;
+    const rail = shownLeaves(root, hidden).some((p) => all.has(p)) ? RAIL.w : 0;
+    return need.w + rail <= room.w + 0.01 && need.h <= room.h + 0.01;
   };
   if (fits()) return out;
   const open = shownLeaves(root, hidden).filter((p) => !folded.has(p));

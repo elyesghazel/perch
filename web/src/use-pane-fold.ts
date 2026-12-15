@@ -36,7 +36,7 @@ export function usePaneFold(panes: Map<PaneId, PaneMeta>, store: Storage | null 
     }
   }, [keys, autoExpand, store]);
 
-  // A pane that starts to need you comes out of its strip.
+  // A pane that starts to need you comes out of the rail.
   const before = useRef<Map<PaneId, Activity>>(new Map());
   useEffect(() => {
     if (autoExpand) setKeys((k) => unfoldNeeding(k, before.current, panes.values()));
