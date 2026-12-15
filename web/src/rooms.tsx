@@ -1,12 +1,14 @@
 // Rooms (#36): the mentioned profiles' part of a thread. Names and replies
 // are untrusted: text only.
 
+import { ProviderMark } from "./icons";
 import { Markdown } from "./md";
 import type { BrokenProfile, Profile, Running } from "./mentions";
 import { PetSprite } from "./pet-sprite";
 import { handoffLine, type PetMood, petMood, petOf } from "./pets";
 import { activity, activityLabel } from "./model";
 import type { PaneId, PaneMeta } from "./protocol";
+import { providerName } from "./provider-hint";
 import { visible } from "./visible";
 import { LinkButton, MachinePill } from "./ui";
 
@@ -89,6 +91,11 @@ export function RoomReply({
             <Avatar profile={from} scale={2} />
             <span className="strong">{visible(from.name)}</span>
             <span className="faint">@{visible(from.handle)}</span>
+            {from.provider && (
+              <span className="side-sub-mark" role="img" aria-label={`Runs on ${providerName(from.provider)}`} title={providerName(from.provider)}>
+                <ProviderMark provider={from.provider} />
+              </span>
+            )}
             {from.role && <span className="room-role">{visible(from.role)}</span>}
           </>
         ) : (

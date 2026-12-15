@@ -19,7 +19,7 @@ export function changesVendor(from: string, to: string): boolean {
 /** Whether the thread may move to another provider now: only when it is idle.
  * Not while a turn runs, helpers are awaited or a permission is open, not
  * while a handoff brief is being written, and never for a settled thread or a
- * profile session (its profile stays on Claude). */
+ * profile session (it stays on its profile's provider). */
 export function canSwitchProvider(agent: AgentMeta, live: boolean): boolean {
   return (
     live &&

@@ -39,13 +39,14 @@ import { DraftStash, PromptHistory, Recall } from "./prompt-history";
 import type { SlashCommand } from "./completions";
 import { RoomAsk, RoomHandoff, type RoomHost, RoomReply, RoomStatus } from "./rooms";
 import { BYPASS, ModePicker, modeLabel, modeNote, nextSafeMode } from "./modes";
+import { inheritsMode } from "./mode-badge";
 import { ModelPicker } from "./model-picker";
 import { PrBar } from "./pr-bar";
 import { type Account, type ModelChoice, accountName, brandName, choiceLabel, rememberChoice } from "./model-choice";
 import type { AgentDecision, AgentEvent, AgentLimit, MemoryAction, PaneId, PaneMeta, PendingPermission, PrAction, QueueAction, ReplyResult, Request, SecretRequestMeta, ThreadAction } from "./protocol";
 import { SecretCard } from "./secrets";
 import { QueueCards } from "./queue-cards";
-import { composerQueues } from "./queue";
+import { composerQueues, stops } from "./queue";
 import { PlanCard } from "./plan-card";
 import { Meters, MetersToggle, compactedHow, compactionSizes, contextPercent, useNow } from "./meters";
 import { offersContinue, pastContinueAt } from "./continuation";
@@ -804,6 +805,7 @@ export function ChatView({
   const briefing = agent.brief?.state === "writing";
   const sendable = !waiting && !briefing && (text.trim() !== "" || attached.list.length > 0);
   const queues = composerQueues(agent);
+  const stoppable = stops(agent);
 
   // Dictated text (#63) goes into the box; sent at once only if the setting says so.
   const [dictated, setDictated] = useState(false);
@@ -910,12 +912,12 @@ export function ChatView({
       void send();
     }
     // Shift+Tab cycles the safe modes, as in Claude Code; Bypass only from the picker.
-    if (event.key === "Tab" && event.shiftKey && host.live) {
+    if (event.key === "Tab" && event.shiftKey && host.live && !inheritsMode(agent.provider, agent.profile)) {
       event.preventDefault();
       void host.setMode(pane, nextSafeMode(agent.provider, agent.permission_mode), false).then(setError);
     }
     // Esc stops a working agent, as in the provider's own CLI.
-    if (event.key === "Escape" && agent.busy && host.live) {
+    if (event.key === "Escape" && stoppable && host.live) {
       event.preventDefault();
       void host.interrupt(pane);
     }
@@ -1265,14 +1267,20 @@ export function ChatView({
             return error;
           }}
         />
-        <ModePicker
-          provider={agent.provider}
-          mode={agent.permission_mode}
-          variant="chip"
-          disabled={!host.live}
-          cwd={meta.cwd}
-          onPick={(mode, confirm) => host.setMode(pane, mode, confirm)}
-        />
+        {inheritsMode(agent.provider, agent.profile) ? (
+          <span className="mode-pick" title="A Codex pet runs in its thread's mode, never above it: change the thread's">
+            <Badge>Mode: as thread ({modeLabel(agent.provider, agent.permission_mode)})</Badge>
+          </span>
+        ) : (
+          <ModePicker
+            provider={agent.provider}
+            mode={agent.permission_mode}
+            variant="chip"
+            disabled={!host.live}
+            cwd={meta.cwd}
+            onPick={(mode, confirm) => host.setMode(pane, mode, confirm)}
+          />
+        )}
         <span className="spacer" />
         {host.side && !agent.side_of && !agent.profile && (
           <IconButton label="Side chat (/side)" disabled={!host.live}
@@ -1313,12 +1321,12 @@ export function ChatView({
         <MicButton dictation={dictation} disabled={!host.live} />
         {/* While the agent works the round button stops it; once there is
             something to queue it sends, and Stop stays beside it. */}
-        {agent.busy && sendable && (
+        {stoppable && sendable && (
           <IconButton className="stop-btn" label="Stop (Esc)" disabled={!host.live} onClick={() => void host.interrupt(pane)}>
             <Icon name="stop" />
           </IconButton>
         )}
-        {agent.busy && !sendable ? (
+        {stoppable && !sendable ? (
           <IconButton variant="primary" round className="send is-stop" label="Stop" title="Stop (Esc)" disabled={!host.live}
             onClick={() => void host.interrupt(pane)}>
             <Icon name="stop" />

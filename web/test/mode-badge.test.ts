@@ -28,3 +28,16 @@ test("the default is per provider, and terminals carry none", () => {
   assert.equal(threadModeBadge("codex", "default", { claude: BYPASS }), null);
   assert.equal(threadModeBadge(undefined, undefined, { claude: BYPASS }), null);
 });
+
+test("a Codex pet shows its thread's mode instead of a picker the daemon refuses", async () => {
+  const { inheritsMode } = await import("../src/mode-badge.ts");
+  assert.equal(inheritsMode("codex", { handle: "reviewer" }), true);
+  assert.equal(inheritsMode("claude", { handle: "reviewer" }), false);
+  assert.equal(inheritsMode("codex", null), false);
+  const { readFileSync } = await import("node:fs");
+  const agent = readFileSync(new URL("../src/agent.tsx", import.meta.url), "utf8");
+  assert.match(agent, /inheritsMode\(agent\.provider, agent\.profile\) \? \(/);
+  assert.match(agent, /Mode: as thread \(\{modeLabel\(agent\.provider, agent\.permission_mode\)\}\)/);
+  // Nor does Shift+Tab try to cycle it.
+  assert.match(agent, /event\.shiftKey && host\.live && !inheritsMode\(agent\.provider, agent\.profile\)/);
+});

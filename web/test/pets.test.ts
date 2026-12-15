@@ -54,7 +54,10 @@ test("a pet's own bird wins, then its role, name or handle, then the daemon's ha
 
 test("the daemon's bird and picture are read from a profile, other values dropped", () => {
   const p = profileOf({ handle: "seg", name: "Seg", role: "Reviewer", bird: "owl", picture: "abc123", avatar: 4 });
-  assert.deepEqual(p, { handle: "seg", name: "Seg", avatar: null, role: "Reviewer", bird: "owl", picture: "abc123" });
+  assert.deepEqual(p, { handle: "seg", name: "Seg", avatar: null, role: "Reviewer", bird: "owl", picture: "abc123", provider: null });
+  // The provider it runs on comes along for its mark.
+  assert.equal(profileOf({ handle: "a", name: "A", provider: "codex" })!.provider, "codex");
+  assert.equal(profileOf({ handle: "a", name: "A", provider: 1 })!.provider, null);
   assert.equal(petOf(p!).bird, "owl");
   assert.equal(petOf(profileOf({ handle: "ada", name: "Ada" })!).bird, "woodpecker");
 });
@@ -107,7 +110,7 @@ test("the Add pet picker offers the pets not in the thread, filtered by name or 
 test("the header strip and its picker are wired into the thread header and the phone", () => {
   const strip = read("../src/pet-strip.tsx");
   assert.match(strip, /label="Add pet"/);
-  assert.match(strip, /Pets run on Claude/);
+  assert.match(strip, /Pets run on Claude or Codex\./);
   assert.match(strip, /pickerPets\(/);
   assert.match(strip, /onAdd\(pet\.handle\)/);
   const app = read("../src/App.tsx");
@@ -140,7 +143,7 @@ test("the Pets page replaces Settings > Profiles and is a place of its own", () 
   assert.doesNotMatch(read("../src/settings-dialog.tsx"), /ProfilesSettings|id: "profiles"/);
   assert.match(read("../src/sidebar.tsx"), /label="Pets"/);
   assert.match(read("../src/phone.tsx"), /id: "pets", label: "Pets"/);
-  assert.match(read("../src/pets-page.tsx"), /Pets run on Claude/);
+  assert.match(read("../src/pets-page.tsx"), /Pets run on Claude or Codex/);
 });
 
 test("one sentence makes a pet from a bird or a job word, a model and read only", () => {

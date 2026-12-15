@@ -11,6 +11,8 @@ export interface Profile {
   bird?: string | null;
   /** Set when it has its own picture; changes with the picture. */
   picture?: string | null;
+  /** The provider it runs on ("claude", "codex"); absent from an older daemon. */
+  provider?: string | null;
 }
 
 /** Most profiles one message names (the daemon's limit). */
@@ -134,5 +136,13 @@ export function profileOf(value: unknown): Profile | null {
   const p = value as Partial<Record<keyof Profile, unknown>> | null;
   if (typeof p?.handle !== "string" || typeof p.name !== "string") return null;
   const text = (v: unknown) => (typeof v === "string" ? v : null);
-  return { handle: p.handle, name: p.name, avatar: text(p.avatar), role: text(p.role), bird: text(p.bird), picture: text(p.picture) };
+  return {
+    handle: p.handle,
+    name: p.name,
+    avatar: text(p.avatar),
+    role: text(p.role),
+    bird: text(p.bird),
+    picture: text(p.picture),
+    provider: text(p.provider),
+  };
 }
