@@ -22,14 +22,18 @@ test("Overview lists every kind of request with the Inbox's cards (#314)", () =>
 
 test("a question is answered on Overview, and only Home's own note carries its name", () => {
   const home = src("brief.tsx");
-  assert.match(home, /\{question && answering && <QuestionAnswer pending=\{request\} live=\{live\} answer=\{answerQuestion\} \/>\}/);
+  assert.match(home, /\{question && answering && <div className="home-ask-more"><QuestionAnswer pending=\{request\} live=\{live\} answer=\{answerQuestion\} \/><\/div>\}/);
   assert.match(home, /onClick=\{\(\) => setAnswering\(true\)\}>Answer</);
-  assert.match(home, /label=\{!question && request\.home_note \? "Home" : undefined\}/);
+  assert.match(home, /hint=\{request\.home_note \? `Home: \$\{request\.home_note\}`/);
   assert.doesNotMatch(home, /<b>Home<\/b>/, "no label printed before every request");
 });
 
-test("every request on Overview is one kit card", () => {
-  for (const file of ["brief.tsx", "watchers.tsx", "proposals.tsx"]) assert.match(src(file), /<NeedCard /, file);
+test("every request on Overview is one kit row or card", () => {
+  for (const file of ["watchers.tsx", "proposals.tsx"]) assert.match(src(file), /<NeedCard /, file);
+  // An agent's permission is one compact row: the row opens the thread, Deny
+  // and Allow only when the line shows the whole input.
+  assert.match(src("brief.tsx"), /<li className="k-list home-ask" data-pane=\{pane\.id\}>\s*<TaskRow /);
+  assert.match(src("brief.tsx"), /: quickAllow\(request\) \? <>/);
   assert.match(src("ui/kit-page.tsx"), /<NeedCard /);
   // A watcher run still waits until its full prompt has been read.
   assert.match(src("watchers.tsx"), /disabled=\{!live \|\| busy \|\| !expanded \|\| !detail\}/);
@@ -70,9 +74,9 @@ test("the lists read Needs you, Working, Done, with the activity folded under Do
   assert.match(home, /<ListHead title="Done"/);
   assert.doesNotMatch(home, /title="Now"|Finished overnight/);
   assert.match(src("assistant-home.tsx"), /\{needsList\}\s*<div className="home-briefing">\s*\{nowList\}\s*\{finishedList\}/);
-  assert.match(home, /Since you looked, \$\{clock\(looked\)\}/);
   assert.match(home, /finished\.slice\(0, FINISHED_SHOWN\)/);
-  assert.match(home, /<ActivityToday feed=\{feed\}/);
+  // Only the Home assistant's screen passes the feed: Overview has no fold.
+  assert.match(home, /\{feed && <ActivityToday feed=\{feed\}/);
   // The last look moves on when the lists close, not while they are open.
   assert.match(home, /return \(\) => \{\s*document\.removeEventListener\("visibilitychange", hide\);\s*look\(\);/);
 });

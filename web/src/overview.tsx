@@ -1,29 +1,19 @@
 // Overview, the start screen on every device: a box that starts a new task,
-// the next automation, then Needs you, Running and Done across every thread
-// (brief.tsx), with the accounts' limits beside them on a wide screen. A
-// phone shows the lists alone: New task, Automations and Usage are its own.
+// then Needs you, Running and Done across every thread (brief.tsx), with the
+// accounts' limits beside them on a wide screen. A phone shows the lists
+// alone: New task, Automations and Usage are its own.
 
 import type { ReactNode } from "react";
 import { type BriefProps, useBrief } from "./brief";
-import { Icon, ProviderMark } from "./icons";
+import { ProviderMark } from "./icons";
 import { type Account, brandName } from "./model-choice";
-import { type UsageRow, ago } from "./usage";
-import { UsageLimits, hasLimits, usageLabel } from "./usage-view";
-import { Button, Card, CardHead } from "./ui";
+import { type UsageRow, ago, overviewUsage } from "./usage";
+import { UsageLimits, usageLabel } from "./usage-view";
+import { Card, CardHead, Tag } from "./ui";
 
-/** The next automation run, or how many automations there are. */
-export interface NextAutomation {
-  /** The next scheduled run: its name and short time; null with none. */
-  next: { name: string; at: string } | null;
-  /** Enabled automations; null before the daemon said. */
-  count: number | null;
-}
-
-export function Overview({ composer, automations, onAutomations, usage, phone, ...brief }: BriefProps & {
+export function Overview({ composer, usage, phone, ...brief }: BriefProps & {
   /** The New task box; none on a phone. */
   composer?: ReactNode;
-  automations?: NextAutomation;
-  onAutomations(): void;
   /** The limits card; none without usage or on a phone. */
   usage?: ReactNode;
   phone?: boolean;
@@ -34,7 +24,6 @@ export function Overview({ composer, automations, onAutomations, usage, phone, .
       <div className={`ov-in${usage ? "" : " is-single"}`}>
         <div className="ov-main">
           {composer}
-          {automations && <AutomationLine {...automations} onOpen={onAutomations} />}
           <div className="ov-lists">
             {needsList}
             {nowList}
@@ -47,43 +36,21 @@ export function Overview({ composer, automations, onAutomations, usage, phone, .
   );
 }
 
-function AutomationLine({ next, count, onOpen }: NextAutomation & { onOpen(): void }) {
-  const text = next ? (
-    <>
-      <b>{next.name}</b> runs at {next.at}
-    </>
-  ) : count ? (
-    `${count} ${count === 1 ? "automation" : "automations"}, none scheduled`
-  ) : (
-    "No automations yet"
-  );
-  return (
-    <p className="ov-next">
-      <Icon name="bolt" />
-      <span className="ov-next-t">{text}</span>
-      <span className="spacer" />
-      <Button variant="quiet" size="small" onClick={onOpen}>
-        Automations
-        <Icon name="chevRight" />
-      </Button>
-    </p>
-  );
-}
-
-/** The 5 hour and week bars of every account, small, with a way to the
- * Usage page. `now` is Unix seconds. */
-export function OverviewUsage({ rows, accounts, now, onOpen }: {
+/** The 5 hour and week bars of every account, small: one row per login,
+ * named by the environment that read it when that isn't this one. The
+ * sidebar's Usage row opens the page. `now` is Unix seconds. */
+export function OverviewUsage({ rows, accounts, now }: {
   rows: UsageRow[];
   accounts: Account[];
   now: number;
-  onOpen(): void;
 }) {
   const read = Math.max(0, ...rows.map((r) => r.updatedAt));
+  const { shown, quiet } = overviewUsage(rows);
   return (
     <Card className="ov-usage" aria-label="Usage">
       <CardHead title="Usage" aside={read > 0 ? `Read ${ago(now, read)}` : undefined} />
       {rows.length === 0 && <p className="ov-u-none">No Claude or Codex account is set up yet.</p>}
-      {rows.map((row) => {
+      {shown.map((row) => {
         const label = usageLabel(row, accounts);
         return (
           <div className="ov-u-acct" key={row.remote ? `group:${row.group}` : `:${row.account ?? row.provider}`}>
@@ -91,15 +58,13 @@ export function OverviewUsage({ rows, accounts, now, onOpen }: {
               <ProviderMark provider={row.provider} />
               <b>{brandName(row.provider)}</b>
               {label && <span className="ov-u-l">{label}</span>}
+              {row.from && <Tag title={`Read on ${row.from}${row.offline ? ", now offline" : ""}`}>{row.from}</Tag>}
             </div>
-            {hasLimits(row) ? <UsageLimits row={row} now={now} /> : <p className="ov-u-none">No current report</p>}
+            <UsageLimits row={row} now={now} reported />
           </div>
         );
       })}
-      <Button variant="quiet" size="small" className="ov-u-more" onClick={onOpen}>
-        Open usage
-        <Icon name="chevRight" />
-      </Button>
+      {quiet && <p className="ov-u-none ov-u-quiet">{quiet}</p>}
     </Card>
   );
 }

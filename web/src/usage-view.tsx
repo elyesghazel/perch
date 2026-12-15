@@ -15,6 +15,8 @@ import {
   ownReadLine,
   agents,
   confirmText,
+  hasLimits,
+  limitBars,
   providerShare,
   rowName,
   runsOut,
@@ -145,24 +147,17 @@ function Limit({ label, name, window, readAt, now }: {
   );
 }
 
-/** Whether an account has a limit to show as a bar. */
-export function hasLimits(row: UsageRow): boolean {
-  return !!(row.fiveHour || row.weekly || (row.atLimit && row.paused.length));
-}
-
 /** An account's limits, 5 hours and week, as bars (the Limits card). Nothing
- * when neither window was reported. */
-export function UsageLimits({ row, now }: { row: UsageRow; now: number }) {
-  // Agents parked at the limit: the 5-hour window is full, whatever it said.
-  const parked = row.atLimit && row.paused.length > 0;
-  const five: UsageWindow | null = parked
-    ? { kind: "five_hour", used: 100, resets_at: row.fiveHour?.resets_at }
-    : row.fiveHour;
+ * when neither window was reported; with `reported`, only the windows that
+ * were (Overview's card). */
+export function UsageLimits({ row, now, reported }: { row: UsageRow; now: number; reported?: boolean }) {
   if (!hasLimits(row)) return null;
   return (
     <MeterGroup className="u-lim">
-      <Limit label="5 h" name="5-hour window" window={five} readAt={row.updatedAt} now={now} />
-      <Limit label="Week" name="Weekly limit" window={row.weekly} readAt={row.updatedAt} now={now} />
+      {limitBars(row, reported).map(({ kind, window }) => (
+        <Limit key={kind} label={kind === "five_hour" ? "5 h" : "Week"} name={kind === "five_hour" ? "5-hour window" : "Weekly limit"}
+          window={window} readAt={row.updatedAt} now={now} />
+      ))}
     </MeterGroup>
   );
 }

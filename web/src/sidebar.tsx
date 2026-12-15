@@ -156,16 +156,19 @@ export function Sidebar(props: SidebarProps) {
             note={props.usage} onClick={() => props.onView("usage")} />
         )}
       </nav>
-      <SideAction
-        strong
-        className="side-new"
-        icon={<Icon name="plus" />}
-        label="New task"
-        keys={props.keys?.newTask}
-        data-view="newtask"
-        current={view === "newtask"}
-        onClick={props.onNewTask}
-      />
+      {/* Overview's own composer is the new task box there. */}
+      {view !== "overview" && (
+        <SideAction
+          strong
+          className="side-new"
+          icon={<Icon name="plus" />}
+          label="New task"
+          keys={props.keys?.newTask}
+          data-view="newtask"
+          current={view === "newtask"}
+          onClick={props.onNewTask}
+        />
+      )}
       <div className="side-scroll">
         <ThreadList {...props} />
         {/* Only once there is a room (#323): Search makes the first one. */}

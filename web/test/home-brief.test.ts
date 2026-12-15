@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { FIRST_LOOK_MS, finishedFrom, greeting, homeBrief, readLooked, turnTime, writeLooked } from "../src/home-brief.ts";
+import { FIRST_LOOK_MS, doneLine, finishedFrom, greeting, homeBrief, readLooked, turnTime, workLine, writeLooked } from "../src/home-brief.ts";
+import { readFileSync } from "node:fs";
 import { todayEvents } from "../src/activity-feed.ts";
 import type { ProjectView } from "../src/model.ts";
 import type { PaneMeta } from "../src/protocol.ts";
@@ -92,4 +93,39 @@ test("turn times and greetings read like the mockup", () => {
   assert.equal(greeting(at("2026-12-11T13:00:00")), "Good afternoon");
   assert.equal(greeting(at("2026-12-11T20:00:00")), "Good evening");
   assert.equal(greeting(at("2026-12-11T02:00:00")), "Good evening");
+});
+
+test("a working row says what the agent does, from what the daemon says, with plan progress", () => {
+  const items = (n: number, done: number) =>
+    Array.from({ length: n }, (_, i) => ({ text: `step ${i}`, active: `Doing step ${i}`, status: i < done ? "completed" : i === done ? "in_progress" : "pending" }));
+  assert.deepEqual(workLine(pane(1, { busy: true, plan: { items: items(5, 3), provider: "claude", updated_ms: 1 } })), {
+    text: "Doing step 3",
+    plan: { done: 3, total: 5 },
+  });
+  assert.deepEqual(workLine(pane(2, { busy: true, subagents: [{ id: "s1", title: "a", state: "working" }, { id: "s2", title: "b", state: "working" }, { id: "s3", title: "c", state: "done" }] })),
+    { text: "2 sub-agents working", plan: null });
+  assert.equal(workLine(pane(3, { busy: true, waiting_for: { count: 1 } })).text, "Waiting for 1 helper");
+  assert.equal(workLine({ ...pane(4, { busy: true }), last_message: "Reading **the** logs" } as PaneMeta).text, "Reading the logs");
+  assert.deepEqual(workLine(pane(5, { busy: true })), { text: "Working", plan: null });
+});
+
+test("a done row shows the first line of the reply", () => {
+  assert.equal(doneLine({ ...pane(1, {}), last_message: "\nRelease notes are in `CHANGELOG.md`\n\n14 entries" } as PaneMeta), "Release notes are in CHANGELOG.md");
+  assert.equal(doneLine(pane(2, {})), "");
+});
+
+test("Overview has no automations line, no Activity today and no explanatory asides", () => {
+  const src = (name: string) => readFileSync(new URL(`../src/${name}`, import.meta.url), "utf8");
+  const overview = src("overview.tsx");
+  assert.ok(!overview.includes("AutomationLine") && !overview.includes("Open usage"));
+  const app = src("App.tsx");
+  assert.match(app, /<Overview projects=\{projects\} needs=\{needs\} needCard=\{needCard\} actions=/, "Overview gets no feed");
+  const brief = src("brief.tsx");
+  assert.ok(!/ListHead[^>]*aside=/.test(brief), "no notes next to the headings");
+  assert.ok(brief.includes("{feed && <ActivityToday"));
+});
+
+test("the sidebar's New task row shows everywhere but on Overview", () => {
+  const side = readFileSync(new URL("../src/sidebar.tsx", import.meta.url), "utf8");
+  assert.match(side, /\{view !== "overview" && \(\s*<SideAction\s+strong\s+className="side-new"/);
 });
