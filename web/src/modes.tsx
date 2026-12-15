@@ -395,22 +395,19 @@ export function DefaultModeSettings({
 /** A schedule's or watcher's mode (#183): absent is Ask, the preset's own. */
 export type AutomationKind = "schedule" | "watcher";
 
-/** The red badge of a schedule or watcher a person let run in Auto or Bypass;
- * with `ask`, a plain "Ask" tag otherwise (the Automations list). */
-export function AutomationBadge({ mode, ask }: { mode: string | null | undefined; ask?: boolean }) {
-  if (mode !== "auto" && mode !== BYPASS) {
-    return ask ? <Tag title="Asks as its preset does">Ask</Tag> : null;
+/** A schedule's or watcher's mode on its row (the Automations list): Ask or
+ * Auto as a plain tag, Bypass in red with its shield. */
+export function AutomationBadge({ mode }: { mode: string | null | undefined }) {
+  if (mode === BYPASS) {
+    return (
+      <Tag tone="bad" icon={<Icon name="shield" />} title="Runs unattended in Bypass: every tool runs without asking">
+        Bypass
+      </Tag>
+    );
   }
-  const bypass = mode === BYPASS;
-  return (
-    <Tag
-      tone={bypass ? "bad" : "bad-soft"}
-      icon={<Icon name={bypass ? "shield" : "alert"} />}
-      title={`Runs unattended in ${bypass ? "Bypass" : "Auto"}: ${bypass ? "every tool runs without asking" : "Claude's classifier decides what asks"}`}
-    >
-      {bypass ? "Bypass" : "Auto"}
-    </Tag>
-  );
+  return mode === "auto"
+    ? <Tag title="Runs unattended in Auto: Claude's classifier decides what asks">Auto</Tag>
+    : <Tag title="Asks as its preset does">Ask</Tag>;
 }
 
 /** The "Runs in" control on a schedule or watcher card. Auto and Bypass are

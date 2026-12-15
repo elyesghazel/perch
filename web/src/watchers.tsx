@@ -9,7 +9,8 @@ import type { PaneId, ReplyResult, Request, WatcherItem, WatcherMeta, WatcherSou
 import { outsideSource, whoStarts } from "./automation-mode";
 import { AutomationMode } from "./modes";
 import { RepoField } from "./repo-field";
-import { AutomationRow, folderName, nearTime, type Outcome, OutcomeTag } from "./automation-row";
+import { AutomationRow, folderName } from "./automation-row";
+import { fromWatcher, polls } from "./automation-list.ts";
 import { Button, Card, CodeBlock, Disclosure, Field, FieldRow, FormDialog, FormSection, Input, NeedCard, NumberInput, Pressable, RingAvatar, RowStatus, Segmented, Select, Textarea, ToggleField, ErrorText, Loading, toast } from "./ui";
 
 const sources = {
@@ -140,6 +141,8 @@ export interface WatcherListProps {
   providers: Record<string, string>;
   /** Each agent preset's account colour, if it has one. */
   colors: Record<string, string | null | undefined>;
+  /** Each agent preset's model by name, when it sets one. */
+  models?: Record<string, string>;
   /** Auto, Bypass or Ask (null) for one watcher (#183). */
   setMode(id: number, rev: number, mode: string | null, confirm: boolean): Promise<string | null>;
   live: boolean;
@@ -165,7 +168,7 @@ const WATCHER_FAILED: Partial<Record<Request["op"], string>> = {
 
 /** The watchers for the Automations page: the open form, draft, error or
  * new secret (`panel`), one row per watcher, and ways to start a new one. */
-export function useWatchers({ watchers, presets, repoLookup, providers, colors, setMode, live, request, open, only, create, onCreated, editId, onEditDone, context }: WatcherListProps) {
+export function useWatchers({ watchers, presets, repoLookup, providers, colors, models = {}, setMode, live, request, open, only, create, onCreated, editId, onEditDone, context }: WatcherListProps) {
   const [editing, setEditing] = useState<WatcherSpec | null>(null);
   const [description, setDescription] = useState("");
   const [drafting, setDrafting] = useState(false);
@@ -309,7 +312,7 @@ export function useWatchers({ watchers, presets, repoLookup, providers, colors, 
     name: watcher.name,
     node: (
       <WatcherRow key={`w${watcher.id}`} watcher={watcher} provider={providers[watcher.action.preset]}
-        color={colors[watcher.action.preset]} setMode={setMode} disabled={!idle} act={act} detail={only === watcher.id}
+        color={colors[watcher.action.preset]} model={models[watcher.action.preset] ?? watcher.action.preset} setMode={setMode} disabled={!idle} act={act} detail={only === watcher.id}
         edit={() => void edit(watcher)} open={open} context={context} />
     ),
   }));
@@ -345,47 +348,11 @@ export function useWatchers({ watchers, presets, repoLookup, providers, colors, 
   };
 }
 
-/** What a watcher listens to, in one line. */
-function sourceLine(watcher: WatcherMeta): string {
-  const { source, result: output, filter } = watcher;
-  const parts: string[] = [sources[source.type]];
-  if ("repo" in source && source.repo) parts[0] += ` on ${source.repo}`;
-  if (source.type === "github_issues" && filter.labels.length) parts[0] = `Issues labelled ${filter.labels.join(", ")} on ${source.repo}`;
-  if (source.type === "files") parts[0] = `New files in ${folderName(source.dir)}/${source.pattern ?? "*"}`;
-  if (source.type === "mail") parts[0] = `Mail in ${folderName(source.dir)}`;
-  if (source.type === "schedule") parts[0] = `Schedule ${source.cron}`;
-  if (output.kind === "pr") parts.push("opens a PR");
-  if (output.kind === "comment") parts.push("posts a comment");
-  if (output.kind === "notify") parts.push("notifies");
-  return parts.join(" · ");
-}
-
-function every(seconds: number): string {
-  if (seconds % 3600 === 0) return `${seconds / 3600} h`;
-  if (seconds % 60 === 0) return `${seconds / 60} min`;
-  return `${seconds} s`;
-}
-
-const itemOutcome: Record<WatcherItem["status"], Outcome> = {
-  pending: { tone: "need", icon: "needCircle", word: "needs you" },
-  review: { tone: "need", icon: "needCircle", word: "ready to publish" },
-  needs_you: { tone: "need", icon: "needCircle", word: "needs you" },
-  queued: { tone: "work", icon: "arc", word: "queued", spin: true },
-  starting: { tone: "work", icon: "arc", word: "starting", spin: true },
-  running: { tone: "work", icon: "arc", word: "running", spin: true },
-  finishing: { tone: "work", icon: "arc", word: "finishing", spin: true },
-  publishing: { tone: "work", icon: "arc", word: "publishing", spin: true },
-  done: { tone: "done", icon: "doneCircle", word: "done" },
-  failed: { tone: "bad", icon: "failCircle", word: "failed" },
-  rejected: { tone: "pause", icon: "pauseCircle", word: "rejected" },
-};
-
-export { itemOutcome };
-
-function WatcherRow({ watcher, provider, color, setMode, disabled, act, edit, open, detail, context }: {
+function WatcherRow({ watcher, provider, color, model, setMode, disabled, act, edit, open, detail, context }: {
   watcher: WatcherMeta;
   provider: string | undefined;
   color: string | null | undefined;
+  model: string;
   setMode(id: number, rev: number, mode: string | null, confirm: boolean): Promise<string | null>;
   detail: boolean;
   context(id: number, edit: () => void, disabled: boolean): ContextAction[];
@@ -397,33 +364,13 @@ function WatcherRow({ watcher, provider, color, setMode, disabled, act, edit, op
   const [confirm, setConfirm] = useState(false);
   const [opened, setOpened] = useState(false);
   const { id, rev, source } = watcher;
-  const canPoll = "repo" in source || source.type === "mail" || source.type === "files";
-  const latest = watcher.items.reduce<WatcherItem | undefined>((a, b) => (!a || b.created_ms > a.created_ms ? b : a), undefined);
-  const next = !watcher.enabled
-    ? "Paused"
-    : canPoll
-      ? watcher.interval_secs ? `Checks every ${every(watcher.interval_secs)}` : watcher.last_poll ? `Checked ${nearTime(watcher.last_poll)}` : "Checks soon"
-      : source.type === "webhook" ? "Waits for a webhook" : source.type === "mcp" ? "Waits for a task" : `On ${sources[source.type].toLowerCase()}`;
-  const last = watcher.error
-    ? <OutcomeTag outcome={{ tone: "bad", icon: "failCircle", word: "" }} title={visible(watcher.error)}>Check failed</OutcomeTag>
-    : latest
-      ? <OutcomeTag outcome={itemOutcome[latest.status]}>Fired {nearTime(latest.created_ms)} · {itemOutcome[latest.status].word}</OutcomeTag>
-      : <span className="faint">Nothing yet</span>;
+  const canPoll = polls(source);
   return (
     <AutomationRow
-      kind="watcher"
-      id={id}
-      icon={"repo" in source ? "branch" : source.type === "files" ? "file" : source.type === "mail" ? "inbox" : source.type === "schedule" ? "clock" : source.type === "mcp" ? "globe" : "link"}
-      title={visible(watcher.name)}
-      sub={visible(sourceLine(watcher))}
-      preset={visible(watcher.action.preset)}
+      a={fromWatcher(watcher)}
+      model={model}
       provider={provider}
       color={color}
-      cwd={visible(watcher.action.cwd)}
-      mode={watcher.permission_mode}
-      next={next}
-      last={last}
-      enabled={watcher.enabled}
       switchDisabled={disabled}
       onEnable={(on) => void act({ op: "watcher_enable", id, rev, enabled: on })}
       open={opened || detail}
