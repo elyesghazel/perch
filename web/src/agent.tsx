@@ -23,6 +23,7 @@ import {
   useState,
   useSyncExternalStore,
 } from "react";
+import { follows, jumpLabel } from "./scroll-follow";
 import { AttachmentList, FileLinks, FileThumbnail, SentFiles, splitAttached, useAttachments, withAttachments } from "./attachments";
 import { FilePreview, type PreviewSelection } from "./file-preview";
 import { carriesFiles, inFolder, previewFormat } from "./files";
@@ -586,6 +587,9 @@ export function ChatView({
   const items = useMemo(() => toItems(log?.events ?? []), [log]);
   const list = useRef<HTMLDivElement>(null);
   const stick = useRef(true);
+  const lastTop = useRef(0);
+  // Scrolled away from the end: offer the way back.
+  const [away, setAway] = useState(false);
   const chatRef = useRef<HTMLDivElement>(null);
   const dock = useRef<HTMLDivElement>(null);
   const agent = meta.agent!;
@@ -780,6 +784,7 @@ export function ChatView({
       if (found instanceof HTMLDetailsElement) found.open = true;
       for (let d = found.parentElement?.closest("details"); d; d = d.parentElement?.closest("details")) d.open = true;
       stick.current = false;
+      setAway(true);
       found.scrollIntoView({ block: "center" });
       found.classList.remove("flash");
       void found.offsetWidth;
@@ -801,16 +806,41 @@ export function ChatView({
     if (!el || !d || !c || typeof ResizeObserver === "undefined") return;
     const observer = new ResizeObserver(() => {
       c.style.setProperty("--dock-h", `${Math.round(d.getBoundingClientRect().height)}px`);
-      if (stick.current) el.scrollTop = el.scrollHeight;
-    });
-    observer.observe(el);
-    observer.observe(d);
-    return () => observer.disconnect();
       // What an approval card has to fit into, so its command and its answers
       // show together.
       const pad = getComputedStyle(el);
       const room = el.clientHeight - parseFloat(pad.paddingTop) - parseFloat(pad.paddingBottom);
       el.style.setProperty("--log-room", `${Math.max(0, Math.floor(room))}px`);
+      if (stick.current) el.scrollTop = el.scrollHeight;
+    });
+    observer.observe(el);
+    observer.observe(d);
+    // What grows inside the log moves its end too: the answers joining a
+    // request card, an image loading, a turn's last lines.
+    const follow = () => {
+      if (stick.current) el.scrollTop = el.scrollHeight;
+    };
+    const grown = new ResizeObserver(follow);
+    for (const child of el.children) grown.observe(child);
+    const added = new MutationObserver((records) => {
+      for (const record of records) {
+        for (const node of record.addedNodes) if (node instanceof Element) grown.observe(node);
+      }
+      follow();
+    });
+    added.observe(el, { childList: true });
+    // Opening something in the log is reading it: it must not scroll away.
+    const reading = (e: Event) => {
+      const at = e.target as Element;
+      if (at.closest("summary, [aria-expanded]") && !at.closest(".permission.open")) stick.current = false;
+    };
+    el.addEventListener("click", reading, true);
+    return () => {
+      observer.disconnect();
+      grown.disconnect();
+      added.disconnect();
+      el.removeEventListener("click", reading, true);
+    };
   }, []);
 
   // Every attachment has to be through, or removed: none is dropped silently.
@@ -1162,7 +1192,10 @@ export function ChatView({
         ref={list}
         onScroll={(e) => {
           const el = e.currentTarget;
-          stick.current = el.scrollHeight - el.scrollTop - el.clientHeight < 40;
+          const now = { top: el.scrollTop, view: el.clientHeight, content: el.scrollHeight };
+          stick.current = follows(stick.current, lastTop.current, now);
+          lastTop.current = now.top;
+          setAway(!stick.current);
         }}
       >
         {items.length === 0 && <EmptyState compact title={`Ask ${agent.provider} something.`} />}
@@ -1192,6 +1225,20 @@ export function ChatView({
       {/* Laid out in the column (display: contents) except on a phone
           with the keyboard up, where it floats over the log (#259). */}
       <div className="chat-dock" ref={dock}>
+      {away && (
+        <div className="jump-latest">
+          <Button size="small" onClick={() => {
+            const el = list.current;
+            if (!el) return;
+            stick.current = true;
+            setAway(false);
+            el.scrollTop = el.scrollHeight;
+          }}>
+            <span>{jumpLabel(agent.pending.length)}</span>
+            <Icon name="chevDown" />
+          </Button>
+        </div>
+      )}
       {back.length > 0 && !agent.limit && !agent.busy && (
         <div className="switch-back">
           <span className="muted">Runs on {providerName(agent.provider)} now.</span>
@@ -2424,53 +2471,6 @@ function PlanRow({ item }: { item: Extract<Item, { type: "tool" }> }) {
   );
 }
 
-/** The card's "input" control: the open card hands it to the answer row,
- * so the buttons and it share one line. */
-const InputToggle = createContext<React.ReactNode>(null);
-
-/** A tool request in the chat or on Overview. Open: the compact approval card
- * (#136, #141); answered without a tool row of its own: one line that opens
- * into the details (#148). */
-export function PermissionCard({
-  event,
-  decision,
-  open,
-  answer,
-  note,
-}: {
-  event: AgentEvent;
-  decision?: string;
-  open: boolean;
-  answer?: React.ReactNode;
-  /** Where else the request can be answered, top right. */
-  note?: string;
-}) {
-  const [raw, setRaw] = useState(false);
-  const rawId = useId();
-  if (Array.isArray(event.questions) && event.questions.length) {
-    const status = decision === "allow" ? "Answered" : decision === "deny" ? "Skipped" : "Question closed";
-    return (
-      <div className={`permission${open ? " open" : ""}`} data-event={event.id} data-request={str(event.request_id)}>
-        <div className="permission-head"><span className="tool-name">Agent question</span></div>
-        {open ? (answer ?? <p className="muted">Waiting for answers.</p>) : (
-          <p className="muted">{status}</p>
-        )}
-      </div>
-    );
-  }
-  const tool = str(event.tool_name);
-  const plan = tool === PLAN_TOOL && event.input !== null && typeof event.input === "object" && !Array.isArray(event.input);
-  const body = plan ? <PlanBody input={event.input} /> : <RequestBody event={event} />;
-  if (!open) {
-    const badge = decisionBadge(decision);
-    return (
-      <ActivityRow
-        className={plan ? "permission done act-plan" : "permission done"}
-        title={plan ? planOutcome(decision) : requestTool(tool)}
-        detail={plan ? visible(thoughtLine(planParts(event.input).plan)) : inputSummary(event.input, tool)}
-        badge={!plan && <Badge tone={badge?.tone}>{badge?.label ?? "Answered"}</Badge>}
-        data-event={event.id}
-        data-request={str(event.request_id)}
 /** The open card's command in a box of its own. The box gives way in a low
  * pane, says when there is more under it, and marks the card when even its
  * start would not fit beside the answers. */
@@ -2518,6 +2518,53 @@ function RequestScroll({ children }: { children: React.ReactNode }) {
   );
 }
 
+/** The card's "input" control: the open card hands it to the answer row,
+ * so the buttons and it share one line. */
+const InputToggle = createContext<React.ReactNode>(null);
+
+/** A tool request in the chat or on Overview. Open: the compact approval card
+ * (#136, #141); answered without a tool row of its own: one line that opens
+ * into the details (#148). */
+export function PermissionCard({
+  event,
+  decision,
+  open,
+  answer,
+  note,
+}: {
+  event: AgentEvent;
+  decision?: string;
+  open: boolean;
+  answer?: React.ReactNode;
+  /** Where else the request can be answered, top right. */
+  note?: string;
+}) {
+  const [raw, setRaw] = useState(false);
+  const rawId = useId();
+  if (Array.isArray(event.questions) && event.questions.length) {
+    const status = decision === "allow" ? "Answered" : decision === "deny" ? "Skipped" : "Question closed";
+    return (
+      <div className={`permission${open ? " open" : ""}`} data-event={event.id} data-request={str(event.request_id)}>
+        <div className="permission-head"><span className="tool-name">Agent question</span></div>
+        {open ? (answer ?? <p className="muted">Waiting for answers.</p>) : (
+          <p className="muted">{status}</p>
+        )}
+      </div>
+    );
+  }
+  const tool = str(event.tool_name);
+  const plan = tool === PLAN_TOOL && event.input !== null && typeof event.input === "object" && !Array.isArray(event.input);
+  const body = plan ? <PlanBody input={event.input} /> : <RequestBody event={event} />;
+  if (!open) {
+    const badge = decisionBadge(decision);
+    return (
+      <ActivityRow
+        className={plan ? "permission done act-plan" : "permission done"}
+        title={plan ? planOutcome(decision) : requestTool(tool)}
+        detail={plan ? visible(thoughtLine(planParts(event.input).plan)) : inputSummary(event.input, tool)}
+        badge={!plan && <Badge tone={badge?.tone}>{badge?.label ?? "Answered"}</Badge>}
+        data-event={event.id}
+        data-request={str(event.request_id)}
       >
         <div className="permission-body">{body}</div>
       </ActivityRow>

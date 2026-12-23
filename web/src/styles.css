@@ -4260,6 +4260,9 @@ div.run {
 /* A pet's inherited mode gives way first: the buttons beside it stay in reach. */
 .mode-pick.mode-inherit { flex: 0 1 auto; min-width: 0; overflow: hidden; }
 .mode-inherit .k-badge { display: block; overflow: hidden; line-height: var(--h-badge); text-overflow: ellipsis; }
+.mode-name {
+  min-width: 0;
+}
 .mode-pick {
   position: relative;
   display: inline-flex;
@@ -4311,9 +4314,6 @@ div.run {
   top: auto;
   right: 0;
   bottom: calc(100% + 0.375rem);
-.mode-name {
-  min-width: 0;
-}
   left: auto;
 }
 .mode-err {
@@ -7999,6 +7999,24 @@ input[type="radio"] {
   .phone .composer-bar > .composer-more {
     flex: none;
   }
+}
+
+/* Back to the end of the log, floating over its last lines. */
+.jump-latest {
+  position: relative;
+  z-index: 1;
+  display: flex;
+  justify-content: center;
+  height: 0;
+}
+.jump-latest > .button {
+  position: absolute;
+  bottom: var(--s-2);
+  background: var(--card);
+  box-shadow: var(--shadow-edge), var(--card-shadow);
+}
+.phone .jump-latest > .button {
+  min-height: var(--h-touch);
 }
 
 /* The composer and the cards over it. In the column everywhere, except on a
