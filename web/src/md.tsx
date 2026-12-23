@@ -25,6 +25,29 @@ export type ImageSource = {
 };
 export const ImageContext = createContext<ImageSource | null>(null);
 
+/** What a click on a link does instead of opening a tab, or null for the
+ * links a browser should follow: the pane's own ports open in its preview. */
+export const LinkContext = createContext<((href: string) => (() => void) | null) | null>(null);
+
+function Link({ href, children }: { href: string; children: ReactNode }) {
+  const open = useContext(LinkContext)?.(href);
+  return (
+    <a
+      href={href}
+      title={open ? `Preview ${href}` : href}
+      target="_blank"
+      rel="noopener noreferrer"
+      onClick={(event) => {
+        if (!open || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+        event.preventDefault();
+        open();
+      }}
+    >
+      {children}
+    </a>
+  );
+}
+
 function decoded(src: string): string {
   try {
     return decodeURIComponent(src);
@@ -60,9 +83,9 @@ function spans(nodes: Inline[]): ReactNode[] {
         return <InlineImage key={i} src={n.src} alt={n.alt} />;
       case "link":
         return (
-          <a key={i} href={n.href} title={n.href} target="_blank" rel="noopener noreferrer">
+          <Link key={i} href={n.href}>
             {spans(n.c)}
-          </a>
+          </Link>
         );
     }
   });
