@@ -3669,10 +3669,16 @@ div.run {
   background: var(--bad-soft);
   color: var(--bad);
 }
+.md-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: var(--s-1) var(--s-1) 0 var(--s-3);
+}
+.md-head + pre {
+  padding-top: var(--s-1);
+}
 .md-lang {
-  position: absolute;
-  top: 0.375rem;
-  right: 0.625rem;
   color: var(--text-3);
   font-size: var(--t-xs);
 }

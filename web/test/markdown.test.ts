@@ -151,3 +151,11 @@ test("task items carry their state and lose the brackets", () => {
   assert.deepEqual(list.tasks, [false, true, null, null]);
   assert.doesNotMatch(JSON.stringify(list.items.slice(0, 2)), /\[[ x]\]/);
 });
+
+test("every code block offers to copy exactly its own text", () => {
+  const source = "a\tb  \n\n  c <tag> `x`";
+  assert.deepEqual(parse("```sh\n" + source + "\n```"), [{ t: "code", lang: "sh", v: source }]);
+  const md = readFileSync(new URL("../src/md.tsx", import.meta.url), "utf8");
+  assert.ok(md.includes("<CodeCopy text={b.v} />"));
+  assert.ok(md.includes("copyContextText(text)"));
+});

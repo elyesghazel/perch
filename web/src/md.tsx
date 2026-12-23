@@ -3,7 +3,8 @@
 // text node; nothing here sets HTML. Links open in a new tab without the
 // opener or a referrer.
 
-import { type ReactNode, createContext, memo, useContext } from "react";
+import { type ReactNode, createContext, memo, useContext, useState } from "react";
+import { copyContextText } from "./context-menus";
 import { FileThumbnail } from "./attachments";
 import { inFolder, previewFormat } from "./files";
 import type { PaneId } from "./protocol";
@@ -12,6 +13,7 @@ import { highlight } from "./highlight";
 import { Icon } from "./icons";
 import { type Block, type Inline, parse } from "./markdown";
 import { WidgetView } from "./widget-view";
+import { IconButton, toast } from "./ui";
 import { WIDGET_LANG, parseWidget } from "./widgets";
 
 /** Where an agent's `![alt](path)` images load from: its folder, through the
@@ -66,6 +68,29 @@ function spans(nodes: Inline[]): ReactNode[] {
   });
 }
 
+/** Copies the block's text exactly as the agent wrote it. */
+function CodeCopy({ text }: { text: string }) {
+  const [copied, setCopied] = useState(false);
+  return (
+    <IconButton
+      className="md-copy"
+      size="small"
+      label={copied ? "Copied" : "Copy code"}
+      onClick={() =>
+        void copyContextText(text).then(
+          () => {
+            setCopied(true);
+            window.setTimeout(() => setCopied(false), 1500);
+          },
+          (e: unknown) => void toast.fail("Not copied", e instanceof Error ? e.message : String(e)),
+        )
+      }
+    >
+      <Icon name={copied ? "check" : "copy"} />
+    </IconButton>
+  );
+}
+
 function blocks(nodes: Block[]): ReactNode[] {
   return nodes.map((b, i) => {
     switch (b.t) {
@@ -81,7 +106,10 @@ function blocks(nodes: Block[]): ReactNode[] {
         if (parsed && "widget" in parsed) return <WidgetView key={i} widget={parsed.widget} />;
         return (
           <div key={i} className="md-code">
-            {b.lang && <span className="md-lang">{b.lang}</span>}
+            <div className="md-head">
+              <span className="md-lang">{b.lang}</span>
+              <CodeCopy text={b.v} />
+            </div>
             <pre>
               <code>{highlight(b.lang, b.v).map((t, j) => (t.k ? <span key={j} className={`hl-${t.k}`}>{t.v}</span> : t.v))}</code>
             </pre>
