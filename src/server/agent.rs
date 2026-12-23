@@ -38,6 +38,10 @@ pub mod commands;
 mod meters;
 pub mod plan;
 mod questions;
+pub(super) use codex::{
+    PET_START_FAILED, Policy as CodexPolicy, launch_policy as codex_launch_policy,
+    meet as codex_meet, mode_of as codex_mode_of, policy as codex_policy,
+};
 pub use questions::breaks_line;
 pub mod subagents;
 pub mod usage;
@@ -543,6 +547,12 @@ pub struct AgentPane {
     pub next_queued: u64,
     /// The user stopped a turn: queued prompts wait for an add or a send.
     pub queue_held: bool,
+    /// A Codex pet's queued prompts: how each goes out once its turn
+    /// comes, by queue id (`queue::QueuedSend`).
+    pub queue_sends: std::collections::HashMap<u64, super::queue::QueuedSend>,
+    /// The queue id of the prompt the latest send put in the queue, for
+    /// the room or resume that sent it to claim (`room_mark`).
+    pub queued_now: Option<u64>,
     /// Claude: the model of the newest main-loop message, the one whose
     /// context the meter shows (sub-agents have their own).
     main_model: Option<String>,
@@ -556,6 +566,9 @@ pub struct AgentPane {
     /// Set while the running turn was started by the user or a room (#36):
     /// its reply may bring other members of the room in.
     pub room: Option<super::rooms::RoomTurn>,
+    /// A Codex pet's ceiling at its start: its thread's approval policy and
+    /// sandbox, which its own never go above.
+    pub codex_cap: Option<(&'static str, &'static str)>,
     /// Room replies this thread's agent has not seen yet (#161).
     pub unseen: super::rooms::Unseen,
     /// The handoff brief asked for (#57).
@@ -568,6 +581,9 @@ pub struct AgentPane {
     /// The MCP servers of the running process (#84); its config file lives
     /// as long as this does. Never stored.
     pub mcp: super::mcp_servers::McpLaunch,
+    /// The tool list a profile session's process started with (`None`
+    /// inside: no limit); `None` for other agents.
+    pub launched_tools: Option<Option<Vec<String>>>,
     /// The ACP mode a trusted adapter must acknowledge for a helper.
     pub acp_delegate_mode: Option<String>,
     /// Continued in / continued from another thread (#57).
@@ -656,17 +672,21 @@ impl AgentPane {
             queue: Vec::new(),
             next_queued: 1,
             queue_held: false,
+            queue_sends: Default::default(),
+            queued_now: None,
             main_model: None,
             window_model: None,
             carried: meters::Carried::default(),
             relaunch: false,
             room: None,
+            codex_cap: None,
             unseen: Default::default(),
             brief: None,
             continue_at: None,
             run_args: Vec::new(),
             mcp: Default::default(),
             acp_delegate_mode: None,
+            launched_tools: None,
             links: Links::default(),
             pending_title: false,
             reported_models: None,
@@ -800,18 +820,29 @@ impl AgentPane {
             codex::perch_mcp(&mut argv);
         }
         argv.extend(self.mcp.args.iter().cloned());
-        let profile_session = if let Some((profile, _)) = profile {
-            profile.validate_program(&self.spec.program)?;
-            match &self.session_id {
-                Some(id) => Some(id.clone()),
-                None => {
-                    let id = profiles::new_session_id()?;
-                    argv.push(format!("--session-id={id}"));
-                    Some(id)
+        // A pet runs on the provider it was started on, the one its profile
+        // names; perch picks Claude's session id, Codex reports its thread's.
+        let profile_session = match profile {
+            Some((profile, _)) => {
+                profile.validate_program(&self.spec.program)?;
+                if profile.provider() != self.spec.provider {
+                    return Err(format!(
+                        "this session runs on {}, its profile on {}",
+                        self.spec.provider,
+                        profile.provider()
+                    ));
+                }
+                match (&self.session_id, self.spec.provider.as_str()) {
+                    (_, "codex") => None,
+                    (Some(id), _) => Some(id.clone()),
+                    (None, _) => {
+                        let id = profiles::new_session_id()?;
+                        argv.push(format!("--session-id={id}"));
+                        Some(id)
+                    }
                 }
             }
-        } else {
-            None
+            None => None,
         };
         if self.links.home {
             argv.extend([
@@ -825,9 +856,18 @@ impl AgentPane {
         } else if profile.is_none() {
             argv.extend(super::default_prompt::args(&self.spec));
         }
-        let profile_prompt = profile
-            .map(|(profile, runtime)| profile.launch(runtime, &mut argv))
-            .transpose()?;
+        let mut codex_developer = None;
+        let profile_prompt = match profile {
+            Some((profile, _)) if self.spec.provider == "codex" => {
+                codex_developer = Some(profile.codex_launch()?);
+                None
+            }
+            Some((profile, runtime)) => Some(profile.launch(runtime, &mut argv)?),
+            None => None,
+        };
+        // What the next turn checks the profile against (see
+        // `Server::profile_holds`).
+        self.launched_tools = profile.map(|(p, ..)| p.tools().map(<[_]>::to_vec));
         self.kill();
         let mut command = Command::new(&argv[0]);
         command
@@ -950,7 +990,7 @@ impl AgentPane {
         self.commands.clear();
         self.reported_models = None;
         if self.spec.provider == "codex" {
-            return self.codex_start();
+            return self.codex_start(codex_developer);
         }
         if self.spec.provider == "acp" {
             return self.acp_start(perch_mcp);
@@ -971,7 +1011,8 @@ impl AgentPane {
             .as_ref()
             .and_then(|p| p.profile_session.as_deref())
         else {
-            return self.profile.is_none();
+            // A Codex pet's thread is checked where Codex reports it.
+            return self.profile.is_none() || self.spec.provider == "codex";
         };
         if let Some(session) = message.get("session_id") {
             return session.as_str() == Some(expected);
@@ -1904,6 +1945,7 @@ impl AgentPane {
             last_event: self.last_id,
             untrusted: self.spec.untrusted(),
             busy: self.busy,
+            starting: self.codex_pet_starting() && !self.queue.is_empty(),
             running: self.running(),
             pending: self.pending.iter().map(|p| p.meta.clone()).collect(),
             limit: self.limit.clone(),

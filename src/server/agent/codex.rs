@@ -32,6 +32,10 @@ use super::{
 pub const CODEX_MODES: &[&str] = &["default", "untrusted", "read-only"];
 
 /// How long a Codex process may take to confirm a fork.
+/// The event a pet's failed start becomes, for the server to handle
+/// (`pet_start_failed`); never shown or stored.
+pub(in crate::server) const PET_START_FAILED: &str = "pet_start_failed";
+
 const FORK_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(60);
 
 /// Prompts held while the thread is still starting.
@@ -112,6 +116,48 @@ pub(super) struct Codex {
     limits: Option<(String, u64)>,
     /// Another read was asked for meanwhile.
     limits_again: bool,
+    /// A pet's persona and memory, sent as developer instructions.
+    developer: Option<String>,
+    /// A pet's: Codex holds none of its prompts. One that can't go out as a
+    /// turn at once waits in perch's queue, past the check of every turn.
+    gated: bool,
+    /// Whether the process loads the folder's project settings, as started.
+    project_settings: bool,
+}
+
+/// An approval policy and a sandbox, as a thread opens with them.
+pub(in crate::server) type Policy = (&'static str, &'static str);
+
+/// What a Codex process opened its thread with: the approval policy and
+/// sandbox, and whether it loads the folder's project settings.
+pub(in crate::server) type Opened = (Policy, bool);
+
+/// The stricter of two approval policy and sandbox pairs, part by part.
+pub(in crate::server) fn meet(
+    a: (&'static str, &'static str),
+    b: (&'static str, &'static str),
+) -> (&'static str, &'static str) {
+    let approval = if a.0 == "untrusted" || b.0 == "untrusted" {
+        "untrusted"
+    } else {
+        "on-request"
+    };
+    let sandbox = if a.1 == "read-only" || b.1 == "read-only" {
+        "read-only"
+    } else {
+        "workspace-write"
+    };
+    (approval, sandbox)
+}
+
+/// The Codex mode that shows `pair`: `untrusted` when it asks for every
+/// command, else `read-only` when it only reads, else `default`.
+pub(in crate::server) fn mode_of(pair: (&str, &str)) -> &'static str {
+    match pair {
+        ("untrusted", _) => "untrusted",
+        (_, "read-only") => "read-only",
+        _ => "default",
+    }
 }
 
 /// Codex's preset command is only the program: perch adds `app-server` and
@@ -200,12 +246,23 @@ fn toml_string(s: &str) -> String {
 
 /// `approvalPolicy` and `sandbox` for a permission mode. Never `never` and
 /// never `danger-full-access`.
-fn policy(mode: &str) -> (&'static str, &'static str) {
+pub(in crate::server) fn policy(mode: &str) -> (&'static str, &'static str) {
     match mode {
         "untrusted" => ("untrusted", "workspace-write"),
         "read-only" => ("on-request", "read-only"),
         _ => ("on-request", "workspace-write"),
     }
+}
+
+/// The approval policy and sandbox a thread opens with for `spec`:
+/// `read-only` in a folder not trusted in perch or a protected one (see
+/// `protected_folder`).
+pub(in crate::server) fn launch_policy(spec: &AgentSpec) -> (&'static str, &'static str) {
+    let (approval, sandbox) = policy(&spec.permission_mode);
+    if super::codex_forces_read_only(spec) {
+        return (approval, "read-only");
+    }
+    (approval, sandbox)
 }
 
 /// Why Codex must run with the `read-only` sandbox in `dir` whatever the
@@ -288,7 +345,6 @@ fn notice(level: &str, text: &str) -> Value {
 
 impl AgentPane {
     /// A Codex agent whose thread is open (prompts go out at once).
-    #[cfg(test)]
     pub fn codex_ready(&self) -> bool {
         self.codex.as_ref().is_some_and(|c| c.ready)
     }
@@ -317,8 +373,13 @@ impl AgentPane {
     }
 
     /// A fresh process: forget the old one's state and say hello.
-    pub(super) fn codex_start(&mut self) -> Result<(), String> {
-        self.codex = Some(Codex::default());
+    pub(super) fn codex_start(&mut self, developer: Option<String>) -> Result<(), String> {
+        self.codex = Some(Codex {
+            gated: developer.is_some(),
+            project_settings: self.spec.project_settings,
+            developer,
+            ..Codex::default()
+        });
         self.codex_call(
             Call::Initialize,
             "initialize",
@@ -333,14 +394,19 @@ impl AgentPane {
         )
     }
 
-    /// The approval policy and sandbox for this agent: `read-only` in a folder
-    /// not trusted in perch or a protected one (see `protected_folder`).
+    /// The approval policy and sandbox for this agent, never above a pet's
+    /// ceiling.
     fn codex_policy(&self) -> (&'static str, &'static str) {
-        let (approval, sandbox) = policy(&self.spec.permission_mode);
-        if super::codex_forces_read_only(&self.spec) {
-            return (approval, "read-only");
-        }
-        (approval, sandbox)
+        let own = launch_policy(&self.spec);
+        self.codex_cap.map_or(own, |cap| meet(own, cap))
+    }
+
+    /// What this process opened its thread with, or opens it with once
+    /// Codex is up. None: no Codex process.
+    pub(in crate::server) fn codex_opened_with(&self) -> Option<Opened> {
+        let codex = self.codex.as_ref().filter(|_| self.running())?;
+        let pair = codex.sent.unwrap_or_else(|| self.codex_policy());
+        Some((pair, codex.project_settings))
     }
 
     /// The settings for opening any thread.
@@ -357,6 +423,10 @@ impl AgentPane {
         }
         if let Some(model) = &self.spec.model {
             params["model"] = model.clone().into();
+        }
+        // A pet's persona is the developer's word, never a user message.
+        if let Some(developer) = self.codex.as_ref().and_then(|c| c.developer.as_ref()) {
+            params["developerInstructions"] = developer.clone().into();
         }
         params
     }
@@ -425,6 +495,9 @@ impl AgentPane {
         let codex = self.codex();
         if codex.ready && !codex.turn_active {
             return self.codex_turn(text, &images);
+        }
+        if codex.gated {
+            return Err("this pet is not ready for a turn: the prompt waits in the queue".into());
         }
         if codex.queued.len() >= MAX_QUEUED {
             return Err(if codex.ready {
@@ -512,20 +585,49 @@ impl AgentPane {
         }
     }
 
-    /// Stop the process: Codex answered with settings perch didn't ask for.
-    pub(in crate::server) fn codex_abort(&mut self, why: &str, out: &mut Vec<Value>) {
+    /// Whether this is a pet's process that has not opened its thread.
+    pub(in crate::server) fn codex_pet_starting(&self) -> bool {
+        self.running() && self.codex.as_ref().is_some_and(|c| c.gated && !c.ready)
+    }
+
+    /// A start failed: a pet's goes to the server, which stops it
+    /// (`pet_start_failed`); a fork stops; any other shows why and stays.
+    fn codex_open_failed(&mut self, why: &str, out: &mut Vec<Value>) {
+        if self.codex_pet_starting() {
+            out.push(json!({"kind": PET_START_FAILED, "why": why}));
+        } else if self.codex_fork.is_some() {
+            self.codex_abort(why, out);
+        } else {
+            out.push(notice("error", why));
+        }
+    }
+
+    /// The process stopped: nothing runs or waits in it any more.
+    pub(in crate::server) fn codex_stopped(&mut self) {
         self.kill();
-        let codex = self.codex();
-        codex.ready = false;
-        codex.queued.clear();
-        codex.turn_active = false;
+        if let Some(codex) = self.codex.as_mut() {
+            codex.ready = false;
+            codex.queued.clear();
+            codex.turn_active = false;
+        }
+    }
+
+    /// Stop the process: Codex answered with settings perch didn't ask for.
+    /// A pet's that has not opened its thread goes to the server instead.
+    pub(in crate::server) fn codex_abort(&mut self, why: &str, out: &mut Vec<Value>) {
+        if self.codex_pet_starting() {
+            out.push(json!({"kind": PET_START_FAILED, "why": why}));
+            return;
+        }
+        self.codex_stopped();
         out.push(notice("error", why));
     }
 
     /// Whether a running process has left its fork unconfirmed for too long.
     /// An unconfirmed fork takes no prompts, so it must not wait for ever.
+    /// The same for a pet's process that has not opened its thread.
     pub(in crate::server) fn codex_fork_overdue(&mut self, now: std::time::Instant) -> bool {
-        if self.codex_fork.is_none() || self.proc.is_none() {
+        if (self.codex_fork.is_none() && !self.codex_pet_starting()) || self.proc.is_none() {
             self.fork_since = None;
             return false;
         }
@@ -620,20 +722,11 @@ impl AgentPane {
             (Call::Initialize, None) => {
                 let _ = self.send(&json!({"method": "initialized"}));
                 if let Err(e) = self.codex_open_thread() {
-                    if self.codex_fork.is_some() {
-                        self.codex_abort(&e, &mut out);
-                    } else {
-                        out.push(notice("error", &e));
-                    }
+                    self.codex_open_failed(&e, &mut out);
                 }
             }
             (Call::Initialize, Some(e)) => {
-                let why = format!("Codex refused to start: {e}");
-                if self.codex_fork.is_some() {
-                    self.codex_abort(&why, &mut out);
-                } else {
-                    out.push(notice("error", &why));
-                }
+                self.codex_open_failed(&format!("Codex refused to start: {e}"), &mut out);
             }
             (Call::Thread(open), None) => {
                 if let Some(why) = self.codex_thread_mismatch(result) {
@@ -648,8 +741,9 @@ impl AgentPane {
                     return out;
                 }
                 let thread = &result["thread"];
+                // A pet takes output from its own thread only.
                 if matches!(open, ThreadOpen::Resume)
-                    && self.strict_codex_resume
+                    && (self.strict_codex_resume || self.profile.is_some())
                     && str_at(thread, "id") != self.session_id.as_deref()
                 {
                     self.codex_abort(
@@ -671,10 +765,12 @@ impl AgentPane {
                     Some(id) if valid_session_id(id) => self.session_id = Some(id.into()),
                     _ => {
                         self.session_id = None;
-                        out.push(notice(
-                            "error",
-                            "Codex reported a thread id perch doesn't accept; the agent can't run",
-                        ));
+                        let why =
+                            "Codex reported a thread id perch doesn't accept; the agent can't run";
+                        match self.codex_pet_starting() {
+                            true => self.codex_open_failed(why, &mut out),
+                            false => out.push(notice("error", why)),
+                        }
                         return out;
                     }
                 }
@@ -729,7 +825,7 @@ impl AgentPane {
                         "reason": "Codex could not resume the thread, so it has nothing to brief from"}));
                 }
                 if let Err(e) = self.codex_open_thread() {
-                    out.push(notice("error", &e));
+                    self.codex_open_failed(&e, &mut out);
                 }
             }
             (Call::Thread(ThreadOpen::Fork), Some(e)) => {
@@ -738,10 +834,7 @@ impl AgentPane {
             (Call::Thread(ThreadOpen::Start), Some(e)) => {
                 self.busy = false;
                 self.codex().queued.clear();
-                out.push(notice(
-                    "error",
-                    &format!("Codex could not start a thread: {e}"),
-                ));
+                self.codex_open_failed(&format!("Codex could not start a thread: {e}"), &mut out);
             }
             (Call::Turn, None) => {
                 if let Some(turn) = str_at(&result["turn"], "id") {
@@ -1436,6 +1529,23 @@ mod tests {
             project_settings: true,
             chat_folder: false,
         }
+    }
+
+    #[test]
+    fn a_pets_persona_goes_out_as_developer_instructions_only() {
+        let mut a = agent();
+        a.codex = Some(Codex {
+            developer: Some("persona".into()),
+            ..Codex::default()
+        });
+        let params = a.codex_thread_params();
+        assert_eq!(params["developerInstructions"], "persona");
+        a.codex = Some(Codex::default());
+        assert!(
+            a.codex_thread_params()
+                .get("developerInstructions")
+                .is_none()
+        );
     }
 
     #[test]

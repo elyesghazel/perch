@@ -33,3 +33,19 @@ test("a stored profile fills the form and saves back the same", () => {
   assert.deepEqual(JSON.parse(JSON.stringify(fieldsOf(formOf("a", fieldsFrom({ ok: true, profile: pet })!)))), pet);
   assert.equal(fieldsFrom({ ok: false }), null);
 });
+
+test("a pet's provider goes round, and Claude, the default, saves no line", () => {
+  const base = { ...emptyForm, name: "A", instructions: "i" };
+  assert.equal(base.provider, "claude");
+  assert.equal(fieldsOf(base).provider, undefined);
+  assert.equal(fieldsOf({ ...base, provider: "codex" }).provider, "codex");
+  const stored = { name: "A", provider: "codex", model: "gpt-6.2-sol", instructions: "i" };
+  const read = fieldsFrom({ ok: true, profile: stored })!;
+  assert.equal(formOf("a", read).provider, "codex");
+  assert.deepEqual(JSON.parse(JSON.stringify(fieldsOf(formOf("a", read)))), stored);
+  // Codex can't enforce a tool list: saving a Codex pet drops one.
+  const listed = fieldsFrom({ ok: true, profile: { ...stored, tools: ["Read"] } })!;
+  assert.equal(fieldsOf(formOf("a", listed)).tools, undefined);
+  assert.deepEqual(fieldsOf({ ...formOf("a", listed), provider: "claude" }).tools, ["Read"]);
+  assert.equal(formOf("a", { name: "A", instructions: "i" }).provider, "claude");
+});

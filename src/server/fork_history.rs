@@ -186,7 +186,7 @@ impl Server {
 }
 
 impl Server {
-    /// Stop forks Codex never confirmed.
+    /// Stop forks Codex never confirmed, and pets' threads it never opened.
     pub(super) fn forks_due(&mut self, now: Instant) {
         let late: Vec<PaneId> = self
             .panes
@@ -197,14 +197,21 @@ impl Server {
             })
             .collect();
         for pane in late {
-            let mut events = Vec::new();
-            if let Ok(agent) = self.agent_mut(pane) {
-                agent.codex_abort(
-                    "Codex did not confirm the fork in time; no prompt was sent.",
-                    &mut events,
-                );
+            let Ok(agent) = self.agent_mut(pane) else {
+                continue;
+            };
+            if agent.codex_fork.is_none() {
+                // A pet's thread that never opened.
+                self.pet_start_failed(pane, "Codex did not open the thread in time.");
+                continue;
             }
+            let mut events = Vec::new();
+            agent.codex_abort(
+                "Codex did not confirm the fork in time; no prompt was sent.",
+                &mut events,
+            );
             self.agent_emit(pane, events);
+            self.publish_state();
         }
     }
 }

@@ -84,7 +84,7 @@ export function PetStrip({
                 </MenuItem>
               </>
             )}
-            <MenuNote>Pets run on Claude. Type @ on a new line to ask one.</MenuNote>
+            <MenuNote>Pets run on Claude or Codex. Type @ on a new line to ask one.</MenuNote>
           </>
         )}
       </MenuButton>

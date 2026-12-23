@@ -37,6 +37,13 @@ test("agent thread menu lists every action of the issue", () => {
   assert.equal(items.filter((i) => i.danger).length, 1);
 });
 
+test("a Codex pet's thread menu picks no mode: it runs in its thread's", () => {
+  const pet = agent({ provider: "codex", profile: { handle: "ada" } as never });
+  assert.ok(off(thread({}, pet).items).includes("Change mode"));
+  assert.ok(!off(thread({}, agent({ provider: "codex" })).items).includes("Change mode"));
+  assert.ok(!off(thread({}, agent({ profile: { handle: "ada" } as never })).items).includes("Change mode"));
+});
+
 test("thread menu entries run their handler", async () => {
   const { items, calls } = thread({}, agent({ provider: "codex" }));
   for (const item of items.filter((i) => i.label !== "Copy reply")) await item.run(); // Copy reply needs a clipboard

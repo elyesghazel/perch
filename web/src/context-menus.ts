@@ -2,6 +2,7 @@
 // so tests can check each menu without a browser (#108).
 import type { ContextAction } from "./context-menu";
 import { safeHref } from "./markdown.ts";
+import { inheritsMode } from "./mode-badge.ts";
 import type { PaneMeta, ThreadAction, WorkspaceMeta } from "./protocol";
 import { threadChoices } from "./threads.ts";
 
@@ -123,7 +124,9 @@ export function threadMenu(i: ThreadMenuInput): ContextAction[] {
   }
   if (agent) {
     actions.push(
-      { label: "Change mode", icon: "shield", disabled: !live || !agent.running || !i.commands, run: i.mode },
+      // A Codex pet runs in its thread's mode: none to pick on it.
+      { label: "Change mode", icon: "shield",
+        disabled: !live || !agent.running || !i.commands || inheritsMode(agent.provider, agent.profile), run: i.mode },
       { label: "Watch a pull request", icon: "branch", disabled: !live, run: i.watchPr },
       { label: "Copy reply", icon: "copy", disabled: !live || !i.commands || agent.busy,
         run: () => copyContextText(i.copyReply()) },
