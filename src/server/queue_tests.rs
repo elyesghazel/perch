@@ -179,6 +179,81 @@ fn the_queue_survives_a_daemon_restart() {
     );
 }
 
+/// The daemon is killed mid-turn: the thread says its turn was interrupted,
+/// never that it finished, and nothing goes out by itself.
+#[test]
+fn a_turn_cut_off_by_a_restart_is_interrupted_and_holds_the_queue() {
+    let mut h = Harness::with_store("queue-interrupted");
+    let pane = h.new_agent();
+    ready(&mut h, pane);
+    h.server.agent_prompt(pane, "work").unwrap();
+    add(&mut h, pane, "after the crash");
+
+    for _ in 0..2 {
+        h = h.restart();
+        let (&pane, _) = h.server.panes.iter().next().expect("agent pane restored");
+        let session = &h.server.panes[&pane];
+        assert_eq!(session.state, AgentState::NeedsInput);
+        let said = session.last_message.clone().unwrap_or_default();
+        assert!(said.contains("interrupted"), "{said}");
+        let meta = session.meta().agent.unwrap();
+        assert!(meta.queue_held, "the queue is held");
+        assert_eq!(queued(&h, pane).len(), 1);
+        assert_eq!(texts(&h, pane, "user"), ["work"]);
+        let notices = texts(&h, pane, "notice");
+        let told = notices.iter().filter(|t| t.contains("interrupted")).count();
+        assert_eq!(told, 1, "{notices:?}");
+        assert!(
+            serde_json::to_value(&meta).unwrap()["queue_held_restart"] == true,
+            "the client can say why it is held"
+        );
+    }
+
+    let (&pane, _) = h.server.panes.iter().next().unwrap();
+    let id = queued(&h, pane)[0].0;
+    h.server
+        .command(0, queue(pane, QueueAction::Send, Some(id), None))
+        .unwrap();
+    h.pump("sent by hand", |s| {
+        idle_with_empty_queue(s, pane) && s.panes[&pane].state == AgentState::Done
+    });
+    assert_eq!(texts(&h, pane, "user"), ["work", "after the crash"]);
+
+    // That turn finished: the next restart says nothing about an interruption.
+    let h = h.restart();
+    let (&pane, _) = h.server.panes.iter().next().unwrap();
+    assert_eq!(h.server.panes[&pane].state, AgentState::Done);
+    assert_eq!(
+        h.server.panes[&pane].last_message.as_deref(),
+        Some("echo: after the crash")
+    );
+}
+
+/// A request open at the restart resumes the agent; the queued prompt still
+/// waits for the person.
+#[test]
+fn a_restart_with_an_open_request_holds_the_queue() {
+    let mut h = Harness::with_store("queue-lost-request");
+    let pane = h.new_agent();
+    ready(&mut h, pane);
+    h.server.agent_prompt(pane, "hang").unwrap();
+    h.pump("the request", |s| {
+        !s.panes[&pane].agent.as_ref().unwrap().pending.is_empty()
+    });
+    add(&mut h, pane, "not by itself");
+
+    let mut h = h.restart();
+    let (&pane, _) = h.server.panes.iter().next().expect("agent pane restored");
+    let said = h.server.panes[&pane].last_message.clone().unwrap();
+    assert_eq!(said, "permission request lost on restart");
+    assert!(h.server.panes[&pane].meta().agent.unwrap().queue_held);
+    // The resumed process settles; still nothing goes out.
+    let deadline = std::time::Instant::now() + std::time::Duration::from_secs(1);
+    h.pump("a second", |_| std::time::Instant::now() >= deadline);
+    assert_eq!(queued(&h, pane).len(), 1);
+    assert_eq!(texts(&h, pane, "user"), ["hang"]);
+}
+
 #[test]
 fn codex_takes_a_steered_message_into_the_running_turn() {
     let mut h = Harness::new("queue-codex-steer");
