@@ -3,12 +3,12 @@ import test from "node:test";
 
 import {
   automations,
-  CARDS_MAX,
   cronWords,
-  filterAutomations,
-  layoutFor,
-  summaryLine,
-  triggerCounts,
+  kindCounts,
+  recentRuns,
+  scheduleLine,
+  shows,
+  watcherLine,
 } from "../src/automation-list.ts";
 import type { ScheduleMeta, WatcherMeta } from "../src/protocol.ts";
 
@@ -50,78 +50,122 @@ function watcher(over: Partial<WatcherMeta> = {}): WatcherMeta {
   } as WatcherMeta;
 }
 
-test("a schedule and a watcher read as one list, timed ones first, each in one sentence", () => {
+const time = (ms: number) => new Date(ms).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
+const run = (status: ScheduleMeta["runs"][number]["status"], at = NOW - HOUR, over: Partial<ScheduleMeta["runs"][number]> = {}) =>
+  ({ id: 1, schedule: 1, scheduled_ms: at, started_ms: at, status, ...over });
+const item = (status: WatcherMeta["items"][number]["status"], at = NOW - HOUR, over: Partial<WatcherMeta["items"][number]> = {}) =>
+  ({ id: 1, status, title: "#418 Upload stalls", prompt: "", created_ms: at, ...over });
+
+test("a schedule and a watcher read as one list, schedules first", () => {
   const list = automations([schedule()], [watcher()], NOW);
   assert.deepEqual(list.map((a) => a.key), ["s1", "w2"]);
   const [s, w] = list;
   assert.equal(s.trigger, "time");
-  assert.equal(s.sentence, "Every weekday at 08:00 in harbor: summarise the open pull requests.");
-  assert.equal(s.nextLabel, "Next");
+  assert.equal(s.icon, "clock");
   assert.equal(s.run, "Run now");
   assert.equal(w.trigger, "event");
-  assert.equal(w.sentence, "When an issue labeled bug is opened in org/harbor by you and mara-k: fix it in its own branch and opens a PR. Asks before starting.");
+  assert.equal(w.icon, "github");
   assert.equal(w.nextLabel, "Checks");
   assert.equal(w.next, "every 2 min");
   assert.equal(w.run, "Check now");
-  assert.equal(w.icon, "needCircle");
 });
 
-test("a prompt that already says how it ends is not told twice", () => {
-  const said = (prompt: string, kind: WatcherMeta["result"]["kind"]) =>
-    automations(null, [watcher({ action: { ...watcher().action, prompt }, result: { kind, review: true } })], NOW)[0].sentence;
-  assert.match(said("Fix it and open a PR.", "pr"), /: fix it and open a PR\. Asks/);
-  assert.match(said("Answer it with a comment.", "comment"), /: answer it with a comment\. Asks/);
-  assert.match(said("Find out why and tell me.", "notify"), /: find out why and tell me\. Asks/);
-  assert.match(said("Find out why.", "notify"), /: find out why and tells you\. Asks/);
+test("row descriptions: when a schedule runs, what starts a watcher and how it ends", () => {
+  assert.equal(scheduleLine({ cron: "0 2 * * *" }), "Every day at 02:00");
+  assert.equal(scheduleLine({ cron: "30 7 * * 1-5" }), "Weekdays at 07:30");
+  assert.equal(scheduleLine({ cron: "0 16 * * 5" }), "Fridays at 16:00");
+  assert.equal(scheduleLine({ cron: "", once: "2027-12-20T09:00" }), "Once, 2027-12-20 at 09:00");
+  assert.equal(scheduleLine({ cron: "", once: "2027-12-20T09:00", done: true }), "Ran once, 2027-12-20 at 09:00");
+  const line = (over: Partial<WatcherMeta>) => watcherLine(watcher({ gate: "auto", ...over }));
+  assert.equal(line({}), "Issues labelled bug on org/harbor · opens a PR");
+  assert.equal(line({ gate: "ask" }), "Issues labelled bug on org/harbor · opens a PR · asks first");
+  assert.equal(line({ filter: { authors: [], labels: [] }, result: { kind: "none", review: false } }), "New issues on org/harbor");
+  assert.equal(line({ source: { type: "github_ci", repo: "org/harbor" } }), "CI fails on org/harbor · opens a PR");
+  assert.equal(line({ source: { type: "github_issues", repo: "org/api" }, result: { kind: "comment", review: true } }), "Issues labelled bug on org/api · comments");
+  assert.equal(line({ source: { type: "files", dir: "/work/fieldnotes/notes/incidents/", pattern: "*.md" }, result: { kind: "none", review: false } }), "New files in notes/incidents/*.md");
+  assert.equal(line({ source: { type: "mail", dir: "/home/me/Maildir/support" }, result: { kind: "notify", review: false } }), "Mail in support · tells you");
+  assert.equal(line({ source: { type: "webhook" }, result: { kind: "none", review: false } }), "Its webhook is called");
+  assert.equal(line({ source: { type: "schedule", cron: "0 9 * * 1" }, result: { kind: "none", review: false } }), "Mondays at 09:00");
 });
 
-test("the ring is the state: paused, waiting, working, failed, last outcome, idle", () => {
-  const ring = (w: Partial<WatcherMeta>) => automations(null, [watcher(w)], NOW)[0].ring;
-  const item = (status: WatcherMeta["items"][number]["status"]) => ({ id: 1, status, title: "#44", prompt: "", created_ms: NOW });
-  assert.equal(ring({}), "idle");
-  assert.equal(ring({ enabled: false, items: [item("pending")] }), "off");
-  assert.equal(ring({ items: [item("done"), item("pending")] }), "need");
-  assert.equal(ring({ items: [item("running")] }), "work");
-  assert.equal(ring({ error: "403 from GitHub" }), "bad");
-  assert.equal(ring({ items: [item("done")] }), "ok");
-  const run = (status: ScheduleMeta["runs"][number]["status"]) => ({ id: 1, schedule: 1, scheduled_ms: NOW, started_ms: NOW, status });
-  assert.equal(automations([schedule({ runs: [run("failed")] })], null, NOW)[0].ring, "bad");
-  assert.equal(automations([schedule({ runs: [run("running")] })], null, NOW)[0].last?.spin, true);
+test("next lines: the next run, how often it checks, or paused", () => {
+  const next = (over: Partial<ScheduleMeta>) => automations([schedule(over)], null, NOW)[0].nextLine;
+  assert.equal(next({}), `Next ${time(NOW + 2 * HOUR)}`);
+  assert.equal(next({ next_run: NOW + 24 * HOUR }), `Next tomorrow ${time(NOW + 24 * HOUR)}`);
+  assert.equal(next({ enabled: false }), "Paused");
+  assert.equal(next({ next_run: undefined }), "No next run");
+  assert.equal(next({ once: "2027-01-12T09:00", done: true }), "Ran once");
+  const checks = (over: Partial<WatcherMeta>) => automations(null, [watcher(over)], NOW)[0].nextLine;
+  assert.equal(checks({}), "Checks every 2 min");
+  assert.equal(checks({ interval_secs: undefined }), "Checks soon");
+  assert.equal(checks({ interval_secs: undefined, last_poll: NOW - HOUR }), `Checked ${time(NOW - HOUR)}`);
+  assert.equal(checks({ enabled: false }), "Paused");
+  assert.equal(checks({ source: { type: "webhook" } }), "Waits for its webhook");
+  assert.equal(checks({ source: { type: "mcp" } }), "Waits for a task");
 });
 
-test("a watcher on a timer counts as at a time; a webhook waits and has no Check now", () => {
-  const [timer, hook] = automations(null, [
-    watcher({ id: 3, source: { type: "schedule", cron: "0 2 * * *" } }),
-    watcher({ id: 4, source: { type: "webhook" }, filter: { authors: [], labels: [] } }),
-  ], NOW);
-  assert.equal(timer.trigger, "time");
-  assert.equal(timer.next, "every day at 02:00");
-  assert.equal(hook.nextLabel, "Waits");
-  assert.equal(hook.run, undefined);
+test("last lines: what the last run did, in its state's colour", () => {
+  const last = (over: Partial<ScheduleMeta>) => automations([schedule(over)], null, NOW)[0];
+  assert.equal(last({}).last, null);
+  assert.equal(last({}).never, "Never ran");
+  const done = last({ runs: [run("done")] }).last!;
+  assert.equal(done.text, `Done ${time(NOW - HOUR)}`);
+  assert.equal(done.outcome.tone, "done");
+  const failed = last({ runs: [run("failed", NOW - HOUR, { reason: "the agent stopped" })] }).last!;
+  assert.equal(failed.text, `Failed ${time(NOW - HOUR)}`);
+  assert.equal(failed.outcome.tone, "bad");
+  assert.equal(failed.title, "the agent stopped");
+  const running = last({ runs: [run("running")] }).last!;
+  assert.equal(running.text, `Fired ${time(NOW - HOUR)} · running`);
+  assert.equal(running.outcome.spin, true);
+  assert.equal(last({ runs: [run("done", NOW - 24 * HOUR)] }).last!.text, `Done yesterday ${time(NOW - 24 * HOUR)}`);
+
+  const w = (over: Partial<WatcherMeta>) => automations(null, [watcher(over)], NOW)[0];
+  assert.equal(w({}).never, "Nothing yet");
+  const waiting = w({ items: [item("done", NOW - 2 * HOUR), item("pending")] }).last!;
+  assert.equal(waiting.text, `Fired ${time(NOW - HOUR)} · needs you`);
+  assert.equal(waiting.outcome.tone, "need");
+  const broken = w({ error: "gh failed: not logged in", items: [item("done")] }).last!;
+  assert.equal(broken.text, "Check failed");
+  assert.equal(broken.outcome.tone, "bad");
+  assert.equal(broken.title, "gh failed: not logged in");
 });
 
-test("counts, the trigger filter and the text filter", () => {
-  const list = automations([schedule(), schedule({ id: 5, name: "Nightly tests", cwd: "/work/fieldnotes" })], [watcher()], NOW);
-  assert.deepEqual(triggerCounts(list), { all: 3, time: 2, event: 1 });
-  assert.deepEqual(filterAutomations(list, "event", "").map((a) => a.key), ["w2"]);
-  assert.deepEqual(filterAutomations(list, "all", "fieldnotes").map((a) => a.key), ["s5"]);
-  assert.deepEqual(filterAutomations(list, "all", "HARBOR digest").map((a) => a.key), ["s1"]);
-  assert.deepEqual(filterAutomations(list, "time", "bug"), []);
+test("a paused automation is dimmed and its last run reads neutral", () => {
+  const [on, off] = automations([schedule({ runs: [run("failed")] }), schedule({ id: 4, enabled: false, runs: [run("failed")] })], [], NOW);
+  assert.equal(on.dim, false);
+  assert.equal(on.last!.outcome.tone, "bad");
+  assert.equal(off.dim, true);
+  assert.equal(off.last!.outcome.tone, "pause");
+  assert.equal(off.last!.text, `Failed ${time(NOW - HOUR)}`);
+  const [paused] = automations(null, [watcher({ enabled: false, items: [item("done")] })], NOW);
+  assert.equal(paused.dim, true);
+  assert.equal(paused.last!.outcome.icon, "pauseCircle");
 });
 
-test("cards up to eight, the dense list past that, unless one was chosen", () => {
-  assert.equal(layoutFor(CARDS_MAX, null), "cards");
-  assert.equal(layoutFor(CARDS_MAX + 1, null), "list");
-  assert.equal(layoutFor(20, "cards"), "cards");
-  assert.equal(layoutFor(2, "list"), "list");
+test("filter counts and what each kind shows", () => {
+  assert.deepEqual(kindCounts([schedule(), schedule({ id: 5 }), schedule({ id: 6 })], [watcher(), watcher({ id: 7 })]), { all: 5, schedule: 3, watcher: 2 });
+  assert.deepEqual(kindCounts(null, null), { all: 0, schedule: 0, watcher: 0 });
+  assert.deepEqual(kindCounts([schedule()], null), { all: 1, schedule: 1, watcher: 0 });
+  assert.equal(shows("all", "schedule"), true);
+  assert.equal(shows("all", "watcher"), true);
+  assert.equal(shows("schedule", "watcher"), false);
+  assert.equal(shows("watcher", "watcher"), true);
 });
 
-test("the summary line counts what is on, what waits and the next run", () => {
-  const waiting = watcher({ items: [{ id: 1, status: "pending", title: "#44", prompt: "", created_ms: NOW }] });
-  const list = automations([schedule(), schedule({ id: 6, enabled: false })], [waiting], NOW);
-  const time = new Date(NOW + 2 * HOUR).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
-  assert.equal(summaryLine(list, NOW), `3 automations, 2 on · 1 waiting for you · next run ${time}`);
-  assert.equal(summaryLine([], NOW), "None yet");
+test("recent runs: the last day's runs and items, newest first", () => {
+  const runs = recentRuns(
+    [schedule({ name: "Nightly", runs: [run("done", NOW - 6 * HOUR, { summary: "3 patch updates" }), run("failed", NOW - 30 * HOUR)] })],
+    [watcher({ name: "Triage", items: [item("pending", NOW - HOUR, { id: 9 })] })],
+    NOW,
+  );
+  assert.deepEqual(runs.map((r) => [r.name, r.text, r.outcome.tone]), [
+    ["Triage", "#418 Upload stalls · needs you", "need"],
+    ["Nightly", "3 patch updates", "done"],
+  ]);
+  assert.equal(recentRuns(null, null, NOW).length, 0);
+  const many = schedule({ runs: Array.from({ length: 12 }, (_, i) => run("done", NOW - i * 60_000, { id: i })) });
+  assert.equal(recentRuns([many], null, NOW).length, 8);
 });
 
 test("cron lines in words", () => {

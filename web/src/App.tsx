@@ -40,6 +40,7 @@ import { type AutomationAsk, Automations, runAutomation } from "./automations";
 import { type KnownFolder, readDetail, readSentence } from "./automation-describe.ts";
 import { automations as automationList, folderName } from "./automation-list.ts";
 import { automationPaletteItems } from "./automation-palette.ts";
+import { modelLabel } from "./usage-history";
 import { useActivityFeed } from "./activity-feed";
 import { type Need, needsYou, windowTitle } from "./needs-you";
 import { type DraftRow, type HistoryRow, Palette, type PaletteItem, PauseAll } from "./palette";
@@ -2697,6 +2698,10 @@ function Session({ name, openOverview, systemLight, onRetry, onPaired }: Session
   const presetColors: Record<string, string | null | undefined> = Object.fromEntries(
     (presets?.presets ?? []).map((p) => [p.name, p.color]),
   );
+  // Each preset's model by name, for an automation row's "harbor · Sonnet 5.5".
+  const presetModels: Record<string, string> = Object.fromEntries(
+    (presets?.presets ?? []).flatMap((p) => (p.model ? [[p.name, p.catalog?.models.find((m) => m.id === p.model)?.name ?? modelLabel(p.model)]] : [])),
+  );
   const automationProps: { schedules: ScheduleListProps; watchers: WatcherListProps | null } = {
     schedules: {
       schedules,
@@ -2704,6 +2709,7 @@ function Session({ name, openOverview, systemLight, onRetry, onPaired }: Session
       modes: Object.fromEntries((presets?.presets ?? []).map((p) => [p.name, p.permission_mode ?? null])),
       providers: presetProviders,
       colors: presetColors,
+      models: presetModels,
       threads: scheduleThreads(panes.values(), (schedules ?? []).flatMap((s) => (s.thread ? [s.thread] : []))),
       live,
       actions: scheduleActions,
@@ -2721,6 +2727,7 @@ function Session({ name, openOverview, systemLight, onRetry, onPaired }: Session
         .map((p) => p.name),
       providers: presetProviders,
       colors: presetColors,
+      models: presetModels,
       setMode: async (id, rev, mode, confirm) => {
         const result = await command({ op: "automation_mode", kind: "watcher", automation: id, rev, mode, confirm: confirm || undefined });
         return "Err" in result ? result.Err : null;
@@ -2763,8 +2770,6 @@ function Session({ name, openOverview, systemLight, onRetry, onPaired }: Session
         ask={automationAsk}
         onAsked={() => setAutomationAsk(null)}
         folders={knownFolders}
-        threadName={(agent) => [...panes.values()].find((p) => p.agent?.id === agent)?.title ?? undefined}
-        onOpen={(a) => showWatchers({ kind: a.kind, id: a.id })}
       />
     </>
   );

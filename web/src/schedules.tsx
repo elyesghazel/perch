@@ -2,7 +2,7 @@
 // last run and enable switch, a form to create or edit one, and each
 // schedule's run history. A run opens its pane.
 import type { ContextAction } from "./context-menu";
-import { type FormEvent, type ReactNode, useEffect, useRef, useState } from "react";
+import { type FormEvent, useEffect, useRef, useState } from "react";
 
 import { visible } from "./agent";
 import { shortTime } from "./model";
@@ -20,7 +20,8 @@ import {
   type Timing,
   type When,
 } from "./schedule-form";
-import { AutomationRow, nearTime, type Outcome, OutcomeTag } from "./automation-row";
+import { AutomationRow } from "./automation-row";
+import { fromSchedule } from "./automation-list.ts";
 import { Button, Field, FieldRow, FormDialog, FormSection, Input, LinkButton, RowButton, RowStatus, Segmented, Select, Tag, Textarea, ToggleField, toast } from "./ui";
 
 export { describeCron };
@@ -50,6 +51,8 @@ export interface ScheduleListProps {
   providers: Record<string, string>;
   /** Each agent preset's account colour, if it has one. */
   colors: Record<string, string | null | undefined>;
+  /** Each agent preset's model by name, when it sets one. */
+  models?: Record<string, string>;
   /** Threads a schedule can target (open ones, then archived). */
   threads?: ThreadChoice[];
   live: boolean;
@@ -91,7 +94,7 @@ function dateTime(ms: number): string {
 
 /** The schedules for the Automations page: an open form (`panel`), one row
  * per schedule, and a way to open an empty form. */
-export function useSchedules({ schedules, presets, modes, providers, colors, threads = [], live, actions, create, onCreated, only, editId, onEditDone, context }: Props) {
+export function useSchedules({ schedules, presets, modes, providers, colors, models = {}, threads = [], live, actions, create, onCreated, only, editId, onEditDone, context }: Props) {
   const [editing, setEditing] = useState<ScheduleSpec | null>(null);
   const blank = (): ScheduleSpec => ({
     name: "",
@@ -140,7 +143,7 @@ export function useSchedules({ schedules, presets, modes, providers, colors, thr
     kind: "schedule" as const,
     name: s.name,
     node: (
-      <ScheduleRow key={`s${s.id}`} schedule={s} provider={providers[s.preset]} color={colors[s.preset]} threads={threads} live={live} actions={actions}
+      <ScheduleRow key={`s${s.id}`} schedule={s} provider={providers[s.preset]} color={colors[s.preset]} model={models[s.preset] ?? s.preset} threads={threads} live={live} actions={actions}
         onEdit={setEditing} detail={only === s.id} editRequested={editId === s.id} onEditDone={onEditDone} context={context} />
     ),
   }));
@@ -155,30 +158,12 @@ export function useSchedules({ schedules, presets, modes, providers, colors, thr
   };
 }
 
-/** The last run as the list says it: "Done 02:04", "Fired 13:12 · running". */
-function lastRun(run: RunMeta | undefined): ReactNode {
-  if (!run) return <span className="faint">Never ran</span>;
-  const at = nearTime(run.started_ms);
-  const outcome = runOutcome[run.status];
-  const text = run.status === "running" || run.status === "needs_you" ? `Fired ${at} · ${outcome.word}` : `${outcome.word} ${at}`;
-  return <OutcomeTag outcome={outcome} title={run.reason ?? undefined}>{text}</OutcomeTag>;
-}
-
-const runOutcome: Record<RunStatus, Outcome> = {
-  running: { tone: "work", icon: "arc", word: "running", spin: true },
-  needs_you: { tone: "need", icon: "needCircle", word: "needs you" },
-  done: { tone: "done", icon: "doneCircle", word: "Done" },
-  failed: { tone: "bad", icon: "failCircle", word: "Failed" },
-  limit: { tone: "pause", icon: "pauseCircle", word: "Usage limit" },
-  skipped: { tone: "pause", icon: "pauseCircle", word: "Skipped" },
-};
-
-export { runOutcome };
 
 function ScheduleRow({
   schedule: s,
   provider,
   color,
+  model,
   threads,
   live,
   actions,
@@ -195,6 +180,7 @@ function ScheduleRow({
   schedule: ScheduleMeta;
   provider: string | undefined;
   color: string | null | undefined;
+  model: string;
   threads: ThreadChoice[];
   live: boolean;
   actions: ScheduleActions;
@@ -232,15 +218,10 @@ function ScheduleRow({
   const name = choice?.name ?? choice?.label ?? "Unknown thread";
   return (
     <AutomationRow
-      kind="schedule"
-      id={s.id}
-      icon="clock"
-      title={visible(s.name)}
-      sub={timing}
-      preset={visible(s.preset)}
+      a={fromSchedule(s, Date.now())}
+      model={model}
       provider={provider}
       color={color}
-      cwd={visible(s.cwd)}
       where={
         target ? (
           <>
@@ -248,10 +229,6 @@ function ScheduleRow({
           </>
         ) : undefined
       }
-      mode={s.permission_mode}
-      next={s.done ? "" : s.enabled ? (next_run ? `Next ${nearTime(next_run)}` : "No next run") : "Paused"}
-      last={lastRun(runs[0])}
-      enabled={s.enabled}
       switchDisabled={!live}
       onEnable={(on) => void act(actions.enable(s.id, on, s.rev ?? 0), "Couldn't switch the schedule")}
       open={opened || detail}
@@ -465,7 +442,7 @@ export function ScheduleForm({
 
       <FormSection
         title="What it does"
-        note="Approvals still wait on Overview; a run never approves by itself. Auto or Bypass is picked on the schedule's card; changing the prompt, time, target, preset or folder puts it back to Ask."
+        note="Approvals still wait on Overview; a run never approves by itself. Auto or Bypass is picked on the schedule's row; changing the prompt, time, target, preset or folder puts it back to Ask."
       >
         <Field label="Prompt">
           <Textarea value={f.prompt} rows={4} onChange={(e) => set("prompt", e.target.value)} required
