@@ -940,6 +940,7 @@ impl Server {
             } else {
                 self.add_workspace(id, None, area);
             }
+            self.restore_worktree(id);
             if self.focused.is_none() {
                 self.focused = Some(id);
             }

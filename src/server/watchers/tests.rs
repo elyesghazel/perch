@@ -1168,3 +1168,33 @@ fn a_changed_preset_mcp_list_or_skill_puts_a_watcher_back_to_ask_at_its_next_sta
     assert_eq!(meta.permission_mode, None);
     assert!(meta.mode_dropped, "shown as put back to Ask");
 }
+
+#[test]
+fn a_watchers_worktree_thread_keeps_its_worktree_across_a_restart() {
+    let mut h = harness("watch-restart", true);
+    let (repo, _) = with_origin("watch-restart-repo");
+    h.server.trust.trust(&repo).unwrap();
+    let mut s = spec(&repo, issues(), "hello");
+    s.filter.labels = vec!["agent".into()];
+    s.action.worktree = true;
+    s.result.kind = ResultKind::Comment;
+    let id = save(&mut h, s);
+    poll(&mut h, id);
+    answer(&h, ISSUES, json!([issue(7, "alice", "agent")]));
+    poll(&mut h, id);
+    let item = items(&h)[0].id;
+    decide(&mut h, item, ItemStatus::Pending, true);
+    wait(&mut h, item, ItemStatus::Review);
+    let ws = h.server.workspaces.last().unwrap();
+    let meta = ws.worktree.clone().expect("a worktree workspace");
+    let agent = h.server.panes[&ws.focus]
+        .agent
+        .as_deref()
+        .unwrap()
+        .id
+        .clone();
+    let h = h.restart();
+    let pane = h.server.pane_of(&agent).unwrap();
+    let ws = &h.server.workspaces[h.server.ws_of(pane).unwrap()];
+    assert_eq!(ws.worktree, Some(meta));
+}

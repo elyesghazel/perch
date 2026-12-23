@@ -761,6 +761,8 @@ mod new_task_files_tests;
 #[cfg(test)]
 mod queue_tests;
 #[cfg(test)]
+mod restart_tests;
+#[cfg(test)]
 mod scratch_tests;
 #[cfg(test)]
 mod tests;

@@ -1301,6 +1301,9 @@ impl Server {
             );
             return self.deliver(reply, Err(Refused::other(e)));
         }
+        if let Some(e) = self.worktree_shared(ws, &meta.path) {
+            return self.deliver(reply, Err(Refused::other(e)));
+        }
         self.trust.reload();
         let trusted = self.trust.contains(&meta.repo);
         if force {
@@ -1328,6 +1331,10 @@ impl Server {
         force: bool,
         reply: Reply,
     ) {
+        // Asked again: a thread can come back while git checks.
+        if let Some(e) = self.worktree_shared(ws, &meta.path) {
+            return self.deliver(reply, Err(Refused::other(e)));
+        }
         if let Some(wi) = self.workspaces.iter().position(|w| w.id == ws) {
             for pane in self.ws_panes(wi) {
                 self.close_pane(pane);
@@ -1499,6 +1506,75 @@ impl Server {
         cwd.and_then(|c| std::fs::canonicalize(c).ok())
             .filter(|c| c.starts_with(&wt.path))
             .or_else(|| Some(wt.path.clone()))
+    }
+
+    /// Store each workspace's worktree with the threads working in it, so a
+    /// restart gives it back. Called with every state change: that covers
+    /// each way a thread gets into a worktree workspace.
+    pub(super) fn keep_worktrees(&mut self) {
+        let mut changed = Vec::new();
+        for ws in &self.workspaces {
+            let Some(wt) = &ws.worktree else { continue };
+            let mut panes = vec![];
+            ws.root.panes(&mut panes);
+            for pane in panes {
+                let agent = self.panes.get(&pane).and_then(|p| p.agent.as_deref());
+                if agent.is_some_and(|a| {
+                    a.links.worktree.as_ref() != Some(wt)
+                        && a.spec.cwd.as_ref().is_some_and(|c| c.starts_with(&wt.path))
+                }) {
+                    changed.push((pane, wt.clone()));
+                }
+            }
+        }
+        for (pane, wt) in changed {
+            if let Ok(agent) = self.agent_mut(pane) {
+                agent.links.worktree = Some(wt);
+                self.save_links(pane);
+            }
+        }
+    }
+
+    /// Give a restored thread's workspace the worktree stored with it. A
+    /// folder that is gone keeps it too: diff and commit then refuse.
+    pub(super) fn restore_worktree(&mut self, pane: crate::layout::PaneId) {
+        let Some(wi) = self.ws_of(pane) else { return };
+        let Some(agent) = self.panes.get(&pane).and_then(|p| p.agent.as_deref()) else {
+            return;
+        };
+        let stored = agent.links.worktree.clone().filter(|wt| {
+            agent
+                .spec
+                .cwd
+                .as_ref()
+                .is_some_and(|c| c.starts_with(&wt.path))
+        });
+        if self.workspaces[wi].worktree.is_none() {
+            self.workspaces[wi].worktree = stored;
+        }
+    }
+
+    /// Why the worktree `dir` of workspace `ws` must stay: a thread outside
+    /// that workspace works in it too, as two can after a restart.
+    fn worktree_shared(&self, ws: WorkspaceId, dir: &Path) -> Option<String> {
+        let shared = self
+            .workspaces
+            .iter()
+            .enumerate()
+            .filter(|(_, w)| w.id != ws)
+            .any(|(wi, w)| {
+                w.worktree.as_ref().is_some_and(|wt| wt.path == dir)
+                    || self.ws_panes(wi).iter().any(|pane| {
+                        self.panes
+                            .get(pane)
+                            .and_then(|p| p.agent.as_deref())
+                            .and_then(|a| a.spec.cwd.as_ref())
+                            .is_some_and(|c| c.starts_with(dir))
+                    })
+            });
+        shared.then(|| {
+            "another thread works in this worktree: close it first, or keep the worktree".into()
+        })
     }
 
     /// The workspaces with a worktree perch created.
