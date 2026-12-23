@@ -12,6 +12,7 @@ import {
   type FormEvent,
   type KeyboardEvent,
   Fragment,
+  useCallback,
   createContext,
   useContext,
   useEffect,
@@ -59,7 +60,7 @@ import { changedPaths, codexChanges, inputSummary, mainKey, mainText, quickAllow
 import { elapsed, waitingLabel, workingSince } from "./working";
 import { ActivityRow, WorkedRow, Badge, Button, Dialog, Checkbox, IconButton, LinkButton, LongPath, MenuButton, MenuItem, MenuLabel, MenuSeparator, RadioCard, Select, StatusTag, Input, Textarea, ErrorText, EmptyState, toast } from "./ui";
 import { type Item, type ToolItem, type StepRow, readImages, requestOf, transcriptRows, userItem } from "./turn-fold";
-import { PLAN_TOOL, decisionBadge, foldApprovals, otherFields, planOutcome, planParts } from "./approvals";
+import { MIN_COMMAND, PLAN_TOOL, cardSqueezed, decisionBadge, foldApprovals, moreBelow, otherFields, planOutcome, planParts } from "./approvals";
 import { runTitle, thoughtLine, toolLabel, toolView } from "./tool-view";
 
 const KEEP_EVENTS = 2000;
@@ -805,6 +806,11 @@ export function ChatView({
     observer.observe(el);
     observer.observe(d);
     return () => observer.disconnect();
+      // What an approval card has to fit into, so its command and its answers
+      // show together.
+      const pad = getComputedStyle(el);
+      const room = el.clientHeight - parseFloat(pad.paddingTop) - parseFloat(pad.paddingBottom);
+      el.style.setProperty("--log-room", `${Math.max(0, Math.floor(room))}px`);
   }, []);
 
   // Every attachment has to be through, or removed: none is dropped silently.
@@ -2465,6 +2471,53 @@ export function PermissionCard({
         badge={!plan && <Badge tone={badge?.tone}>{badge?.label ?? "Answered"}</Badge>}
         data-event={event.id}
         data-request={str(event.request_id)}
+/** The open card's command in a box of its own. The box gives way in a low
+ * pane, says when there is more under it, and marks the card when even its
+ * start would not fit beside the answers. */
+function RequestScroll({ children }: { children: React.ReactNode }) {
+  const box = useRef<HTMLDivElement>(null);
+  const [more, setMore] = useState(false);
+  const measure = useCallback(() => {
+    const el = box.current;
+    const card = el?.parentElement;
+    if (!el || !card) return;
+    // Never under the start of the command, never taller than what it holds.
+    el.style.minHeight = `${Math.min(MIN_COMMAND, el.scrollHeight)}px`;
+    setMore(moreBelow(el.scrollTop, el.clientHeight, el.scrollHeight));
+    const room = parseFloat(card.closest<HTMLElement>(".chat-log")?.style.getPropertyValue("--log-room") ?? "");
+    // First without "Always allow", then without any way to allow.
+    card.classList.remove("is-tight", "is-squeezed");
+    for (const step of ["is-tight", "is-squeezed"]) {
+      if (Number.isNaN(room) || !cardSqueezed(room, card.scrollHeight, el.offsetHeight, el.scrollHeight)) break;
+      card.classList.add(step);
+    }
+  }, []);
+  useLayoutEffect(() => {
+    measure();
+    const el = box.current;
+    if (!el || typeof ResizeObserver === "undefined") return;
+    const observer = new ResizeObserver(measure);
+    observer.observe(el);
+    if (el.firstElementChild) observer.observe(el.firstElementChild);
+    const log = el.closest(".chat-log");
+    if (log) observer.observe(log);
+    // The log sets the room in its own observer, which may run after this one.
+    const frame = requestAnimationFrame(measure);
+    return () => {
+      observer.disconnect();
+      cancelAnimationFrame(frame);
+    };
+  }, [measure]);
+  return (
+    <>
+      <div className="request-scroll" ref={box} onScroll={measure} tabIndex={0} role="group" aria-label="What is asked">
+        {children}
+      </div>
+      {more && <p className="more-below">More below: scroll to read all of it ↓</p>}
+    </>
+  );
+}
+
       >
         <div className="permission-body">{body}</div>
       </ActivityRow>
@@ -2483,7 +2536,7 @@ export function PermissionCard({
         <span className="permission-title">{plan ? "Review the plan" : requestAsk(tool)}</span>
         {note && <span className="permission-note">{note}</span>}
       </div>
-      {body}
+      <RequestScroll>{body}</RequestScroll>
       {answer ? (
         <InputToggle.Provider value={toggle}>{answer}</InputToggle.Provider>
       ) : (

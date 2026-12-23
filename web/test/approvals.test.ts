@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { decisionBadge, foldApprovals, otherFields, planOutcome, planParts } from "../src/approvals.ts";
+import { cardSqueezed, decisionBadge, foldApprovals, moreBelow, otherFields, planOutcome, planParts } from "../src/approvals.ts";
 import { toolView } from "../src/tool-view.ts";
 
 type Item =
@@ -78,4 +78,18 @@ test("the open card shows every field besides the command it already shows", () 
   assert.deepEqual(otherFields(input, "command", "Something else").map(([k]) => k), ["description", "timeout", "run_in_background"]);
   assert.deepEqual(otherFields({ file_path: "a.ts", content: "x\ny" }, "file_path", "").map(([k]) => k), ["content"]);
   assert.deepEqual(otherFields("text", null, ""), []);
+});
+
+test("a command box says when there is more under its edge", () => {
+  assert.equal(moreBelow(0, 60, 200), true);
+  assert.equal(moreBelow(140, 60, 200), false);
+  assert.equal(moreBelow(0, 60, 60), false);
+});
+
+test("a card too low for its command and answers is squeezed", () => {
+  // 300 of content with a 200 command box: 100 of chrome, 60 of command.
+  assert.equal(cardSqueezed(111, 300, 200, 200), true);
+  assert.equal(cardSqueezed(215, 300, 200, 200), false);
+  // A one-line command needs only its own height.
+  assert.equal(cardSqueezed(125, 120, 20, 20), false);
 });

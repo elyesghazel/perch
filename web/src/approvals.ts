@@ -97,3 +97,19 @@ export function otherFields(input: unknown, main: string | null, description: st
     ([k, v]) => k !== main && v != null && !(k === "description" && v === description),
   );
 }
+
+/** Whether a box scrolled to `top` still has content under its edge. */
+export function moreBelow(top: number, view: number, content: number): boolean {
+  return content - top - view > 1;
+}
+
+/** A command block shows at least this much of its start, in pixels. */
+export const MIN_COMMAND = 60;
+
+/** Whether an approval card can't fit `room` even with its command block at
+ * its smallest: its Allow would show with the command scrolled away. `card`
+ * is all of the card's content, `body` the block's height now and `content`
+ * what it holds. */
+export function cardSqueezed(room: number, card: number, body: number, content: number): boolean {
+  return card - body + Math.min(content, MIN_COMMAND) > room + 1;
+}

@@ -2229,6 +2229,57 @@ code {
   gap: var(--s-2);
   padding: var(--s-3);
 }
+/* In a thread the card fits the log: its command gives way and scrolls, so
+   its start and the answers show together. */
+.chat-log .permission.open {
+  display: flex;
+  flex-direction: column;
+  flex-shrink: 0;
+  max-height: var(--log-room, none);
+}
+.chat-log .permission.open > * {
+  flex: none;
+}
+.chat-log .permission.open > .request-scroll {
+  flex: 0 1 auto;
+}
+.permission.open > .request-scroll {
+  display: grid;
+  gap: var(--s-2);
+  align-content: start;
+  min-width: 0;
+  max-height: min(18rem, calc(45 * var(--vh1)));
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+/* One scroller: what is inside grows to its whole length. */
+.permission .request-scroll .tool-input,
+.permission .request-scroll .plan-doc {
+  max-height: none;
+  overflow: visible;
+}
+.permission .more-below {
+  margin: 0;
+  color: var(--need);
+  font-size: var(--t-xs);
+}
+/* A low pane: the card gives up "Always allow" first. Still too low for the
+   command and an answer at once, nothing allows it here, and it takes its
+   whole height in the log again. */
+.permission.is-tight .perm-always {
+  display: none;
+}
+.chat-log .permission.open.is-squeezed {
+  max-height: none;
+}
+.permission.is-squeezed .allow-btn {
+  display: none;
+}
+.permission.is-squeezed .permission-actions::before {
+  content: "Too low to show the command: enlarge the pane to allow.";
+  color: var(--need);
+  font-size: var(--t-xs);
+}
 /* The card that waits on you (05): on the card surface, edged in the
    needs-you colour. */
 .permission.open {
