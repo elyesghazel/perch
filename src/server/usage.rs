@@ -18,10 +18,13 @@
 //! it knows. Only windows and their age are kept on disk, under a hash of the
 //! account's identity, never its environment.
 //!
-//! The same popup asks which sign-in each Claude and Codex account uses
-//! (`usage_probe::identity`), at most once every `IDENTIFY_EVERY_MS` and one
-//! at a time per account, agent or not. Only its hash is kept, in memory, and
-//! sent to clients, which show one login once across environments with it.
+//! Which sign-in each Claude and Codex account uses (`usage_probe::identity`)
+//! is read as soon as the account appears, so every report carries it from
+//! the daemon's start, and again with the popup's reads, at most once every
+//! `IDENTIFY_EVERY_MS` and one at a time per account, agent or not. Only its
+//! hash is kept, in memory only, and sent to clients, which show one login
+//! once across environments with it. It is never written to disk: a hash of
+//! an email can be matched against a guess.
 
 use std::collections::HashMap;
 use std::panic::{AssertUnwindSafe, catch_unwind};
@@ -630,7 +633,7 @@ impl Server {
     pub(super) fn usage_refresh(&mut self) {
         let changed = self.usage_sync();
         let now = self.wall_ms();
-        self.usage_identify(now);
+        self.usage_identify(now, true);
         for at in 0..self.usage.accounts.len() {
             let entry = &self.usage.accounts[at];
             let due = !self.usage.reading.contains_key(&entry.stable)
@@ -676,8 +679,9 @@ impl Server {
     }
 
     /// Ask which sign-in every Claude and Codex account uses, where that is
-    /// due. Running agents don't matter: they never say.
-    fn usage_identify(&mut self, now: u64) {
+    /// due: for an account never asked, and with `again` for one last asked
+    /// `IDENTIFY_EVERY_MS` ago. Running agents don't matter: they never say.
+    fn usage_identify(&mut self, now: u64, again: bool) {
         for at in 0..self.usage.accounts.len() {
             let entry = &self.usage.accounts[at];
             let due = !self.usage.identifying.contains_key(&entry.stable)
@@ -685,7 +689,7 @@ impl Server {
                     .usage
                     .identify_asked
                     .get(&entry.stable)
-                    .is_none_or(|t| now >= t + IDENTIFY_EVERY_MS);
+                    .is_none_or(|t| again && now >= t + IDENTIFY_EVERY_MS);
             if !due
                 || self.usage.identifying.len() >= MAX_IDENTIFY
                 || !matches!(entry.account.provider.as_str(), "claude" | "codex")
@@ -746,7 +750,7 @@ impl Server {
     }
 
     /// Forget the sign-in of the account `key`, or of all of them: a sign-in
-    /// may have changed. It is read again at the next refresh, and its reads
+    /// may have changed. It is read again right away, and its reads
     /// out now are dropped. Other accounts keep theirs.
     pub(super) fn usage_forget_sign_ins(&mut self, key: Option<&str>) {
         let book = &mut self.usage;
@@ -822,8 +826,8 @@ impl Server {
         self.publish_state();
     }
 
-    /// Give up on attempts without an answer, and forget the resets of agents
-    /// that are gone.
+    /// Read the sign-in of accounts that are new, give up on attempts without
+    /// an answer, and forget the resets of agents that are gone.
     pub(super) fn usage_due(&mut self) {
         let now = self.wall_ms();
         // The first look is not news: a client gets the whole state when it
@@ -831,6 +835,7 @@ impl Server {
         let synced = self.usage_sync();
         let mut changed = synced && std::mem::replace(&mut self.usage.seeded, true);
         self.usage.seeded = true;
+        self.usage_identify(now, false);
         for entry in &mut self.usage.accounts {
             let alive = |s: Source| {
                 self.panes
@@ -1407,6 +1412,34 @@ mod tests {
                 && usage(s, "claude").is_some_and(|u| u.identity.is_none())
         });
         assert_eq!(auth_reads(&h), reads + 2);
+    }
+
+    #[test]
+    fn every_report_carries_its_sign_in_from_the_start_without_a_refresh() {
+        let mut h = Harness::new("usage-identity-start");
+        h.server.clock = Some(RESETS * 1000);
+        // The daemon's first look reads the sign-ins: no popup was opened.
+        h.server.usage_due();
+        h.pump("both sign-ins read at start", |s| {
+            rows(s).iter().all(|u| u.identity.is_some())
+        });
+        assert_eq!(reads(&h), 0, "no usage was read for it");
+        // Later looks ask nothing more.
+        let asked = log(&h, "argv").len() + log(&h, "request").len();
+        h.server.clock = Some(RESETS * 1000 + 2 * IDENTIFY_EVERY_MS);
+        h.server.usage_due();
+        quiet(&mut h);
+        assert_eq!(log(&h, "argv").len() + log(&h, "request").len(), asked);
+        // An account that appears later (another environment of the preset
+        // is another account) is read as soon as it is there.
+        preset(&mut h, "fake-codex")
+            .env
+            .insert("FAKE_OTHER_HOME".into(), "1".into());
+        h.server.usage_due();
+        assert!(usage(&h.server, "codex").unwrap().identity.is_none());
+        h.pump("the new account's sign-in", |s| {
+            usage(s, "codex").is_some_and(|u| u.identity.is_some())
+        });
     }
 
     #[test]

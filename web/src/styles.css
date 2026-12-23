@@ -8648,10 +8648,13 @@ input[type="radio"] {
 .home-briefing { display: grid; grid-template-columns: minmax(0, 3fr) minmax(0, 2fr); gap: var(--s-4); align-items: start; }
 .home-now, .home-finished { min-width: 0; }
 .home-needs { display: grid; gap: var(--s-2); }
-/* Every request kind side by side on a wide screen, one column on a phone. */
-.home-needs-list { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--s-3);
-  grid-template-columns: repeat(auto-fill, minmax(min(100%, 16rem), 1fr)); align-items: start; }
-.phone .home-needs-list { grid-template-columns: minmax(0, 1fr); }
+/* One request per row, full width: an agent's permission is one compact row. */
+.home-needs-list { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--s-3); }
+/* Allow is offered on what this line shows, so it wraps and is never cut. */
+.home-ask .k-task-l2 { overflow: visible; white-space: pre-wrap; overflow-wrap: anywhere; }
+.home-ask .k-task-l2 > :last-child { overflow: visible; }
+.home-ask-note { color: var(--text-2); font-size: var(--fs-s); overflow-wrap: anywhere; }
+.home-ask-more { margin: 0; padding: 0 var(--s-4) var(--s-3); }
 .home-finished .k-task-main { min-height: 0; padding-block: var(--s-2); }
 .home-finished .k-task-main > .icon { align-self: center; }
 .home-all { justify-self: start; margin: var(--s-half) var(--s-2); }
@@ -8667,20 +8670,14 @@ input[type="radio"] {
 .phone .assistant-home { padding: var(--s-5) var(--s-4) var(--s-8); }
 .phone .home-briefing { grid-template-columns: minmax(0, 1fr); }
 
-/* Overview, the start screen: a New task box, the next automation, then
-   Needs you, Running and Done, with the limits beside them when wide. */
-.ov { flex: 1; min-height: 0; overflow-y: auto; }
+/* Overview, the start screen: a New task box, then Needs you, Running and
+   Done, with the limits beside them when wide. */
+.ov { flex: 1; min-height: 0; overflow-y: auto; container: overview / inline-size; }
 .ov-in { display: grid; grid-template-columns: minmax(0, 1fr) 17.5rem; gap: var(--s-6); align-items: start;
   width: 100%; max-width: 66rem; margin: 0 auto; padding: var(--s-8) var(--s-8) var(--s-10); }
 .ov-in.is-single { grid-template-columns: minmax(0, 1fr); max-width: 48rem; }
 .ov-main { min-width: 0; }
 .ov-new .cmp-t { min-height: 3.5rem; }
-.ov-next { display: flex; align-items: center; gap: var(--s-2); margin: var(--s-3) 0 0; padding: 0 0 0 var(--s-2);
-  color: var(--text-2); font-size: var(--fs-s); }
-.ov-next > .icon { flex: none; width: 0.9375rem; height: 0.9375rem; color: var(--text-3); }
-.ov-next-t { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.ov-next b { color: var(--text); font-weight: var(--w-m); }
-.ov-next .button .icon { width: 0.875rem; height: 0.875rem; }
 .ov-lists { display: grid; gap: var(--s-6); margin-top: var(--s-6); }
 .ov-lists .k-lhead { margin-top: 0; }
 .ov-side { position: sticky; top: 0; display: grid; gap: var(--s-3); min-width: 0; }
@@ -8692,11 +8689,15 @@ input[type="radio"] {
 .ov-u-h b { font-weight: var(--w-m); }
 .ov-u-l { color: var(--text-2); }
 .ov-u-none { margin: 0; color: var(--text-2); font-size: var(--fs-s); }
-.ov-u-more { justify-self: start; margin: var(--s-1) 0 0 calc(var(--s-2) * -1); }
-.ov-u-more .icon { width: 0.875rem; height: 0.875rem; }
-@media (max-width: 1100px) {
+.ov-u-quiet { margin-top: var(--s-2); color: var(--text-3); }
+/* Where a reading came from, when it isn't here: quieter than a tag. */
+.ov-u-h .k-tag { height: auto; padding: 0 var(--s-1); background: none; box-shadow: inset 0 0 0 var(--ring) var(--line);
+  color: var(--text-3); font-weight: var(--w-body); }
+/* Narrower (about 1280 px with the sidebar): the sidebar's Usage ring
+   carries the limits, the lists keep the room. */
+@container overview (max-width: 64rem) {
   .ov-in { grid-template-columns: minmax(0, 1fr); max-width: 48rem; }
-  .ov-side { position: static; }
+  .ov-side { display: none; }
 }
 .ov.is-phone .ov-in { padding: var(--s-5) var(--s-4) var(--s-8); }
 .ov.is-phone .ov-lists { margin-top: 0; }

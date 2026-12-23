@@ -9,7 +9,7 @@
 // daemon id of it: both names lead to the same daemon. A row without a
 // sign-in (an API key, an older CLI) stays its own, named by its environment.
 
-import { presetLabel } from "./model-choice.ts";
+import { brandName, presetLabel } from "./model-choice.ts";
 import type { PaneMeta, ProviderUsage, UsageWindow } from "./protocol.ts";
 
 /** The providers with a ring of their own: outer and inner. */
@@ -311,9 +311,48 @@ export function withEnvironments(
         (a.envs[0] ?? "").localeCompare(b.envs[0] ?? ""),
     )
     .map((r, _, all) => {
-      const several = all.filter((o) => o.provider === r.provider && o.envs.join() === r.envs.join()).length > 1;
+      const several = all.filter((o) => o.provider === r.provider).length > 1;
       return { ...r, suffix: several ? r.label || "other" : "" };
     });
+}
+
+/** Whether an account has a limit to show as a bar. */
+export function hasLimits(row: UsageRow): boolean {
+  return !!(row.fiveHour || row.weekly || (row.atLimit && row.paused.length));
+}
+
+/** The bars of an account, 5 hours and week: the 5-hour one full while its
+ * agents are parked at the limit, whatever it said. With `reported`, only
+ * the windows that have a reading (Overview's card), else both. */
+export function limitBars(row: UsageRow, reported = false): { kind: "five_hour" | "weekly"; window: UsageWindow | null }[] {
+  const parked = row.atLimit && row.paused.length > 0;
+  const five: UsageWindow | null = parked ? { kind: "five_hour", used: 100, resets_at: row.fiveHour?.resets_at } : row.fiveHour;
+  return [
+    { kind: "five_hour" as const, window: five },
+    { kind: "weekly" as const, window: row.weekly },
+  ].filter((bar) => bar.window || !reported);
+}
+
+/** What Overview's Usage card shows: the accounts with a limit to draw, and
+ * one faint line for the rest, by provider: "OpenCode reports no limits" for
+ * one that never does, "No current report from Codex" for one not read yet.
+ * The sidebar's ring is drawn from the same rows. */
+export function overviewUsage(rows: UsageRow[]): { shown: UsageRow[]; quiet: string } {
+  const shown = rows.filter(hasLimits);
+  const rest = rows.filter((r) => !hasLimits(r) && !shown.some((s) => s.provider === r.provider));
+  const names = (ring: boolean) => [
+    ...new Set(rest.filter((r) => (RINGS as readonly string[]).includes(r.provider) === ring).map((r) => brandName(r.provider))),
+  ];
+  const list = (n: string[]) => (n.length > 1 ? `${n.slice(0, -1).join(", ")} and ${n[n.length - 1]}` : n[0]);
+  const silent = names(false);
+  const unread = names(true);
+  return {
+    shown,
+    quiet: [
+      silent.length ? `${list(silent)} ${silent.length > 1 ? "report" : "reports"} no limits` : "",
+      unread.length ? `No current report from ${list(unread)}` : "",
+    ].filter(Boolean).join(" · "),
+  };
 }
 
 /** Whether a login may still be shown once per machine: several environments

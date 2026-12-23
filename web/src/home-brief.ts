@@ -4,6 +4,9 @@
 
 import type { ProjectView } from "./model.ts";
 import { type RecentThread, recentThreads } from "./home-recent.ts";
+import { planSummary } from "./plan.ts";
+import { previewText, saidText } from "./preview.ts";
+import type { PaneMeta } from "./protocol.ts";
 
 export interface HomeBrief {
   /** The Home thread itself, once there is one. */
@@ -79,4 +82,27 @@ export function turnTime(ms: number): string {
 export function greeting(now: Date): string {
   const hour = now.getHours();
   return `Good ${hour < 5 ? "evening" : hour < 12 ? "morning" : hour < 18 ? "afternoon" : "evening"}`;
+}
+
+/** What a running thread does, as far as the daemon says: the plan's step in
+ * progress, its sub-agents or helpers at work, else what it said last; with
+ * the plan's progress when it has one. */
+export function workLine(pane: PaneMeta): { text: string; plan: { done: number; total: number } | null } {
+  const agent = pane.agent!;
+  const plan = agent.plan && agent.plan.items.length ? planSummary(agent.plan) : null;
+  const helpers = (agent.subagents ?? []).filter((s) => s.state === "working").length;
+  const waiting = agent.waiting_for?.count ?? 0;
+  const text =
+    (plan?.current?.status === "in_progress" ? plan.line : "") ||
+    (helpers ? `${helpers} ${helpers === 1 ? "sub-agent" : "sub-agents"} working` : "") ||
+    (waiting ? `Waiting for ${waiting} ${waiting === 1 ? "helper" : "helpers"}` : "") ||
+    previewText(pane, saidText(pane)) ||
+    "Working";
+  return { text, plan: plan ? { done: plan.done, total: plan.total } : null };
+}
+
+/** The first line of what a finished thread said last; "" when nothing. */
+export function doneLine(pane: PaneMeta): string {
+  const first = saidText(pane).split(/\r\n|\r|\n/).find((line) => line.trim()) ?? "";
+  return previewText(pane, first);
 }
