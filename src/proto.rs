@@ -789,6 +789,9 @@ pub struct AgentMeta {
     /// The user stopped a turn: the queue waits until a prompt is added or sent.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub queue_held: bool,
+    /// The queue is held because a restart found it.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub queue_held_restart: bool,
     /// Context use in percent from which the pane offers "Continue in new
     /// thread" (#57, `[agents] handoff_at`); absent when the offer is off.
     #[serde(default, skip_serializing_if = "Option::is_none")]

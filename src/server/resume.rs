@@ -339,6 +339,16 @@ mod tests {
             .collect()
     }
 
+    /// The command lines of the agent sessions, without the sign-in and
+    /// usage reads that run beside them.
+    fn sessions(h: &Harness) -> Vec<Value> {
+        let session = |argv: &Value| {
+            argv.as_array()
+                .is_some_and(|a| a.iter().any(|a| a == "--input-format"))
+        };
+        log(h, "argv").into_iter().filter(session).collect()
+    }
+
     fn resumed(h: &mut Harness, pane: PaneId) {
         h.pump("resumed turn", |s| {
             s.panes[&pane]
@@ -391,7 +401,7 @@ mod tests {
             .unwrap();
         assert_eq!(user["text"], RESUME_PROMPT);
         resumed(&mut h, pane);
-        assert_eq!(log(&h, "argv").len(), 1, "one process, same session");
+        assert_eq!(sessions(&h).len(), 1, "one process, same session");
         assert_eq!(log(&h, "prompt").last().unwrap(), RESUME_PROMPT);
         // Once only.
         h.server.tick();
@@ -429,7 +439,7 @@ mod tests {
         h.server.clock = Some((RESETS + 61) * 1000);
         h.server.tick();
         resumed(&mut h, pane);
-        let argv = log(&h, "argv");
+        let argv = sessions(&h);
         assert!(
             argv.last()
                 .unwrap()

@@ -1235,6 +1235,7 @@ impl Server {
     }
 
     pub(super) fn publish_state(&mut self) {
+        self.keep_worktrees();
         self.rev += 1;
         if self.clients.is_empty() {
             return;

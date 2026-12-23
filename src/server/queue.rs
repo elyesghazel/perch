@@ -309,6 +309,7 @@ impl Server {
         };
         if !agent.queue.is_empty() && !agent.queue_held {
             agent.queue_held = true;
+            agent.queue_restored = false;
             self.publish_state();
         }
     }

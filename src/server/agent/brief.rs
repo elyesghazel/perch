@@ -66,6 +66,9 @@ pub struct Links {
     pub delegation: Option<crate::server::delegation::Delegation>,
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub watcher_managed: bool,
+    /// The worktree of the thread's workspace, which a restart gives back.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub worktree: Option<crate::proto::WorktreeMeta>,
     /// A schedule started this thread (#186): it never gets the thread
     /// tools, also after a restart and once the run is forgotten.
     #[serde(skip_serializing_if = "std::ops::Not::not")]
