@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import type { ReplyResult, Request } from "../src/protocol.ts";
-import { type BrowserSubscription, resyncPush } from "../src/push-sync.ts";
+import { type BrowserSubscription, pushState, resyncPush } from "../src/push-sync.ts";
 
 const KEY = "BKey";
 const SUB: BrowserSubscription = { endpoint: "https://web.push.apple.com/x", p256dh: "p", auth: "a", key: KEY };
@@ -49,4 +49,17 @@ test("a device the daemon refuses is left alone", async () => {
   assert.equal(await resyncPush(view.request, async () => SUB), "refused");
   const session = daemon({ push_subscribe: { Ok: { ok: false, error: "Web Push requires a persistent device pairing" } } });
   assert.equal(await resyncPush(session.request, async () => SUB), "refused");
+});
+
+test("push is only on when the daemon took this browser's subscription", () => {
+  assert.equal(pushState(true, "granted", "sent", 1), "on");
+  // Permission without a subscription only covers the open page.
+  assert.equal(pushState(true, "granted", "none", 0), "open-only");
+  assert.equal(pushState(true, "granted", "none", 2), "open-only");
+  assert.equal(pushState(true, "granted", "other-key", 1), "open-only");
+  assert.equal(pushState(true, "granted", "refused", 1), "open-only");
+  assert.equal(pushState(true, "granted", "sent", 0), "open-only");
+  assert.equal(pushState(true, "default", "none", 3), "off");
+  assert.equal(pushState(true, "denied", "none", 1), "blocked");
+  assert.equal(pushState(false, "unsupported", "none", 1), "unsupported");
 });
