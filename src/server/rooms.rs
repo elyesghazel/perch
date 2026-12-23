@@ -1407,7 +1407,8 @@ mod tests {
         h.server.agent_line(ada, generation, Line::Oversize);
         assert_eq!(notices(&h, ada), shown, "a late line of the old process");
         assert!(notices(&h, thread).contains("did not open the thread in time"));
-        let log = std::fs::read_to_string(h.dir.join("fake.log")).unwrap();
+        // No log at all: both were stopped before they wrote a line.
+        let log = std::fs::read_to_string(h.dir.join("fake.log")).unwrap_or_default();
         assert!(!log.contains("\"turn/start\""), "{log}");
     }
 
