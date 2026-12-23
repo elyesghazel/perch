@@ -3677,6 +3677,9 @@ div.run {
 }
 .md th,
 .md td {
+  /* A reply's "break anywhere" would squeeze a wide table letter by letter:
+     words stay whole and the table scrolls in its own box. */
+  overflow-wrap: break-word;
   padding: var(--s-1) var(--s-3);
   border-bottom: 1px solid var(--line);
   text-align: left;
