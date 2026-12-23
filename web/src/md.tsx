@@ -9,6 +9,7 @@ import { inFolder, previewFormat } from "./files";
 import type { PaneId } from "./protocol";
 import type { PreviewSelection } from "./file-preview";
 import { highlight } from "./highlight";
+import { Icon } from "./icons";
 import { type Block, type Inline, parse } from "./markdown";
 import { WidgetView } from "./widget-view";
 import { WIDGET_LANG, parseWidget } from "./widgets";
@@ -91,7 +92,18 @@ function blocks(nodes: Block[]): ReactNode[] {
       case "quote":
         return <blockquote key={i}>{blocks(b.c)}</blockquote>;
       case "list": {
-        const items = b.items.map((it, j) => <li key={j}>{blocks(it)}</li>);
+        const items = b.items.map((it, j) => {
+          const done = b.tasks?.[j];
+          if (done === undefined || done === null) return <li key={j}>{blocks(it)}</li>;
+          return (
+            <li key={j} className="md-task">
+              <span className={done ? "md-check done" : "md-check"} role="img" aria-label={done ? "Done:" : "Open:"}>
+                {done && <Icon name="check" />}
+              </span>
+              {blocks(it)}
+            </li>
+          );
+        });
         return b.ordered ? (
           <ol key={i} start={b.start}>
             {items}
