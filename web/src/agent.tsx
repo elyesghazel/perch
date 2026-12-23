@@ -819,6 +819,8 @@ export function ChatView({
     // request card, an image loading, a turn's last lines.
     const follow = () => {
       if (stick.current) el.scrollTop = el.scrollHeight;
+      // Something opened at the end holds the log still, with no scroll event.
+      else if (moreBelow(el.scrollTop, el.clientHeight, el.scrollHeight)) setAway(true);
     };
     const grown = new ResizeObserver(follow);
     for (const child of el.children) grown.observe(child);
