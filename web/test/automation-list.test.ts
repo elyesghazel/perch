@@ -76,8 +76,9 @@ test("row descriptions: when a schedule runs, what starts a watcher and how it e
   assert.equal(scheduleLine({ cron: "0 16 * * 5" }), "Fridays at 16:00");
   assert.equal(scheduleLine({ cron: "", once: "2027-12-20T09:00" }), "Once, 2027-12-20 at 09:00");
   assert.equal(scheduleLine({ cron: "", once: "2027-12-20T09:00", done: true }), "Ran once, 2027-12-20 at 09:00");
-  const line = (over: Partial<WatcherMeta>) => watcherLine(watcher(over));
+  const line = (over: Partial<WatcherMeta>) => watcherLine(watcher({ gate: "auto", ...over }));
   assert.equal(line({}), "Issues labelled bug on org/harbor · opens a PR");
+  assert.equal(line({ gate: "ask" }), "Issues labelled bug on org/harbor · opens a PR · asks first");
   assert.equal(line({ filter: { authors: [], labels: [] }, result: { kind: "none", review: false } }), "New issues on org/harbor");
   assert.equal(line({ source: { type: "github_ci", repo: "org/harbor" } }), "CI fails on org/harbor · opens a PR");
   assert.equal(line({ source: { type: "github_issues", repo: "org/api" }, result: { kind: "comment", review: true } }), "Issues labelled bug on org/api · comments");
@@ -159,7 +160,7 @@ test("recent runs: the last day's runs and items, newest first", () => {
     NOW,
   );
   assert.deepEqual(runs.map((r) => [r.name, r.text, r.outcome.tone]), [
-    ["Triage", "#418 Upload stalls", "need"],
+    ["Triage", "#418 Upload stalls · needs you", "need"],
     ["Nightly", "3 patch updates", "done"],
   ]);
   assert.equal(recentRuns(null, null, NOW).length, 0);

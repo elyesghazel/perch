@@ -147,8 +147,8 @@ export function scheduleLine(s: Pick<ScheduleMeta, "cron" | "once" | "done">): s
 const RESULT_WORDS = { none: "", notify: "tells you", comment: "comments", pr: "opens a PR" } as const;
 
 /** What starts a watcher and what it ends with: "CI fails on org/harbor ·
- * opens a PR", "Issues labelled bug on org/api · comments". */
-export function watcherLine(w: Pick<WatcherMeta, "source" | "filter" | "result">): string {
+ * opens a PR", "Issues labelled bug on org/api · comments · asks first". */
+export function watcherLine(w: Pick<WatcherMeta, "source" | "filter" | "result" | "gate">): string {
   const { source } = w;
   const start = (() => {
     switch (source.type) {
@@ -170,7 +170,7 @@ export function watcherLine(w: Pick<WatcherMeta, "source" | "filter" | "result">
         return cronLine(source.cron);
     }
   })();
-  return [start, RESULT_WORDS[w.result.kind]].filter(Boolean).join(" · ");
+  return [start, RESULT_WORDS[w.result.kind], w.gate === "ask" ? "asks first" : ""].filter(Boolean).join(" · ");
 }
 
 export function watcherIcon(source: WatcherSource): IconName {
@@ -352,7 +352,7 @@ export function recentRuns(
       key: `r${r.id}`,
       at: r.started_ms,
       name: s.name,
-      text: r.reason ?? r.summary ?? (r.status === "running" ? "working" : runOutcome[r.status].word),
+      text: (r.status === "failed" && r.reason ? `Failed · ${r.reason}` : r.reason) ?? r.summary ?? (r.status === "running" ? "working" : runOutcome[r.status].word),
       outcome: runOutcome[r.status],
       pane: r.pane,
     }))),
@@ -360,7 +360,7 @@ export function recentRuns(
       key: `i${i.id}`,
       at: i.created_ms,
       name: w.name,
-      text: [i.title, i.reason].filter(Boolean).join(" · "),
+      text: [i.title, i.status === "done" ? "" : itemOutcome[i.status].word, i.reason].filter(Boolean).join(" · "),
       outcome: itemOutcome[i.status],
       pane: i.pane,
     }))),
