@@ -1,3 +1,10 @@
+import { ComposerDrafts } from "./composer-drafts.ts";
+
+/** What was typed in New task and not sent yet. It stays when the view
+ * changes and when a start fails, and goes once the task has started: Home
+ * can be gone by then, so no effect of its own could clear it. */
+export const unsentTask = new ComposerDrafts();
+
 export interface HomeModeChoice {
   mode: string;
   provider: string;

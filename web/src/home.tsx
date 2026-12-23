@@ -4,7 +4,7 @@
 // it with the agent's handoff brief as an editable draft: text only, and
 // sent only when the person presses Send.
 
-import { type ClipboardEvent, type DragEvent, Fragment, type KeyboardEvent, useEffect, useMemo, useRef, useState } from "react";
+import { type ClipboardEvent, type DragEvent, Fragment, type KeyboardEvent, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { StagedList, useStagedFiles } from "./attachments";
 import { carriesFiles } from "./files";
 import { ComposerMenu, useComposerMenu } from "./composer-menu";
@@ -19,6 +19,7 @@ import {
   modeForHome,
   shownHomeMode,
   startHomeMode,
+  unsentTask,
 } from "./home-send";
 import { Icon } from "./icons";
 import { appended, dictationPrefs } from "./dictation";
@@ -140,18 +141,15 @@ function recentFolders(projects: ProjectView[]): Folder[] {
   return [...seen.values()].slice(0, 8);
 }
 
-/** What was typed in New task and not sent yet: it stays when the view
- * changes. */
-let unsent = "";
-
 export function Home({ projects, env, onStart, draft, onDiscard, pickFolder: keyPick, onPickDone, noFolder = false, commands, defaultModes, accounts, onRefreshModels, attach = false, routeModel, browse, embedded = false }: HomeProps) {
   const folders = useMemo(() => recentFolders(projects), [projects]);
   // The brief goes in as the value of a textarea: text, never markup, with
   // invisible characters shown.
-  const [text, setText] = useState(() => (draft ? visible(draft.text) : unsent));
-  useEffect(() => {
-    if (!draft) unsent = text;
-  }, [draft, text]);
+  const stored = useSyncExternalStore(unsentTask.subscribe, () => unsentTask.get("new"));
+  const [brief, setBrief] = useState(() => (draft ? visible(draft.text) : ""));
+  const text = draft ? brief : stored.text;
+  const setText = (change: string | ((now: string) => string)) =>
+    draft ? setBrief(change) : unsentTask.edit("new", change);
   const [folder, setFolder] = useState<Folder | null>(() =>
     draft?.cwd ? { path: draft.cwd, branch: draft.branch } : null,
   );
@@ -244,7 +242,7 @@ export function Home({ projects, env, onStart, draft, onDiscard, pickFolder: key
   const [dropping, setDropping] = useState(false);
   // Every file has to be through, or removed: none is dropped silently.
   const filesWaiting = staged.list.some((f) => !f.id);
-  const sendAction = homeSendAction(text, cwd, busy || routing || dictation.active || filesWaiting, chat, staged.list.length > 0);
+  const sendAction = homeSendAction(text, cwd, busy || (!draft && stored.sending) || routing || dictation.active || filesWaiting, chat, staged.list.length > 0);
   const hasImages = staged.list.some((f) => f.image || f.thumb);
   const [active, setActive] = useState(0);
   // A full path typed into the folder field lists its folders (#75); the
@@ -296,7 +294,7 @@ export function Home({ projects, env, onStart, draft, onDiscard, pickFolder: key
     }
     const auto = shownPick ? autoStart(shownPick, shownOverride, choice.effort) : null;
     setBusy(true);
-    const err = await onStart({
+    const start = (): Promise<string | null> => onStart({
       provider,
       preset: preset || undefined,
       mode: sentMode,
@@ -310,12 +308,13 @@ export function Home({ projects, env, onStart, draft, onDiscard, pickFolder: key
       continueFrom: draft?.from,
       attachments: staged.list.length ? staged.list.map((f) => f.id!) : undefined,
     });
+    // The store clears the box on success, mounted or not.
+    const err = draft ? await start() : await unsentTask.send("new", start);
     setBusy(false);
     if (homeFilesUsed(err ?? null)) staged.clear();
     if (err) setError(homeStartError(err));
     else {
       if (preset) rememberAccount(preset);
-      setText("");
       setDictated(false);
       // A picked mode is for one start: the next one asks again.
       setModeChoice(null);
