@@ -180,20 +180,20 @@ function HomeAsk({ pane, where, title, request, live, answer, answerQuestion, op
   const asks = question ? `${visible(questions[0]!.question)}${questions.length > 1 ? ` (and ${questions.length - 1} more)` : ""}` : null;
   const code = question ? "" : inputSummary(request.input, request.tool_name);
   // "edit a.ts" says what it does; a command is run; anything else by tool.
-  const verb = changedPaths(request.tool_name, request.input) !== null ? "" : request.tool_name === "Bash" ? "Run" : request.tool_name;
+  const verb = changedPaths(request.tool_name, request.input) !== null ? "" : request.tool_name === "Bash" ? "Run" : visible(request.tool_name);
   return (
     <li className="k-list home-ask" data-pane={pane.id}>
       <TaskRow title={title} where={where ?? undefined} onOpen={open}
-        // Only Home's own note carries its name.
-        hint={request.home_note ? `Home: ${request.home_note}` : (request.description ?? undefined)}
+        hint={request.description ?? undefined}
         lead={<RingAvatar state="needs"><ProviderMark provider={pane.agent!.provider} /></RingAvatar>}
-        preview={asks ?? <span>{verb && `${verb} `}<code title={code}>{code}</code></span>}
+        preview={asks ?? <span>{verb && `${verb} `}<code>{code}</code></span>}
         actions={question
           ? !answering && <Button size="small" variant="primary" disabled={!live} onClick={() => setAnswering(true)}>Answer</Button>
           : quickAllow(request) ? <>
             <Button size="small" disabled={!live || busy} onClick={() => void send("deny")}>Deny</Button>
             <Button size="small" variant="primary" disabled={!live || busy} onClick={() => void send("allow")}>Allow</Button>
           </> : <Button size="small" onClick={open}>Review</Button>} />
+      {request.home_note && <p className="home-ask-more home-ask-note">{`Home: ${visible(request.home_note)}`}</p>}
       {question && answering && <div className="home-ask-more"><QuestionAnswer pending={request} live={live} answer={answerQuestion} /></div>}
       {error && <p className="home-ask-more k-need-err" role="alert">{error}</p>}
     </li>

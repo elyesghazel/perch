@@ -8930,6 +8930,10 @@ input[type="radio"] {
 .home-needs { display: grid; gap: var(--s-2); }
 /* One request per row, full width: an agent's permission is one compact row. */
 .home-needs-list { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--s-3); }
+/* Allow is offered on what this line shows, so it wraps and is never cut. */
+.home-ask .k-task-l2 { overflow: visible; white-space: pre-wrap; overflow-wrap: anywhere; }
+.home-ask .k-task-l2 > :last-child { overflow: visible; }
+.home-ask-note { color: var(--text-2); font-size: var(--fs-s); overflow-wrap: anywhere; }
 .home-ask-more { margin: 0; padding: 0 var(--s-4) var(--s-3); }
 .home-finished .k-task-main { min-height: 0; padding-block: var(--s-2); }
 .home-finished .k-task-main > .icon { align-self: center; }

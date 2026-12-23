@@ -24,7 +24,6 @@ test("a question is answered on Overview, and only Home's own note carries its n
   const home = src("brief.tsx");
   assert.match(home, /\{question && answering && <div className="home-ask-more"><QuestionAnswer pending=\{request\} live=\{live\} answer=\{answerQuestion\} \/><\/div>\}/);
   assert.match(home, /onClick=\{\(\) => setAnswering\(true\)\}>Answer</);
-  assert.match(home, /hint=\{request\.home_note \? `Home: \$\{request\.home_note\}`/);
   assert.doesNotMatch(home, /<b>Home<\/b>/, "no label printed before every request");
 });
 
@@ -90,4 +89,12 @@ test("Overview is back as the start screen, and its key and old links open it", 
   // With Home off, its screen is Overview.
   assert.match(src("App.tsx"), /if \(deskView === "home"\) setDeskView\("overview"\);/);
   assert.match(src("App.tsx"), /deskView === "home" && !assistant/);
+});
+
+test("a request's row shows all of what Allow would run, and Home's note", () => {
+  const home = src("brief.tsx");
+  const css = src("styles.css");
+  assert.match(css, /\.home-ask \.k-task-l2 \{ overflow: visible; white-space: pre-wrap; overflow-wrap: anywhere; \}/);
+  assert.match(css, /\.home-ask \.k-task-l2 > :last-child \{ overflow: visible; \}/);
+  assert.match(home, /\{request\.home_note && <p className="home-ask-more home-ask-note">\{`Home: /);
 });
