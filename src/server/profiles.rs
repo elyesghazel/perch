@@ -1210,6 +1210,22 @@ instructions = "Review only. SECRET-PERSONA"
 memory = "Tabs, not spaces."
 "#;
 
+    /// A Codex thread whose process has logged its start, so a test that
+    /// counts launches never counts it late.
+    fn codex_thread(h: &mut Harness) -> PaneId {
+        let before = codex_launches(h).len();
+        let thread = h.new_codex(None);
+        let end = std::time::Instant::now() + std::time::Duration::from_secs(20);
+        while codex_launches(h).len() == before {
+            assert!(
+                std::time::Instant::now() < end,
+                "the thread's Codex to start"
+            );
+            std::thread::sleep(std::time::Duration::from_millis(10));
+        }
+        thread
+    }
+
     /// The command lines of the Codex processes, oldest first.
     fn codex_launches(h: &Harness) -> Vec<Vec<String>> {
         log(h, "argv")
@@ -1236,7 +1252,7 @@ memory = "Tabs, not spaces."
     fn a_codex_pet_runs_on_codex_with_its_persona_as_developer_instructions() {
         let mut h = harness("profile-codex");
         write(&h, "reviewer", CODEX_REVIEWER);
-        let plain = h.new_codex(None);
+        let plain = codex_thread(&mut h);
         h.pump("the plain thread", |s| {
             s.panes[&plain].agent.as_deref().unwrap().codex_ready()
         });
@@ -1299,7 +1315,7 @@ memory = "Tabs, not spaces."
         let mut h = harness(name);
         write(&h, "reviewer", CODEX_REVIEWER);
         let thread = match provider {
-            "codex" => h.new_codex(None),
+            "codex" => codex_thread(&mut h),
             _ => h.new_agent(),
         };
         h.server.agent_mut(thread).unwrap().spec.permission_mode = mode.into();
@@ -1338,7 +1354,7 @@ memory = "Tabs, not spaces."
     fn an_open_codex_pet_drops_to_its_threads_mode_before_its_next_turn() {
         let mut h = harness("profile-codex-lower");
         write(&h, "reviewer", CODEX_REVIEWER);
-        let thread = h.new_codex(None);
+        let thread = codex_thread(&mut h);
         let pane = mention(&mut h, thread, "first").unwrap();
         assert_eq!(
             codex_requests(&h, "thread/start").last().unwrap()["sandbox"],
@@ -1418,7 +1434,7 @@ memory = "Tabs, not spaces."
     fn a_codex_pets_first_prompt_goes_out_only_past_the_check() {
         let mut h = harness("profile-codex-startup");
         write(&h, "reviewer", CODEX_REVIEWER);
-        let thread = h.new_codex(None);
+        let thread = codex_thread(&mut h);
         h.pump("the thread", |s| {
             s.panes[&thread].agent.as_deref().unwrap().codex_ready()
         });
@@ -1473,7 +1489,7 @@ memory = "Tabs, not spaces."
     fn a_codex_pet_takes_no_turn_once_its_thread_is_closed() {
         let mut h = harness("profile-codex-orphan");
         write(&h, "reviewer", CODEX_REVIEWER);
-        let thread = h.new_codex(None);
+        let thread = codex_thread(&mut h);
         let pane = mention(&mut h, thread, "first").unwrap();
         let turns = codex_requests(&h, "turn/start").len();
         h.server
@@ -1503,7 +1519,7 @@ memory = "Tabs, not spaces."
     fn a_codex_pets_thread_closing_while_it_starts_sends_nothing() {
         let mut h = harness("profile-codex-orphan-start");
         write(&h, "reviewer", CODEX_REVIEWER);
-        let thread = h.new_codex(None);
+        let thread = codex_thread(&mut h);
         let pane = h
             .server
             .profile_mention(thread, "reviewer".into(), "first")
@@ -1549,7 +1565,7 @@ memory = "Tabs, not spaces."
     fn a_codex_pet_stays_within_its_thread_after_a_reopen_and_a_restart() {
         let mut h = harness("profile-codex-reopen");
         write(&h, "reviewer", CODEX_REVIEWER);
-        let thread = h.new_codex(None);
+        let thread = codex_thread(&mut h);
         h.pump("the thread", |s| {
             s.panes[&thread].agent.as_deref().unwrap().codex_ready()
         });
@@ -1623,7 +1639,7 @@ memory = "Tabs, not spaces."
         let dir = h.dir.clone();
         h.server.trust.untrust(&dir).unwrap();
         // The thread asks for every command and, untrusted, reads only.
-        let thread = h.new_codex(None);
+        let thread = codex_thread(&mut h);
         h.pump("the thread", |s| {
             s.panes[&thread].agent.as_deref().unwrap().codex_ready()
         });
@@ -1660,7 +1676,7 @@ memory = "Tabs, not spaces."
     fn a_codex_pet_starts_again_when_its_folder_settings_change_alone() {
         let mut h = harness("profile-codex-settings");
         write(&h, "reviewer", CODEX_REVIEWER);
-        let thread = h.new_codex(None);
+        let thread = codex_thread(&mut h);
         h.server.agent_mut(thread).unwrap().spec.permission_mode = "read-only".into();
         mention(&mut h, thread, "first").unwrap();
         let argv = codex_launches(&h).pop().unwrap();
@@ -2016,7 +2032,7 @@ memory = "Tabs, not spaces."
     fn a_prompt_into_a_working_codex_pet_waits_in_perchs_queue() {
         let mut h = harness("profile-codex-busy");
         write(&h, "reviewer", CODEX_REVIEWER);
-        let thread = h.new_codex(None);
+        let thread = codex_thread(&mut h);
         let pane = h
             .server
             .profile_mention(thread, "reviewer".into(), "touch a.txt")

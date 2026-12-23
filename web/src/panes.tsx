@@ -32,8 +32,8 @@ import { SplitButton } from "./split-button";
 import { TabClose } from "./tab-close";
 import { useThreadTitle } from "./thread-titles";
 import { PANE_DRAG, type Side, draggedPane, dragged, sideAt } from "./splits";
-import { type Lie, type Room, autoFold, everyLeaf, foldedShown, helpersOf, needs, openWeights, ratioForShare, shownLeaves, shownShare } from "./helper-panes";
-import { FoldButton, FoldedStrip, HelpersChip } from "./helper-strip";
+import { type Lie, type Room, autoFold, everyLeaf, foldedShown, helpersOf, needs, openWeights, railPanes, ratioForShare, shownLeaves, shownShare } from "./helper-panes";
+import { FoldButton, FoldRail, HelpersChip } from "./helper-strip";
 import type { PaneFold } from "./use-pane-fold";
 import { PaneTerminal, type SizeInfo, type TermEvents, type Terminals } from "./terminal";
 import type { TerminalClipboardPrefs } from "./terminal-clipboard";
@@ -54,7 +54,7 @@ export interface PaneHost {
   splitKeys?: string;
   /** Moves an open pane to one side of `target`; absent on older daemons. */
   move?: (pane: PaneId, target: PaneId, side: Side) => void;
-  /** Folds panes into strips (#238); absent on a phone. */
+  /** Folds panes into the rail (#238); absent on a phone. */
   fold?: PaneFold;
 }
 
@@ -70,8 +70,6 @@ interface LayoutProps {
   onRatio(path: string, ratio: number): void;
   /** Panes left out: settled threads not opened again in this window (#238). */
   hidden?: ReadonlySet<PaneId>;
-  /** Inside a group of folded panes: each leaf is a strip lying this way. */
-  strip?: Lie;
   /** The direction of the split the node sits in, for its collapse button. */
   lie?: Lie;
   /** Every pane the workspace's layout shows (set by `PaneLayout`): a
@@ -79,9 +77,10 @@ interface LayoutProps {
   open?: ReadonlySet<PaneId>;
 }
 
-/** The workspace's layout. It folds panes the user did not fold when the
- * room runs out, so none is squeezed below `PANE_MIN`, and keeps one pane
- * open whatever is folded. */
+/** The workspace's layout. Folded panes leave it for the rail at its right
+ * edge and the open ones take their room. It folds panes the user did not
+ * fold when the room runs out, so none is squeezed below `PANE_MIN`, and
+ * keeps one pane open whatever is folded. */
 export function PaneLayout(props: LayoutProps) {
   const box = useRef<HTMLDivElement>(null);
   const [room, setRoom] = useState<Room | null>(null);
@@ -113,7 +112,7 @@ export function PaneLayout(props: LayoutProps) {
       ...base,
       folded,
       canFold: (pane) => !folded.has(pane) && open > 1,
-      // A strip folded for room opens by taking the focus: another pane
+      // A pane folded for room opens by taking the focus: another pane
       // folds in its place.
       fold: (list, on) => {
         base.fold(list, on);
@@ -122,10 +121,15 @@ export function PaneLayout(props: LayoutProps) {
     };
   }, [base, node, hidden, focused, room, panes, onFocus]);
   const shared = useMemo(() => (fold ? { ...host, fold } : host), [host, fold]);
+  // The layout leaves the folded panes out; the rail shows them.
+  const rail = fold ? railPanes(node, hidden, fold.folded) : [];
   const open = useMemo(() => new Set(shownLeaves(node, hidden)), [node, hidden]);
   return (
     <div className="pane-fit" ref={box}>
       <Layout {...props} host={shared} open={open} />
+      {fold && rail.length > 0 && (
+        <FoldRail panes={rail.map((p) => panes.get(p)).filter((m): m is PaneMeta => m !== undefined)} fold={fold} />
+      )}
     </div>
   );
 }
@@ -135,7 +139,6 @@ export function Layout(props: LayoutProps) {
   if ("Leaf" in node) {
     const meta = props.panes.get(node.Leaf);
     const fold = props.host.fold;
-    if (props.strip && meta && fold) return <FoldedStrip meta={meta} flat={props.strip === "flat"} fold={fold} />;
     return (
       <PaneBox
         key={node.Leaf}
@@ -164,35 +167,25 @@ function SplitBox(props: LayoutProps & { node: Extract<Node, { Split: unknown }>
   // The daemon's answer replaces the local ratio.
   useEffect(() => setDrag(null), [ratio]);
 
-  // A side whose panes are all closed gives its room to the other. The tree
-  // keeps its shape, so the other side's panes stay mounted and every split
-  // keeps its path for the ratios.
+  // A side whose panes are all closed or folded gives its room to the
+  // other. The tree keeps its shape, so the other side's panes stay mounted
+  // and every split keeps its path for the ratios.
   const hidden = props.hidden ?? NONE;
   const folded = props.host.fold?.folded ?? NONE;
-  const gone = (n: Node) => everyLeaf(n, (p) => hidden.has(p));
-  const strip = (n: Node) => props.host.fold !== undefined && everyLeaf(n, (p) => hidden.has(p) || folded.has(p));
+  const gone = (n: Node) => everyLeaf(n, (p) => hidden.has(p) || folded.has(p));
   const [goneA, goneB] = [gone(a), gone(b)];
-  // Inside a folded group every side is a strip; otherwise a folded side is
-  // a strip of its own width and the other takes the rest.
-  const [foldA, foldB] = props.strip ? [true, true] : [strip(a), strip(b)];
-  const free = !goneA && !goneB && !foldA && !foldB;
-  const along = !props.strip || props.strip === lie;
-  const part = (isGone: boolean, isFold: boolean) =>
-    isGone ? "split-part is-gone" : free ? "split-part" : isFold && along ? "split-part is-strip" : "split-part is-shared";
-  const stripOf = (isFold: boolean) => props.strip ?? (isFold ? lie : undefined);
+  const free = !goneA && !goneB;
+  const part = (isGone: boolean) => (isGone ? "split-part is-gone" : free ? "split-part" : "split-part is-shared");
   // With panes folded or closed on a side, the ratio is shared out by the
   // panes still open; a drag maps back to the ratio the daemon keeps.
   const weights = openWeights(a, b, hidden, folded);
   const share = shownShare(shown, weights);
   // No side gets squeezed below what its panes need (`PaneLayout` folds
   // panes when the room runs out, so the sides always fit).
-  const room = (n: Node, isGone: boolean, isFold: boolean): CSSProperties | undefined => {
-    if (isGone || props.strip || props.host.fold === undefined) return undefined;
-    const need = needs(n, hidden, folded, lie, stripOf(isFold));
-    return { minWidth: `${need.w}rem`, minHeight: `${need.h}rem` };
-  };
-  const style = (n: Node, isGone: boolean, isFold: boolean, grow: number): CSSProperties | undefined => {
-    const min = room(n, isGone, isFold);
+  const style = (n: Node, isGone: boolean, grow: number): CSSProperties | undefined => {
+    if (isGone) return undefined;
+    const need = props.host.fold === undefined ? undefined : needs(n, hidden, folded);
+    const min = need && { minWidth: `${need.w}rem`, minHeight: `${need.h}rem` };
     return free ? { ...min, flexGrow: grow } : min;
   };
 
@@ -235,9 +228,9 @@ function SplitBox(props: LayoutProps & { node: Extract<Node, { Split: unknown }>
   }
 
   return (
-    <div ref={box} className={`split ${row ? "split-h" : "split-v"}${props.strip ? " split-folded" : ""}${drag !== null ? " dragging" : ""}`}>
-      <div className={part(goneA, foldA)} style={style(a, goneA, foldA, share)}>
-        {!goneA && <Layout {...props} node={a} path={props.path + "a"} strip={stripOf(foldA)} lie={lie} />}
+    <div ref={box} className={`split ${row ? "split-h" : "split-v"}${drag !== null ? " dragging" : ""}`}>
+      <div className={part(goneA)} style={style(a, goneA, share)}>
+        {!goneA && <Layout {...props} node={a} path={props.path + "a"} lie={lie} />}
       </div>
       {free && (
         <div
@@ -256,8 +249,8 @@ function SplitBox(props: LayoutProps & { node: Extract<Node, { Split: unknown }>
           onKeyDown={key}
         />
       )}
-      <div className={part(goneB, foldB)} style={style(b, goneB, foldB, 1 - share)}>
-        {!goneB && <Layout {...props} node={b} path={props.path + "b"} strip={stripOf(foldB)} lie={lie} />}
+      <div className={part(goneB)} style={style(b, goneB, 1 - share)}>
+        {!goneB && <Layout {...props} node={b} path={props.path + "b"} lie={lie} />}
       </div>
     </div>
   );

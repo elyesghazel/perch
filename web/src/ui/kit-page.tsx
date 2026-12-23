@@ -9,7 +9,7 @@ import {
   MachinePill, ProviderCard, CopyField, SectionLabel, SideAction, StatusTag, TaskRow, ThreadRow,
   Badge, Button, ButtonLink, Card, Checkbox, Chip, Count, Dialog, EmptyState, Field, IconButton, Input, Kbd, KeyButton, LinkButton, ListRow, LongPath, Menu, RowButton, Swatch,
   MenuHead, MenuItem, MenuNote, MenuSeparator, Popover, Pressable, Sheet, RadioCard, RingAvatar, ThemeCard, ThemeGrid, RowStatus, Segmented, Select, SettingRow,
-  SettingsGroup, ErrorText, Loading, Note, Skeleton, Slider, SwitchRow, Tabs, Tag, Textarea, Toggle, Tooltip, Banner, ToastStack, Toasts, toast, MenuButton, MenuCheck, MenuLabel, PaneStrip,
+  SettingsGroup, ErrorText, Loading, Note, Skeleton, Slider, SwitchRow, Tabs, Tag, Textarea, Toggle, Tooltip, Banner, ToastStack, Toasts, toast, MenuButton, MenuCheck, MenuLabel, PaneRail, PaneStrip,
   Disclosure, FieldRow, Panel, CodeBlock, SearchField, FormDialog, FormSection, NumberInput, Suggestions, ToggleField, ImageThumbnail, WorkedRow, SecretInput,
 } from "./index.ts";
 import tokens from "./tokens.css?raw";
@@ -353,6 +353,13 @@ function Components({ id }: { id: string }) {
           <PaneStrip flat name="api-docs" state="Needs you" tone="need" icon={<Icon name="needCircle" />} onExpand={noop} />
           <PaneStrip flat name="chart-colours" state="Done" tone="done" icon={<Icon name="doneCircle" />} onExpand={noop} />
         </div>
+        <div className="kit-strips is-rail">
+          <PaneRail>
+            <PaneStrip rail name="Make the upload test stop flaking on slow disks" state="Working" tone="work" icon={<Icon name="arc" className="k-spin" />} detail="cargo test usage" onExpand={noop} />
+            <PaneStrip rail name="api-docs" state="Needs you" tone="need" icon={<Icon name="needCircle" />} detail="Allow Edit docs/usage.md?" onExpand={noop} />
+            <PaneStrip rail name="chart-colours" state="Done" tone="done" icon={<Icon name="doneCircle" />} onExpand={noop} />
+          </PaneRail>
+        </div>
       </Section>
       <Section title="Dialog / sheet and toast">
         <div className="kit-stage">
@@ -695,4 +702,5 @@ body { margin: 0; }
 .kit-note { max-width: 40rem; margin: 0; color: var(--text-3); font-size: var(--fs-s); }
 .kit-strips { display: flex; gap: 1px; height: 13rem; border-radius: var(--r-lg); overflow: hidden; background: var(--canvas); }
 .kit-strips.is-flat { flex-direction: column; height: auto; }
+.kit-strips.is-rail { justify-content: flex-end; height: 20rem; }
 `;

@@ -27,7 +27,7 @@ export function ThreadMenu({
   onChatMove?: (meta: PaneMeta) => void;
   /** Splits the thread's pane (#123); absent where only one pane shows. */
   onSplit?: (split: Split) => void;
-  /** Folds the pane into a strip, the thread running on (#238); absent
+  /** Folds the pane into the rail, the thread running on (#238); absent
    * where it can't fold. */
   onCollapse?: () => void;
   /** A port the thread listens on, to preview or stop previewing (phone, #243). */

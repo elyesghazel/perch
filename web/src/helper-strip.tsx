@@ -1,5 +1,5 @@
-// Folding panes (#238): the strip a folded pane shows, the collapse button
-// in a pane's header and the Helpers chip in a parent's header.
+// Folding panes (#238): the rail the folded panes collect in, the collapse
+// button in a pane's header and the Helpers chip in a parent's header.
 
 import { Icon, type IconName, ProviderMark } from "./icons";
 import { providerHint } from "./provider-hint";
@@ -7,9 +7,11 @@ import { type Activity, activity } from "./model";
 import { panePreview } from "./preview";
 import type { PaneMeta } from "./protocol";
 import { useThreadTitle } from "./thread-titles";
-import { IconButton, MenuButton, MenuCheck, MenuItem, MenuLabel, MenuSeparator, PaneStrip, StatusTag, type StatusTone } from "./ui";
+import { IconButton, MenuButton, MenuCheck, MenuItem, MenuLabel, MenuSeparator, PaneRail, PaneStrip, StatusTag, type StatusTone } from "./ui";
 import type { PaneFold } from "./use-pane-fold";
 import { MOOD_LABEL, petMood } from "./pets";
+import { railLabel } from "./helper-panes";
+import { Avatar } from "./rooms";
 
 interface Look {
   tone?: StatusTone;
@@ -50,18 +52,33 @@ export function helperLook(meta: PaneMeta, state: Activity = activity(meta)): Lo
 
 const lookIcon = (look: Look) => <Icon name={look.icon} className={look.spin ? "k-spin" : undefined} />;
 
-/** A folded pane; a press unfolds it in place. */
-export function FoldedStrip({ meta, flat, fold }: { meta: PaneMeta; flat: boolean; fold: PaneFold }) {
+/** A folded pane in the rail; a press unfolds it into its place. A pet
+ * shows its bird. */
+function RailItem({ meta, fold }: { meta: PaneMeta; fold: PaneFold }) {
   const titleOf = useThreadTitle();
   const look = helperLook(meta);
+  const name = titleOf(meta);
+  const detail = panePreview(meta) || null;
+  const profile = meta.agent?.profile;
+  // A failed or paused pet reads as a thread does.
+  const icon = profile && meta.agent && look.tone !== "bad" && look.tone !== "pause" ? <Avatar profile={profile} mood={petMood(meta.agent)} still={false} /> : lookIcon(look);
   return (
-    <PaneStrip name={titleOf(meta)} state={look.word} tone={look.tone} icon={lookIcon(look)} detail={panePreview(meta) || null}
-      flat={flat} onExpand={() => fold.fold([meta], false)} />
+    <PaneStrip rail name={name} state={look.word} tone={look.tone} icon={icon} detail={detail}
+      label={railLabel(name, look.word, detail)} onExpand={() => fold.fold([meta], false)} />
   );
 }
 
-/** What the collapse control says: the thread goes on in its strip. */
-export const FOLD_HINT = "Collapse into a strip. The thread keeps running.";
+/** The folded panes of the view, in layout order, at the right edge. */
+export function FoldRail({ panes, fold }: { panes: PaneMeta[]; fold: PaneFold }) {
+  return (
+    <PaneRail>
+      {panes.map((meta) => <RailItem key={meta.id} meta={meta} fold={fold} />)}
+    </PaneRail>
+  );
+}
+
+/** What the collapse control says: the thread goes on in the rail. */
+export const FOLD_HINT = "Collapse into the rail on the right. The thread keeps running.";
 
 /** The collapse button in a pane's header. The last pane open can't fold. */
 export function FoldButton({ meta, fold }: { meta: PaneMeta; fold: PaneFold }) {
