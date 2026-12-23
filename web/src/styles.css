@@ -8661,6 +8661,37 @@ input[type="radio"] {
   overflow-y: auto;
   overscroll-behavior: contain;
 }
+/* In the phone layout both are a sheet at the foot of the visible area: the
+   search field stays above the keyboard and the last folder above the edge. */
+.phone .pop.home-pop {
+  position: fixed;
+  top: auto;
+  right: 0;
+  bottom: 0;
+  left: 0;
+  z-index: var(--z-float);
+  width: auto;
+  max-width: none;
+  max-height: calc(100% - max(var(--s-10), env(safe-area-inset-top)));
+  padding-bottom: max(var(--s-3), env(safe-area-inset-bottom));
+  border-radius: var(--r-xl) var(--r-xl) 0 0;
+}
+.phone .home-pop > .pop-in {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  background: var(--float);
+}
+.home-pop.fb > .fb-list {
+  overflow-x: hidden;
+}
+/* A long folder name is cut, and the arrow after it stays in sight. */
+.fb-list .pop-o .pop-l {
+  flex-shrink: 1;
+  min-width: 0;
+  max-width: none;
+  white-space: nowrap;
+}
 /* An agent's secret request (#184): in the inbox, and above the composer of
    its thread. One masked field per line, full width, also on a phone. */
 .secret-form {

@@ -202,6 +202,16 @@ export function Home({ projects, env, onStart, draft, onDiscard, pickFolder: key
   const box = useRef<HTMLTextAreaElement>(null);
   const folderPop = useRef<HTMLDivElement>(null);
   useFit(folderPop);
+  // A tap anywhere else closes the folder list, so it never stays over the
+  // model or mode list opened next.
+  useEffect(() => {
+    if (!open) return;
+    const away = (e: PointerEvent) => {
+      if (!(e.target as Element).closest?.(".home-pop, .cmp-folder")) setOpen(null);
+    };
+    document.addEventListener("pointerdown", away, true);
+    return () => document.removeEventListener("pointerdown", away, true);
+  }, [open]);
   const [caret, setCaret] = useState(0);
   // `/` lists the commands of the picked provider and folder (#122).
   const slash = useComposerMenu(
