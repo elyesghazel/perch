@@ -1,7 +1,7 @@
 // node --test test/  (Node 22.6+ strips the types)
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { composerQueues, sendNowLabel, steerQueued, stepTo, steers, stops } from "../src/queue.ts";
+import { composerQueues, queueHead, sendNowLabel, steerQueued, steers, stepTo, stops } from "../src/queue.ts";
 
 const q = [
   { id: 4, text: "a" },
@@ -53,4 +53,15 @@ test("the steer key only adds to a running turn, never starts one (#122)", () =>
   assert.ok("notice" in steerQueued({ ...on, queue: [] }));
   assert.ok("notice" in steerQueued(undefined));
   assert.ok("notice" in steerQueued({ ...on, brief: { state: "writing" } as never }));
+});
+
+test("the queue says when its prompts go out, and why they wait", () => {
+  const queue = [{ id: 1, text: "next" }];
+  assert.equal(queueHead({ queue }), "1 queued, sent when this turn ends");
+  assert.equal(queueHead({ queue: [...queue, ...queue] }), "2 queued, sent one per turn");
+  assert.equal(queueHead({ queue, queue_held: true }), "Queue held after Stop: send one to go on");
+  assert.equal(
+    queueHead({ queue, queue_held: true, queue_held_restart: true }),
+    "Queue held after a perch restart: send one to go on",
+  );
 });

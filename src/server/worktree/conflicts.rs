@@ -67,6 +67,8 @@ fn scan(workspaces: Vec<(WorkspaceId, WorktreeMeta)>) -> Vec<WorkspaceReport> {
     let mut reports = Vec::new();
     for group in repos.into_values() {
         let mut owners = BTreeMap::<Vec<u8>, Vec<usize>>::new();
+        let mut dirs = Vec::new();
+        let first = reports.len();
         for (workspace, meta) in group {
             let error = match changed_paths(&meta, excludes.as_deref(), deadline) {
                 Ok(paths) => {
@@ -77,6 +79,7 @@ fn scan(workspaces: Vec<(WorkspaceId, WorktreeMeta)>) -> Vec<WorkspaceReport> {
                 }
                 Err(error) => Some(super::super::visible(&error)),
             };
+            dirs.push(meta.path);
             reports.push(WorkspaceReport {
                 workspace,
                 branch: super::super::visible(&meta.branch),
@@ -85,7 +88,12 @@ fn scan(workspaces: Vec<(WorkspaceId, WorktreeMeta)>) -> Vec<WorkspaceReport> {
                 error,
             });
         }
-        for (path, workspaces) in owners.into_iter().filter(|(_, owners)| owners.len() > 1) {
+        let shared = |owners: &[usize]| {
+            owners
+                .iter()
+                .any(|&i| dirs[i - first] != dirs[owners[0] - first])
+        };
+        for (path, workspaces) in owners.into_iter().filter(|(_, owners)| shared(owners)) {
             for ws in workspaces {
                 let report = &mut reports[ws];
                 report.shared_paths += 1;

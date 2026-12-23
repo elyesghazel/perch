@@ -23,6 +23,16 @@ export function stepTo(queue: QueuedPrompt[], id: number, step: -1 | 1): number 
   return to < 0 || to >= queue.length ? null : to;
 }
 
+/** The line above the queued cards: when they go out. */
+export function queueHead(agent: Pick<AgentMeta, "queue" | "queue_held" | "queue_held_restart">): string {
+  if (agent.queue_held) {
+    const why = agent.queue_held_restart ? "a perch restart" : "Stop";
+    return `Queue held after ${why}: send one to go on`;
+  }
+  const count = agent.queue?.length ?? 0;
+  return `${count} queued, sent ${count === 1 ? "when this turn ends" : "one per turn"}`;
+}
+
 /** What "Send now" does with this agent: steer the running turn, or start
  * one. A Codex pet takes nothing into a running turn: it goes next. */
 export function sendNowLabel(agent: Pick<AgentMeta, "busy" | "provider" | "profile">): { label: string; title: string } {

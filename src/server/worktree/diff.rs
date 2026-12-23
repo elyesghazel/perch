@@ -490,9 +490,19 @@ fn comment_prompt(path: &str, line: Option<u32>, quote: &str, text: &str) -> Str
     prompt
 }
 
+/// The repository `dir` is a linked worktree of, when git's links agree.
+fn linked_to(dir: &Path) -> Option<PathBuf> {
+    let text = std::fs::read_to_string(dir.join(".git")).ok()?;
+    let gitdir = Path::new(text.trim().strip_prefix("gitdir:")?.trim());
+    let common = gitdir.parent()?.parent()?;
+    let repo = common.parent()?;
+    crate::server::trust::is_worktree_of(dir, repo).then(|| repo.to_path_buf())
+}
+
 impl Server {
     /// Where the diff of workspace `ws` comes from: its worktree, else the
-    /// git repository of its focused pane or any other.
+    /// checkout the focused pane's folder is in. Never another checkout: a
+    /// linked worktree stays itself, not the repository it belongs to.
     fn diff_target(&mut self, ws: WorkspaceId) -> Result<Target, String> {
         let wi = self
             .workspaces
@@ -500,24 +510,76 @@ impl Server {
             .position(|w| w.id == ws)
             .ok_or_else(|| format!("no workspace {ws}"))?;
         self.trust.reload();
-        if let Some(wt) = &self.workspaces[wi].worktree {
-            return Ok(Target {
-                dir: wt.path.clone(),
-                repo: Some(wt.repo.clone()),
-                trusted: self.trust.contains(&wt.path),
-            });
-        }
         let focus = self.workspaces[wi].focus;
+        // A thread's folder is fixed; a shell's is wherever it is now.
+        let thread = self
+            .panes
+            .get(&focus)
+            .and_then(|p| p.agent.as_deref())
+            .map(|a| a.spec.cwd.clone());
+        if let Some(wt) = &self.workspaces[wi].worktree {
+            let elsewhere = match thread.flatten() {
+                // Outside the worktree, or in a repository nested in it.
+                Some(cwd) => match cwd.strip_prefix(&wt.path) {
+                    Ok(below) => wt
+                        .path
+                        .join(below)
+                        .ancestors()
+                        .take_while(|d| *d != wt.path)
+                        .any(|d| d.join(".git").symlink_metadata().is_ok())
+                        .then_some(cwd),
+                    Err(_) => Some(cwd),
+                },
+                None => None,
+            };
+            if elsewhere.is_none() && !wt.path.is_dir() {
+                return Err(format!("the worktree {} is gone", wt.path.display()));
+            }
+            return match elsewhere {
+                Some(cwd) => self.checkout_target(&cwd),
+                None => Ok(Target {
+                    dir: wt.path.clone(),
+                    repo: Some(wt.repo.clone()),
+                    trusted: self.trust.contains(&wt.path),
+                }),
+            };
+        }
+        let none = || format!("workspace {ws} is not in a git repository");
+        if let Some(cwd) = thread {
+            return self.checkout_target(&cwd.ok_or_else(none)?);
+        }
         let mut panes = self.ws_panes(wi);
         panes.sort_by_key(|p| *p != focus);
-        let dir = panes
-            .into_iter()
-            .find_map(|p| self.panes.get(&p).and_then(|p| p.project.clone()))
-            .ok_or_else(|| format!("workspace {ws} is not in a git repository"))?;
+        let mut refused = None;
+        for pane in panes {
+            let Some(cwd) = self.panes.get(&pane).and_then(|p| p.cwd.as_deref()) else {
+                continue;
+            };
+            match self.checkout_target(cwd) {
+                Ok(target) => return Ok(target),
+                Err(e) => {
+                    refused.get_or_insert(e);
+                }
+            }
+        }
+        Err(refused.unwrap_or_else(none))
+    }
+
+    /// The checkout the folder `cwd` is in.
+    fn checkout_target(&self, cwd: &Path) -> Result<Target, String> {
+        let gone = || format!("the folder {} is gone", cwd.display());
+        let real = std::fs::canonicalize(cwd).map_err(|_| gone())?;
+        let dir = real
+            .ancestors()
+            .find(|d| d.join(".git").symlink_metadata().is_ok())
+            .ok_or_else(|| format!("{} is not in a git repository", cwd.display()))?;
+        let repo = linked_to(dir);
+        let trusted =
+            self.trust.contains(dir) && repo.as_deref().is_none_or(|r| self.trust.contains(r));
         Ok(Target {
-            trusted: self.trust.contains(&dir),
-            dir,
-            repo: None,
+            dir: dir.to_path_buf(),
+            repo,
+            trusted,
         })
     }
 

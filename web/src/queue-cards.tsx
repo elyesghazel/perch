@@ -4,7 +4,7 @@ import { useState } from "react";
 
 import { Icon } from "./icons";
 import type { AgentMeta, QueueAction, QueuedPrompt, ReplyResult } from "./protocol";
-import { sendNowLabel, stepTo } from "./queue";
+import { queueHead, sendNowLabel, stepTo } from "./queue";
 import { Button, IconButton, Textarea, ErrorText } from "./ui";
 
 export function QueueCards({
@@ -39,9 +39,7 @@ export function QueueCards({
   return (
     <section className="queue" aria-label="Queued messages">
       <p className="queue-head faint">
-        {agent.queue_held
-          ? "Queue held after Stop: send one to go on"
-          : `${queue.length} queued, sent ${queue.length === 1 ? "when this turn ends" : "one per turn"}`}
+        {queueHead(agent)}
       </p>
       <ol className="queue-list">
         {queue.map((item, i) => (

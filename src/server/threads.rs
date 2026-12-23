@@ -217,6 +217,7 @@ impl Server {
                 Rect::new(0, 0, cols.saturating_add(2), rows.saturating_add(2)),
             );
         }
+        self.restore_worktree(pane);
         if self.focused.is_none() {
             self.focused = Some(pane);
         }

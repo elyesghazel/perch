@@ -547,6 +547,8 @@ pub struct AgentPane {
     pub next_queued: u64,
     /// The user stopped a turn: queued prompts wait for an add or a send.
     pub queue_held: bool,
+    /// The queue is held because a restart found it, not after a Stop.
+    pub queue_restored: bool,
     /// A Codex pet's queued prompts: how each goes out once its turn
     /// comes, by queue id (`queue::QueuedSend`).
     pub queue_sends: std::collections::HashMap<u64, super::queue::QueuedSend>,
@@ -672,6 +674,7 @@ impl AgentPane {
             queue: Vec::new(),
             next_queued: 1,
             queue_held: false,
+            queue_restored: false,
             queue_sends: Default::default(),
             queued_now: None,
             main_model: None,
@@ -1958,6 +1961,7 @@ impl AgentPane {
             plan: self.plan.clone(),
             queue: self.queue.clone(),
             queue_held: self.queue_held && !self.queue.is_empty(),
+            queue_held_restart: self.queue_held && self.queue_restored && !self.queue.is_empty(),
             continue_at: self.continue_at,
             brief: self.brief_meta(),
             continued_to: self.links.continued_to.clone(),

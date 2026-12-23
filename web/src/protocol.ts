@@ -123,6 +123,8 @@ export interface AgentMeta {
   queue?: QueuedPrompt[];
   /** The user stopped a turn: the queue waits until a prompt is added or sent. */
   queue_held?: boolean;
+  /** Held because a perch restart found the queue. */
+  queue_held_restart?: boolean;
   /** Context use in percent from which the pane offers "Continue in new thread" (#57). */
   continue_at?: number;
   /** The handoff brief asked for with `agent_brief`. */

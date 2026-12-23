@@ -40,6 +40,8 @@ pub(super) struct Rebuilt {
     pub pane: PaneId,
     /// It is parked at a usage limit (#31).
     pub parked: bool,
+    /// A turn ran when the daemon stopped, and never ended.
+    interrupted: bool,
     /// Events to say once the pane is placed: a mode that fell back, an
     /// untrusted folder.
     pub notes: Vec<Value>,
@@ -124,6 +126,26 @@ fn last_turn_message(tail: &[(u64, Arc<str>)]) -> Option<String> {
         false if text.is_empty() => "done".into(),
         false => text,
     })
+}
+
+const INTERRUPTED: &str = "perch restarted while this turn ran: it was interrupted, not \
+     finished. Send a prompt to continue.";
+
+/// Whether the newest turn in `tail` was cut off by a restart. `running`:
+/// the stored meters still count a turn.
+fn interrupted_turn(tail: &[(u64, Arc<str>)], running: bool) -> bool {
+    for (_, json) in tail.iter().rev() {
+        let Ok(event) = serde_json::from_str::<Value>(json) else {
+            continue;
+        };
+        match event["kind"].as_str() {
+            Some("turn_end") => return false,
+            Some("notice") if event["interrupted"] == true => return true,
+            Some("user" | "room_user" | "delegate_prompt") if event["steer"] != true => break,
+            _ => {}
+        }
+    }
+    running
 }
 
 /// A question or permission request that closed without an answer.
@@ -940,22 +962,40 @@ impl Server {
             } else {
                 self.add_workspace(id, None, area);
             }
+            self.restore_worktree(id);
             if self.focused.is_none() {
                 self.focused = Some(id);
             }
         }
         let any_lost = !lost.is_empty();
+        let interrupted = rebuilt.interrupted && !archived && !any_lost && !rebuilt.parked;
+        // Nothing left in the queue goes out by itself after a restart (#80);
+        // a parked thread's does, once it resumes.
+        if !rebuilt.parked
+            && let Ok(agent) = self.agent_mut(id)
+            && !agent.queue.is_empty()
+        {
+            agent.queue_held = true;
+            agent.queue_restored = true;
+        }
         let text = if archived {
             "This thread stays archived until you restore it."
         } else if any_lost {
             "perch restarted while a permission request was open; it is lost. Send a prompt to continue."
         } else if rebuilt.parked {
             "perch restarted; this session stays parked at its usage limit."
+        } else if interrupted {
+            INTERRUPTED
         } else {
             "perch restarted; the next prompt resumes this session."
         };
         let mut events = lost;
-        events.push(json!({"kind": "notice", "level": "warn", "text": text}));
+        let mut notice = json!({"kind": "notice", "level": "warn", "text": text});
+        if interrupted {
+            // Still said after the next restart.
+            notice["interrupted"] = true.into();
+        }
+        events.push(notice);
         events.extend(rebuilt.notes);
         // Restarts must not stack the same notices again (#283).
         let trailing = self
@@ -982,6 +1022,12 @@ impl Server {
         } else if rebuilt.parked {
             let p = self.panes.get_mut(&id).unwrap();
             p.set_ring(RingKind::Attention, "parked at a usage limit".into());
+        } else if interrupted {
+            let p = self.panes.get_mut(&id).unwrap();
+            p.set_ring(
+                RingKind::Attention,
+                "turn interrupted by a perch restart".into(),
+            );
         }
         Ok(())
     }
@@ -1103,6 +1149,7 @@ impl Server {
             .and_then(agent::plan::keep);
         agent.saved_plan = agent.plan.clone();
         super::queue::restore(&mut agent, stored.queue.as_deref(), now_ms());
+        let interrupted = interrupted_turn(&tail, agent.meters.turn_started_ms.is_some());
         // A turn the old daemon never saw end counts up to its last event.
         let last_seen = tail
             .last()
@@ -1196,6 +1243,7 @@ impl Server {
         }
         Ok(Rebuilt {
             pane: id,
+            interrupted,
             parked,
             notes,
         })
