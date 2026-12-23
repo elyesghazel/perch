@@ -2645,7 +2645,8 @@ code {
 }
 /* Attached files: a row of their own above the text. */
 .attachments {
-  flex: 0 0 100%;
+  flex: none;
+  width: 100%;
   display: flex;
   flex-wrap: wrap;
   gap: var(--s-2);
