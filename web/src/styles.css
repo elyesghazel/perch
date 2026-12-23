@@ -4207,7 +4207,6 @@ div.run {
 /* Permission modes (21-23): the picker, the Bypass confirm and red badge. */
 /* A pet's inherited mode gives way first: the buttons beside it stay in reach. */
 .mode-pick.mode-inherit { flex: 0 1 auto; min-width: 0; overflow: hidden; }
-.phone .composer-bar > .mode-pick.mode-inherit { flex-shrink: 1; min-width: 0; }
 .mode-inherit .k-badge { display: block; overflow: hidden; line-height: var(--h-badge); text-overflow: ellipsis; }
 .mode-pick {
   position: relative;
@@ -4260,6 +4259,9 @@ div.run {
   top: auto;
   right: 0;
   bottom: calc(100% + 0.375rem);
+.mode-name {
+  min-width: 0;
+}
   left: auto;
 }
 .mode-err {
@@ -7829,9 +7831,16 @@ input[type="radio"] {
   flex: 1 1 0;
   min-width: var(--s-1);
 }
+/* Send stays on the card in every mode: no button gives up its place, the two
+   pickers share what is left and shorten their words, the model's name first.
+   The mode keeps enough of its own to be told apart. */
 .composer-bar > .mode-pick {
   flex: 0 1 auto;
-  min-width: 0;
+  min-width: 4.75rem;
+}
+.composer-bar > .mode-pick:has(.model-chip-name) {
+  flex-shrink: 100;
+  min-width: 2.75rem;
 }
 .composer-bar > .mode-pick > .chip {
   max-width: 100%;
@@ -7901,15 +7910,27 @@ input[type="radio"] {
 .phone .composer-bar > .mode-pick {
   position: static;
 }
+.phone .composer-bar > .spacer {
+  min-width: 0;
+}
+/* Side chat and file preview live in the "more" menu on a phone. */
+.phone .composer-bar > .composer-side,
+.pop-o.in-more {
+  display: none;
+}
+.phone .pop-o.in-more {
+  display: flex;
+}
+.phone .inherit-long {
+  display: none;
+}
 .phone .composer .pop.mode-pop.up {
   right: 0;
   left: 0;
   width: auto;
   max-width: none;
 }
-/* On a narrow phone the row is tight (#285): the buttons give up width, the
-   permission mode never shrinks and the model's name keeps a readable
-   minimum, so the side buttons give way first. */
+/* On a narrow phone the row is tight (#285): the buttons give up some width. */
 @media (max-width: 400px) {
   .phone .composer-bar > .icon-btn,
   .phone .composer-bar > .mic,
@@ -7925,30 +7946,6 @@ input[type="radio"] {
   }
   .phone .composer-bar > .composer-more {
     flex: none;
-  }
-  .phone .composer-bar > .mode-pick {
-    flex-shrink: 0;
-  }
-  .phone .composer-bar > .mode-pick:has(.model-chip-name) {
-    flex-shrink: 1;
-    min-width: 4.5rem;
-  }
-  .phone .composer-bar > .spacer {
-    flex: 0 0 0;
-    min-width: 0;
-  }
-}
-@media (max-width: 360px) {
-  .phone .composer-bar > .icon-btn,
-  .phone .composer-bar > .mic,
-  .phone .composer .send,
-  .phone .composer-bar > .composer-more > button {
-    width: 1.75rem;
-    min-width: 1.75rem;
-    height: var(--h);
-  }
-  .phone .composer .send {
-    min-height: var(--h);
   }
 }
 

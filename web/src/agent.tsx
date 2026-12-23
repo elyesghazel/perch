@@ -736,6 +736,13 @@ export function ChatView({
     }
   }, [shownPreview]);
 
+  function openSide() {
+    void host.side!.open(pane, agent.id).then((r) => {
+      const f = failure(r);
+      if (f) setError(f);
+    });
+  }
+
   function showPreview(file: PreviewSelection | null, trigger: HTMLButtonElement) {
     previewTrigger.current = trigger;
     setPreview((current) => ({ file, attempt: (current?.attempt ?? 0) + 1 }));
@@ -1270,7 +1277,11 @@ export function ChatView({
         />
         {inheritsMode(agent.provider, agent.profile) ? (
           <span className="mode-pick mode-inherit" title="A Codex pet runs in its thread's mode, never above it: change the thread's">
-            <Badge>Mode: as thread ({modeLabel(agent.provider, agent.permission_mode)})</Badge>
+            <Badge>
+              <span className="inherit-long">Mode: as thread (</span>
+              {modeLabel(agent.provider, agent.permission_mode)}
+              <span className="inherit-long">)</span>
+            </Badge>
           </span>
         ) : (
           <ModePicker
@@ -1284,8 +1295,7 @@ export function ChatView({
         )}
         <span className="spacer" />
         {host.side && !agent.side_of && !agent.profile && (
-          <IconButton label="Side chat (/side)" disabled={!host.live}
-            onClick={() => void host.side!.open(pane, agent.id).then((r) => { const f = failure(r); if (f) setError(f); })}>
+          <IconButton className="composer-side" label="Side chat (/side)" disabled={!host.live} onClick={openSide}>
             <Icon name="branch" />
           </IconButton>
         )}
@@ -1310,14 +1320,30 @@ export function ChatView({
                 e.target.value = "";
               }}
             />
-            <IconButton aria-label="Preview a file"
+            <IconButton className="composer-side" aria-label="Preview a file"
               title="Preview a file from this folder" onClick={(event) => showPreview(null, event.currentTarget)}>
               <Icon name="eye" />
             </IconButton>
           </>
         )}
         <MenuButton above variant="quiet" className="composer-more" label="Earlier prompts and stash" content={<Icon name="more" />}>
-          {(close) => <PromptMenu text={text} close={close} fill={fill} />}
+          {(close) => (
+            <>
+              {host.side && !agent.side_of && !agent.profile && (
+                <MenuItem className="in-more" disabledReason={host.live ? undefined : "Not connected"}
+                  onClick={() => { close(); openSide(); }}>Side chat (/side)</MenuItem>
+              )}
+              {host.files && (
+                <MenuItem className="in-more" onClick={(event) => {
+                  // The item goes with the menu: focus returns to the menu's button.
+                  const trigger = event.currentTarget.closest(".composer-more")!.querySelector("button")!;
+                  close();
+                  showPreview(null, trigger);
+                }}>Preview a file</MenuItem>
+              )}
+              <PromptMenu text={text} close={close} fill={fill} />
+            </>
+          )}
         </MenuButton>
         <MicButton dictation={dictation} disabled={!host.live} />
         {/* While the agent works the round button stops it; once there is

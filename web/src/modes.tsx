@@ -174,7 +174,7 @@ export function ModePicker({ provider, mode, variant, disabled, below, cwd, onBy
         onClick={() => setOpen(!open)}
       >
         <Icon name={bypass ? "alert" : "shield"} />
-        {modeLabel(provider, mode)}
+        <span className="mode-name">{modeLabel(provider, mode)}</span>
         <Icon name="chevDown" className="cv" />
       </Chip>
       {open && (
