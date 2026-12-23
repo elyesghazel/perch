@@ -8721,6 +8721,32 @@ input[type="radio"] {
   max-width: none;
   white-space: nowrap;
 }
+/* The mode list is a sheet there too: hung from its chip it ran off the
+   side of the screen. */
+.phone .pop.mode-pop:not(.model-pop) {
+  position: fixed;
+  top: auto;
+  right: 0;
+  bottom: 0;
+  left: 0;
+  z-index: var(--z-float);
+  width: auto;
+  max-width: none;
+  max-height: calc(85 * var(--vh1));
+  overflow-y: auto;
+  padding-bottom: max(var(--s-3), env(safe-area-inset-bottom));
+  border-radius: var(--r-xl) var(--r-xl) 0 0;
+}
+:root[data-kb-chat] .phone .pop.mode-pop:not(.model-pop) {
+  bottom: var(--kb, 0px);
+}
+/* Keyboard hints mean nothing to a finger. */
+@media (pointer: coarse) {
+  .working-esc,
+  .mode-keys {
+    display: none;
+  }
+}
 /* An agent's secret request (#184): in the inbox, and above the composer of
    its thread. One masked field per line, full width, also on a phone. */
 .secret-form {

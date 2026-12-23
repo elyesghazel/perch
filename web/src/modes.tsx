@@ -211,7 +211,7 @@ export function ModePicker({ provider, mode, variant, disabled, below, cwd, onBy
             </>
           )}
           <MenuSeparator />
-          <MenuNote className="faint">
+          <MenuNote className="faint mode-keys">
             <kbd>Shift</kbd>
             <kbd>Tab</kbd> cycles {options.map((o) => o.label).join(", ")}.
             {offersBypass(provider) && " Bypass only from here."}
