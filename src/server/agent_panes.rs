@@ -141,11 +141,11 @@ pub(super) enum NewTaskFail {
 
 /// What goes along with a prompt's words.
 #[derive(Default)]
-struct Extra {
-    images: Vec<PromptImage>,
+pub(super) struct Extra {
+    pub(super) images: Vec<PromptImage>,
     /// Fields for its `user` event, when the thread shows other words than
     /// the agent reads.
-    shown: Option<Map<String, Value>>,
+    pub(super) shown: Option<Map<String, Value>>,
 }
 
 impl Server {
@@ -437,6 +437,14 @@ impl Server {
         let provider = agent.spec.provider.clone();
         if agent.links.home && mode != "default" {
             return Err("Home uses default permissions.".into());
+        }
+        // A Codex pet's mode comes from its thread at every start and turn
+        // (`codex_pet_cap`): one picked here would not last.
+        if let Some(binding) = agent.profile.as_ref().filter(|_| provider == "codex") {
+            return Err(format!(
+                "@{} runs in its thread's mode: change the thread's mode instead",
+                binding.handle
+            ));
         }
         let from = agent.spec.permission_mode.clone();
         if from == mode {
@@ -1044,7 +1052,9 @@ impl Server {
         agent.parked = parked;
         agent.acp_delegate_mode = acp_mode;
         if let Some(binding) = binding {
-            agent.profile_meta = Some(binding.metadata(&self.profile_dir));
+            let mut meta = binding.metadata(&self.profile_dir);
+            meta.provider = Some(agent.spec.provider.clone());
+            agent.profile_meta = Some(meta);
             agent.profile = Some(binding);
         }
         agent.continue_at = self.cfg.agents.continue_at();
@@ -1132,6 +1142,14 @@ impl Server {
             .and_then(|l| serde_json::from_str::<crate::proto::AgentLimit>(l).ok())
             .filter(|l| l.provider == agent.spec.provider);
         let parked = agent.limit.is_some();
+        // A Codex pet's queued prompts were never sent: they wait for the
+        // person, not for the next thread to open.
+        let unsent = (agent.profile.is_some() && agent.spec.provider == "codex")
+            .then_some(agent.queue.len())
+            .filter(|n| *n > 0);
+        if unsent.is_some() {
+            agent.queue_held = true;
+        }
         let mut session = Session::agent(
             id,
             &stored.label,
@@ -1166,6 +1184,16 @@ impl Server {
             notes.push(Self::restored_mode_notice(mode));
         }
         notes.extend(untrusted);
+        if let Some(n) = unsent {
+            let what = if n == 1 { "prompt was" } else { "prompts were" };
+            notes.push(json!({
+                "kind": "notice",
+                "level": "warn",
+                "text": format!(
+                    "{n} queued {what} not sent before perch restarted: they wait in the queue; send one to go on."
+                ),
+            }));
+        }
         Ok(Rebuilt {
             pane: id,
             parked,
@@ -1182,14 +1210,147 @@ impl Server {
             .ok_or_else(|| format!("pane {pane} is not an agent pane"))
     }
 
+    /// Whether the running profile session `pane` may take a turn with the
+    /// process it has: `profile_check`, and when that asks for a new process,
+    /// false only while one may start between turns. An error: no turn, now.
+    pub(super) fn profile_holds(&mut self, pane: PaneId) -> Result<bool, String> {
+        let idle = self.agent_mut(pane)?.can_restart();
+        if self.profile_check(pane)? {
+            return Ok(true);
+        }
+        if !idle {
+            let handle = self.agent_mut(pane)?.profile.clone().unwrap().handle;
+            return Err(format!(
+                "@{handle}'s profile or its thread's mode changed: it takes effect once the \
+                 running turn ends"
+            ));
+        }
+        Ok(false)
+    }
+
+    /// Whether profile session `pane`'s process still fits: its profile still
+    /// loads, runs on the session's provider and gives the same tools (kept
+    /// within what the session started with) as when the process started,
+    /// and a Codex pet's process opened its thread with what `codex_pet_spec`
+    /// gives now: approval policy, sandbox and project settings. False: it must start again first. An error: no turn. A pane that
+    /// is no profile session fits.
+    pub(super) fn profile_check(&mut self, pane: PaneId) -> Result<bool, String> {
+        let agent = self.agent_mut(pane)?;
+        let Some(binding) = agent.profile.clone() else {
+            return Ok(true);
+        };
+        let provider = agent.spec.provider.clone();
+        let stored = agent.links.tool_limit.clone();
+        let launched = agent.launched_tools.clone();
+        let handle = &binding.handle;
+        let mut profile = Profile::load(&self.profile_dir, handle)
+            .map_err(|error| format!("@{handle} takes no turn: {error}"))?;
+        if profile.provider() != provider {
+            return Err(format!(
+                "@{handle} now runs on {}, but this session started on {provider}: close it and \
+                 mention @{handle} again for a new session on {}",
+                profile.provider(),
+                profile.provider()
+            ));
+        }
+        if let Some(limit) = &stored {
+            profile.keep_within(limit);
+        }
+        let same_policy = match self.codex_pet_spec(pane)? {
+            Some((spec, cap)) => {
+                let now = agent::codex_meet(agent::codex_launch_policy(&spec), cap);
+                self.agent_mut(pane)?.codex_opened_with() == Some((now, spec.project_settings))
+            }
+            None => true,
+        };
+        Ok(same_policy && launched.as_ref() == Some(&profile.tools().map(<[_]>::to_vec)))
+    }
+
+    /// The approval policy and sandbox a Codex pet of `thread` may run with.
+    /// Every start and every turn of a pet takes them from here, so no path
+    /// runs one above its thread: its preset's mode, never above what the
+    /// thread runs with. That is the thread's process as it opened, when it
+    /// has one, and never above its mode with its folder trust read again.
+    /// An error: the thread is closed, and a pet takes no turn without it.
+    pub(super) fn codex_pet_cap(
+        &mut self,
+        preset: &str,
+        thread: &str,
+        handle: &str,
+    ) -> Result<agent::CodexPolicy, String> {
+        use super::delegation::{PermissionLevel, express};
+        let host = self
+            .thread_pane(thread)
+            .and_then(|pane| self.panes.get(&pane)?.agent.as_deref())
+            .ok_or_else(|| {
+                format!("@{handle}'s thread is closed: it takes no turn until the thread is back")
+            })?;
+        let live = host.codex_opened_with().map(|(pair, _)| pair);
+        let mut spec = host.spec.clone();
+        self.decide_folder_trust(&mut spec);
+        let fresh = if spec.provider == "codex" {
+            agent::codex_launch_policy(&spec)
+        } else {
+            agent::codex_policy(express("codex", PermissionLevel::of(&spec)))
+        };
+        let cap = live.map_or(fresh, |live| agent::codex_meet(live, fresh));
+        let own = self
+            .cfg
+            .preset(preset)
+            .filter(|p| p.agent.as_deref() == Some("codex"))
+            .and_then(|p| p.permission_mode.as_deref())
+            .unwrap_or("default");
+        Ok(agent::codex_meet(agent::codex_policy(own), cap))
+    }
+
+    /// What Codex pet `pane` must run with now: its spec, folder trust read
+    /// again, in the mode that shows `codex_pet_cap`, and that ceiling. None:
+    /// no Codex pet.
+    fn codex_pet_spec(
+        &mut self,
+        pane: PaneId,
+    ) -> Result<Option<(AgentSpec, agent::CodexPolicy)>, String> {
+        let agent = self.agent_mut(pane)?;
+        let Some(binding) = agent.profile.clone() else {
+            return Ok(None);
+        };
+        if agent.spec.provider != "codex" {
+            return Ok(None);
+        }
+        let mut spec = agent.spec.clone();
+        let preset = agent.preset.clone();
+        let cap = self.codex_pet_cap(&preset, &binding.thread, &binding.handle)?;
+        spec.permission_mode = agent::codex_mode_of(cap).into();
+        self.decide_folder_trust(&mut spec);
+        Ok(Some((spec, cap)))
+    }
+
+    /// Whether `pane` is a Codex pet.
+    pub(super) fn codex_pet(&self, pane: PaneId) -> bool {
+        self.panes
+            .get(&pane)
+            .and_then(|p| p.agent.as_deref())
+            .is_some_and(|a| a.profile.is_some() && a.spec.provider == "codex")
+    }
+
     /// Start the agent again if its process is gone, resuming its session.
     pub(super) fn ensure_running(&mut self, pane: PaneId) -> Result<(), String> {
         self.active_agent_mut(pane)?;
-        let p = &self.panes[&pane];
-        let agent = p.agent.as_deref().unwrap();
-        if agent.running() {
+        // A running profile session takes a turn only while its profile
+        // still gives what its process started with: a narrowed one
+        // restarts with the new limits first.
+        if self.agent_mut(pane)?.running() && !self.profile_holds(pane)? {
+            self.agent_mut(pane)?.kill();
+        }
+        if self.agent_mut(pane)?.running() {
             return Ok(());
         }
+        // A Codex pet starts with what it may run with now.
+        let pet = self
+            .codex_pet_spec(pane)?
+            .map(|(spec, cap)| (spec.permission_mode, cap));
+        let p = &self.panes[&pane];
+        let agent = p.agent.as_deref().unwrap();
         let mut env = self.agent_env(
             pane,
             p.parent,
@@ -1200,6 +1361,9 @@ impl Server {
         let binding = agent.profile.clone();
         let preset_name = agent.preset.clone();
         self.decide_folder_trust(&mut spec);
+        if let Some((mode, _)) = &pet {
+            spec.permission_mode.clone_from(mode);
+        }
         let (allocation, warning) = self.worktree_environment(spec.cwd.as_deref(), &mut env);
         // A restart keeps the pane's preview path, so a dev server's base still holds.
         let preview = match self.panes.get(&pane).and_then(|p| p.preview.clone()) {
@@ -1214,6 +1378,19 @@ impl Server {
             Some(binding) => {
                 let mut profile = Profile::load(&self.profile_dir, &binding.handle)?;
                 let limit = self.panes[&pane].agent.as_deref().unwrap();
+                // A session never resumes on another provider: its history,
+                // limits and session id are the first one's.
+                if profile.provider() != limit.spec.provider {
+                    return Err(format!(
+                        "@{} now runs on {}, but this session started on {}: close it and \
+                         mention @{} again for a new session on {}",
+                        binding.handle,
+                        profile.provider(),
+                        limit.spec.provider,
+                        binding.handle,
+                        profile.provider()
+                    ));
+                }
                 if limit.session_id.is_some() && !limit.links.tool_limit_known {
                     return Err(format!(
                         "the tools this @{} session started with are not recorded; \
@@ -1224,6 +1401,9 @@ impl Server {
                 if let Some(limit) = &limit.links.tool_limit {
                     held_back = profile.keep_within(limit);
                 }
+                // Checked before the narrowed list is saved: one the provider
+                // can't run must not replace the one that started.
+                profile.check_launch(&binding.handle)?;
                 if !limit.links.tool_limit_known
                     || limit.links.tool_limit.as_deref() != profile.tools()
                 {
@@ -1249,12 +1429,19 @@ impl Server {
         let runtime = self.prompt_dir();
         let mcp = self.mcp_launch(self.panes[&pane].agent.as_deref().unwrap())?;
         let scratch = self.scratch_for(&self.panes[&pane].agent.as_deref().unwrap().id);
-        let profile_meta = profile
-            .as_ref()
-            .map(|(profile, binding, _)| profile.meta(&self.profile_dir, binding));
+        let provider = spec.provider.clone();
+        let profile_meta = profile.as_ref().map(|(profile, binding, _)| {
+            let mut meta = profile.meta(&self.profile_dir, binding);
+            meta.provider = Some(provider);
+            meta
+        });
         let agent = self.agent_mut(pane)?;
         agent.spec.project_settings = spec.project_settings;
         agent.spec.chat_folder = spec.chat_folder;
+        agent.codex_cap = pet.as_ref().map(|(_, cap)| *cap);
+        if let Some((mode, _)) = pet {
+            agent.spec.permission_mode = mode;
+        }
         agent.mcp = mcp;
         (agent.scratch, agent.scratch_max) = scratch;
         if let Some((profile, _, preset_model)) = &profile {
@@ -1439,7 +1626,7 @@ impl Server {
 
     /// `person`: sent by a client outside panes; true when the words are theirs.
     /// `replies`: the user sent it, so unseen room replies go along (#161).
-    fn send_agent_prompt(
+    pub(super) fn send_agent_prompt(
         &mut self,
         pane: PaneId,
         text: &str,
@@ -1449,12 +1636,52 @@ impl Server {
         extra: Extra,
     ) -> Result<(), String> {
         let Extra { images, shown } = extra;
-        self.active_agent_mut(pane)?;
+        self.active_agent_mut(pane)?.queued_now = None;
         if text.trim().is_empty() {
             return Err("empty prompt".into());
         }
         self.brief_before_prompt(pane)?;
-        self.ensure_running(pane)?;
+        // Codex holds no prompt of a pet's: one that can't go out as a turn
+        // now (the pet works, or its thread is still opening) waits in
+        // perch's queue, which sends it past the check of every turn once
+        // the pet is free (`queue_next`), as this send would have gone.
+        let pet = self.codex_pet(pane);
+        if !(pet && self.agent_mut(pane)?.busy) {
+            self.ensure_running(pane)?;
+        }
+        let agent = self.agent_mut(pane)?;
+        if pet && (agent.busy || !agent.codex_ready()) {
+            if !images.is_empty() {
+                return Err("this pet is not free: send the files once it is".into());
+            }
+            // A prompt ends the park (#31), as it does going out directly.
+            if agent.limit.take().is_some() {
+                self.save_limit(pane);
+            }
+            let agent = self.agent_mut(pane)?;
+            let id = agent.next_queued;
+            let send = super::queue::QueuedSend {
+                person,
+                title: title_input.map(str::to_string),
+                replies,
+                shown,
+                ..Default::default()
+            };
+            agent.queue_sends.insert(id, send);
+            let queued = self.agent_queue(
+                pane,
+                crate::proto::QueueAction::Add,
+                None,
+                Some(text.to_string()),
+                None,
+            );
+            let agent = self.agent_mut(pane)?;
+            match &queued {
+                Ok(()) => agent.queued_now = Some(id),
+                Err(_) => drop(agent.queue_sends.remove(&id)),
+            }
+            return queued;
+        }
         if self.agent_mut(pane)?.codex_fork.is_some() {
             return Err("wait for Codex to confirm the fork before sending a prompt".into());
         }
@@ -1513,6 +1740,11 @@ impl Server {
 
     pub fn agent_interrupt(&mut self, pane: PaneId) -> Result<(), String> {
         self.room_stop(pane);
+        if self.active_agent_mut(pane)?.codex_pet_starting() {
+            // Stopped while it starts: the process goes, its prompt stays queued.
+            self.pet_start_failed(pane, "Stopped while Codex started.");
+            return Ok(());
+        }
         let agent = self.active_agent_mut(pane)?;
         agent.interrupt()?;
         let lost: Vec<Value> = agent
@@ -1977,6 +2209,7 @@ impl Server {
             return;
         }
         let before = (agent.busy, agent.pending.len(), agent.session_id.clone());
+        let was_ready = agent.codex_ready();
         let had_models = agent.reported_models.is_some();
         let queued = agent.queue.len();
         let meters = agent.meters.clone();
@@ -2006,6 +2239,17 @@ impl Server {
                 events
             }
         };
+        // A pet's start failed: one way out (`pet_start_failed`).
+        let failed = events
+            .iter()
+            .find(|e| e["kind"] == agent::PET_START_FAILED)
+            .map(|e| e["why"].as_str().unwrap_or_default().to_string());
+        if let Some(why) = failed {
+            events.retain(|e| e["kind"] != agent::PET_START_FAILED);
+            self.agent_emit(pane, events);
+            self.pet_start_failed(pane, &why);
+            return;
+        }
         // The provider's models (#174), kept for pickers after the pane goes.
         let reported = match &agent.reported_models {
             Some(models) if !had_models && !agent.preset.is_empty() => {
@@ -2098,7 +2342,10 @@ impl Server {
             // A failing turn holds the queue: the rest would fail the same way.
             // A stopped one does too: the next prompt waits for the user (#80).
             self.queue_hold(pane);
-        } else if events.iter().any(|e| e["kind"] == "turn_end") {
+        } else if events.iter().any(|e| e["kind"] == "turn_end")
+            || (!was_ready && self.agent_mut(pane).is_ok_and(|a| a.codex_ready()))
+        {
+            // A Codex pet's queued prompt waited for its thread to open, too.
             self.queue_next(pane);
         }
         // After the queue: a person's prompts go before a helper wake (#240).
@@ -2220,6 +2467,7 @@ impl Server {
         agent.memory.drop_candidate();
         agent.room = None;
         agent.fork_replacement = None;
+        let starting = agent.codex_pet_starting();
         let (code, stderr) = agent.reap();
         let mut events: Vec<Value> = agent
             .pending
@@ -2233,6 +2481,13 @@ impl Server {
         if code != Some(0) && !stderr.is_empty() {
             text.push_str(": ");
             text.push_str(&stderr);
+        }
+        if starting {
+            // It ended before its thread opened.
+            self.agent_emit(pane, events);
+            self.pet_start_failed(pane, &format!("{text}."));
+            self.brief_failed(pane, "the agent stopped");
+            return;
         }
         text.push_str(". The next prompt starts it again.");
         events.push(json!({"kind": "notice", "level": "warn", "text": text}));

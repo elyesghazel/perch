@@ -402,7 +402,10 @@ impl Server {
             return Err("wait for Codex to confirm the fork before switching providers".into());
         }
         if agent.profile.is_some() {
-            return Err("a profile session stays on Claude: its profile cannot move".into());
+            return Err(
+                "a profile session stays on the provider it started on: its profile cannot move"
+                    .into(),
+            );
         }
         let from = agent.spec.provider.clone();
         if from == provider {

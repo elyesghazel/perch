@@ -8,7 +8,6 @@ import { type FormEvent, type ReactNode, useEffect, useRef, useState } from "rea
 
 import { visible } from "./agent";
 import { type KnownFolder, type Reading, draftSchedule, draftWatcher, mustAsk, pickPreset, readSentence, watcherMissing } from "./automation-describe.ts";
-import { StatusRing } from "./automation-cards";
 import { cronWords, folderName, watcherIcon } from "./automation-list.ts";
 import { whoStarts } from "./automation-mode";
 import { Icon, ProviderMark } from "./icons";
@@ -296,7 +295,9 @@ export function DraftSheet({ open, ctx, save, full, onClose }: {
             />
           </div>
           <div className="au-draft-name">
-            <StatusRing ring="idle" icon={icon} />
+            <span className="auto-row-ic" aria-hidden="true">
+              <Icon name={icon} />
+            </span>
             {renaming || !name ? (
               <Input className="au-draft-name-in" value={name} autoFocus={renaming} placeholder="Name it" maxLength={80} aria-label="Name"
                 onChange={(e) => setName(e.target.value)} onBlur={() => setRenaming(false)} />

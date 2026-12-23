@@ -36,7 +36,7 @@ test("suggestions match handles first, then names", () => {
 
 test("a reply that is not a profile list gives nothing", () => {
   assert.deepEqual(profilesOf({ profiles: [{ handle: 1 }, { handle: "a", name: "A" }] }), [
-    { handle: "a", name: "A", avatar: null, role: null, bird: null, picture: null },
+    { handle: "a", name: "A", avatar: null, role: null, bird: null, picture: null, provider: null },
   ]);
   assert.deepEqual(profilesOf(null), []);
 });
@@ -63,7 +63,7 @@ test("other running agents are offered, never profile sessions or put-aside thre
     ],
     1,
   );
-  assert.deepEqual(found, [{ pane: 2, title: "Docs" }]);
+  assert.deepEqual(found, [{ pane: 2, title: "Docs", mood: "sleep" }]);
   assert.equal(agentSuggestions(found, "do").length, 1);
   assert.equal(agentSuggestions(found, "2").length, 1);
   assert.equal(agentSuggestions(found, "x").length, 0);

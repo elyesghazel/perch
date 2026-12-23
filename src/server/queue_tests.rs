@@ -584,4 +584,17 @@ fn a_restored_queue_drops_bad_items_and_never_reuses_ids() {
     assert_eq!(agent.next_queued, 1_000);
     super::queue::restore(&mut agent, Some("not json"), 1);
     assert!(agent.queue.is_empty());
+
+    // A full queue of the user's behind a pet's resume: the resume never
+    // costs the user's last prompt its place.
+    let half = "x".repeat(super::queue::MAX_QUEUE_BYTES / 2);
+    let json = serde_json::json!([
+        {"id": 1, "text": super::resume::RESUME_PROMPT, "resume": true},
+        {"id": 2, "text": half},
+        {"id": 3, "text": half},
+    ]);
+    super::queue::restore(&mut agent, Some(&json.to_string()), 1);
+    let ids: Vec<u64> = agent.queue.iter().map(|q| q.id).collect();
+    assert_eq!(ids, [1, 2, 3]);
+    assert!(agent.queue[0].resume);
 }

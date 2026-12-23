@@ -18,3 +18,9 @@ export function threadModeBadge(
   if (mode === BYPASS) return bypassDefault ? null : "bypass";
   return bypassDefault ? "other" : null;
 }
+
+/** Whether a pane's mode comes from its thread and can't be picked on it: a
+ * Codex pet's, which never runs above the thread it works for. */
+export function inheritsMode(provider: string | null | undefined, profile: unknown): boolean {
+  return provider === "codex" && !!profile;
+}

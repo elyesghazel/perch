@@ -760,6 +760,10 @@ pub struct AgentMeta {
     pub untrusted: bool,
     /// In a turn.
     pub busy: bool,
+    /// A Codex pet's process opens its thread for a queued prompt; a stop
+    /// ends the start and keeps the prompt queued.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub starting: bool,
     /// The agent process is up.
     pub running: bool,
     /// Open permission requests, oldest first.
@@ -915,12 +919,17 @@ pub enum MemoryRequest {
 #[serde(deny_unknown_fields)]
 pub struct ProfileFields {
     pub name: String,
+    /// `claude` or `codex`; absent: Claude.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub provider: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub avatar: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub model: Option<String>,
     pub instructions: String,
     /// Claude built-in tools the profile is limited to; absent: no limit.
+    /// Claude only: Codex can't enforce a tool list, so a Codex profile with
+    /// one is refused.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub tools: Option<Vec<String>>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -948,6 +957,9 @@ pub struct AgentProfileMeta {
     /// Set when it has its own picture: changes whenever the picture does.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub picture: Option<String>,
+    /// The provider it runs on: a session's own, else its profile's.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub provider: Option<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -1050,6 +1062,9 @@ pub enum QueueAction {
 pub struct QueuedPrompt {
     pub id: u64,
     pub text: String,
+    /// A parked Codex pet's resume: reused, never queued twice.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub resume: bool,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]

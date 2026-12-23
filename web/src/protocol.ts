@@ -105,6 +105,8 @@ export interface AgentMeta {
   /** Runs without its folder's project settings: the folder is not trusted in perch. */
   untrusted?: boolean;
   busy: boolean;
+  /** A Codex pet's process opens its thread for a queued prompt; Stop ends the start. */
+  starting?: boolean;
   running: boolean;
   pending: PendingPermission[];
   /** The provider stopped at a usage limit; `agent_handoff` continues elsewhere. */
@@ -196,6 +198,8 @@ export interface SubAgent {
 export interface QueuedPrompt {
   id: number;
   text: string;
+  /** A parked Codex pet's resume. */
+  resume?: boolean;
 }
 
 /** `item` is a queued prompt's id; `id` belongs to the request. */

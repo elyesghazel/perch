@@ -1,7 +1,11 @@
 // Editing agent profiles (#120): the form's fields and the file's.
 
+import type { Account } from "./model-choice";
+
 export interface ProfileFields {
   name: string;
+  /** "claude" or "codex"; absent: Claude. */
+  provider?: string;
   avatar?: string;
   /** What the pet is for, in a few words. */
   role?: string;
@@ -9,7 +13,8 @@ export interface ProfileFields {
   bird?: string;
   model?: string;
   instructions: string;
-  /** Claude built-in tools the profile is limited to; absent: no limit. */
+  /** Claude built-in tools the profile is limited to; absent: no limit.
+   * Claude only: Codex can't enforce a tool list, so a Codex pet has none. */
   tools?: string[];
   memory?: string;
 }
@@ -21,6 +26,8 @@ export interface ProfileForm {
   role: string;
   /** Empty: perch picks the bird. */
   bird: string;
+  /** The provider the pet runs on. */
+  provider: string;
   model: string;
   instructions: string;
   /** Limited to `tools`; an empty list then means no tools at all. */
@@ -35,6 +42,7 @@ export const emptyForm: ProfileForm = {
   avatar: "",
   role: "",
   bird: "",
+  provider: "claude",
   model: "",
   instructions: "",
   limit: false,
@@ -67,9 +75,11 @@ export function fieldsOf(form: ProfileForm): ProfileFields {
     avatar: form.avatar.trim() || undefined,
     role: form.role.trim() || undefined,
     bird: form.bird || undefined,
+    // Claude is the default: no line for it.
+    provider: form.provider && form.provider !== "claude" ? form.provider : undefined,
     model: form.model.trim() || undefined,
     instructions: form.instructions,
-    tools: form.limit ? toolList(form.tools) : undefined,
+    tools: form.limit && form.provider !== "codex" ? toolList(form.tools) : undefined,
     memory: form.memory.trim() ? form.memory : undefined,
   };
 }
@@ -81,6 +91,7 @@ export function formOf(handle: string, fields: ProfileFields): ProfileForm {
     avatar: fields.avatar ?? "",
     role: fields.role ?? "",
     bird: fields.bird ?? "",
+    provider: fields.provider ?? "claude",
     model: fields.model ?? "",
     instructions: fields.instructions,
     limit: !!fields.tools,
@@ -99,6 +110,7 @@ export function fieldsFrom(value: unknown): ProfileFields | null {
     avatar: text(p.avatar),
     role: text(p.role),
     bird: text(p.bird),
+    provider: text(p.provider),
     model: text(p.model),
     instructions: p.instructions,
     tools: Array.isArray(p.tools) ? p.tools.filter((t) => typeof t === "string") : undefined,
@@ -114,7 +126,27 @@ export function petModelChoice(model: string): { model: string | null; effort: n
 }
 
 /** The picker's choice as the form's model: Default is empty (the daemon
- * saves no model), which is the default Claude model. */
+ * saves no model), which is the provider's default model. */
 export function petModelValue(choice: { model: string | null }): string {
   return choice.model?.trim() ?? "";
+}
+
+/** The providers a pet runs on. */
+export const PET_PROVIDERS = ["claude", "codex"] as const;
+
+/** The accounts a pet's picker offers: the first of each pet provider,
+ * the one the daemon starts a pet with. */
+export function petAccounts(accounts: Account[]): Account[] {
+  return PET_PROVIDERS.flatMap((p) => accounts.find((a) => a.provider === p) ?? []);
+}
+
+/** The form after a pick in the pet's picker: a model of another
+ * provider's list moves the pet to that provider. */
+export function petPick(
+  form: Pick<ProfileForm, "provider" | "model">,
+  choice: { model: string | null },
+  account: Pick<Account, "provider"> | null,
+): Pick<ProfileForm, "provider" | "model"> {
+  const provider = account && (PET_PROVIDERS as readonly string[]).includes(account.provider) ? account.provider : form.provider;
+  return { provider, model: petModelValue(choice) };
 }

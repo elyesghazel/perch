@@ -20,7 +20,7 @@ import { type AgentHost, ChatView, type PermissionActions, visible } from "./age
 import { type Activity, activity, activityLabel } from "./model";
 import { ModePicker, useShowsBypass } from "./modes";
 import { ThreadMenu } from "./thread-menu";
-import { canPutAside, closeChoices, helperTabs, nextTab, workspaceThreads } from "./threads";
+import { canPutAside, closeChoices, familyTabs, nextTab } from "./threads";
 import { Button, IconButton, Pressable, ProviderAvatar } from "./ui";
 import { Icon, ProviderMark } from "./icons";
 import type { Account } from "./model-choice";
@@ -72,6 +72,9 @@ interface LayoutProps {
   hidden?: ReadonlySet<PaneId>;
   /** The direction of the split the node sits in, for its collapse button. */
   lie?: Lie;
+  /** Every pane the workspace's layout shows (set by `PaneLayout`): a
+   * thread's family members among them are not repeated as tabs. */
+  open?: ReadonlySet<PaneId>;
 }
 
 /** The workspace's layout. Folded panes leave it for the rail at its right
@@ -120,9 +123,10 @@ export function PaneLayout(props: LayoutProps) {
   const shared = useMemo(() => (fold ? { ...host, fold } : host), [host, fold]);
   // The layout leaves the folded panes out; the rail shows them.
   const rail = fold ? railPanes(node, hidden, fold.folded) : [];
+  const open = useMemo(() => new Set(shownLeaves(node, hidden)), [node, hidden]);
   return (
     <div className="pane-fit" ref={box}>
-      <Layout {...props} host={shared} />
+      <Layout {...props} host={shared} open={open} />
       {fold && rail.length > 0 && (
         <FoldRail panes={rail.map((p) => panes.get(p)).filter((m): m is PaneMeta => m !== undefined)} fold={fold} />
       )}
@@ -140,7 +144,7 @@ export function Layout(props: LayoutProps) {
         key={node.Leaf}
         pane={node.Leaf}
         meta={meta}
-        threads={meta ? (props.lie && helperTabs(meta, props.panes.values())) || workspaceThreads(meta, props.panes.values()) : undefined}
+        threads={meta ? familyTabs(meta, props.panes.values(), props.open) : undefined}
         focused={props.focused === node.Leaf}
         host={props.host}
         onFocus={props.onFocus}
@@ -260,8 +264,8 @@ interface PaneBoxProps {
   onFocus(pane: PaneId): void;
   /** Hide the per-pane title strip (the phone shows one pane with its own header). */
   bare?: boolean;
-  /** The agent threads in the pane's folder, itself included (`workspaceThreads`):
-   * its head shows each as a tab. */
+  /** The pane's thread family not open beside it, itself included
+   * (`familyTabs`): its head shows each as a tab. */
   threads?: PaneMeta[];
   /** The preview state, when a parent shows its controls (the phone header
    * and sheet): the pane then does not poll for ports itself. */
@@ -272,10 +276,10 @@ interface PaneBoxProps {
   lie?: Lie;
 }
 
-/** One tab per agent thread in the folder: the pane's own, then a press
- * opens another the way the sidebar does. Titles are text only. With
- * `onClose`, each tab has an × that asks whether to settle or archive the
- * thread (#149). */
+/** One tab per thread of the pane's family (`familyTabs`): the pane's own,
+ * then a press opens another the way the sidebar does. Titles are text
+ * only. With `onClose`, each tab has an × that asks whether to settle or
+ * archive the thread (#149). */
 function ThreadTabs({ pane, state, threads, open, live, onAction, accounts }: {
   pane: PaneId;
   state: Activity;
@@ -298,7 +302,7 @@ function ThreadTabs({ pane, state, threads, open, live, onAction, accounts }: {
     if (next !== null) open(next);
   }
   return (
-    <nav className="pane-tabs" aria-label="Threads in this folder">
+    <nav className="pane-tabs" aria-label="This thread and its helpers">
       {threads.map((t) => {
         const on = t.id === pane;
         const title = titleOf(t);

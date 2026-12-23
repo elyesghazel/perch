@@ -142,6 +142,7 @@ export function templateForm(bird: BirdKind, taken: Iterable<string> = []): Prof
     handle: freeHandle(t.handle, taken),
     name: t.name,
     avatar: "",
+    provider: "claude",
     model: "",
     instructions: t.instructions,
     limit: !!t.tools,

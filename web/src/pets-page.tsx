@@ -7,7 +7,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 
 import { BIRD_KINDS, type BirdKind, type PetMood } from "./birds";
 import { Dismiss } from "./dismiss";
-import { Icon } from "./icons";
+import { Icon, ProviderMark } from "./icons";
 import { profilesOf } from "./mentions";
 import { PetSprite } from "./pet-sprite";
 import {
@@ -24,7 +24,8 @@ import {
 } from "./pets";
 import { ModelPicker } from "./model-picker";
 import type { Account } from "./model-choice";
-import { petModelChoice, petModelValue, emptyForm, fieldsFrom, fieldsOf, formOf, HANDLE, handleFrom, type ProfileFields, type ProfileForm, toolList } from "./profiles";
+import { petAccounts, petModelChoice, petPick, emptyForm, fieldsFrom, fieldsOf, formOf, HANDLE, handleFrom, type ProfileFields, type ProfileForm, toolList } from "./profiles";
+import { providerName } from "./provider-hint";
 import type { ReplyResult, Request } from "./protocol";
 import { Button, Card, Chip, EmptyState, ErrorText, Field, Input, Loading, RowButton, Segmented, Textarea } from "./ui";
 import { visible } from "./visible";
@@ -55,7 +56,7 @@ type Open = { create: true; form: ProfileForm } | { create: false; form: Profile
 export interface PetsPageProps {
   request: Ask;
   live: boolean;
-  /** The accounts the daemon offers; a pet's model list is the Claude one. */
+  /** The accounts the daemon offers; a pet's model list is its provider's. */
   accounts?: Account[];
   supported: boolean;
   /** Opened to make a pet (the composer's "New pet", an empty "Add pet"). */
@@ -165,7 +166,7 @@ export function PetsPage({ request, live, accounts = [], supported, createNow, t
       <div className="pets">
         <header className="pets-head">
           <h1>Pets</h1>
-          <span className="pets-note">Pets run on Claude</span>
+          <span className="pets-note">Pets run on Claude or Codex</span>
           <span className="spacer" />
           <Button variant="primary" disabled={!live} onClick={() => setMaking((m) => !m)} aria-expanded={making}>
             <Icon name="plus" />
@@ -173,7 +174,7 @@ export function PetsPage({ request, live, accounts = [], supported, createNow, t
           </Button>
         </header>
         <p className="muted pets-lead">
-          Helpers you bring into a thread. Each pet is its own Claude session with its own instructions, model and tools.
+          Helpers you bring into a thread. Each pet is its own Claude or Codex session with its own instructions, model and tools.
           Start a line with @handle to ask one; a pet that starts its reply with another's @handle hands over.
         </p>
         <SentenceBar taken={taken} live={live} onPick={start} />
@@ -234,6 +235,7 @@ function PetCard({
 }) {
   const mood = threads.some((t) => t.mood === "need") ? "need" : threads.some((t) => t.mood === "work" || t.mood === "hot") ? "work" : "sleep";
   const about = fields ? firstSentence(fields.instructions) : "";
+  const provider = pet.provider ?? fields?.provider ?? "claude";
   return (
     <Card className={`pet-card${mood === "need" ? " is-need" : ""}`} aria-label={`Pet ${pet.handle}`}>
       <div className="pet-card-head">
@@ -252,10 +254,14 @@ function PetCard({
         </p>
       )}
       <dl className="pet-facts">
+        <dt>Runs on</dt>
+        <dd className="pet-provider">
+          <ProviderMark provider={provider} /> {providerName(provider)}
+        </dd>
         <dt>Model</dt>
         <dd className="mono">{fields?.model ? visible(fields.model) : "default"}</dd>
         <dt>May</dt>
-        <dd>{fields ? visible(mayLabel(fields.tools)) : "unknown"}</dd>
+        <dd>{provider === "codex" ? "As its thread" : fields ? visible(mayLabel(fields.tools)) : "unknown"}</dd>
         <dt>Now</dt>
         <dd className={mood === "need" ? "pet-now need" : "pet-now"}>{nowLine(threads)}</dd>
       </dl>
@@ -364,6 +370,16 @@ function Maker({ taken, live, onPick }: { taken: string[]; live: boolean; onPick
   );
 }
 
+/** What the "May" choice means for a Claude pet. */
+function mayHint(may: May): string {
+  if (may === "ask") return "Any tool; it asks you first, as every thread does.";
+  return may === "pick" ? "Only these Claude tools, and no MCP servers." : "Read, Grep and Glob: it looks, it changes nothing.";
+}
+
+/** A Codex pet has no tool list: it works as a Codex thread of its thread. */
+const CODEX_MAY =
+  "Like a Codex thread of the thread it works in: that thread's mode and approvals, never more. Codex can't enforce a tool list; use Claude for one.";
+
 const MAY_OPTIONS: { value: May; label: string }[] = [
   { value: "read", label: "Reads only" },
   { value: "ask", label: "Asks first" },
@@ -403,8 +419,11 @@ function PetEditor({
     const frame = requestAnimationFrame(() => first.current?.focus({ preventScroll: true }));
     return () => cancelAnimationFrame(frame);
   }, []);
-  // Pets run on Claude: its models, the first Claude account's list.
-  const claude = accounts.find((a) => a.provider === "claude");
+  // A pet runs on the first account of its provider: the picker offers
+  // each pet provider's, and a model of the other's moves the pet there.
+  const offered = petAccounts(accounts);
+  const account = offered.find((a) => a.provider === form.provider);
+  const codex = form.provider === "codex";
   const set = (change: Partial<ProfileForm>) => setForm((f) => ({ ...f, ...change }));
   const ready = HANDLE.test(form.handle) && form.name.trim() !== "" && form.instructions.trim() !== "";
   const may: May = form.limit ? mayOf(toolList(form.tools)) : "ask";
@@ -476,7 +495,9 @@ function PetEditor({
         <span className="pet-editor-name">
           <h1>{create ? "New pet" : visible(form.name || open.form.name)}</h1>
           {!create && <span className="faint mono">@{visible(open.form.handle)}</span>}
-          <span className="pets-note">Pets run on Claude</span>
+          <span className="pets-note pet-provider" aria-label={`Runs on ${providerName(form.provider)}`}>
+            <ProviderMark provider={form.provider} /> Runs on {providerName(form.provider)}
+          </span>
         </span>
       </div>
       <div className="pet-editor-cols">
@@ -508,21 +529,26 @@ function PetEditor({
           <Field label="Role" hint="A few words: what it is for.">
             <Input value={form.role} maxLength={40} placeholder="Reviewer" onChange={(e) => set({ role: e.target.value })} />
           </Field>
-          <Field label="Model" hint="Default: the default Claude model.">
+          <Field label="Model" hint={`Default: the default ${providerName(form.provider)} model. A model from the other list moves the pet there.`}>
             <ModelPicker
               noEffort
               below
-              accounts={claude ? [claude] : []}
-              preset={claude?.preset ?? null}
-              provider="claude"
+              accounts={offered}
+              preset={account?.preset ?? null}
+              provider={form.provider}
               choice={petModelChoice(form.model)}
-              onPick={async (choice) => {
-                set({ model: petModelValue(choice) });
+              onPick={async (choice, picked) => {
+                set(petPick(form, choice, picked));
                 return null;
               }}
             />
           </Field>
-          <Field label="May" group hint={may === "pick" ? "Only these Claude tools, and no MCP servers." : may === "read" ? "Read, Grep and Glob: it looks, it changes nothing." : "Any tool; it asks you first, as every thread does."}>
+          {codex ? (
+            <Field label="May" hint={form.limit ? `${CODEX_MAY} Saving removes this pet's tool list.` : CODEX_MAY}>
+              <span className="muted">As its thread</span>
+            </Field>
+          ) : (
+          <Field label="May" group hint={mayHint(may)}>
             <Segmented
               label="What this pet may do"
               value={may}
@@ -548,6 +574,7 @@ function PetEditor({
               />
             )}
           </Field>
+          )}
           <Field label="Instructions">
             <Textarea rows={6} value={form.instructions} placeholder="Who this pet is and how it works." onChange={(e) => set({ instructions: e.target.value })} />
           </Field>

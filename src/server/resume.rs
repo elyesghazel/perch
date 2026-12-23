@@ -162,6 +162,9 @@ impl Server {
             pane,
             vec![json!({"kind": "notice", "level": "info", "text": text})],
         );
+        if self.codex_pet(pane) {
+            return self.pet_resume(pane);
+        }
         match self.agent_prompt(pane, RESUME_PROMPT) {
             Ok(()) => {
                 self.save_limit(pane);
@@ -181,6 +184,46 @@ impl Server {
                 self.fire(pane);
                 Err(error)
             }
+        }
+    }
+
+    /// A parked Codex pet resumes through its queue, where all its prompts
+    /// wait: the park ends, one resume goes first (one still queued from
+    /// before a stop or a restart is reused) and the queue moves now.
+    fn pet_resume(&mut self, pane: PaneId) -> Result<(), String> {
+        self.room_stop(pane);
+        let agent = self.agent_mut(pane)?;
+        if agent.links.archived {
+            return Err("the thread is archived".into());
+        }
+        let at = agent.queue.iter().position(|q| q.resume);
+        if at.is_none() && agent.queue.len() >= super::queue::MAX_QUEUE {
+            return Err("the queue is full: remove a prompt to resume".into());
+        }
+        let item = match at {
+            Some(at) => agent.queue.remove(at),
+            None => {
+                agent.next_queued += 1;
+                crate::proto::QueuedPrompt {
+                    id: agent.next_queued - 1,
+                    text: RESUME_PROMPT.into(),
+                    resume: true,
+                }
+            }
+        };
+        agent.queue.insert(0, item);
+        agent.queue_held = false;
+        // The resume is saved before the park ends: a crash between the two
+        // leaves a parked pet with its resume queued, which resumes again.
+        self.queue_saved(pane);
+        self.agent_mut(pane)?.limit = None;
+        self.save_limit(pane);
+        self.run_resumed(pane);
+        self.queue_next(pane);
+        self.publish_state();
+        match self.agent_mut(pane)?.queue_held {
+            true => Err("the resume could not start; it waits in the queue".into()),
+            false => Ok(()),
         }
     }
 
