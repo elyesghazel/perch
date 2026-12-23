@@ -120,11 +120,20 @@ const appThemes = THEMES.filter((t) => t.id !== "perch" && t.id !== "high_contra
 );
 
 test("every app theme variant sets every required token", () => {
-  assert.equal(appThemes.length, 15);
+  assert.equal(appThemes.length, 17);
   for (const { name, own } of appThemes) {
     assert.deepEqual(REQUIRED.filter((k) => !(k in own)), [], name);
   }
 });
+
+// Carbon is perch's own greys, so it is held to its standard.
+for (const { name, tokens } of appThemes.filter((t) => /^carbon /.test(t.name))) {
+  test(`${name}: every text level passes AA on every surface and tint`, () => {
+    assert.deepEqual(pairs(tokens).filter((p) => p.ratio < 4.5).map((p) => `${p.text} on ${p.ground}: ${p.ratio.toFixed(2)}`), []);
+    const on = (k: string) => ratio(parse(tokens[k]), parse(tokens["--canvas"]));
+    assert.deepEqual(["--need", "--work", "--ok", "--bad"].filter((k) => on(k) < 4.5), []);
+  });
+}
 
 function checks(tokens: Record<string, string>) {
   const all = pairs(tokens);
