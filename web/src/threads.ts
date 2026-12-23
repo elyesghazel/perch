@@ -59,26 +59,18 @@ export function archivedThreads(panes: Iterable<PaneMeta>): PaneMeta[] {
   return [...panes].filter((p) => p.agent?.archived).sort((a, b) => b.id - a.id);
 }
 
-/** The agent threads working in the same folder as `pane` (one worktree):
- * the tabs of its pane head, in the order they were opened. Settled and
- * archived threads are left out, but `pane` itself is always there. */
-export function workspaceThreads(pane: PaneMeta, panes: Iterable<PaneMeta>): PaneMeta[] {
+/** The tabs of an agent pane's head: its family, the threads the phone's
+ * picker offers too (`subagentFamily`, #243). That is the root of its
+ * `parent` chain and every helper and pet below it, in family order. Other
+ * threads in the folder, and their helpers and pets, are never tabs; the
+ * sidebar reaches them. Members in `shown` (open as panes of the same layout)
+ * are not repeated as tabs, but `pane` itself always is one: a thread with no
+ * family elsewhere has just its own tab. */
+export function familyTabs(pane: PaneMeta, panes: Iterable<PaneMeta>, shown: ReadonlySet<number> = new Set()): PaneMeta[] {
   if (!pane.agent) return [];
-  const folder = pane.cwd?.replace(/\/+$/, "");
-  const mates = folder
-    ? [...panes].filter((p) => p.id !== pane.id && p.agent && !p.agent.archived && !p.agent.settled && p.cwd?.replace(/\/+$/, "") === folder)
-    : [];
-  return [pane, ...mates].sort((a, b) => a.id - b.id);
-}
-
-/** The tabs of a helper's pane head: the helpers its parent started
- * (sub-agents and pets), itself among them, in the order they were opened.
- * Other threads in the folder, and the parent, are not tabs here. A pane
- * that is no helper has none of this: `workspaceThreads` serves it. */
-export function helperTabs(pane: PaneMeta, panes: Iterable<PaneMeta>): PaneMeta[] | null {
-  if (!pane.agent || pane.parent === null) return null;
-  const mates = [...panes].filter((p) => p.id !== pane.id && p.parent === pane.parent && p.agent && !p.agent.archived);
-  return [pane, ...mates].sort((a, b) => a.id - b.id);
+  return subagentFamily(pane, panes)
+    .rows.map((r) => r.pane)
+    .filter((p) => p.id === pane.id || !shown.has(p.id));
 }
 
 export interface CloseChoice {
