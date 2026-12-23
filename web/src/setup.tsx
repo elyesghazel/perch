@@ -65,7 +65,7 @@ function markDone() {
 }
 
 /** `{ok, error}` replies come inside `Ok`; a refused request is `Err`. */
-function unwrap<T>(result: ReplyResult): { value: T } | { error: string } {
+export function unwrap<T>(result: ReplyResult): { value: T } | { error: string } {
   if ("Err" in result) return { error: result.Err };
   const value = result.Ok as { ok?: boolean; error?: string };
   if (value?.ok !== true) return { error: value?.error ?? "perch did not answer" };
@@ -478,12 +478,12 @@ function bytes(b64url: string): Uint8Array<ArrayBuffer> {
 }
 
 /** Whether this browser can take Web Push here (secure context, PWA APIs). */
-function pushSupported(): boolean {
+export function pushSupported(): boolean {
   return window.isSecureContext && "serviceWorker" in navigator && "PushManager" in window && "Notification" in window;
 }
 
 /** Register the service worker and subscribe it with the daemon's VAPID key. */
-async function subscribePush(request: Ask, key: string): Promise<string | null> {
+export async function subscribePush(request: Ask, key: string): Promise<string | null> {
   if ((await Notification.requestPermission()) !== "granted") return "Notifications are blocked in this browser.";
   const reg = await navigator.serviceWorker.register("/sw.js", { scope: "/" });
   await navigator.serviceWorker.ready;

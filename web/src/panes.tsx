@@ -25,7 +25,9 @@ import { Button, IconButton, Pressable, ProviderAvatar } from "./ui";
 import { Icon, ProviderMark } from "./icons";
 import type { Account } from "./model-choice";
 import { isChatFolder } from "./chats";
+import { LinkContext } from "./md";
 import { type PanePreview, PortPreview, PortTab, usePanePreview } from "./port-preview";
+import { localPortLink } from "./ports";
 import { Avatar } from "./sidebar";
 import type { Node, PaneId, PaneMeta, Split, ThreadAction } from "./protocol";
 import { SplitButton } from "./split-button";
@@ -380,7 +382,13 @@ export function PaneBox({ pane, meta, focused, host, onFocus, bare, threads, hel
   const box = useRef<HTMLDivElement>(null);
   // Ports the pane's processes listen on, offered as a preview tab (#47).
   const own = usePanePreview(pane, host.agents.ports, host.agents.live && !given, box);
-  const { ports, open: previewPort, toggle: togglePreview, show: setPreviewPort, close: closePreview } = given ?? own;
+  const { ports, open: previewPort, toggle: togglePreview, show: setPreviewPort, close: closePreview, start } = given ?? own;
+  // A localhost link in the chat opens the preview while that port listens.
+  const openLink = (href: string) => {
+    const link = ports?.base ? localPortLink(href) : null;
+    if (!link || !ports!.ports.some((p) => p.port === link.port)) return null;
+    return () => setPreviewPort(link.port, link.path);
+  };
   const portTab = ports && !bare && <PortTab ports={ports.ports} open={previewPort} onToggle={togglePreview} />;
   // Where a dragged thread would land (#123).
   const [drop, setDrop] = useState<Side | null>(null);
@@ -477,7 +485,9 @@ export function PaneBox({ pane, meta, focused, host, onFocus, bare, threads, hel
         <div className="pane-main">
           {meta?.agent ? (
             <div className="chat-box" onMouseDown={() => onFocus(pane)} onFocus={() => onFocus(pane)}>
-              <ChatView key={meta.agent.id} meta={meta} host={host.agents} permissions={host.permissions} />
+              <LinkContext.Provider value={openLink}>
+                <ChatView key={meta.agent.id} meta={meta} host={host.agents} permissions={host.permissions} />
+              </LinkContext.Provider>
             </div>
           ) : (
             <TermView pane={pane} host={host} focused={focused} onFocus={onFocus} footer={!bare} />
@@ -488,6 +498,7 @@ export function PaneBox({ pane, meta, focused, host, onFocus, bare, threads, hel
             base={ports.base}
             ports={ports.ports}
             port={previewPort}
+            start={start}
             machine={host.agents.machine ?? ""}
             onPort={setPreviewPort}
             onClose={closePreview}

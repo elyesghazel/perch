@@ -81,6 +81,8 @@ export function useFit(ref: RefObject<HTMLElement | null>) {
       const edge = 0.5 * rem;
       el.style.maxHeight = "";
       delete el.dataset.up;
+      // The phone's sheet is placed by CSS.
+      if (getComputedStyle(el).position === "fixed") return;
       const natural = el.offsetHeight;
       const vv = window.visualViewport;
       let bottom = vv ? vv.offsetTop + vv.height : window.innerHeight;
@@ -165,7 +167,7 @@ export function FolderBrowser({ browse, env, start, onUse, onBack }: {
             end={<Icon name="chevRight" />}
             onClick={() => setDir(`${here === "/" ? "" : here}/${d.name}`)}
           >
-            {d.name}
+            <span className="pop-l">{d.name}</span>
           </MenuItem>
         ))}
         {listing && listing.dirs.length === 0 && <MenuNote className="faint">No folders in here.</MenuNote>}

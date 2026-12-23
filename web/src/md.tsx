@@ -3,14 +3,17 @@
 // text node; nothing here sets HTML. Links open in a new tab without the
 // opener or a referrer.
 
-import { type ReactNode, createContext, memo, useContext } from "react";
+import { type ReactNode, createContext, memo, useContext, useState } from "react";
+import { copyContextText } from "./context-menus";
 import { FileThumbnail } from "./attachments";
 import { inFolder, previewFormat } from "./files";
 import type { PaneId } from "./protocol";
 import type { PreviewSelection } from "./file-preview";
 import { highlight } from "./highlight";
+import { Icon } from "./icons";
 import { type Block, type Inline, parse } from "./markdown";
 import { WidgetView } from "./widget-view";
+import { IconButton, toast } from "./ui";
 import { WIDGET_LANG, parseWidget } from "./widgets";
 
 /** Where an agent's `![alt](path)` images load from: its folder, through the
@@ -21,6 +24,29 @@ export type ImageSource = {
   onPreview(file: PreviewSelection, trigger: HTMLButtonElement): void;
 };
 export const ImageContext = createContext<ImageSource | null>(null);
+
+/** What a click on a link does instead of opening a tab, or null for the
+ * links a browser should follow: the pane's own ports open in its preview. */
+export const LinkContext = createContext<((href: string) => (() => void) | null) | null>(null);
+
+function Link({ href, children }: { href: string; children: ReactNode }) {
+  const open = useContext(LinkContext)?.(href);
+  return (
+    <a
+      href={href}
+      title={open ? `Preview ${href}` : href}
+      target="_blank"
+      rel="noopener noreferrer"
+      onClick={(event) => {
+        if (!open || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+        event.preventDefault();
+        open();
+      }}
+    >
+      {children}
+    </a>
+  );
+}
 
 function decoded(src: string): string {
   try {
@@ -57,12 +83,35 @@ function spans(nodes: Inline[]): ReactNode[] {
         return <InlineImage key={i} src={n.src} alt={n.alt} />;
       case "link":
         return (
-          <a key={i} href={n.href} title={n.href} target="_blank" rel="noopener noreferrer">
+          <Link key={i} href={n.href}>
             {spans(n.c)}
-          </a>
+          </Link>
         );
     }
   });
+}
+
+/** Copies the block's text exactly as the agent wrote it. */
+function CodeCopy({ text }: { text: string }) {
+  const [copied, setCopied] = useState(false);
+  return (
+    <IconButton
+      className="md-copy"
+      size="small"
+      label={copied ? "Copied" : "Copy code"}
+      onClick={() =>
+        void copyContextText(text).then(
+          () => {
+            setCopied(true);
+            window.setTimeout(() => setCopied(false), 1500);
+          },
+          (e: unknown) => void toast.fail("Not copied", e instanceof Error ? e.message : String(e)),
+        )
+      }
+    >
+      <Icon name={copied ? "check" : "copy"} />
+    </IconButton>
+  );
 }
 
 function blocks(nodes: Block[]): ReactNode[] {
@@ -80,7 +129,10 @@ function blocks(nodes: Block[]): ReactNode[] {
         if (parsed && "widget" in parsed) return <WidgetView key={i} widget={parsed.widget} />;
         return (
           <div key={i} className="md-code">
-            {b.lang && <span className="md-lang">{b.lang}</span>}
+            <div className="md-head">
+              <span className="md-lang">{b.lang}</span>
+              <CodeCopy text={b.v} />
+            </div>
             <pre>
               <code>{highlight(b.lang, b.v).map((t, j) => (t.k ? <span key={j} className={`hl-${t.k}`}>{t.v}</span> : t.v))}</code>
             </pre>
@@ -91,7 +143,18 @@ function blocks(nodes: Block[]): ReactNode[] {
       case "quote":
         return <blockquote key={i}>{blocks(b.c)}</blockquote>;
       case "list": {
-        const items = b.items.map((it, j) => <li key={j}>{blocks(it)}</li>);
+        const items = b.items.map((it, j) => {
+          const done = b.tasks?.[j];
+          if (done === undefined || done === null) return <li key={j}>{blocks(it)}</li>;
+          return (
+            <li key={j} className="md-task">
+              <span className={done ? "md-check done" : "md-check"} role="img" aria-label={done ? "Done:" : "Open:"}>
+                {done && <Icon name="check" />}
+              </span>
+              {blocks(it)}
+            </li>
+          );
+        });
         return b.ordered ? (
           <ol key={i} start={b.start}>
             {items}

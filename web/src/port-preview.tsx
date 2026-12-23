@@ -90,8 +90,10 @@ export interface PanePreview {
   /** The port shown in the preview; null while it is closed. */
   open: number | null;
   toggle(): void;
-  /** Switch the open preview to another port. */
-  show(port: number): void;
+  /** Switch the open preview to another port, or open it there, at `path`. */
+  show(port: number, path?: string): void;
+  /** The path a link asked for. */
+  start: { port: number; path: string } | null;
   close(): void;
 }
 
@@ -104,6 +106,7 @@ export function usePanePreview(
   const ports = usePanePorts(pane, list, live, box);
   const [open, setOpen] = useState<number | null>(null);
   const trigger = useRef<HTMLElement | null>(null);
+  const [start, setStart] = useState<{ port: number; path: string } | null>(null);
   useEffect(() => setOpen(null), [pane]);
   return {
     ports,
@@ -112,7 +115,12 @@ export function usePanePreview(
       trigger.current = document.activeElement as HTMLElement | null;
       setOpen((now) => (now !== null ? null : (ports?.ports[0]?.port ?? null)));
     },
-    show: setOpen,
+    show(port, path) {
+      if (path !== undefined && open === null) trigger.current = document.activeElement as HTMLElement | null;
+      setStart(path === undefined ? null : { port, path });
+      setOpen(port);
+    },
+    start,
     close() {
       setOpen(null);
       trigger.current?.focus({ preventScroll: true });
@@ -153,11 +161,12 @@ export function PortTab({ ports, open, onToggle }: { ports: ForwardedPort[]; ope
 }
 
 export function PortPreview({
-  base, ports, port, machine, onPort, onClose,
+  base, ports, port, start, machine, onPort, onClose,
 }: {
   base: string;
   ports: ForwardedPort[];
   port: number;
+  start?: { port: number; path: string } | null;
   /** The machine the daemon runs on, for the footer. */
   machine: string;
   onPort(port: number): void;
@@ -169,9 +178,11 @@ export function PortPreview({
   const closeButton = useRef<HTMLButtonElement>(null);
   useLayoutEffect(() => closeButton.current?.focus({ preventScroll: true }), []);
   useEffect(() => {
-    setPath("/");
-    setInput("/");
-  }, [port]);
+    const to = start?.port === port ? normalPath(start.path) : "/";
+    setPath(to);
+    setInput(to);
+    setLoad((n) => n + 1);
+  }, [port, start]);
 
   const listening = ports.some((p) => p.port === port);
   const url = portUrl(base, port, path, window.location.origin);

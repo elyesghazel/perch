@@ -68,3 +68,19 @@ export function portUrl(base: string, port: number, path: string, origin: string
 export function portAddress(port: number, path: string): string {
   return `localhost:${port}${normalPath(path)}`;
 }
+
+/** A link to this machine's own `localhost` or `127.0.0.1`, as the port and
+ * path the preview would show; null for every other link. */
+export function localPortLink(href: string): { port: number; path: string } | null {
+  let url: URL;
+  try {
+    url = new URL(href);
+  } catch {
+    return null;
+  }
+  // A certificate of its own makes https a different server than the preview asks.
+  if (url.protocol !== "http:" || url.username || url.password) return null;
+  if (url.hostname !== "localhost" && url.hostname !== "127.0.0.1") return null;
+  const port = Number(url.port || 80);
+  return validPort(port) ? { port, path: url.pathname + url.search + url.hash } : null;
+}

@@ -49,7 +49,7 @@ export function CodeStyleSettings() {
       </SettingRow>
       <div className="md code-preview" aria-label="Preview">
         <div className="md-code">
-          <span className="md-lang">ts</span>
+          <div className="md-head"><span className="md-lang">ts</span></div>
           <pre>
             <code>{highlight("ts", SAMPLE).map((t, j) => (t.k ? <span key={j} className={`hl-${t.k}`}>{t.v}</span> : t.v))}</code>
           </pre>

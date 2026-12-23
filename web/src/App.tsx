@@ -536,6 +536,9 @@ function Session({ name, openOverview, systemLight, onRetry, onPaired }: Session
         })()
       : null;
 
+  // The thread a phone is showing, for what has to leave with it.
+  const phoneThread = useRef<PaneId | null>(null);
+  phoneThread.current = phone && phoneView === "term" ? focused : null;
   const view = useRef({ workspace, focused, phone });
   view.current = { workspace, focused, phone };
 
@@ -1323,9 +1326,12 @@ function Session({ name, openOverview, systemLight, onRetry, onPaired }: Session
       if (!meta.agent) return;
       const opens = action === "restore" && meta.agent.archived;
       const agent = meta.agent.id;
+      // Archived away from under the reader: an empty screen would be left.
+      const leaving = action === "archive" && phoneThread.current === meta.id;
       const result = await command({ op: "agent_thread", pane: meta.id, agent, action });
       if ("Err" in result) return void toast.fail(THREAD_FAILED[action], result.Err);
       if (opens) setPendingOpen(meta.id);
+      if (leaving) setPhoneView("overview");
       if (action !== "settle" && action !== "archive") return;
       // Restore takes a thread out of the archive and out of settled alike.
       const undo = () =>

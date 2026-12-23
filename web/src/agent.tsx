@@ -12,6 +12,7 @@ import {
   type FormEvent,
   type KeyboardEvent,
   Fragment,
+  useCallback,
   createContext,
   useContext,
   useEffect,
@@ -22,6 +23,7 @@ import {
   useState,
   useSyncExternalStore,
 } from "react";
+import { follows, jumpLabel } from "./scroll-follow";
 import { AttachmentList, FileLinks, FileThumbnail, SentFiles, splitAttached, useAttachments, withAttachments } from "./attachments";
 import { FilePreview, type PreviewSelection } from "./file-preview";
 import { carriesFiles, inFolder, previewFormat } from "./files";
@@ -59,7 +61,7 @@ import { changedPaths, codexChanges, inputSummary, mainKey, mainText, quickAllow
 import { elapsed, waitingLabel, workingSince } from "./working";
 import { ActivityRow, WorkedRow, Badge, Button, Dialog, Checkbox, IconButton, LinkButton, LongPath, MenuButton, MenuItem, MenuLabel, MenuSeparator, RadioCard, Select, StatusTag, Input, Textarea, ErrorText, EmptyState, toast } from "./ui";
 import { type Item, type ToolItem, type StepRow, readImages, requestOf, transcriptRows, userItem } from "./turn-fold";
-import { PLAN_TOOL, decisionBadge, foldApprovals, otherFields, planOutcome, planParts } from "./approvals";
+import { MIN_COMMAND, PLAN_TOOL, cardSqueezed, decisionBadge, foldApprovals, moreBelow, otherFields, planOutcome, planParts } from "./approvals";
 import { runTitle, thoughtLine, toolLabel, toolView } from "./tool-view";
 
 const KEEP_EVENTS = 2000;
@@ -585,6 +587,9 @@ export function ChatView({
   const items = useMemo(() => toItems(log?.events ?? []), [log]);
   const list = useRef<HTMLDivElement>(null);
   const stick = useRef(true);
+  const lastTop = useRef(0);
+  // Scrolled away from the end: offer the way back.
+  const [away, setAway] = useState(false);
   const chatRef = useRef<HTMLDivElement>(null);
   const dock = useRef<HTMLDivElement>(null);
   const agent = meta.agent!;
@@ -736,6 +741,13 @@ export function ChatView({
     }
   }, [shownPreview]);
 
+  function openSide() {
+    void host.side!.open(pane, agent.id).then((r) => {
+      const f = failure(r);
+      if (f) setError(f);
+    });
+  }
+
   function showPreview(file: PreviewSelection | null, trigger: HTMLButtonElement) {
     previewTrigger.current = trigger;
     setPreview((current) => ({ file, attempt: (current?.attempt ?? 0) + 1 }));
@@ -772,6 +784,7 @@ export function ChatView({
       if (found instanceof HTMLDetailsElement) found.open = true;
       for (let d = found.parentElement?.closest("details"); d; d = d.parentElement?.closest("details")) d.open = true;
       stick.current = false;
+      setAway(true);
       found.scrollIntoView({ block: "center" });
       found.classList.remove("flash");
       void found.offsetWidth;
@@ -793,11 +806,43 @@ export function ChatView({
     if (!el || !d || !c || typeof ResizeObserver === "undefined") return;
     const observer = new ResizeObserver(() => {
       c.style.setProperty("--dock-h", `${Math.round(d.getBoundingClientRect().height)}px`);
+      // What an approval card has to fit into, so its command and its answers
+      // show together.
+      const pad = getComputedStyle(el);
+      const room = el.clientHeight - parseFloat(pad.paddingTop) - parseFloat(pad.paddingBottom);
+      el.style.setProperty("--log-room", `${Math.max(0, Math.floor(room))}px`);
       if (stick.current) el.scrollTop = el.scrollHeight;
     });
     observer.observe(el);
     observer.observe(d);
-    return () => observer.disconnect();
+    // What grows inside the log moves its end too: the answers joining a
+    // request card, an image loading, a turn's last lines.
+    const follow = () => {
+      if (stick.current) el.scrollTop = el.scrollHeight;
+      // Something opened at the end holds the log still, with no scroll event.
+      else if (moreBelow(el.scrollTop, el.clientHeight, el.scrollHeight)) setAway(true);
+    };
+    const grown = new ResizeObserver(follow);
+    for (const child of el.children) grown.observe(child);
+    const added = new MutationObserver((records) => {
+      for (const record of records) {
+        for (const node of record.addedNodes) if (node instanceof Element) grown.observe(node);
+      }
+      follow();
+    });
+    added.observe(el, { childList: true });
+    // Opening something in the log is reading it: it must not scroll away.
+    const reading = (e: Event) => {
+      const at = e.target as Element;
+      if (at.closest("summary, [aria-expanded]") && !at.closest(".permission.open")) stick.current = false;
+    };
+    el.addEventListener("click", reading, true);
+    return () => {
+      observer.disconnect();
+      grown.disconnect();
+      added.disconnect();
+      el.removeEventListener("click", reading, true);
+    };
   }, []);
 
   // Every attachment has to be through, or removed: none is dropped silently.
@@ -1149,7 +1194,10 @@ export function ChatView({
         ref={list}
         onScroll={(e) => {
           const el = e.currentTarget;
-          stick.current = el.scrollHeight - el.scrollTop - el.clientHeight < 40;
+          const now = { top: el.scrollTop, view: el.clientHeight, content: el.scrollHeight };
+          stick.current = follows(stick.current, lastTop.current, now);
+          lastTop.current = now.top;
+          setAway(!stick.current);
         }}
       >
         {items.length === 0 && <EmptyState compact title={`Ask ${agent.provider} something.`} />}
@@ -1179,6 +1227,20 @@ export function ChatView({
       {/* Laid out in the column (display: contents) except on a phone
           with the keyboard up, where it floats over the log (#259). */}
       <div className="chat-dock" ref={dock}>
+      {away && (
+        <div className="jump-latest">
+          <Button size="small" onClick={() => {
+            const el = list.current;
+            if (!el) return;
+            stick.current = true;
+            setAway(false);
+            el.scrollTop = el.scrollHeight;
+          }}>
+            <span>{jumpLabel(agent.pending.length)}</span>
+            <Icon name="chevDown" />
+          </Button>
+        </div>
+      )}
       {back.length > 0 && !agent.limit && !agent.busy && (
         <div className="switch-back">
           <span className="muted">Runs on {providerName(agent.provider)} now.</span>
@@ -1270,7 +1332,11 @@ export function ChatView({
         />
         {inheritsMode(agent.provider, agent.profile) ? (
           <span className="mode-pick mode-inherit" title="A Codex pet runs in its thread's mode, never above it: change the thread's">
-            <Badge>Mode: as thread ({modeLabel(agent.provider, agent.permission_mode)})</Badge>
+            <Badge>
+              <span className="inherit-long">Mode: as thread (</span>
+              {modeLabel(agent.provider, agent.permission_mode)}
+              <span className="inherit-long">)</span>
+            </Badge>
           </span>
         ) : (
           <ModePicker
@@ -1284,8 +1350,7 @@ export function ChatView({
         )}
         <span className="spacer" />
         {host.side && !agent.side_of && !agent.profile && (
-          <IconButton label="Side chat (/side)" disabled={!host.live}
-            onClick={() => void host.side!.open(pane, agent.id).then((r) => { const f = failure(r); if (f) setError(f); })}>
+          <IconButton className="composer-side" label="Side chat (/side)" disabled={!host.live} onClick={openSide}>
             <Icon name="branch" />
           </IconButton>
         )}
@@ -1310,14 +1375,30 @@ export function ChatView({
                 e.target.value = "";
               }}
             />
-            <IconButton aria-label="Preview a file"
+            <IconButton className="composer-side" aria-label="Preview a file"
               title="Preview a file from this folder" onClick={(event) => showPreview(null, event.currentTarget)}>
               <Icon name="eye" />
             </IconButton>
           </>
         )}
         <MenuButton above variant="quiet" className="composer-more" label="Earlier prompts and stash" content={<Icon name="more" />}>
-          {(close) => <PromptMenu text={text} close={close} fill={fill} />}
+          {(close) => (
+            <>
+              {host.side && !agent.side_of && !agent.profile && (
+                <MenuItem className="in-more" disabledReason={host.live ? undefined : "Not connected"}
+                  onClick={() => { close(); openSide(); }}>Side chat (/side)</MenuItem>
+              )}
+              {host.files && (
+                <MenuItem className="in-more" onClick={(event) => {
+                  // The item goes with the menu: focus returns to the menu's button.
+                  const trigger = event.currentTarget.closest(".composer-more")!.querySelector("button")!;
+                  close();
+                  showPreview(null, trigger);
+                }}>Preview a file</MenuItem>
+              )}
+              <PromptMenu text={text} close={close} fill={fill} />
+            </>
+          )}
         </MenuButton>
         <MicButton dictation={dictation} disabled={!host.live} />
         {/* While the agent works the round button stops it; once there is
@@ -2392,6 +2473,53 @@ function PlanRow({ item }: { item: Extract<Item, { type: "tool" }> }) {
   );
 }
 
+/** The open card's command in a box of its own. The box gives way in a low
+ * pane, says when there is more under it, and marks the card when even its
+ * start would not fit beside the answers. */
+function RequestScroll({ children }: { children: React.ReactNode }) {
+  const box = useRef<HTMLDivElement>(null);
+  const [more, setMore] = useState(false);
+  const measure = useCallback(() => {
+    const el = box.current;
+    const card = el?.parentElement;
+    if (!el || !card) return;
+    // Never under the start of the command, never taller than what it holds.
+    el.style.minHeight = `${Math.min(MIN_COMMAND, el.scrollHeight)}px`;
+    setMore(moreBelow(el.scrollTop, el.clientHeight, el.scrollHeight));
+    const room = parseFloat(card.closest<HTMLElement>(".chat-log")?.style.getPropertyValue("--log-room") ?? "");
+    // First without "Always allow", then without any way to allow.
+    card.classList.remove("is-tight", "is-squeezed");
+    for (const step of ["is-tight", "is-squeezed"]) {
+      if (Number.isNaN(room) || !cardSqueezed(room, card.scrollHeight, el.offsetHeight, el.scrollHeight)) break;
+      card.classList.add(step);
+    }
+  }, []);
+  useLayoutEffect(() => {
+    measure();
+    const el = box.current;
+    if (!el || typeof ResizeObserver === "undefined") return;
+    const observer = new ResizeObserver(measure);
+    observer.observe(el);
+    if (el.firstElementChild) observer.observe(el.firstElementChild);
+    const log = el.closest(".chat-log");
+    if (log) observer.observe(log);
+    // The log sets the room in its own observer, which may run after this one.
+    const frame = requestAnimationFrame(measure);
+    return () => {
+      observer.disconnect();
+      cancelAnimationFrame(frame);
+    };
+  }, [measure]);
+  return (
+    <>
+      <div className="request-scroll" ref={box} onScroll={measure} tabIndex={0} role="group" aria-label="What is asked">
+        {children}
+      </div>
+      {more && <p className="more-below">More below: scroll to read all of it ↓</p>}
+    </>
+  );
+}
+
 /** The card's "input" control: the open card hands it to the answer row,
  * so the buttons and it share one line. */
 const InputToggle = createContext<React.ReactNode>(null);
@@ -2457,7 +2585,7 @@ export function PermissionCard({
         <span className="permission-title">{plan ? "Review the plan" : requestAsk(tool)}</span>
         {note && <span className="permission-note">{note}</span>}
       </div>
-      {body}
+      <RequestScroll>{body}</RequestScroll>
       {answer ? (
         <InputToggle.Provider value={toggle}>{answer}</InputToggle.Provider>
       ) : (

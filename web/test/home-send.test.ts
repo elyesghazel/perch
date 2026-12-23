@@ -9,6 +9,7 @@ import {
   sameModes,
   shownHomeMode,
   startHomeMode,
+  unsentTask,
 } from "../src/home-send.ts";
 
 test("the home composer asks for a folder before sending a draft", () => {
@@ -155,4 +156,16 @@ test("files the daemon could not place stay in the box to send again (#181)", ()
   assert.ok(homeFilesUsed("the new thread started, but its prompt was not sent: agent stopped"));
   assert.ok(!homeFilesUsed("the new thread started, but its files could not be placed, so nothing was sent: disk full"));
   assert.ok(!homeFilesUsed("an attached file is gone: attach it again"));
+});
+
+test("the New task text goes once the task started, even with the view gone", async () => {
+  unsentTask.edit("new", "build the thing");
+  assert.equal(await unsentTask.send("new", async () => null), null);
+  assert.equal(unsentTask.get("new").text, "");
+});
+
+test("the New task text stays when the start fails", async () => {
+  unsentTask.edit("new", "build the thing");
+  assert.equal(await unsentTask.send("new", async () => "no such folder"), "no such folder");
+  assert.equal(unsentTask.get("new").text, "build the thing");
 });

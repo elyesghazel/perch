@@ -37,7 +37,8 @@ test("a Codex pet shows its thread's mode instead of a picker the daemon refuses
   const { readFileSync } = await import("node:fs");
   const agent = readFileSync(new URL("../src/agent.tsx", import.meta.url), "utf8");
   assert.match(agent, /inheritsMode\(agent\.provider, agent\.profile\) \? \(/);
-  assert.match(agent, /Mode: as thread \(\{modeLabel\(agent\.provider, agent\.permission_mode\)\}\)/);
+  // The words around the mode are their own spans: a phone shows the mode only.
+  assert.match(agent, />Mode: as thread \(<\/span>\s*\{modeLabel\(agent\.provider, agent\.permission_mode\)\}/);
   // Nor does Shift+Tab try to cycle it.
   assert.match(agent, /event\.shiftKey && host\.live && !inheritsMode\(agent\.provider, agent\.profile\)/);
 });

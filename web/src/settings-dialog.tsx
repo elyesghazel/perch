@@ -18,18 +18,19 @@ import { DefaultModeSettings } from "./modes";
 import { MemorySettings } from "./memory";
 import { NotifyKindsSettings } from "./notify-settings";
 import { type PrefsApi, ZOOM_MAX, ZOOM_MIN } from "./prefs";
-import type { ReplyResult, Request } from "./protocol";
+import type { NotifyStatus, ReplyResult, Request } from "./protocol";
 import { ProvidersSettings } from "./providers";
 import { RemoteSettings } from "./remote";
 import { isSave, savesSetting } from "./settings-saves";
 import { shownRows } from "./settings-search";
-import type { SetupStep } from "./setup";
+import { pushState, type PushState, resyncPush } from "./push-sync";
+import { pushSupported, subscribePush, type SetupStep, unwrap } from "./setup";
 import { ShortcutSettings } from "./shortcut-settings";
 import { SmallModelSettings } from "./small-model";
 import { desktopTray } from "./tray";
 import { TraySection } from "./tray-settings";
 import { type StartScreenSettings, StartSettings } from "./start-settings";
-import { Button, Dialog, EmptyState, IconButton, Input, Pressable, SavedContext, Segmented, SettingRow, SettingsGroup, SideAction, SwitchRow, Toggle, toast, ERROR_MS } from "./ui";
+import { Button, Dialog, EmptyState, ErrorText, IconButton, Input, Pressable, SavedContext, Segmented, SettingRow, SettingsGroup, SideAction, SwitchRow, Toggle, toast, ERROR_MS } from "./ui";
 
 interface SettingsProps {
   prefs: PrefsApi;
@@ -116,6 +117,63 @@ function applyView(root: HTMLElement, open: SectionId, query: string): number {
     if (!section.hidden) found += 1;
   }
   return found;
+}
+
+/** Web Push on this device, as it is, and ntfy behind the same setup step. */
+function PushRow({ request, live, permission, onSetup }: {
+  request: SettingsProps["request"];
+  live: boolean;
+  permission: SettingsProps["notifications"];
+  onSetup(): void;
+}) {
+  const [seen, setSeen] = useState<{ state: PushState; status: NotifyStatus } | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  const look = useCallback(async () => {
+    // Hands an existing subscription over again, as every connect does, so a
+    // daemon that lost this device is either repaired or shown as such.
+    const resync = await resyncPush(request).catch(() => "refused" as const);
+    const reply = unwrap<NotifyStatus>(await request({ op: "notify_status" }));
+    if ("error" in reply) return setError(reply.error);
+    const state = pushState(pushSupported(), permission, resync, reply.value.push.subscriptions);
+    setSeen({ state, status: reply.value });
+  }, [request, permission]);
+  useEffect(() => {
+    if (live) void look();
+  }, [live, look]);
+  const turnOn = async (key: string) => {
+    setBusy(true);
+    setError(await subscribePush(request, key).catch((e: unknown) => (e instanceof Error ? e.message : String(e))));
+    await look();
+    setBusy(false);
+  };
+  const state = live ? seen?.state : undefined;
+  const help = {
+    on: "on for this device: reaches it while perch is closed",
+    "open-only": "Only while perch is open: this device has no push subscription",
+    off: "off on this device",
+    blocked: "blocked by the browser: allow notifications in its site settings",
+    unsupported: "not available here: needs HTTPS or localhost, and on iPhone the Home Screen app",
+  };
+  const count = seen?.status.push.subscriptions;
+  return (
+    <SettingRow
+      label="Web Push and ntfy"
+      help={state ? `${help[state]} · ${count} subscribed${seen?.status.ntfy.url ? " · ntfy set" : ""}` : "reach a phone while perch is closed"}
+      status={error && <ErrorText role="alert">{error}</ErrorText>}
+    >
+      {state === "off" && <Button onClick={onSetup}>Set up</Button>}
+      {state === "open-only" && seen && (
+        <Button disabled={busy} onClick={() => void turnOn(seen.status.push.key)}>Turn on</Button>
+      )}
+      {state && state !== "off" && (
+        <>
+          {state === "on" && <span className="muted">on</span>}
+          <Button variant="quiet" onClick={onSetup}>ntfy and test</Button>
+        </>
+      )}
+    </SettingRow>
+  );
 }
 
 export function Settings({
@@ -409,9 +467,7 @@ export function Settings({
                 <NotifyKindsSettings request={ask} live={live} />
                 <DaemonGroups request={ask} live={live} groups={[{ title: "Command", fields: NOTIFY_FIELDS }]} />
                 <SettingsGroup title="Where they arrive">
-                  <SettingRow label="Web Push and ntfy" help="reach a phone while perch is closed">
-                    <Button onClick={() => onSetup("Notifications")}>Set up</Button>
-                  </SettingRow>
+                  <PushRow request={request} live={live} permission={notifications} onSetup={() => onSetup("Notifications")} />
                   <SettingRow
                     label="Browser notifications"
                     help={

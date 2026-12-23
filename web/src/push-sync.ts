@@ -60,3 +60,20 @@ export async function resyncPush(
   const reply = await request({ op: "push_subscribe", endpoint: sub.endpoint, p256dh: sub.p256dh, auth: sub.auth });
   return okReply(reply) ? "sent" : "refused";
 }
+
+export type PushState = "unsupported" | "blocked" | "on" | "open-only" | "off";
+
+/** What Web Push really does on this device. A permission alone only covers
+ * notifications the open page shows itself; push needs a subscription the
+ * daemon holds, which only a successful hand-over proves. */
+export function pushState(
+  supported: boolean,
+  permission: NotificationPermission | "unsupported",
+  resync: Resync,
+  subscriptions: number,
+): PushState {
+  if (permission === "denied") return "blocked";
+  if (!supported) return "unsupported";
+  if (permission !== "granted") return "off";
+  return resync === "sent" && subscriptions > 0 ? "on" : "open-only";
+}

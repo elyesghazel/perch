@@ -1749,7 +1749,10 @@ summary.act-head:focus-visible {
   min-width: 0;
 }
 .act-title {
-  flex: none;
+  flex: 0 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
   color: var(--text);
   white-space: nowrap;
 }

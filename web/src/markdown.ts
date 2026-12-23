@@ -19,7 +19,8 @@ export type Block =
   | { t: "h"; level: number; c: Inline[] }
   | { t: "code"; lang: string; v: string }
   | { t: "quote"; c: Block[] }
-  | { t: "list"; ordered: boolean; start: number; items: Block[][] }
+  /** `tasks` marks the items written as `[ ]` or `[x]`, by item index. */
+  | { t: "list"; ordered: boolean; start: number; items: Block[][]; tasks?: (boolean | null)[] }
   | { t: "table"; head: Inline[][]; rows: Inline[][][] }
   | { t: "hr" };
 
@@ -92,26 +93,39 @@ export function parse(src: string, depth = 0): Block[] {
       const isOrdered = !bullet.test(line);
       const marker = isOrdered ? ordered : bullet;
       const items: string[][] = [];
+      // How far the list's own markers sit, and where an item's text starts.
+      const indent = b[1].length;
+      let column = 2;
       while (i < lines.length) {
         const m = marker.exec(lines[i]);
-        if (m) {
+        // A marker two or more spaces further in opens a list inside the item.
+        if (m && (!items.length || m[1].length < indent + 2)) {
+          column = m[1].length + m[2].length + (isOrdered ? 2 : 1);
           items.push([m[3]]);
           i++;
           continue;
         }
         // Indented continuation lines and nested lists belong to the item.
-        if (lines[i].trim() && /^\s{2,}/.test(lines[i]) && items.length) {
-          items[items.length - 1].push(lines[i].replace(/^\s{2,4}/, ""));
+        const space = lines[i].length - lines[i].trimStart().length;
+        if (lines[i].trim() && space >= 2 && items.length) {
+          items[items.length - 1].push(lines[i].slice(Math.min(space, Math.max(column, indent + 2))));
           i++;
           continue;
         }
         break;
       }
+      const tasks = items.map((it) => {
+        const task = /^\[([ xX])\](?:\s+|$)/.exec(it[0]);
+        if (!task) return null;
+        it[0] = it[0].slice(task[0].length);
+        return task[1] !== " ";
+      });
       out.push({
         t: "list",
         ordered: isOrdered,
         start: isOrdered ? Number(b[2]) : 1,
         items: items.map((it) => parse(it.join("\n"), depth + 1)),
+        ...(tasks.some((t) => t !== null) ? { tasks } : {}),
       });
       continue;
     }

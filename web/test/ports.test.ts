@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { normalPath, parsePorts, portAddress, portUrl, samePorts } from "../src/ports.ts";
+import { normalPath, parsePorts, portAddress, portUrl, samePorts, localPortLink } from "../src/ports.ts";
 
 const origin = "https://box.example:7681";
 const base = "/port/Ab3_-x/";
@@ -49,4 +49,12 @@ test("port lists compare by port and process", () => {
   assert.ok(samePorts(a, [{ port: 1, name: "node" }]));
   assert.ok(!samePorts(a, [{ port: 1, name: "vite" }]));
   assert.ok(!samePorts(a, []));
+});
+
+test("only localhost links name a port the preview can show", () => {
+  assert.deepEqual(localPortLink("http://localhost:5173/a?b=1#c"), { port: 5173, path: "/a?b=1#c" });
+  assert.deepEqual(localPortLink("http://127.0.0.1:8080"), { port: 8080, path: "/" });
+  for (const other of ["http://example.com:5173/", "http://localhost.example.com:80/", "http://user@localhost:3000/", "https://localhost:3000/", "mailto:a@localhost", "nonsense"]) {
+    assert.equal(localPortLink(other), null, other);
+  }
 });

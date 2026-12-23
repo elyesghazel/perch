@@ -131,3 +131,31 @@ test("an image with a local target is an image node, a remote one never is", () 
   assert.ok(inline("![x](data:image/png;base64,AAAA)").every((n) => n.t === "text"));
   assert.equal(plainText("![chart](a.png) done"), "chart done");
 });
+
+test("nested lists stay nested, under bullets and numbers", () => {
+  type List = Extract<ReturnType<typeof parse>[number], { t: "list" }>;
+  const top = parse("- a\n  - b\n    - c\n- d")[0] as List;
+  assert.equal(top.items.length, 2);
+  const second = top.items[0][1] as List;
+  assert.equal(second.t, "list");
+  assert.equal(second.items.length, 1);
+  assert.equal((second.items[0][1] as List).t, "list");
+  const numbered = parse("1. one\n   - in\n   - also\n2. two")[0] as List;
+  assert.equal(numbered.items.length, 2);
+  assert.equal((numbered.items[0][1] as List).items.length, 2);
+});
+
+test("task items carry their state and lose the brackets", () => {
+  const [list] = parse("- [ ] open\n- [x] done\n- plain\n- [link](https://example.com)");
+  assert.ok(list.t === "list");
+  assert.deepEqual(list.tasks, [false, true, null, null]);
+  assert.doesNotMatch(JSON.stringify(list.items.slice(0, 2)), /\[[ x]\]/);
+});
+
+test("every code block offers to copy exactly its own text", () => {
+  const source = "a\tb  \n\n  c <tag> `x`";
+  assert.deepEqual(parse("```sh\n" + source + "\n```"), [{ t: "code", lang: "sh", v: source }]);
+  const md = readFileSync(new URL("../src/md.tsx", import.meta.url), "utf8");
+  assert.ok(md.includes("<CodeCopy text={b.v} />"));
+  assert.ok(md.includes("copyContextText(text)"));
+});
