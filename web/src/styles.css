@@ -2537,6 +2537,11 @@ code {
   .permission-actions > .row > .perm-always {
     grid-column: 1 / -1;
   }
+  /* The reason and its "Send deny" are a line of their own, not the answers'
+     three columns. */
+  .permission-actions > form.row {
+    display: flex;
+  }
   .perm-always > .always-btn {
     padding: 0 var(--s-3);
   }
