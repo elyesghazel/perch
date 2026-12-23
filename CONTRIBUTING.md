@@ -13,7 +13,7 @@ Thanks for helping. Start with the five steps below. The rest of the page has th
    ```
 
 3. **Run a throwaway perch.** Do not test against the perch you use every day. [Start a separate test daemon](#run-a-test-daemon-next-to-your-own) with its own folders and port.
-4. **Test.** These are the checks CI runs, plus the formatter. Run them before you push:
+4. **Test.** These are the Rust checks CI runs, plus the formatter. Run them before you push:
 
    ```sh
    cargo test --locked
@@ -21,7 +21,7 @@ Thanks for helping. Start with the five steps below. The rest of the page has th
    cargo fmt --check
    ```
 
-   Touched `web/`? Also run `cd web && npm run typecheck && npm test && npm run build`. Touched `desktop/`? See [Checks](#checks-before-a-pull-request).
+   Touched `web/`? Also run `cd web && npm run typecheck && npm test && npm run build`; CI runs these too. Touched `desktop/`? See [Checks](#checks-before-a-pull-request).
 5. **Open the pull request** against `main`. Use a [Conventional Commit](#commits) title, say what changed and how you tested it, and add `Closes #<issue>`. For a UI change, add screenshots in dark and light.
 
 ## Pick an issue
@@ -98,7 +98,7 @@ After a web change, run `npm run build` in `web/`, then `cargo build` and restar
 
 ## Checks before a pull request
 
-CI runs `cargo test --locked` and `cargo clippy --locked` for the main crate, and the desktop checks for `desktop/`. Please run the rest locally too:
+CI runs `cargo test --locked` and `cargo clippy --locked` for the main crate, `npm test` and `npm run build` (which typechecks) for `web/`, and the desktop checks for `desktop/`. Please run these and the formatter locally too:
 
 ```sh
 cargo fmt --check
