@@ -13,6 +13,7 @@ export const THEMES = [
   { id: "nord", name: "Nord", dark: "Dark", light: null, code: "nord" },
   { id: "dracula", name: "Dracula", dark: "Dracula", light: "Alucard", code: "dracula" },
   { id: "one", name: "One", dark: "Dark", light: "Light", code: "one" },
+  { id: "carbon", name: "Carbon", dark: "Dark", light: "Light", code: "perch" },
 ] as const;
 
 export type ColorTheme = (typeof THEMES)[number]["id"];

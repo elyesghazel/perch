@@ -52,9 +52,10 @@ Off by default. On, new agent sessions start with the folder treated as trusted:
 Settings > Appearance picks a color mode (system, light, dark) and a theme.
 Besides Perch and High contrast there are Catppuccin (Mocha and Latte), Tokyo
 Night (Night and Day), Rosé Pine (Main and Dawn), Gruvbox, Solarized, Nord,
-Dracula (Dracula and Alucard) and One. Nord has no light variant, so it stays
-dark whatever the color mode says. The theme is shared by the clients of a
-daemon and also colours the terminals and the terminal client.
+Dracula (Dracula and Alucard), One and Carbon (plain near-black grey with faint
+lines and a blue button). Nord has no light variant, so it stays dark whatever
+the color mode says. The theme is shared by the clients of a daemon and also
+colours the terminals and the terminal client.
 
 Code blocks keep their own style (Settings > Appearance > Code style). Pick
 "Match app theme" there to have them follow the theme. A theme name a client

@@ -26,10 +26,11 @@ pub enum ColorTheme {
     Nord,
     Dracula,
     One,
+    Carbon,
 }
 
 impl ColorTheme {
-    pub const ALL: [ColorTheme; 10] = [
+    pub const ALL: [ColorTheme; 11] = [
         Self::Perch,
         Self::HighContrast,
         Self::Catppuccin,
@@ -40,6 +41,7 @@ impl ColorTheme {
         Self::Nord,
         Self::Dracula,
         Self::One,
+        Self::Carbon,
     ];
 
     pub fn name(self) -> &'static str {
@@ -54,6 +56,7 @@ impl ColorTheme {
             Self::Nord => "nord",
             Self::Dracula => "dracula",
             Self::One => "one",
+            Self::Carbon => "carbon",
         }
     }
 
