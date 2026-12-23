@@ -1268,7 +1268,7 @@ export function ChatView({
           }}
         />
         {inheritsMode(agent.provider, agent.profile) ? (
-          <span className="mode-pick" title="A Codex pet runs in its thread's mode, never above it: change the thread's">
+          <span className="mode-pick mode-inherit" title="A Codex pet runs in its thread's mode, never above it: change the thread's">
             <Badge>Mode: as thread ({modeLabel(agent.provider, agent.permission_mode)})</Badge>
           </span>
         ) : (

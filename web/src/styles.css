@@ -4220,6 +4220,9 @@ div.run {
 }
 
 /* Permission modes (21-23): the picker, the Bypass confirm and red badge. */
+/* A pet's inherited mode gives way first: the buttons beside it stay in reach. */
+.mode-pick.mode-inherit { flex: 0 1 auto; min-width: 0; overflow: hidden; }
+.mode-inherit .k-badge { display: block; overflow: hidden; line-height: var(--h-badge); text-overflow: ellipsis; }
 .mode-pick {
   position: relative;
   display: inline-flex;
