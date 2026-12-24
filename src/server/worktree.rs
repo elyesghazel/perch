@@ -1608,9 +1608,11 @@ impl Server {
 pub(super) mod tests {
     use super::*;
 
-    /// Run git for a test, with an identity; panics on failure.
+    /// Run git for a test, with an identity; panics on failure. New repositories
+    /// skip the user's template: its hooks may be symlinks a test would write through.
     pub fn sh_git(dir: &Path, args: &[&str]) -> String {
         let out = Command::new("git")
+            .env("GIT_TEMPLATE_DIR", "")
             .arg("-C")
             .arg(dir)
             .args([
@@ -1632,6 +1634,9 @@ pub(super) mod tests {
         let repo = dir.join("repo");
         std::fs::create_dir_all(&repo).unwrap();
         sh_git(&repo, &["init", "-q", "-b", "main"]);
+        for made_by_the_template in [".git/hooks", ".git/info"] {
+            std::fs::create_dir_all(repo.join(made_by_the_template)).unwrap();
+        }
         std::fs::write(repo.join("README"), "hi\n").unwrap();
         sh_git(&repo, &["add", "README"]);
         sh_git(&repo, &["commit", "-q", "-m", "init"]);
