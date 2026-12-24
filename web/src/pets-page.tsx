@@ -29,14 +29,9 @@ import { providerName } from "./provider-hint";
 import type { ReplyResult, Request } from "./protocol";
 import { Button, Card, Chip, EmptyState, ErrorText, Field, Input, Loading, RowButton, Segmented, Textarea } from "./ui";
 import { visible } from "./visible";
+import { failure } from "./reply";
 
 type Ask = (req: Request) => Promise<ReplyResult>;
-
-function failure(result: ReplyResult): string | null {
-  if ("Err" in result) return result.Err;
-  const value = result.Ok as { ok?: boolean; error?: string };
-  return value?.ok === true ? null : (value?.error ?? "perch did not answer");
-}
 
 /** A pet with its file's fields, as a card shows it. */
 interface Listed {

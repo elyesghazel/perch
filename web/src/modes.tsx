@@ -251,44 +251,8 @@ export function BypassConfirm({
   onConfirm(): void;
 }) {
   const name = provider === "codex" ? "Codex" : provider;
-  if (saved) {
-    return (
-      <Dialog label="Make Bypass the default" size="small" onClose={onCancel}>
-        <div
-          className="dlg-warn"
-          onKeyDown={(e) => {
-            if (e.key === "Escape") onCancel();
-          }}
-        >
-          <span className="dlg-warn-ic">
-            <Icon name="alert" />
-          </span>
-          <h2>Start every new {name === "claude" ? "Claude" : name} thread in Bypass?</h2>
-          <p className="muted">
-            Each new thread will run every tool without asking: shell commands, file writes and deletes, network, git
-            push. Nothing reaches Home until it stops. You won&apos;t be asked again per thread.
-          </p>
-          <ul>
-            <li>Threads you start on this environment, in any folder, and they keep it after a restart</li>
-            <li>Never schedules, watchers, continued threads or agents an agent starts</li>
-            <li>The mode chip in each thread&apos;s composer says Bypass; the sidebar marks only threads that differ</li>
-            <li>Change it back here any time, or per thread from the mode chip</li>
-          </ul>
-          <div className="dialog-actions">
-            <Button autoFocus onClick={onCancel}>
-              Cancel
-            </Button>
-            <span className="spacer" />
-            <Button variant="danger" onClick={onConfirm}>
-              Make Bypass the default
-            </Button>
-          </div>
-        </div>
-      </Dialog>
-    );
-  }
   return (
-    <Dialog label="Turn on Bypass" size="small" onClose={onCancel}>
+    <Dialog label={saved ? "Make Bypass the default" : "Turn on Bypass"} size="small" onClose={onCancel}>
       <div
         className="dlg-warn"
         onKeyDown={(e) => {
@@ -298,25 +262,43 @@ export function BypassConfirm({
         <span className="dlg-warn-ic">
           <Icon name="alert" />
         </span>
-        <h2>Turn on Bypass for {name}?</h2>
-        <p className="muted">
-          {name} will run every tool without asking: shell commands, file writes and deletes, network, git push. Nothing
-          reaches Home until it stops.
-        </p>
-        <ul>
-          <li>
-            Only this thread{cwd ? <>, in <span className="mono">{cwd}</span></> : null}
-          </li>
-          <li>A red bypass badge stays on the pane and in the sidebar</li>
-          <li>Switch back any time from the badge, or Shift+Tab</li>
-        </ul>
+        {saved ? (
+          <>
+            <h2>Start every new {name === "claude" ? "Claude" : name} thread in Bypass?</h2>
+            <p className="muted">
+              Each new thread will run every tool without asking: shell commands, file writes and deletes, network, git
+              push. Nothing reaches Home until it stops. You won&apos;t be asked again per thread.
+            </p>
+            <ul>
+              <li>Threads you start on this environment, in any folder, and they keep it after a restart</li>
+              <li>Never schedules, watchers, continued threads or agents an agent starts</li>
+              <li>The mode chip in each thread&apos;s composer says Bypass; the sidebar marks only threads that differ</li>
+              <li>Change it back here any time, or per thread from the mode chip</li>
+            </ul>
+          </>
+        ) : (
+          <>
+            <h2>Turn on Bypass for {name}?</h2>
+            <p className="muted">
+              {name} will run every tool without asking: shell commands, file writes and deletes, network, git push. Nothing
+              reaches Home until it stops.
+            </p>
+            <ul>
+              <li>
+                Only this thread{cwd ? <>, in <span className="mono">{cwd}</span></> : null}
+              </li>
+              <li>A red bypass badge stays on the pane and in the sidebar</li>
+              <li>Switch back any time from the badge, or Shift+Tab</li>
+            </ul>
+          </>
+        )}
         <div className="dialog-actions">
           <Button autoFocus onClick={onCancel}>
             Cancel
           </Button>
           <span className="spacer" />
           <Button variant="danger" onClick={onConfirm}>
-            Turn on Bypass
+            {saved ? "Make Bypass the default" : "Turn on Bypass"}
           </Button>
         </div>
       </div>

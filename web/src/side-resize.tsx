@@ -2,17 +2,12 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import { SIDE_DEFAULT, SIDE_MAX, SIDE_MIN, clampSide, readSide, sideKey } from "./side-size";
+import { readStored } from "./stored.ts";
 
 const KEY = "perch.sidebar.size";
 
 export function useSideSize() {
-  const [size, setSize] = useState(() => {
-    try {
-      return readSide(localStorage.getItem(KEY));
-    } catch {
-      return readSide(null);
-    }
-  });
+  const [size, setSize] = useState(() => readStored(KEY, readSide, readSide(null)));
   useEffect(() => {
     try {
       localStorage.setItem(KEY, JSON.stringify(size));

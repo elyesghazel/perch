@@ -54,14 +54,9 @@ import {
   toast,
   Toggle,
 } from "./ui";
+import { failure } from "./reply";
 
 type Ask = (req: Request) => Promise<ReplyResult>;
-
-function failure(result: ReplyResult): string | null {
-  if ("Err" in result) return result.Err;
-  const value = result.Ok as { ok?: boolean; error?: string };
-  return value?.ok === true ? null : (value?.error ?? "perch did not answer");
-}
 
 const AGENT_NAME: Record<McpAgent, string> = { claude: "Claude", codex: "Codex" };
 

@@ -12,6 +12,7 @@ import { RepoField } from "./repo-field";
 import { AutomationRow, folderName } from "./automation-row";
 import { fromWatcher, polls } from "./automation-list.ts";
 import { Button, Card, CodeBlock, Disclosure, Field, FieldRow, FormDialog, FormSection, Input, NeedCard, NumberInput, Pressable, RingAvatar, Segmented, Select, Textarea, ToggleField, ErrorText, Loading, toast } from "./ui";
+import { okBody } from "./reply";
 
 const sources = {
   github_issues: "GitHub issues",
@@ -25,12 +26,6 @@ const sources = {
 } satisfies Record<WatcherSource["type"], string>;
 
 type WatcherRequest = (req: Request) => Promise<ReplyResult>;
-
-function result<T>(reply: ReplyResult): T | string {
-  if ("Err" in reply) return reply.Err;
-  const body = reply.Ok as { ok?: boolean; error?: string } | null;
-  return body?.ok ? body as T : body?.error ?? "Request failed";
-}
 
 function newSource(type: WatcherSource["type"]): WatcherSource {
   switch (type) {
@@ -76,7 +71,7 @@ export function WatcherApproval({
     if (!opened || detail || loading || !live) return;
     setLoading(true);
     setError("");
-    const answer = result<{ item: WatcherItem }>(await request({ op: "watcher_item_get", item: item.id }));
+    const answer = okBody<{ item: WatcherItem }>(await request({ op: "watcher_item_get", item: item.id }));
     if (typeof answer === "string") setError(answer);
     else if (answer.item.status === status) setDetail(answer.item);
     else setError("This item is no longer waiting for that answer.");
@@ -85,7 +80,7 @@ export function WatcherApproval({
   async function decide(approve: boolean) {
     setBusy(true);
     setError("");
-    const answer = result(await request({ op: "watcher_decide", item: item.id, status, approve }));
+    const answer = okBody(await request({ op: "watcher_decide", item: item.id, status, approve }));
     if (typeof answer === "string") setError(answer);
     setBusy(false);
   }
@@ -158,7 +153,7 @@ export function useWatchers({ watchers, presets, repoLookup, providers, colors, 
   async function act(req: Request) {
     setError("");
     setBusy(true);
-    const answer = result<{ hook?: string; secret?: string }>(await request(req));
+    const answer = okBody<{ hook?: string; secret?: string }>(await request(req));
     setBusy(false);
     // A save that failed stays in its form; a row's action says so in a toast.
     if (typeof answer === "string") {
@@ -182,7 +177,7 @@ export function useWatchers({ watchers, presets, repoLookup, providers, colors, 
       return;
     }
     setBusy(true);
-    const answer = result<{ watcher: WatcherSpec }>(await request({ op: "watcher_get", id: watcher.id }));
+    const answer = okBody<{ watcher: WatcherSpec }>(await request({ op: "watcher_get", id: watcher.id }));
     setBusy(false);
     if (typeof answer === "string") toast.fail("Couldn't open the watcher", answer);
     else setEditing(answer.watcher);
@@ -243,7 +238,7 @@ export function useWatchers({ watchers, presets, repoLookup, providers, colors, 
     /** Saves a new watcher from the draft sheet; resolves to an error or
      * null. A new webhook's secret shows here once, as after the form. */
     saveNew: async (watcher: WatcherSpec): Promise<string | null> => {
-      const answer = result<{ hook?: string; secret?: string }>(await request({ op: "watcher_save", watcher }));
+      const answer = okBody<{ hook?: string; secret?: string }>(await request({ op: "watcher_save", watcher }));
       if (typeof answer === "string") return answer;
       toast.ok("Automation turned on", { body: visible(watcher.name) });
       if (answer.hook && answer.secret) setHook({ path: answer.hook, secret: answer.secret });

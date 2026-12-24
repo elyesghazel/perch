@@ -3,7 +3,8 @@
 // values only live in the card's inputs until they are sent; the daemon
 // writes them to private files and checks everything again.
 
-import type { ReplyResult, Request, SecretField, SecretRequestMeta } from "./protocol";
+import type { Request, SecretField, SecretRequestMeta } from "./protocol";
+export { outcome as secretOutcome } from "./reply.ts";
 
 /** The requests to show, newest first. */
 export function waitingSecrets(list: SecretRequestMeta[] | null): SecretRequestMeta[] {
@@ -43,11 +44,4 @@ export function timeLeft(request: Pick<SecretRequestMeta, "expires_ms">, now: nu
   if (ms <= 0) return "expired";
   if (ms < 60_000) return "under a minute left";
   return `${Math.ceil(ms / 60_000)} min left`;
-}
-
-/** The error of a daemon answer, or null when it went through. */
-export function secretOutcome(result: ReplyResult): string | null {
-  if ("Err" in result) return result.Err;
-  const body = result.Ok as { ok?: boolean; error?: string } | null;
-  return body?.ok === false ? (body.error ?? "failed") : null;
 }

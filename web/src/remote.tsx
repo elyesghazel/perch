@@ -9,16 +9,9 @@ import { Icon } from "./icons";
 import { pairOffer, shareablePairUrl, type RemoteChoice } from "./remote-pair";
 import type { PairCode, PairedDevice, RemoteMethod, RemoteStatus, ReplyResult, Request } from "./protocol";
 import { Button, Input, RadioCard, RowStatus, Segmented, Skeleton, SwitchRow } from "./ui";
+import { unwrap } from "./reply";
 
 type Ask = (req: Request) => Promise<ReplyResult>;
-
-/** `{ok, error}` replies come inside `Ok`; a refused request is `Err`. */
-function unwrap<T>(result: ReplyResult): { value: T } | { error: string } {
-  if ("Err" in result) return { error: result.Err };
-  const value = result.Ok as { ok?: boolean; error?: string };
-  if (value?.ok !== true) return { error: value?.error ?? "perch did not answer" };
-  return { value: result.Ok as T };
-}
 
 export function useRemote(request: Ask, live: boolean) {
   const [status, setStatus] = useState<RemoteStatus | null>(null);

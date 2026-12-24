@@ -4,7 +4,7 @@
 // overrides it; editing the message drops it. The daemon only ever gets the
 // resolved model, never "auto", plus how it was chosen.
 
-import type { ModelChoice } from "./model-choice";
+import { type ModelChoice, type Store, storage } from "./model-choice.ts";
 
 export type RoutedModel = "haiku" | "sonnet" | "opus";
 
@@ -81,16 +81,6 @@ export function pickLine(pick: RoutePick, name: (id: string) => string, override
 }
 
 const KEY = "perch.autoModel";
-
-type Store = Pick<Storage, "getItem" | "setItem">;
-
-function storage(): Store | null {
-  try {
-    return globalThis.localStorage ?? null;
-  } catch {
-    return null;
-  }
-}
 
 /** Whether Auto model was the last pick in the new-task box. */
 export function lastAuto(store: Store | null = storage()): boolean {

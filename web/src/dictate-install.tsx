@@ -19,17 +19,11 @@ import {
 import { usePrefsDictation } from "./dictate";
 import type { ReplyResult, Request } from "./protocol";
 import { Button, RowStatus, Select, Skeleton, ProgressBar, toast, type ToastHandle } from "./ui";
+import { unwrap } from "./reply";
 
 type Ask = (req: Request) => Promise<ReplyResult>;
 
 const POLL_MS = 700;
-
-function unwrap<T>(result: ReplyResult): { value: T } | { error: string } {
-  if ("Err" in result) return { error: result.Err };
-  const value = result.Ok as { ok?: boolean; error?: string };
-  if (value?.ok !== true) return { error: value?.error ?? "perch did not answer" };
-  return { value: result.Ok as T };
-}
 
 /** Follows an install the server runs, in a toast that outlives Settings:
  * work in progress, then ready or what went wrong. */

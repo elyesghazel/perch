@@ -5,6 +5,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { type KeyOverrides, readOverrides } from "./keymap";
 import type { TerminalClipboardPrefs } from "./terminal-clipboard";
+import { readStored } from "./stored.ts";
 
 export type Density = "comfortable" | "compact";
 export type ToolSteps = "folded" | "expanded";
@@ -52,11 +53,7 @@ function save(prefs: Prefs) {
 }
 
 function loadShortcuts(): KeyOverrides {
-  try {
-    return readOverrides(JSON.parse(localStorage.getItem(SHORTCUTS_KEY) ?? "null"));
-  } catch {
-    return {};
-  }
+  return readStored<KeyOverrides>(SHORTCUTS_KEY, (raw) => readOverrides(JSON.parse(raw ?? "null")), {});
 }
 
 export interface PrefsApi extends Prefs {

@@ -4,6 +4,7 @@
 // install that used Home keeps it and a new one starts without it.
 
 import type { PaletteItem } from "./palette-order.ts";
+import { readStored } from "./stored.ts";
 
 export type StartScreen = "overview" | "home";
 
@@ -23,11 +24,7 @@ export function readStart(raw: string | null): StartScreen {
 }
 
 export function loadStart(): StartScreen {
-  try {
-    return readStart(localStorage.getItem(KEY));
-  } catch {
-    return "overview";
-  }
+  return readStored(KEY, readStart, "overview");
 }
 
 export function saveStart(start: StartScreen): void {
