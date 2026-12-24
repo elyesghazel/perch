@@ -508,27 +508,6 @@ fn origin_matches_only_allowed_origins() {
 }
 
 #[test]
-fn absent_origin_requires_a_valid_hello_token_and_bad_origin_is_always_rejected() {
-    let (_dir, _clock, mut store) = store();
-    let code = store.issue(Scope::Full).unwrap();
-    let token = store.redeem(&code, "native").unwrap();
-    let device = store.verify(&token);
-    assert_eq!(check_hello_origin(None, &[], &[], device.as_ref()), Ok(()));
-    assert_eq!(
-        check_hello_origin(None, &[], &[], None),
-        Err(Reject::MissingOrInvalidToken)
-    );
-    assert_eq!(
-        check_hello_origin(None, &[], &[], store.verify("invalid").as_ref()),
-        Err(Reject::MissingOrInvalidToken)
-    );
-    assert_eq!(
-        check_hello_origin(Some("https://evil.test"), &[], &[], device.as_ref()),
-        Err(Reject::BadOrigin)
-    );
-}
-
-#[test]
 fn host_matches_only_allowed_authorities() {
     let allowlist = [
         "perch.test".into(),

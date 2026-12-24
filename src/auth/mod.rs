@@ -42,14 +42,11 @@ const CLOCK_SLACK_SECS: u64 = 60 * 60;
 const MAX_DOWNTIME_SECS: u64 = 365 * 24 * 60 * 60;
 const TOKEN_LENGTH: usize = 43;
 
-// The public entry points are unused by the binary until step 7 wires the listener.
-#[allow(dead_code)]
 pub trait Clock {
     fn monotonic(&self) -> Instant;
     fn unix_seconds(&self) -> u64;
 }
 
-#[allow(dead_code)]
 pub struct SystemClock;
 
 impl Clock for SystemClock {
@@ -73,7 +70,6 @@ pub enum Scope {
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-#[allow(dead_code)]
 pub enum Access {
     Read,
     Input,
@@ -82,7 +78,6 @@ pub enum Access {
 
 impl Scope {
     /// Classify any request that can mutate daemon state as a command.
-    #[allow(dead_code)]
     pub fn check(self, access: Access) -> Result<(), Reject> {
         if self == Self::Full || access == Access::Read {
             Ok(())
@@ -141,7 +136,6 @@ struct Pairing {
 }
 
 /// A daemon-owned store. Route all operations for a file through a single instance.
-#[allow(dead_code)]
 pub struct PairingStore<C = SystemClock> {
     path: PathBuf,
     file: DeviceFile,
@@ -158,13 +152,11 @@ pub struct PairingStore<C = SystemClock> {
 }
 
 impl PairingStore {
-    #[allow(dead_code)]
     pub fn open(path: impl Into<PathBuf>) -> Result<Self> {
         Self::with_clock(path, SystemClock)
     }
 }
 
-#[allow(dead_code)]
 impl<C: Clock> PairingStore<C> {
     pub fn with_clock(path: impl Into<PathBuf>, clock: C) -> Result<Self> {
         let path = path.into();
@@ -258,6 +250,7 @@ impl<C: Clock> PairingStore<C> {
     }
 
     /// Redeem the outstanding code for a new device and its token.
+    #[allow(dead_code)]
     pub fn redeem(&mut self, code: &str, label: &str) -> Result<String> {
         self.redeem_device(code, label).map(|(token, _)| token)
     }
@@ -612,7 +605,6 @@ fn hash_token(token: &str) -> String {
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-#[allow(dead_code)]
 pub enum Reject {
     MissingOrInvalidToken,
     BadOrigin,
@@ -621,7 +613,6 @@ pub enum Reject {
 }
 
 impl Reject {
-    #[allow(dead_code)]
     pub fn status(self) -> u16 {
         match self {
             Self::MissingOrInvalidToken => 401,
@@ -631,7 +622,6 @@ impl Reject {
 }
 
 /// Validate a browser Origin before upgrading. An absent Origin fails here.
-#[allow(dead_code)]
 pub fn check_origin(
     origin: Option<&str>,
     own_origins: &[String],
@@ -650,26 +640,6 @@ pub fn check_origin(
     }
 }
 
-/// Missing Origin is allowed only on the native-client path. Require a verified token
-/// from the first `hello` before any other messages. Pass the device obtained by
-/// verifying that token here. Cookie and Authorization credentials cannot substitute.
-/// When Origin is present, callers must also authenticate the client separately.
-#[allow(dead_code)]
-pub fn check_hello_origin(
-    origin: Option<&str>,
-    own_origins: &[String],
-    tauri_origins: &[String],
-    verified_hello: Option<&Device>,
-) -> Result<(), Reject> {
-    match origin {
-        Some(_) => check_origin(origin, own_origins, tauri_origins),
-        None => verified_hello
-            .map(|_| ())
-            .ok_or(Reject::MissingOrInvalidToken),
-    }
-}
-
-#[allow(dead_code)]
 pub fn check_host(host: Option<&str>, allowlist: &[String]) -> Result<(), Reject> {
     let (host, port) = host.and_then(parse_authority).ok_or(Reject::BadHost)?;
     if allowlist
@@ -758,7 +728,6 @@ fn idle_expired(device: &Device, now: u64) -> bool {
     now.saturating_sub(last) > BROWSER_IDLE_SECS
 }
 
-#[allow(dead_code)]
 pub fn bearer_token(header: &str) -> Option<&str> {
     let (scheme, token) = header.trim_matches([' ', '\t']).split_once(' ')?;
     let token = token.trim_start_matches(' ');
@@ -766,7 +735,6 @@ pub fn bearer_token(header: &str) -> Option<&str> {
 }
 
 /// Read a named credential from Cookie. Set-Cookie must use HttpOnly and SameSite=Strict.
-#[allow(dead_code)]
 pub fn cookie_token<'a>(header: &'a str, name: &str) -> Option<&'a str> {
     let mut token = None;
     for (key, value) in header
@@ -781,7 +749,6 @@ pub fn cookie_token<'a>(header: &'a str, name: &str) -> Option<&'a str> {
 }
 
 /// Read credentials from headers. Authorization takes precedence over Cookie.
-#[allow(dead_code)]
 pub fn request_token<'a>(
     authorization: Option<&'a str>,
     cookie: Option<&'a str>,
