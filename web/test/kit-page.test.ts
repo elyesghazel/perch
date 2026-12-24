@@ -13,9 +13,3 @@ test("the reference page shows every component the kit exports", () => {
   assert.ok(names.length > 25);
   assert.deepEqual(names.filter((n) => !new RegExp(`<${n}\\b`).test(page)), []);
 });
-
-test("the static copy has no scripts and shows both colour schemes", () => {
-  const html = read("../../docs/design/kit.html");
-  assert.ok(!/<script/i.test(html));
-  assert.ok(html.includes("perch kit - dark") && html.includes("perch kit - light"));
-});

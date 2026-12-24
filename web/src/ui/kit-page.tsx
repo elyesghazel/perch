@@ -1,6 +1,6 @@
 // The kit's reference page (#109): every token and component, dark and light.
-// Dev builds serve it at /kit; `npm run kit` writes the static copy in
-// docs/design/kit.html. Phone sizes apply to the whole page when it is narrow.
+// Dev builds serve it at /kit. Phone sizes apply to the whole page when it is
+// narrow.
 
 import type { ReactNode } from "react";
 import { Icon, Logo, ProviderMark } from "../icons.tsx";
