@@ -6,7 +6,6 @@ import type { ProviderCard } from "./protocol";
 
 /** The providers perch can install and sign in for, in the order shown. */
 export const MAIN_PROVIDERS = ["claude", "codex"] as const;
-export type MainProvider = (typeof MAIN_PROVIDERS)[number];
 
 const NAMES: Record<string, string> = { claude: "Claude", codex: "Codex" };
 

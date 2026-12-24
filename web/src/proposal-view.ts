@@ -6,11 +6,6 @@
 import type { ProposalMeta, ReplyResult, ScheduleSpec } from "./protocol";
 import { describeTiming } from "./schedule-form.ts";
 
-/** The proposals to show, newest first. */
-export function waitingProposals(proposals: ProposalMeta[] | null): ProposalMeta[] {
-  return [...(proposals ?? [])].sort((a, b) => b.created_ms - a.created_ms || b.id - a.id);
-}
-
 /** A schedule for the agent's own thread: the only kind with an editor. */
 export function isScheduleProposal(p: Pick<ProposalMeta, "kind">): boolean {
   return (p.kind ?? "schedule") === "schedule";

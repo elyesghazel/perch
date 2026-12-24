@@ -55,42 +55,6 @@ export function StatusTag({ tone, icon, children, title }: {
   );
 }
 
-export interface NavTab<T extends string> {
-  value: T;
-  label: string;
-  icon?: ReactNode;
-  /** A number beside the label; `need` draws it in the needs-you colour. */
-  count?: number;
-  need?: boolean;
-}
-
-/** The main views as one segmented row of tabs (top bar). `value` null:
- * none is current, e.g. while a thread is open. */
-export function NavTabs<T extends string>({ label, value, tabs, onChange }: {
-  label: string;
-  value: T | null;
-  tabs: readonly NavTab<T>[];
-  onChange(value: T): void;
-}) {
-  return (
-    <nav className="k-navtabs" aria-label={label}>
-      {tabs.map((tab) => (
-        <Pressable
-          key={tab.value}
-          className="k-navtab"
-          data-view={tab.value}
-          aria-current={tab.value === value ? "page" : undefined}
-          onClick={() => onChange(tab.value)}
-        >
-          {tab.icon}
-          {tab.label}
-          {tab.count ? <span className={cx("k-navtab-n", tab.need && "need")}>{tab.count}</span> : null}
-        </Pressable>
-      ))}
-    </nav>
-  );
-}
-
 /** A one-line place or action heading the sidebar (Home, Automations, Usage,
  * New task): a ghost row as tall as a thread row, its shortcut faint until
  * hovered or focused. `strong` is the main one; `current` marks the view it

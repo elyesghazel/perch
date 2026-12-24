@@ -717,13 +717,6 @@ export interface UsageHistory {
   sessions_known?: boolean;
 }
 
-/** The reply to `usage_scan`. */
-export interface UsageScanReply {
-  ok: true;
-  started: boolean;
-  running: boolean;
-}
-
 export type WatcherSource =
   | { type: "github_issues" | "github_review_comments" | "github_ci"; repo: string }
   | { type: "mail"; dir: string }
@@ -846,10 +839,6 @@ export interface ForwardedPort {
   /** The listening process's name; untrusted text. */
   name: string;
 }
-
-/** A `pane_ports` reply: the preview of port P is `${base}${P}/` on the
- * daemon's origin. */
-export type PanePortsReply = { ok: true; base: string | null; ports: ForwardedPort[] } | { ok: false; error: string };
 
 /** Why closing a workspace with `remove_worktree` was refused. `workLoss`:
  * removing would lose work, so forcing it can be offered. */

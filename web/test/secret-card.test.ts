@@ -3,7 +3,7 @@ import { readFileSync } from "node:fs";
 import test from "node:test";
 
 import type { SecretRequestMeta } from "../src/protocol.ts";
-import { answerRequest, blankValues, isCodeField, secretOutcome, secretPanes, secretsOf, timeLeft, waitingSecrets } from "../src/secret-view.ts";
+import { answerRequest, blankValues, isCodeField, secretOutcome, secretsOf, timeLeft, waitingSecrets } from "../src/secret-view.ts";
 
 const read = (path: string) => readFileSync(new URL(path, import.meta.url), "utf8");
 
@@ -33,7 +33,6 @@ test("requests are listed newest first, per thread, and none while unknown", () 
   assert.deepEqual(waitingSecrets([key, login]).map((s) => s.id), [2, 1]);
   assert.deepEqual(secretsOf([key, login], "a-1").map((s) => s.id), [1]);
   assert.deepEqual(secretsOf([key, login], undefined), []);
-  assert.deepEqual([...secretPanes([key, login])], [4]);
 });
 
 test("an answer sends exactly the fields asked for, each one filled", () => {

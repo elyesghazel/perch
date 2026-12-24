@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import test from "node:test";
 
-import { BIRD_KINDS, birdFrame, FRAME_H, FRAME_W, moodSteps, PET_MOODS } from "../src/birds.ts";
+import { BIRD_KINDS, birdFrame, FRAME_H, FRAME_W, moodSteps } from "../src/birds.ts";
 import { profileOf } from "../src/mentions.ts";
 import {
   birdOf,
@@ -179,6 +179,8 @@ test("a handover says who asked whom and how many turns are left", () => {
   assert.equal(handoffLine({ name: "Hoot" }, { name: "Tock" }, 2, true), "Hoot brought in Tock. 2 turns left, then it waits for you.");
   assert.equal(handoffLine(null, { name: "Tock" }, 2, true), "Tock was brought in. 2 turns left, then it waits for you.");
 });
+
+const PET_MOODS = ["sleep", "work", "need", "hot"] as const;
 
 test("every bird draws in every state, each kind its own, inside the frame", () => {
   const stills = new Set<string>();

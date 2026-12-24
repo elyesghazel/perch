@@ -17,7 +17,6 @@ import {
   serverJson,
   sortServers,
   splitCommand,
-  splitFolders,
   stale,
 } from "../src/mcp-edit.ts";
 import type { McpServerCard } from "../src/protocol.ts";
@@ -30,7 +29,6 @@ test("commands split on spaces and keep quoted parts", () => {
   assert.deepEqual(splitCommand(joinCommand(words)), words);
   assert.equal(isUrl("https://mcp.example.test/mcp"), true);
   assert.equal(isUrl("mcp-server"), false);
-  assert.deepEqual(splitFolders("/a, /b\n/c"), ["/a", "/b", "/c"]);
 });
 
 test("a pasted command fills the name from the package it runs", () => {

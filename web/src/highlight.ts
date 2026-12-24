@@ -123,11 +123,6 @@ const LANGS: Record<string, Lang | "diff"> = {
 /** Beyond this a block stays plain, so a huge paste doesn't stall the chat. */
 export const MAX_HIGHLIGHT = 20_000;
 
-/** Whether `lang` (a fence's info string) gets colours. */
-export function knownLang(lang: string): boolean {
-  return lang.trim().split(/\s/)[0].toLowerCase() in LANGS;
-}
-
 function push(out: Token[], k: Kind | null, v: string) {
   const last = out.at(-1);
   if (last && last.k === k) last.v += v;

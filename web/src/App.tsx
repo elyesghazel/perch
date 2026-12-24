@@ -2712,8 +2712,6 @@ function Session({ name, openOverview, systemLight, onRetry, onPaired }: Session
       threads: scheduleThreads(panes.values(), (schedules ?? []).flatMap((s) => (s.thread ? [s.thread] : []))),
       live,
       actions: scheduleActions,
-      create: false,
-      onCreated: () => {},
       editId: watchEdit?.kind === "schedule" ? watchEdit.id : null,
       onEditDone: () => setWatchEdit(null),
       context: (id, edit) => watchContext({ kind: "schedule", id }, edit),

@@ -6,16 +6,10 @@ import type { ProposalMeta } from "../src/protocol.ts";
 import { buildSpec, initialForm } from "../src/schedule-form.ts";
 import {
   editedSpec, isScheduleProposal, proposalCode, proposalHeading, proposalName, proposalNote, proposalOutcome, proposalQuestion, proposalSpec, proposalTiming,
-  waitingProposals,
 } from "../src/proposal-view.ts";
 
 const once: ProposalMeta = { id: 1, agent: "a-1", pane: 4, prompt: "look at CI\nthen report", once: "2027-01-15T08:00", reason: "build is flaky", created_ms: 10 };
 const daily: ProposalMeta = { id: 2, agent: "a-2", prompt: "standup notes", cron: "30 7 * * 1-5", created_ms: 20 };
-
-test("proposals are listed newest first and none while the list is unknown", () => {
-  assert.deepEqual(waitingProposals(null), []);
-  assert.deepEqual(waitingProposals([once, daily]).map((p) => p.id), [2, 1]);
-});
 
 test("a proposal's timing reads like a schedule's", () => {
   assert.equal(proposalTiming(once), "Once 2027-01-15 08:00");
@@ -110,10 +104,6 @@ test("the card's code box says what accepting adds", () => {
   assert.equal(proposalCode({ ...once, prompt: "" }), "Once 2027-01-15 08:00");
   assert.equal(proposalCode(newThread), "Release notes · write the release notes");
   assert.equal(proposalCode(settle), "Settle: Old bug hunt");
-});
-
-test("thread proposals are listed with schedules, newest first", () => {
-  assert.deepEqual(waitingProposals([once, settle, newThread, daily]).map((p) => p.id), [4, 3, 2, 1]);
 });
 
 test("the card shows a thread proposal as text, with Edit only for schedules", () => {
