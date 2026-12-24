@@ -2676,6 +2676,16 @@ function Session({ name, openOverview, systemLight, onRetry, onPaired }: Session
     onRefreshModels: refreshModels,
     attach: files && features.includes("new_task_files"),
   };
+  const newTask = (
+    <Home
+      key={draft?.from ?? "new"}
+      {...newTaskProps}
+      draft={draft}
+      onDiscard={() => setDraft(null)}
+      pickFolder={homeKey}
+      onPickDone={() => setHomeKey(null)}
+    />
+  );
   const overview = (
     <Overview projects={projects} needs={needs} needCard={needCard} actions={inboxActions} live={live} phone={phone}
       composer={phone ? undefined : <Home key="overview" embedded {...newTaskProps} />}
@@ -2712,8 +2722,6 @@ function Session({ name, openOverview, systemLight, onRetry, onPaired }: Session
       threads: scheduleThreads(panes.values(), (schedules ?? []).flatMap((s) => (s.thread ? [s.thread] : []))),
       live,
       actions: scheduleActions,
-      create: false,
-      onCreated: () => {},
       editId: watchEdit?.kind === "schedule" ? watchEdit.id : null,
       onEditDone: () => setWatchEdit(null),
       context: (id, edit) => watchContext({ kind: "schedule", id }, edit),
@@ -2890,26 +2898,7 @@ function Session({ name, openOverview, systemLight, onRetry, onPaired }: Session
           overview={overview}
           home={assistantHome}
           call={call.panel || call.pill}
-          newTask={
-            <Home
-              key={draft?.from ?? "new"}
-              projects={projects}
-              env={env}
-              draft={draft}
-              onDiscard={() => setDraft(null)}
-              onStart={startFromHome}
-              pickFolder={homeKey}
-              onPickDone={() => setHomeKey(null)}
-              noFolder={features.includes("chats")}
-              commands={homeCommands}
-            browse={browseFolders}
-              routeModel={routeModel}
-              defaultModes={defaultModes}
-              accounts={accounts}
-              onRefreshModels={refreshModels}
-              attach={files && features.includes("new_task_files")}
-            />
-          }
+          newTask={newTask}
           watchers={watchersView}
           usagePage={usagePage}
           petsPage={canPets ? petsPage : undefined}
@@ -3076,26 +3065,7 @@ function Session({ name, openOverview, systemLight, onRetry, onPaired }: Session
             </div>
             {desktopOverview && overview}
             {desktopHome && (call.panel ? <div className="home-call-layout">{assistantHome}{call.panel}</div> : assistantHome)}
-            {deskView === "newtask" && (
-              <Home
-                key={draft?.from ?? "new"}
-                projects={projects}
-                env={env}
-                draft={draft}
-                onDiscard={() => setDraft(null)}
-                onStart={startFromHome}
-                pickFolder={homeKey}
-                onPickDone={() => setHomeKey(null)}
-                noFolder={features.includes("chats")}
-                commands={homeCommands}
-                browse={browseFolders}
-              routeModel={routeModel}
-                defaultModes={defaultModes}
-                accounts={accounts}
-                onRefreshModels={refreshModels}
-                attach={files && features.includes("new_task_files")}
-              />
-            )}
+            {deskView === "newtask" && newTask}
           </section>
         </div>
         <footer className="statusbar">

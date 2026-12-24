@@ -20,6 +20,7 @@ import { Qr, RemoteSetup, useRemote } from "./remote";
 import { leaveRemoteWarning, pairOffer, shareablePairUrl, type RemoteChoice } from "./remote-pair";
 import { Button, Dialog, Pressable, RadioCard, Select, Input, ErrorText, Loading } from "./ui";
 import { MemoryImport } from "./memory";
+import { unwrap } from "./reply";
 
 type Ask = (req: Request) => Promise<ReplyResult>;
 type Target = "claude" | "codex" | "tailscale";
@@ -62,14 +63,6 @@ function markDone() {
   } catch {
     // Private mode: the wizard shows again next time, nothing breaks.
   }
-}
-
-/** `{ok, error}` replies come inside `Ok`; a refused request is `Err`. */
-export function unwrap<T>(result: ReplyResult): { value: T } | { error: string } {
-  if ("Err" in result) return { error: result.Err };
-  const value = result.Ok as { ok?: boolean; error?: string };
-  if (value?.ok !== true) return { error: value?.error ?? "perch did not answer" };
-  return { value: result.Ok as T };
 }
 
 function useSetupStatus(request: Ask, live: boolean) {

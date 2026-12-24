@@ -24,13 +24,14 @@ import { RemoteSettings } from "./remote";
 import { isSave, savesSetting } from "./settings-saves";
 import { shownRows } from "./settings-search";
 import { pushState, type PushState, resyncPush } from "./push-sync";
-import { pushSupported, subscribePush, type SetupStep, unwrap } from "./setup";
+import { pushSupported, subscribePush, type SetupStep } from "./setup";
 import { ShortcutSettings } from "./shortcut-settings";
 import { SmallModelSettings } from "./small-model";
 import { desktopTray } from "./tray";
 import { TraySection } from "./tray-settings";
 import { type StartScreenSettings, StartSettings } from "./start-settings";
 import { Button, Dialog, EmptyState, ErrorText, IconButton, Input, Pressable, SavedContext, Segmented, SettingRow, SettingsGroup, SideAction, SwitchRow, Toggle, toast, ERROR_MS } from "./ui";
+import { unwrap } from "./reply";
 
 interface SettingsProps {
   prefs: PrefsApi;

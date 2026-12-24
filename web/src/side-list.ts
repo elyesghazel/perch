@@ -4,7 +4,7 @@
 // sidebar draws what this returns.
 
 import { CHATS_KEY } from "./chats.ts";
-import type { Activity, ProjectView, WorkspaceView } from "./model.ts";
+import { type Activity, type ProjectView, type WorkspaceView, basename } from "./model.ts";
 import type { PaneId, PaneMeta } from "./protocol.ts";
 import { workspaceRow } from "./side-tree.ts";
 import { splitSettled } from "./threads.ts";
@@ -127,11 +127,6 @@ export function ago(ms: number, now: number): string {
   const date = new Date(ms);
   if (minutes < 6 * 24 * 60) return date.toLocaleDateString("en-GB", { weekday: "short" });
   return date.toLocaleDateString("en-GB", { day: "numeric", month: "short" });
-}
-
-function basename(path: string): string {
-  const trimmed = path.replace(/\/+$/, "");
-  return trimmed.slice(trimmed.lastIndexOf("/") + 1) || trimmed || "/";
 }
 
 /** The pane a workspace is known by: its focused top-level one. */

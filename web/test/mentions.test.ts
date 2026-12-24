@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { agentSuggestions, brokenOf, complete, mentionAt, mentionedHandles, pointAt, profilesOf, routeMessage, runningAgents, suggestions, without } from "../src/mentions.ts";
+import { agentSuggestions, brokenOf, complete, mentionedHandles, pointAt, profilesOf, routeMessage, runningAgents, suggestions, without } from "../src/mentions.ts";
 
 const profiles = [
   { handle: "ada", name: "Ada" },
@@ -22,11 +22,7 @@ test("addresses, packages and unknown names are text", () => {
   assert.deepEqual(mentionedHandles("mail x@ada.dev, add @ada/ui, ask @eve and @Bob and @bobby", profiles), []);
 });
 
-test("the name being typed is found at the caret and completed", () => {
-  assert.deepEqual(mentionAt("hi @a", 5), { start: 3, query: "a" });
-  assert.deepEqual(mentionAt("@", 1), { start: 0, query: "" });
-  assert.equal(mentionAt("x@a", 3), null);
-  assert.equal(mentionAt("@a done", 7), null);
+test("the name being typed is completed", () => {
   assert.deepEqual(complete("hi @a there", 3, 5, "ada"), { text: "hi @ada there", caret: 8 });
 });
 

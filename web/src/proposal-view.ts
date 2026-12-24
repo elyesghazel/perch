@@ -3,13 +3,9 @@
 // and how a daemon answer reads. The daemon checks everything again on
 // accept.
 
-import type { ProposalMeta, ReplyResult, ScheduleSpec } from "./protocol";
+import type { ProposalMeta, ScheduleSpec } from "./protocol";
 import { describeTiming } from "./schedule-form.ts";
-
-/** The proposals to show, newest first. */
-export function waitingProposals(proposals: ProposalMeta[] | null): ProposalMeta[] {
-  return [...(proposals ?? [])].sort((a, b) => b.created_ms - a.created_ms || b.id - a.id);
-}
+export { outcome as proposalOutcome } from "./reply.ts";
 
 /** A schedule for the agent's own thread: the only kind with an editor. */
 export function isScheduleProposal(p: Pick<ProposalMeta, "kind">): boolean {
@@ -104,11 +100,4 @@ export function proposalSpec(p: ProposalMeta, preset: string): ScheduleSpec {
  * matter, the thread is the proposal's whatever the form holds. */
 export function editedSpec(p: ProposalMeta, edited: ScheduleSpec): ScheduleSpec {
   return { ...edited, thread: p.agent };
-}
-
-/** The error of a daemon answer, or null when it went through. */
-export function proposalOutcome(result: ReplyResult): string | null {
-  if ("Err" in result) return result.Err;
-  const body = result.Ok as { ok?: boolean; error?: string } | null;
-  return body?.ok === false ? (body.error ?? "failed") : null;
 }

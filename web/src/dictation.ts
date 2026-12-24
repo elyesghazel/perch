@@ -2,6 +2,8 @@
 // the one format the daemon takes (16 kHz mono 16-bit WAV) in memory, sent
 // to this page's own daemon and dropped; nothing of it is stored here.
 
+import { readStored } from "./stored.ts";
+
 export type ModelSize = "tiny" | "base" | "small" | "medium" | "large-v3";
 export type Language = "auto" | "de" | "en";
 
@@ -36,13 +38,7 @@ let current: DictationPrefs | null = null;
 
 export const dictationPrefs = {
   get(): DictationPrefs {
-    if (!current) {
-      try {
-        current = readPrefs(localStorage.getItem(KEY));
-      } catch {
-        current = defaultPrefs;
-      }
-    }
+    current ??= readStored(KEY, readPrefs, defaultPrefs);
     return current;
   },
   set(change: Partial<DictationPrefs>) {

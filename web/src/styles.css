@@ -110,7 +110,6 @@ pre,
 .code-boxes span,
 .path,
 .dlg-in input,
-.tool-what,
 .tool-input,
 .tool-output,
 .file-link span,
@@ -573,10 +572,6 @@ code {
   border-right: 1px solid var(--rule);
   background: var(--chrome);
 }
-.ag:hover {
-  background: var(--hover);
-}
-
 .path {
   margin-left: auto;
   min-width: 0;
@@ -586,28 +581,6 @@ code {
   font-family: var(--f-mono);
   font-size: var(--t-xs);
   font-weight: var(--w-body);
-}
-
-.ag {
-  display: flex;
-  align-items: center;
-  gap: var(--s-2);
-  width: 100%;
-  height: var(--row);
-  padding: 0 var(--s-2) 0 calc(var(--s-8) + var(--s-half));
-  border-radius: var(--r);
-  text-align: left;
-  white-space: nowrap;
-  min-width: 0;
-  transition: background-color var(--dur-fast) var(--ease);
-}
-
-.ag.flat {
-  padding-left: var(--s-2);
-}
-
-.ag.selected {
-  background: var(--sel);
 }
 
 .side-foot {
@@ -2162,15 +2135,6 @@ code {
   font-weight: var(--w-m);
   white-space: nowrap;
 }
-.tool-what {
-  flex: 1;
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  font-family: var(--f-mono);
-  font-size: var(--t-xs);
-}
 .tool-input,
 .tool-output {
   margin: 0;
@@ -2427,14 +2391,6 @@ code {
   border: 0;
   border-radius: var(--r);
   box-shadow: var(--shadow-edge);
-}
-/* A request shows all of its summary: nothing is cut off at the edge. */
-.permission .tool-what {
-  min-width: 0;
-  overflow: visible;
-  white-space: normal;
-  overflow-wrap: anywhere;
-  color: var(--text);
 }
 .permission .tool-input.command {
   margin: 0;
@@ -3061,27 +3017,6 @@ code {
   display: flex;
   flex-direction: column;
 }
-.phone-agents .ag {
-  display: grid;
-  grid-template-columns: auto minmax(0, 1fr);
-  grid-template-rows: auto auto;
-  column-gap: var(--s-3);
-  height: auto;
-  min-height: 3rem;
-  padding: var(--s-1) var(--s-2) var(--s-1) var(--s-5);
-  white-space: nowrap;
-}
-
-.phone-agents .ag .av {
-  grid-row: 1 / 3;
-  width: 1.75rem;
-  height: 1.75rem;
-}
-
-.phone-agents li + li > .ag {
-  box-shadow: 0 calc(var(--ring) * -1) 0 var(--rule);
-}
-
 .phone-term {
   flex: 1;
   min-height: 0;
@@ -3519,9 +3454,6 @@ div.run {
 @media (max-width: 40rem) {
   .home {
     padding: var(--s-10) var(--s-4) var(--s-4);
-  }
-  .home-w {
-    display: none;
   }
 }
 
@@ -4448,20 +4380,6 @@ div.run {
   color: var(--text);
   font-weight: var(--w-m);
 }
-.set-r {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: var(--s-3);
-  color: var(--text);
-}
-.set-r > span {
-  display: grid;
-  gap: var(--s-half);
-}
-.set-r > span .faint {
-  font-size: var(--fs-s);
-}
 .set-note {
   display: flex;
   align-items: flex-start;
@@ -4909,10 +4827,6 @@ div.run {
   margin: var(--s-3) 0 0;
   font-size: var(--fs-s);
   font-weight: var(--w-h);
-}
-.set-help {
-  display: block;
-  font-size: var(--fs-s);
 }
 .set-keys {
   display: inline-flex;
@@ -6922,16 +6836,6 @@ input[type="radio"] {
 .prov-form textarea {
   resize: vertical;
 }
-.profile-form {
-  scroll-margin: 0.5rem;
-}
-.profile-form .prov-form {
-  align-items: start;
-}
-.profile-form label:has(textarea) {
-  grid-column: 1 / -1;
-}
-
 /* Suggested providers and their install plan (#79). */
 .prov-suggest {
   display: grid;
@@ -6976,34 +6880,6 @@ input[type="radio"] {
   overflow-y: auto;
 }
 
-/* One model picker (#174): the provider's mark, the account's colour as a
-   dot on it, the model's own name. */
-.acct-mark {
-  position: relative;
-  display: inline-flex;
-  flex: none;
-}
-.acct-mark .pmark,
-.acct-mark .icon {
-  width: 0.875rem;
-  height: 0.875rem;
-}
-.acct-mark.has-dot::after {
-  content: "";
-  position: absolute;
-  right: -0.1875rem;
-  bottom: -0.1875rem;
-  width: 0.4375rem;
-  height: 0.4375rem;
-  border-radius: 50%;
-  corner-shape: round;
-  background: var(--acct);
-  box-shadow: 0 0 0 var(--s-half) var(--float);
-}
-.chip .acct-mark.has-dot::after,
-.prov-head .acct-mark.has-dot::after {
-  box-shadow: 0 0 0 var(--s-half) var(--raised);
-}
 .prov-colors {
   display: flex;
   flex-wrap: wrap;
@@ -7539,11 +7415,6 @@ input[type="radio"] {
 
 /* Collapsible groups and sub-agents (#121). */
 
-.phone-agents .ag .ag-ctx {
-  grid-column: 2;
-  grid-row: 1;
-  justify-self: end;
-}
 /* A thread's row is its title. The message is on the row's hover title, so
  * the sidebar only keeps it for screen readers; the phone has no hover and a
  * second line for it. */

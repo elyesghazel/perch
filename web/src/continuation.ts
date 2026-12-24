@@ -65,8 +65,3 @@ export function continueDraft(pane: PaneMeta): ContinueDraft | null {
     text: brief.text,
   };
 }
-
-/** How many lines a brief has, for "with a brief of 9 lines". */
-export function briefLines(text: string): number {
-  return text.trim() ? text.trim().split("\n").length : 0;
-}

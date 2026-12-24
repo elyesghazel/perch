@@ -57,9 +57,6 @@ export interface ScheduleListProps {
   threads?: ThreadChoice[];
   live: boolean;
   actions: ScheduleActions;
-  /** Set to open an empty form (palette "New schedule"). */
-  create: boolean;
-  onCreated(): void;
   editId: number | null;
   onEditDone(): void;
   context(id: number, edit: () => void): ContextAction[];
@@ -93,26 +90,9 @@ function dateTime(ms: number): string {
 }
 
 /** The schedules for the Automations page: an open form (`panel`), one row
- * per schedule, and a way to open an empty form. */
-export function useSchedules({ schedules, presets, modes, providers, colors, models = {}, threads = [], live, actions, create, onCreated, only, editId, onEditDone, context }: Props) {
+ * per schedule. */
+export function useSchedules({ schedules, presets, modes, providers, colors, models = {}, threads = [], live, actions, only, editId, onEditDone, context }: Props) {
   const [editing, setEditing] = useState<ScheduleSpec | null>(null);
-  const blank = (): ScheduleSpec => ({
-    name: "",
-    cron: "0 9 * * *",
-    preset: presets[0] ?? "",
-    prompt: "",
-    cwd: "",
-    enabled: true,
-  });
-  useEffect(() => {
-    if (!create) return;
-    onCreated();
-    // A form already open keeps what was typed.
-    if (!editing) setEditing(blank());
-    // Only a new request opens the form.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [create]);
-
   // The form opens above the list: bring it into view.
   const form = useRef<HTMLDivElement>(null);
   const open = editing !== null;
@@ -150,9 +130,6 @@ export function useSchedules({ schedules, presets, modes, providers, colors, mod
   return {
     panel,
     rows,
-    /** Opens an empty form; false while one is open or perch is away. */
-    canNew: live && editing === null,
-    startNew: () => setEditing(blank()),
     /** Opens the form with a draft in it (the draft sheet's full form). */
     startWith: (spec: ScheduleSpec) => setEditing(spec),
   };

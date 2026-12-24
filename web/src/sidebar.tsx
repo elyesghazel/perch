@@ -37,6 +37,7 @@ import { useThreadTitle } from "./thread-titles";
 import { petsNeeding, threadPets } from "./pets";
 import { ThreadPets } from "./pet-strip";
 import { AccountDot, Button, GroupRow, IconButton, MachinePill, Menu, MenuItem, MenuLabel, MenuSeparator, RowButton, SectionLabel, SideAction, StatusTag, type StatusTone, ThreadRow, EmptyState } from "./ui";
+import { readStored } from "./stored.ts";
 
 /** The last two folders of a path: "~/src/perch" stays, "/a/b/c/d" is "…/c/d". */
 export function shortPath(path: string): string {
@@ -222,13 +223,7 @@ const PREFS_KEY = "perch.sidebar.list";
 
 /** Grouping, sorting, closed groups and helper lists, kept in this browser. */
 function useListPrefs(): [ListPrefs, (change: (prefs: ListPrefs) => ListPrefs) => void] {
-  const [prefs, setPrefs] = useState<ListPrefs>(() => {
-    try {
-      return readPrefs(localStorage.getItem(PREFS_KEY));
-    } catch {
-      return readPrefs(null);
-    }
-  });
+  const [prefs, setPrefs] = useState<ListPrefs>(() => readStored(PREFS_KEY, readPrefs, readPrefs(null)));
   useEffect(() => {
     try {
       localStorage.setItem(PREFS_KEY, JSON.stringify(prefs));

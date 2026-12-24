@@ -110,7 +110,6 @@
   --pad: 0.75rem;
   --gap: 0.5rem;
   --av: 1.125rem;
-  --card-min: 15.75rem;
   /* One percent of the visible height: the visual viewport when the app
      tracks it (keyboard open on a phone), never the layout's 100vh. */
   --vh1: calc(var(--vvh, 100dvh) / 100);
@@ -125,7 +124,6 @@
   --fs-read: 0.8125rem;
   --pad: 0.5rem;
   --av: 1rem;
-  --card-min: 14rem;
 }
 
 :root[data-color-scheme="light"],
@@ -994,7 +992,6 @@
   --ring: 1px;
   --ring-strong: 1.5px;
   --shadow-edge: inset 0 0 0 var(--ring) var(--edge);
-  --z-sticky: 2;
   --z-backdrop: 10;
   --z-float: 30;
   --z-toast: 50;

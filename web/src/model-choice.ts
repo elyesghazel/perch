@@ -198,9 +198,9 @@ export function rememberAccount(preset: string, store: Store | null = storage())
 
 const KEY = "perch.models";
 
-type Store = Pick<Storage, "getItem" | "setItem">;
+export type Store = Pick<Storage, "getItem" | "setItem">;
 
-function storage(): Store | null {
+export function storage(): Store | null {
   try {
     return globalThis.localStorage ?? null;
   } catch {

@@ -4,7 +4,7 @@
 // one provider are told apart by their colour and name. Names come from the
 // daemon (the provider's report or its fallback table); an id it can't name
 // shows as itself.
-import { Fragment, type CSSProperties, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { Fragment, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { Icon, ProviderMark } from "./icons";
 import {
   type Account,
@@ -20,18 +20,6 @@ import {
 } from "./model-choice";
 import type { CatalogModel } from "./protocol";
 import { Chip, MenuHead, MenuItem, MenuLabel, MenuSeparator, Popover, ProviderAvatar, Segmented, Input, ErrorText } from "./ui";
-
-/** A provider's mark, with the account's colour as a dot when it has one. */
-export function AccountMark({ provider, color }: { provider: string; color: string | null }) {
-  return (
-    <span
-      className={color ? "acct-mark has-dot" : "acct-mark"}
-      style={color ? ({ "--acct": color } as CSSProperties) : undefined}
-    >
-      <ProviderMark provider={provider} />
-    </span>
-  );
-}
 
 /** A model's name, or a bare alias the provider hasn't named yet
  * capitalised ("opus" as "Opus"). */

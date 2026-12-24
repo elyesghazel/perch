@@ -3,6 +3,7 @@
 // missing or throw (private windows, blocked storage); the defaults apply then.
 
 import { type ColorTheme, isColorTheme, themeInfo } from "./themes.ts";
+import { readStored } from "./stored.ts";
 
 /** "app" follows the app theme (themes.ts); the rest are fixed palettes in
  * ui/tokens.css with a dark and a light variant each. */
@@ -55,11 +56,7 @@ export function readCodeStyle(value: unknown): CodeStyle {
 }
 
 export function loadCodeStyle(): CodeStyle {
-  try {
-    return readCodeStyle(JSON.parse(localStorage.getItem(KEY) ?? "null"));
-  } catch {
-    return DEFAULT_CODE_STYLE;
-  }
+  return readStored(KEY, (raw) => readCodeStyle(JSON.parse(raw ?? "null")), DEFAULT_CODE_STYLE);
 }
 
 export function saveCodeStyle(style: CodeStyle) {

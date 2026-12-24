@@ -13,16 +13,9 @@ import type {
   Request,
 } from "./protocol";
 import { Button, Card, Input, RowStatus, Select, Skeleton, toast } from "./ui";
+import { unwrap } from "./reply";
 
 type Ask = (req: Request) => Promise<ReplyResult>;
-
-function unwrap<T>(result: ReplyResult): { value: T } | { error: string } {
-  if ("Err" in result) return { error: result.Err };
-  const value = result.Ok as { ok?: boolean; error?: string };
-  if (value?.ok !== true)
-    return { error: value?.error ?? "perch did not answer" };
-  return { value: result.Ok as T };
-}
 
 /** One argument as a shell would need it quoted, for showing only. */
 function quote(arg: string): string {

@@ -40,14 +40,6 @@ export function joinCommand(words: string[]): string {
     .join(" ");
 }
 
-/** The folders field: one absolute path per line or comma. */
-export function splitFolders(text: string): string[] {
-  return text
-    .split(/[\n,]+/)
-    .map((p) => p.trim())
-    .filter(Boolean);
-}
-
 /** A URL target, else a command. */
 export function isUrl(target: string): boolean {
   return /^https?:\/\//.test(target.trim());

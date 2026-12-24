@@ -32,10 +32,6 @@ export function moreUrgent(a: Activity, b: Activity): Activity {
   return rank[a] <= rank[b] ? a : b;
 }
 
-export function byUrgency(a: Activity, b: Activity): number {
-  return rank[a] - rank[b];
-}
-
 export function basename(path: string): string {
   const trimmed = path.replace(/\/+$/, "");
   return trimmed.slice(trimmed.lastIndexOf("/") + 1) || trimmed || "/";
@@ -217,13 +213,4 @@ export function inboxItems(
 /** Unix seconds as a short local time ("Tue 09:01"). */
 export function shortTime(seconds: number): string {
   return new Date(seconds * 1000).toLocaleString([], { weekday: "short", hour: "2-digit", minute: "2-digit" });
-}
-
-/** What a parked agent waits for: its resume time, or you. */
-export function parkedNote(pane: PaneMeta): string {
-  const limit = pane.agent?.limit;
-  if (!limit) return "";
-  if (limit.resume_at) return `parked · resumes ${shortTime(limit.resume_at)}`;
-  if (limit.resets_at) return `parked · resets ${shortTime(limit.resets_at)}, resume by hand`;
-  return "parked · resume when the limit resets";
 }

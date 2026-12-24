@@ -8,7 +8,6 @@
 export const BIRD_KINDS = ["owl", "woodpecker", "magpie", "parrot", "crow", "hummingbird", "sparrow", "robin", "pigeon"] as const;
 export type BirdKind = (typeof BIRD_KINDS)[number];
 export type PetMood = "sleep" | "work" | "need" | "hot";
-export const PET_MOODS: PetMood[] = ["sleep", "work", "need", "hot"];
 
 export const FRAME_W = 24;
 export const FRAME_H = 22;

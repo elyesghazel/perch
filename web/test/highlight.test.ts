@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { MAX_HIGHLIGHT, highlight, knownLang } from "../src/highlight.ts";
+import { MAX_HIGHLIGHT, highlight } from "../src/highlight.ts";
 
 /** The text of every token of `kind`. */
 const of = (lang: string, code: string, kind: string) => highlight(lang, code).filter((t) => t.k === kind).map((t) => t.v);
@@ -34,8 +34,6 @@ test("unknown languages and huge blocks stay plain", () => {
   assert.deepEqual(highlight("brainfuck", "+[-]"), [{ k: null, v: "+[-]" }]);
   const big = "let x = 1;\n".repeat(MAX_HIGHLIGHT / 10);
   assert.deepEqual(highlight("js", big), [{ k: null, v: big }]);
-  assert.equal(knownLang("TSX"), true);
-  assert.equal(knownLang("text"), false);
 });
 
 test("python: keywords, strings, comments, decorators, literals", () => {

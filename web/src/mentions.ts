@@ -17,9 +17,6 @@ export interface Profile {
   provider?: string | null;
 }
 
-/** Most profiles one message names (the daemon's limit). */
-export const MAX_ADDRESSED = 4;
-
 /** The known profiles `text` addresses, in order, each once: a line that
  * starts with `@name`, as the daemon reads agents' replies. A name further
  * into a line ("don't ask @ada yet"), an address or an unknown name is text,
@@ -125,12 +122,6 @@ export function pointAt(text: string, start: number, caret: number, pane: number
 export function without(text: string, start: number, caret: number): { text: string; caret: number } {
   const rest = text.slice(caret).replace(/^[a-z0-9-]*/, "");
   return { text: text.slice(0, start) + rest, caret: start };
-}
-
-/** The `@name` being typed right before the caret, or null. */
-export function mentionAt(text: string, caret: number): { start: number; query: string } | null {
-  const match = /(?:^|[\s(])@([a-z0-9-]*)$/.exec(text.slice(0, caret));
-  return match ? { start: caret - match[1]!.length - 1, query: match[1]! } : null;
 }
 
 /** The profiles that fit what was typed, handle matches first. */

@@ -1,5 +1,5 @@
 // Watchers (#99): a row each on the Automations page, the form to create or
-// edit one, the one-sentence draft, and the approvals they wait for.
+// edit one, and the approvals they wait for.
 import type { ContextAction } from "./context-menu";
 import { type FormEvent, useEffect, useRef, useState } from "react";
 
@@ -11,7 +11,8 @@ import { AutomationMode } from "./modes";
 import { RepoField } from "./repo-field";
 import { AutomationRow, folderName } from "./automation-row";
 import { fromWatcher, polls } from "./automation-list.ts";
-import { Button, Card, CodeBlock, Disclosure, Field, FieldRow, FormDialog, FormSection, Input, NeedCard, NumberInput, Pressable, RingAvatar, RowStatus, Segmented, Select, Textarea, ToggleField, ErrorText, Loading, toast } from "./ui";
+import { Button, Card, CodeBlock, Disclosure, Field, FieldRow, FormDialog, FormSection, Input, NeedCard, NumberInput, Pressable, RingAvatar, Segmented, Select, Textarea, ToggleField, ErrorText, Loading, toast } from "./ui";
+import { okBody } from "./reply";
 
 const sources = {
   github_issues: "GitHub issues",
@@ -25,12 +26,6 @@ const sources = {
 } satisfies Record<WatcherSource["type"], string>;
 
 type WatcherRequest = (req: Request) => Promise<ReplyResult>;
-
-function result<T>(reply: ReplyResult): T | string {
-  if ("Err" in reply) return reply.Err;
-  const body = reply.Ok as { ok?: boolean; error?: string } | null;
-  return body?.ok ? body as T : body?.error ?? "Request failed";
-}
 
 function newSource(type: WatcherSource["type"]): WatcherSource {
   switch (type) {
@@ -47,20 +42,6 @@ function newSource(type: WatcherSource["type"]): WatcherSource {
     case "mcp":
       return { type };
   }
-}
-
-function blank(preset: string): WatcherSpec {
-  return {
-    rev: 0,
-    name: "",
-    enabled: false,
-    source: newSource("github_issues"),
-    filter: { authors: [], labels: [] },
-    action: { preset, cwd: "", prompt: "", worktree: false },
-    gate: "ask",
-    limits: { max_concurrent: 1, max_minutes: 60, max_subagents: 3 },
-    result: { kind: "none", review: true },
-  };
 }
 
 export function waitingWatcherItems(watchers: WatcherMeta[] | null) {
@@ -90,7 +71,7 @@ export function WatcherApproval({
     if (!opened || detail || loading || !live) return;
     setLoading(true);
     setError("");
-    const answer = result<{ item: WatcherItem }>(await request({ op: "watcher_item_get", item: item.id }));
+    const answer = okBody<{ item: WatcherItem }>(await request({ op: "watcher_item_get", item: item.id }));
     if (typeof answer === "string") setError(answer);
     else if (answer.item.status === status) setDetail(answer.item);
     else setError("This item is no longer waiting for that answer.");
@@ -99,7 +80,7 @@ export function WatcherApproval({
   async function decide(approve: boolean) {
     setBusy(true);
     setError("");
-    const answer = result(await request({ op: "watcher_decide", item: item.id, status, approve }));
+    const answer = okBody(await request({ op: "watcher_decide", item: item.id, status, approve }));
     if (typeof answer === "string") setError(answer);
     setBusy(false);
   }
@@ -131,9 +112,6 @@ export function WatcherApproval({
   );
 }
 
-/** What the sidebar asked for: the empty form, or the one-sentence draft. */
-export type WatcherCreate = "form" | "describe";
-
 export interface WatcherListProps {
   watchers: WatcherMeta[];
   presets: string[];
@@ -151,8 +129,6 @@ export interface WatcherListProps {
   /** One watcher's detail: just its row, open. null: none (a schedule's
    * detail), keeping only an open form or secret. */
   only?: number | null;
-  create?: WatcherCreate | null;
-  onCreated?(): void;
   editId: number | null;
   onEditDone(): void;
   context(id: number, edit: () => void, disabled: boolean): ContextAction[];
@@ -166,64 +142,18 @@ const WATCHER_FAILED: Partial<Record<Request["op"], string>> = {
   watcher_poll: "Couldn't check the watcher",
 };
 
-/** The watchers for the Automations page: the open form, draft, error or
- * new secret (`panel`), one row per watcher, and ways to start a new one. */
-export function useWatchers({ watchers, presets, repoLookup, providers, colors, models = {}, setMode, live, request, open, only, create, onCreated, editId, onEditDone, context }: WatcherListProps) {
+/** The watchers for the Automations page: the open form, error or new secret
+ * (`panel`) and one row per watcher. */
+export function useWatchers({ watchers, presets, repoLookup, providers, colors, models = {}, setMode, live, request, open, only, editId, onEditDone, context }: WatcherListProps) {
   const [editing, setEditing] = useState<WatcherSpec | null>(null);
-  const [description, setDescription] = useState("");
-  const [drafting, setDrafting] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
-  const [missing, setMissing] = useState<string[]>([]);
   const [hook, setHook] = useState<{ path: string; secret: string } | null>(null);
-
-  const typed = useRef(false);
-  useEffect(() => {
-    typed.current = false;
-  }, [editing]);
-
-  useEffect(() => {
-    if (!create) return;
-    onCreated?.();
-    // A form with something in it stays; an untouched empty one gives way.
-    const filled = editing
-      ? typed.current || editing.id !== undefined || editing.name !== ""
-      : drafting && description.trim() !== "";
-    if (filled) return;
-    setError("");
-    setMissing([]);
-    if (create === "describe") {
-      setEditing(null);
-      setDrafting(true);
-    } else {
-      setDrafting(false);
-      setEditing(blank(presets[0] ?? ""));
-    }
-    // Only a new request opens a form.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [create]);
-
-  async function draft(event: FormEvent) {
-    event.preventDefault();
-    setBusy(true);
-    setError("");
-    const answer = result<{ watcher: WatcherSpec; missing: string[] }>(
-      await request({ op: "watcher_draft", text: description.trim() }),
-    );
-    if (typeof answer === "string") setError(answer);
-    else {
-      setEditing(answer.watcher);
-      setMissing(answer.missing);
-      setDrafting(false);
-      setDescription("");
-    }
-    setBusy(false);
-  }
 
   async function act(req: Request) {
     setError("");
     setBusy(true);
-    const answer = result<{ hook?: string; secret?: string }>(await request(req));
+    const answer = okBody<{ hook?: string; secret?: string }>(await request(req));
     setBusy(false);
     // A save that failed stays in its form; a row's action says so in a toast.
     if (typeof answer === "string") {
@@ -242,19 +172,18 @@ export function useWatchers({ watchers, presets, repoLookup, providers, colors, 
 
   async function edit(watcher: WatcherMeta) {
     setError("");
-    setMissing([]);
     if (!watcher.prompt_clipped) {
       setEditing(watcher);
       return;
     }
     setBusy(true);
-    const answer = result<{ watcher: WatcherSpec }>(await request({ op: "watcher_get", id: watcher.id }));
+    const answer = okBody<{ watcher: WatcherSpec }>(await request({ op: "watcher_get", id: watcher.id }));
     setBusy(false);
     if (typeof answer === "string") toast.fail("Couldn't open the watcher", answer);
     else setEditing(answer.watcher);
   }
 
-  const idle = live && !busy && !editing && !drafting;
+  const idle = live && !busy && !editing;
   useEffect(() => {
     if (editId === null) return;
     onEditDone();
@@ -264,34 +193,16 @@ export function useWatchers({ watchers, presets, repoLookup, providers, colors, 
 
   // The form opens above the list: bring it into view.
   const form = useRef<HTMLDivElement>(null);
-  const formOpen = editing !== null || drafting;
+  const formOpen = editing !== null;
   useEffect(() => {
     if (formOpen) form.current?.scrollIntoView({ block: "nearest" });
   }, [formOpen]);
 
   const shown = only === undefined ? watchers : watchers.filter((watcher) => watcher.id === only);
-  const panel = (drafting || editing || error || hook) && (
-    <div className="watchers" ref={form} aria-label="New or edited watcher" onInput={() => { typed.current = true; }}>
-      {drafting && (
-        <FormDialog
-          label="Describe a watcher"
-          title="Describe a watcher"
-          description="Say in a sentence what should start an agent; perch drafts the watcher for you to check."
-          submit="Create draft"
-          onSubmit={(event) => void draft(event)}
-          onCancel={() => { setDrafting(false); setError(""); }}
-          disabled={!live || busy || !description.trim()}
-          error={error && visible(error)}
-        >
-          <Field label="What should trigger an agent?">
-            <Textarea required rows={3} maxLength={8192} value={description} autoFocus
-              placeholder="e.g. When an issue on owner/repo gets the bug label, try a fix and open a PR."
-              onChange={(event) => setDescription(event.target.value)} />
-          </Field>
-        </FormDialog>
-      )}
+  const panel = (editing || error || hook) && (
+    <div className="watchers" ref={form} aria-label="New or edited watcher">
       {editing && (
-        <WatcherForm initial={editing} presets={presets} missing={missing} disabled={!live || busy} error={error}
+        <WatcherForm initial={editing} presets={presets} disabled={!live || busy} error={error}
           lookup={repoLookup && live ? request : undefined}
           save={(watcher, new_secret) => void act({ op: "watcher_save", watcher, new_secret })}
           cancel={() => { setEditing(null); setError(""); }} />
@@ -319,27 +230,15 @@ export function useWatchers({ watchers, presets, repoLookup, providers, colors, 
   return {
     panel,
     rows,
-    /** Nothing open and perch is here: a new watcher may start. */
-    idle,
-    startNew: () => {
-      setError("");
-      setMissing([]);
-      setEditing(blank(presets[0] ?? ""));
-    },
-    startDescribe: () => {
-      setError("");
-      setDrafting(true);
-    },
     /** Opens the form with a draft in it (the draft sheet's full form). */
     startWith: (spec: WatcherSpec) => {
       setError("");
-      setMissing([]);
       setEditing(spec);
     },
     /** Saves a new watcher from the draft sheet; resolves to an error or
      * null. A new webhook's secret shows here once, as after the form. */
     saveNew: async (watcher: WatcherSpec): Promise<string | null> => {
-      const answer = result<{ hook?: string; secret?: string }>(await request({ op: "watcher_save", watcher }));
+      const answer = okBody<{ hook?: string; secret?: string }>(await request({ op: "watcher_save", watcher }));
       if (typeof answer === "string") return answer;
       toast.ok("Automation turned on", { body: visible(watcher.name) });
       if (answer.hook && answer.secret) setHook({ path: answer.hook, secret: answer.secret });
@@ -448,10 +347,9 @@ const triggers: readonly { value: Trigger; label: string }[] = [
 ];
 const triggerOf = (type: WatcherSource["type"]): Trigger => (type.startsWith("github_") ? "github" : type as Trigger);
 
-function WatcherForm({ initial, presets, missing, disabled, error, lookup, save, cancel }: {
+function WatcherForm({ initial, presets, disabled, error, lookup, save, cancel }: {
   initial: WatcherSpec;
   presets: string[];
-  missing: string[];
   disabled: boolean;
   error: string;
   /** Asks the daemon for repository suggestions and checks; none where it cannot. */
@@ -506,7 +404,6 @@ function WatcherForm({ initial, presets, missing, disabled, error, lookup, save,
       disabled={disabled}
       error={error && visible(error)}
     >
-      {missing.length > 0 && <RowStatus>{visible(missing.join(" · "))}</RowStatus>}
       <Field label="Name">
         <Input required maxLength={80} value={spec.name} placeholder="e.g. Triage new issues"
           onChange={(event) => update({ name: event.target.value })} />

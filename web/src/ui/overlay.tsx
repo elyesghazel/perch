@@ -313,35 +313,3 @@ export function MenuButton({ label, content, variant, chip, align = "end", above
 export function MenuSeparator() {
   return <div className="pop-sep" role="separator" />;
 }
-
-export function Tabs<T extends string>({ label, value, tabs, onChange }: {
-  label: string;
-  value: T;
-  tabs: readonly { value: T; label: ReactNode }[];
-  onChange(value: T): void;
-}) {
-  return (
-    <div className="k-tabs" role="tablist" aria-label={label}>
-      {tabs.map((t) => (
-        <Pressable
-          key={t.value}
-          role="tab"
-          aria-selected={t.value === value}
-          className="k-tab"
-          onClick={() => onChange(t.value)}
-        >
-          {t.label}
-        </Pressable>
-      ))}
-    </div>
-  );
-}
-
-/** A hint on hover and keyboard focus, for what has no room to say it. */
-export function Tooltip({ text, children }: { text: string; children: ReactNode }) {
-  return (
-    <span className="k-tip" data-tip={text}>
-      {children}
-    </span>
-  );
-}

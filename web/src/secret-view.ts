@@ -3,7 +3,8 @@
 // values only live in the card's inputs until they are sent; the daemon
 // writes them to private files and checks everything again.
 
-import type { PaneId, ReplyResult, Request, SecretField, SecretRequestMeta } from "./protocol";
+import type { Request, SecretField, SecretRequestMeta } from "./protocol";
+export { outcome as secretOutcome } from "./reply.ts";
 
 /** The requests to show, newest first. */
 export function waitingSecrets(list: SecretRequestMeta[] | null): SecretRequestMeta[] {
@@ -13,12 +14,6 @@ export function waitingSecrets(list: SecretRequestMeta[] | null): SecretRequestM
 /** The requests of one thread. */
 export function secretsOf(list: SecretRequestMeta[] | null, agent: string | undefined): SecretRequestMeta[] {
   return agent ? waitingSecrets(list).filter((s) => s.agent === agent) : [];
-}
-
-/** The panes with a waiting request: their card stands in for the plain
- * "needs you" item of the inbox. */
-export function secretPanes(list: SecretRequestMeta[] | null): Set<PaneId> {
-  return new Set((list ?? []).flatMap((s) => (s.pane === undefined ? [] : [s.pane])));
 }
 
 /** A field that asks for a one-time code, which a phone may fill in from a message. */
@@ -49,11 +44,4 @@ export function timeLeft(request: Pick<SecretRequestMeta, "expires_ms">, now: nu
   if (ms <= 0) return "expired";
   if (ms < 60_000) return "under a minute left";
   return `${Math.ceil(ms / 60_000)} min left`;
-}
-
-/** The error of a daemon answer, or null when it went through. */
-export function secretOutcome(result: ReplyResult): string | null {
-  if ("Err" in result) return result.Err;
-  const body = result.Ok as { ok?: boolean; error?: string } | null;
-  return body?.ok === false ? (body.error ?? "failed") : null;
 }

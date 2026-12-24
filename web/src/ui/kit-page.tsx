@@ -5,11 +5,11 @@
 import type { ReactNode } from "react";
 import { Icon, Logo, ProviderMark } from "../icons.tsx";
 import {
-  CallAction, CallConfirm, CallOrb, CallPanel, CallPill, AccountDot, ActivityRow, CardHead, FeedRow, GroupRow, ListCard, ListHead, MeterGroup, MeterRow, NavTabs, NeedCard, ProgressBar, ProviderAvatar,
+  CallAction, CallConfirm, CallOrb, CallPanel, CallPill, AccountDot, ActivityRow, CardHead, FeedRow, GroupRow, ListCard, ListHead, MeterGroup, MeterRow, NeedCard, ProgressBar, ProviderAvatar,
   MachinePill, ProviderCard, CopyField, SectionLabel, SideAction, StatusTag, TaskRow, ThreadRow,
   Badge, Button, ButtonLink, Card, Checkbox, Chip, Count, Dialog, EmptyState, Field, IconButton, Input, Kbd, KeyButton, LinkButton, ListRow, LongPath, Menu, RowButton, Swatch,
   MenuHead, MenuItem, MenuNote, MenuSeparator, Popover, Pressable, Sheet, RadioCard, RingAvatar, ThemeCard, ThemeGrid, RowStatus, Segmented, Select, SettingRow,
-  SettingsGroup, ErrorText, Loading, Note, Skeleton, Slider, SwitchRow, Tabs, Tag, Textarea, Toggle, Tooltip, Banner, ToastStack, Toasts, toast, MenuButton, MenuCheck, MenuLabel, PaneRail, PaneStrip,
+  SettingsGroup, ErrorText, Loading, Note, Skeleton, Slider, SwitchRow, Tag, Textarea, Toggle, Banner, ToastStack, Toasts, toast, MenuButton, MenuCheck, MenuLabel, PaneRail, PaneStrip,
   Disclosure, FieldRow, Panel, CodeBlock, SearchField, FormDialog, FormSection, NumberInput, Suggestions, ToggleField, ImageThumbnail, WorkedRow, SecretInput,
 } from "./index.ts";
 import tokens from "./tokens.css?raw";
@@ -295,8 +295,7 @@ function Components({ id }: { id: string }) {
         </ActivityRow>
         <ActivityRow icon={<Icon name="users" />} title="Inspect Hugging Face repo page" sub="Running · web-fetch" state="running" meta="2s" />
       </Section>
-      <Section title="Tabs, popover, menu, tooltip">
-        <Tabs label="Views" value="a" tabs={[{ value: "a", label: "Thread" }, { value: "b", label: "Changes" }]} onChange={noop} />
+      <Section title="Popover and menu">
         <div className="kit-float">
           <Menu label="Thread actions">
             <MenuItem><Icon name="search" />Find</MenuItem>
@@ -336,9 +335,6 @@ function Components({ id }: { id: string }) {
           <MenuButton above variant="quiet" label="More for the box" content={<Icon name="more" />}>
             {(close) => <MenuItem onClick={close}>Stash draft</MenuItem>}
           </MenuButton>
-        </Line>
-        <Line label="tooltip (hover or focus)">
-          <Tooltip text="Opens the palette"><Button>Hover me</Button></Tooltip>
         </Line>
       </Section>
       <Section title="Folded panes (#238)">
@@ -515,12 +511,7 @@ function Components({ id }: { id: string }) {
         </ProviderCard>
         <CopyField label="device code" value="ABCD-1234" large />
       </Section>
-      <Section title="Shell: tabs, status words, avatars (#162)">
-        <NavTabs label={`Kinds ${id}`} value="all" onChange={noop} tabs={[
-          { value: "all", label: "All", icon: <Icon name="grid" /> },
-          { value: "schedules", label: "Schedules", icon: <Icon name="clock" />, count: 1, need: true },
-          { value: "watchers", label: "Watchers", icon: <Icon name="bolt" /> },
-        ]} />
+      <Section title="Shell: status words, avatars (#162)">
         <Line label="Status words">
           <StatusTag tone="need" icon={<Icon name="needCircle" />}>Needs you</StatusTag>
           <StatusTag tone="work" icon={<Icon name="arc" className="k-spin" />}>Working</StatusTag>

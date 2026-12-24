@@ -15,6 +15,7 @@ import type { ReplyResult, Request, ScheduleSpec, WatcherSource, WatcherSpec } f
 import { buildSpec, type FormState, initialForm, type When } from "./schedule-form";
 import { TimeField } from "./time-field";
 import { Button, Dialog, Disclosure, ErrorText, IconButton, Input, LinkButton, ProviderAvatar, Segmented, Select, Textarea, cx } from "./ui";
+import { okBody } from "./reply";
 
 export type Draft =
   | { trigger: "time"; form: FormState }
@@ -36,12 +37,6 @@ export interface DraftContext {
 
 /** What opened the sheet: a sentence to draft from, or the form by hand. */
 export type DraftOpen = { text: string } | { byHand: true };
-
-function okBody<T>(reply: ReplyResult): T | string {
-  if ("Err" in reply) return reply.Err;
-  const body = reply.Ok as { ok?: boolean; error?: string } | null;
-  return body?.ok ? body as T : body?.error ?? "Request failed";
-}
 
 function timeDraft(spec: ScheduleSpec, preset: string): Draft {
   return { trigger: "time", form: initialForm(spec, preset) };
