@@ -16,4 +16,4 @@ The same pages are published as a help site at https://perch.elyesghazel.ch/docs
 - [Security](security.md)
 - [Troubleshooting and FAQ](troubleshooting.md)
 
-Design notes and plans live in `docs/design/`, `docs/v2-*.md` and `docs/spikes/`.
+Design notes and plans live in `docs/v2-*.md` and `docs/spikes/`.
