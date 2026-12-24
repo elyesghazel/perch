@@ -9,20 +9,11 @@ use super::source::{Event, Refused, accept, parse_mail, webhook};
 use super::*;
 use crate::proto::{ClientMsg, WatcherAction, WatcherFilter, WatcherLimits, WatcherResult};
 
-const FAKE_GH: &str = concat!(
-    env!("CARGO_MANIFEST_DIR"),
-    "/src/server/testdata/fake-gh.py"
-);
 const ISSUES: &str = "repos/octo/demo/issues";
 
 fn harness(name: &str, store: bool) -> Harness {
-    let mut h = if store {
-        Harness::with_store(name)
-    } else {
-        Harness::new(name)
-    };
-    std::os::unix::fs::symlink(FAKE_GH, h.dir.join("gh")).unwrap();
-    h.server.cfg.watchers.gh = h.dir.join("gh").display().to_string();
+    let mut h = Harness::opened(name, store);
+    h.fake_gh();
     answer(&h, ISSUES, json!([]));
     h
 }

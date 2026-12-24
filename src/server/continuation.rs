@@ -284,15 +284,8 @@ mod tests {
     /// A harness whose agent presets are only the fake ones, plus fakes whose
     /// brief turn asks for a tool or takes a while.
     fn harness(name: &str, store: bool) -> Harness {
-        let mut h = if store {
-            Harness::with_store(name)
-        } else {
-            Harness::new(name)
-        };
-        h.server
-            .cfg
-            .presets
-            .retain(|p| p.agent.is_none() || p.name.starts_with("fake"));
+        let mut h = Harness::opened(name, store);
+        h.retain_fakes();
         let log = h.dir.join("fake.log");
         for (name, key, value) in [
             ("fake-brief-tool", "FAKE_BRIEF", "tool"),
@@ -309,16 +302,6 @@ mod tests {
 
     fn agent(h: &Harness, pane: PaneId) -> &AgentPane {
         h.server.panes[&pane].agent.as_deref().unwrap()
-    }
-
-    /// What the fakes logged under `key`, in order.
-    fn log(h: &Harness, key: &str) -> Vec<Value> {
-        std::fs::read_to_string(h.dir.join("fake.log"))
-            .unwrap_or_default()
-            .lines()
-            .map(|l| serde_json::from_str::<Value>(l).unwrap())
-            .filter_map(|v| v.get(key).cloned())
-            .collect()
     }
 
     fn new_agent(h: &mut Harness, client: u64, cmd: NewAgent) -> Result<PaneId, String> {
@@ -449,10 +432,7 @@ mod tests {
         // Asking twice changes nothing.
         brief(&mut h, 0, pane).unwrap();
         assert_eq!(briefs(&h, pane).len(), 1);
-        assert!(
-            log(&h, "brief").is_empty(),
-            "no brief prompt during the turn"
-        );
+        assert!(h.log("brief").is_empty(), "no brief prompt during the turn");
 
         // The turn goes on and ends as it would have.
         let request = agent(&h, pane).pending[0].meta.request_id.clone();
@@ -463,8 +443,8 @@ mod tests {
         assert!(text.starts_with("Continue: fake timing diagram"), "{text}");
         assert!(text.contains("## Pitfalls"));
         assert!(h.dir.join("never").exists(), "the running turn's tool ran");
-        assert!(log(&h, "interrupt").is_empty(), "nothing was interrupted");
-        assert_eq!(log(&h, "brief").len(), 1);
+        assert!(h.log("interrupt").is_empty(), "nothing was interrupted");
+        assert_eq!(h.log("brief").len(), 1);
 
         // In order: the turn's own end, then the brief turn.
         let kinds: Vec<String> = h
@@ -507,7 +487,7 @@ mod tests {
         brief(&mut h, 0, pane).unwrap();
         let text = ready(&mut h, pane);
         assert!(text.contains("## Goal"));
-        let answers = log(&h, "answer");
+        let answers = h.log("answer");
         assert_eq!(answers.len(), 1);
         assert_eq!(answers[0]["response"]["behavior"], "deny");
         assert!(
@@ -536,7 +516,7 @@ mod tests {
             .client_input(0, pane, b"something else\r", std::time::Instant::now());
         ready(&mut h, pane);
         assert!(
-            !log(&h, "prompt")
+            !h.log("prompt")
                 .iter()
                 .any(|p| p.as_str() == Some("something else"))
         );
@@ -610,7 +590,7 @@ mod tests {
         });
         // Prompts go through again, and the brief prompt never went out.
         prompt_and_wait(&mut h, pane, "after the stop");
-        assert!(log(&h, "brief").is_empty());
+        assert!(h.log("brief").is_empty());
     }
 
     #[test]
@@ -698,7 +678,7 @@ mod tests {
         h.pump("the new thread's turn", |s| {
             s.panes[&new].state == AgentState::Done
         });
-        assert!(log(&h, "prompt").iter().any(|p| p.as_str() == Some(edited)));
+        assert!(h.log("prompt").iter().any(|p| p.as_str() == Some(edited)));
 
         // The brief was used up: a second continuation has none.
         let again = NewAgent {
@@ -819,7 +799,7 @@ mod tests {
         h.pump("the new thread's turn", |s| {
             s.panes[&new].state == AgentState::Done
         });
-        let argvs = log(&h, "argv");
+        let argvs = h.log("argv");
         let bypass = |argv: &Value| {
             argv.as_array()
                 .unwrap()
@@ -842,7 +822,7 @@ mod tests {
         let refused = brief(&mut h, 7, old).unwrap_err();
         assert!(refused.contains("inside a perch pane"), "{refused}");
         assert!(agent(&h, old).brief.is_none());
-        assert!(log(&h, "brief").is_empty());
+        assert!(h.log("brief").is_empty());
 
         h.attach_as(8, false);
         brief(&mut h, 8, old).unwrap();
@@ -868,7 +848,7 @@ mod tests {
         });
         let refused = brief(&mut h, 0, pane).unwrap_err();
         assert!(refused.contains("usage limit"), "{refused}");
-        assert!(log(&h, "brief").is_empty());
+        assert!(h.log("brief").is_empty());
     }
 
     #[test]

@@ -36,23 +36,6 @@ fn queued(h: &Harness, pane: PaneId) -> Vec<(u64, String)> {
         .collect()
 }
 
-fn texts(h: &Harness, pane: PaneId, kind: &str) -> Vec<String> {
-    h.events(pane)
-        .iter()
-        .filter(|e| e["kind"] == kind)
-        .map(|e| e["text"].as_str().unwrap().to_string())
-        .collect()
-}
-
-fn log(h: &Harness, key: &str) -> Vec<Value> {
-    std::fs::read_to_string(h.dir.join("fake.log"))
-        .unwrap_or_default()
-        .lines()
-        .filter_map(|l| serde_json::from_str::<Value>(l).ok())
-        .filter_map(|v| v.get(key).cloned())
-        .collect()
-}
-
 fn ready(h: &mut Harness, pane: PaneId) {
     h.pump("init", |s| {
         s.panes[&pane].agent.as_ref().unwrap().session_id.is_some()
@@ -75,7 +58,7 @@ fn three_queued_prompts_run_in_order_after_the_turn() {
     }
     // Nothing went out while the turn runs.
     assert_eq!(queued(&h, pane).len(), 3);
-    assert_eq!(texts(&h, pane, "user"), ["hold"]);
+    assert_eq!(h.texts(pane, &["user"]), ["hold"]);
     let meta = h.server.panes[&pane].meta().agent.unwrap();
     assert_eq!(meta.queue.len(), 3);
 
@@ -119,9 +102,9 @@ fn three_queued_prompts_run_in_order_after_the_turn() {
     h.pump("queue drained", |s| {
         idle_with_empty_queue(s, pane) && s.panes[&pane].state == AgentState::Done
     });
-    assert_eq!(log(&h, "prompt"), ["hold", "three", "first", "last"]);
+    assert_eq!(h.log("prompt"), ["hold", "three", "first", "last"]);
     assert_eq!(
-        texts(&h, pane, "text"),
+        h.texts(pane, &["text"]),
         ["steered: three", "echo: first", "echo: last"]
     );
     let steered: Vec<Value> = h
@@ -141,7 +124,7 @@ fn a_prompt_added_to_an_idle_agent_goes_out_at_once() {
     add(&mut h, pane, "now");
     assert!(queued(&h, pane).is_empty());
     h.pump("reply", |s| s.panes[&pane].state == AgentState::Done);
-    assert_eq!(texts(&h, pane, "text"), ["echo: now"]);
+    assert_eq!(h.texts(pane, &["text"]), ["echo: now"]);
 }
 
 #[test]
@@ -172,7 +155,7 @@ fn the_queue_survives_a_daemon_restart() {
     h.pump("queue drained", |s| {
         idle_with_empty_queue(s, pane) && s.panes[&pane].state == AgentState::Done
     });
-    let replies = texts(&h, pane, "text");
+    let replies = h.texts(pane, &["text"]);
     assert_eq!(
         replies[replies.len() - 3..],
         ["echo: after restart", "echo: and then", "echo: third"]
@@ -199,8 +182,8 @@ fn a_turn_cut_off_by_a_restart_is_interrupted_and_holds_the_queue() {
         let meta = session.meta().agent.unwrap();
         assert!(meta.queue_held, "the queue is held");
         assert_eq!(queued(&h, pane).len(), 1);
-        assert_eq!(texts(&h, pane, "user"), ["work"]);
-        let notices = texts(&h, pane, "notice");
+        assert_eq!(h.texts(pane, &["user"]), ["work"]);
+        let notices = h.texts(pane, &["notice"]);
         let told = notices.iter().filter(|t| t.contains("interrupted")).count();
         assert_eq!(told, 1, "{notices:?}");
         assert!(
@@ -217,7 +200,7 @@ fn a_turn_cut_off_by_a_restart_is_interrupted_and_holds_the_queue() {
     h.pump("sent by hand", |s| {
         idle_with_empty_queue(s, pane) && s.panes[&pane].state == AgentState::Done
     });
-    assert_eq!(texts(&h, pane, "user"), ["work", "after the crash"]);
+    assert_eq!(h.texts(pane, &["user"]), ["work", "after the crash"]);
 
     // That turn finished: the next restart says nothing about an interruption.
     let h = h.restart();
@@ -251,7 +234,7 @@ fn a_restart_with_an_open_request_holds_the_queue() {
     let deadline = std::time::Instant::now() + std::time::Duration::from_secs(1);
     h.pump("a second", |_| std::time::Instant::now() >= deadline);
     assert_eq!(queued(&h, pane).len(), 1);
-    assert_eq!(texts(&h, pane, "user"), ["hang"]);
+    assert_eq!(h.texts(pane, &["user"]), ["hang"]);
 }
 
 #[test]
@@ -267,11 +250,11 @@ fn codex_takes_a_steered_message_into_the_running_turn() {
         .command(0, queue(pane, QueueAction::Send, Some(id), None))
         .unwrap();
     h.pump("steered", |s| s.panes[&pane].state == AgentState::Done);
-    let steer = log(&h, "steer");
+    let steer = h.log("steer");
     assert_eq!(steer, ["look at the tests too"]);
-    assert_eq!(log(&h, "turn")[0], "turn_1");
+    assert_eq!(h.log("turn")[0], "turn_1");
     assert_eq!(
-        texts(&h, pane, "text").last().unwrap(),
+        h.texts(pane, &["text"]).last().unwrap(),
         "steered: look at the tests too"
     );
     assert!(queued(&h, pane).is_empty());
@@ -333,7 +316,7 @@ fn room_replies_steered_to_codex_come_back_if_it_refuses() {
     });
     // Both wait again: the message in the queue, the reply for it.
     assert!(!unseen(&mut h, pane).is_empty());
-    assert!(log(&h, "steer")[0].as_str().unwrap().contains("the review"));
+    assert!(h.log("steer")[0].as_str().unwrap().contains("the review"));
     let id = queued(&h, pane)[0].0;
     h.server
         .command(0, queue(pane, QueueAction::Edit, Some(id), Some("ok now")))
@@ -342,7 +325,7 @@ fn room_replies_steered_to_codex_come_back_if_it_refuses() {
         .command(0, queue(pane, QueueAction::Send, Some(id), None))
         .unwrap();
     h.pump("steered", |s| s.panes[&pane].state == AgentState::Done);
-    let steer = log(&h, "steer");
+    let steer = h.log("steer");
     let last = steer.last().unwrap().as_str().unwrap();
     assert!(
         last.contains("the review") && last.ends_with("ok now"),
@@ -471,7 +454,7 @@ fn stopping_a_turn_holds_the_queue_until_the_user_acts() {
     h.server.agent_prompt(pane, "typed").unwrap();
     h.pump("turn end", |s| !s.panes[&pane].agent.as_ref().unwrap().busy);
     assert_eq!(queued(&h, pane).len(), 1);
-    assert_eq!(log(&h, "prompt"), ["hold", "typed"]);
+    assert_eq!(h.log("prompt"), ["hold", "typed"]);
     // Sending it releases the hold.
     let id = queued(&h, pane)[0].0;
     h.server
@@ -480,7 +463,7 @@ fn stopping_a_turn_holds_the_queue_until_the_user_acts() {
     h.pump("sent", |s| {
         idle_with_empty_queue(s, pane) && s.panes[&pane].state == AgentState::Done
     });
-    assert_eq!(log(&h, "prompt"), ["hold", "typed", "later"]);
+    assert_eq!(h.log("prompt"), ["hold", "typed", "later"]);
     assert!(!h.server.panes[&pane].meta().agent.unwrap().queue_held);
 }
 
@@ -583,7 +566,7 @@ fn a_failing_turn_holds_the_queue() {
     let meta = h.server.panes[&pane].meta().agent.unwrap();
     assert!(meta.queue_held);
     assert_eq!(meta.queue.len(), 1);
-    assert_eq!(texts(&h, pane, "user"), ["hold", "fail"]);
+    assert_eq!(h.texts(pane, &["user"]), ["hold", "fail"]);
 }
 
 #[test]

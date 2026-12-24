@@ -7,10 +7,11 @@
 //! answer) falls back to the first words of the message. It runs on its own
 //! thread, so a turn never waits for it.
 
+use super::slot::Slot;
 use std::io::{Read, Write};
 use std::os::unix::process::CommandExt;
 use std::process::{Command, Stdio};
-use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::atomic::AtomicUsize;
 use std::sync::mpsc;
 use std::time::{Duration, Instant};
 
@@ -32,24 +33,8 @@ static RUNNING: AtomicUsize = AtomicUsize::new(0);
 /// Most title processes at once.
 const MAX_RUNNING: usize = 4;
 
-/// A place among the [`MAX_RUNNING`] title processes, given back on drop.
-pub(super) struct Slot;
-
-impl Slot {
-    pub(super) fn take() -> Option<Self> {
-        RUNNING
-            .try_update(Ordering::Relaxed, Ordering::Relaxed, |n| {
-                (n < MAX_RUNNING).then_some(n + 1)
-            })
-            .ok()
-            .map(|_| Self)
-    }
-}
-
-impl Drop for Slot {
-    fn drop(&mut self) {
-        RUNNING.fetch_sub(1, Ordering::Relaxed);
-    }
+pub(super) fn slot() -> Option<Slot> {
+    Slot::take(&RUNNING, MAX_RUNNING)
 }
 
 /// Characters a title never keeps: controls and bidi overrides.

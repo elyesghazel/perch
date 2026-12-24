@@ -4,7 +4,7 @@
 use std::os::unix::fs::MetadataExt;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
-use std::time::{Instant, SystemTime, UNIX_EPOCH};
+use std::time::Instant;
 
 use serde_json::value::RawValue;
 use serde_json::{Map, Value, json};
@@ -28,12 +28,7 @@ use super::store;
 const BATCH_EVENTS: usize = 256;
 const BATCH_BYTES: usize = 512 * 1024;
 
-pub(super) fn now_ms() -> u64 {
-    SystemTime::now()
-        .duration_since(UNIX_EPOCH)
-        .unwrap_or_default()
-        .as_millis() as u64
-}
+pub(super) use crate::now_ms;
 
 /// A pane made again from the store (see `Server::rebuild_agent`).
 pub(super) struct Rebuilt {
@@ -2759,6 +2754,8 @@ pub(super) mod tests {
     use super::super::claude::ClaudeFiles;
     use super::super::client::{Client, Packet};
     use super::*;
+    use std::time::{SystemTime, UNIX_EPOCH};
+
     use crate::config::Config;
     use crate::proto::{Area, Command, Request};
 
@@ -2809,6 +2806,25 @@ pub(super) mod tests {
         // Tests that want generated titles turn them on.
         cfg.agents.auto_title = false;
         cfg
+    }
+
+    /// Every line the fake agents logged in `dir`. Whole lines only: a
+    /// process may be in the middle of writing one.
+    pub fn lines_at(dir: &Path) -> Vec<Value> {
+        let text = std::fs::read_to_string(dir.join("fake.log")).unwrap_or_default();
+        let whole = &text[..text.rfind('\n').map_or(0, |i| i + 1)];
+        whole
+            .lines()
+            .map(|l| serde_json::from_str(l).unwrap())
+            .collect()
+    }
+
+    /// What the fake agents logged in `dir` under `key`.
+    pub fn log_at(dir: &Path, key: &str) -> Vec<Value> {
+        lines_at(dir)
+            .into_iter()
+            .filter_map(|v| v.get(key).cloned())
+            .collect()
     }
 
     pub struct Harness {
@@ -2934,6 +2950,69 @@ pub(super) mod tests {
             let path = store::Store::path(&self.dir, "test");
             self.server
                 .restore_agents(store::Store::open(&path).unwrap());
+        }
+
+        /// [`Self::with_store`] or [`Self::new`].
+        pub fn opened(name: &str, store: bool) -> Self {
+            if store {
+                Self::with_store(name)
+            } else {
+                Self::new(name)
+            }
+        }
+
+        /// No preset that would start a real agent.
+        pub fn retain_fakes(&mut self) {
+            self.server
+                .cfg
+                .presets
+                .retain(|p| p.agent.is_none() || p.name.starts_with("fake"));
+        }
+
+        /// Watchers talk to the fake `gh` in this harness's folder.
+        pub fn fake_gh(&mut self) {
+            let gh = self.dir.join("gh");
+            let fake = concat!(
+                env!("CARGO_MANIFEST_DIR"),
+                "/src/server/testdata/fake-gh.py"
+            );
+            std::os::unix::fs::symlink(fake, &gh).unwrap();
+            self.server.cfg.watchers.gh = gh.display().to_string();
+        }
+
+        /// Every line the fake agents logged.
+        pub fn log_lines(&self) -> Vec<Value> {
+            lines_at(&self.dir)
+        }
+
+        /// What the fake agents logged under `key`.
+        pub fn log(&self, key: &str) -> Vec<Value> {
+            log_at(&self.dir, key)
+        }
+
+        /// The logged lines that have `key`, whole.
+        pub fn log_entries(&self, key: &str) -> Vec<Value> {
+            self.log_lines()
+                .into_iter()
+                .filter(|v| v.get(key).is_some())
+                .collect()
+        }
+
+        /// The text of the pane's events of one of `kinds`, oldest first.
+        pub fn texts(&self, pane: PaneId, kinds: &[&str]) -> Vec<String> {
+            self.events(pane)
+                .iter()
+                .filter(|e| kinds.iter().any(|&kind| e["kind"] == kind))
+                .filter_map(|e| e["text"].as_str().map(String::from))
+                .collect()
+        }
+
+        /// Wait until the pane's agent has its session and no turn runs.
+        pub fn idle(&mut self, pane: PaneId) {
+            self.pump("idle", |s| {
+                let a = s.panes[&pane].agent.as_deref().unwrap();
+                a.session_id.is_some() && !a.busy
+            });
         }
 
         /// Stop the daemon (its agent processes die with it) and start a new

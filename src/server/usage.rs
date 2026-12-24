@@ -866,8 +866,6 @@ impl Server {
 
 #[cfg(test)]
 mod tests {
-    use serde_json::Value;
-
     use super::super::agent::Line;
     use super::super::agent_panes::tests::Harness;
     use super::*;
@@ -905,17 +903,8 @@ mod tests {
         server.usage_reset(provider, &account, expect)
     }
 
-    fn log(h: &Harness, key: &str) -> Vec<Value> {
-        std::fs::read_to_string(h.dir.join("fake.log"))
-            .unwrap_or_default()
-            .lines()
-            .map(|l| serde_json::from_str::<Value>(l).unwrap())
-            .filter_map(|v| v.get(key).cloned())
-            .collect()
-    }
-
     fn keys(h: &Harness) -> Vec<String> {
-        log(h, "consume")
+        h.log("consume")
             .iter()
             .map(|c| c["idempotencyKey"].as_str().unwrap().to_string())
             .collect()
@@ -957,7 +946,7 @@ mod tests {
             ]
         );
         assert_eq!(u.resets, None);
-        let asked = &log(&h, "usage_request")[0];
+        let asked = &h.log("usage_request")[0];
         assert_eq!(asked["skip_behaviors"], true);
         let refused = reset(&mut h.server, "claude", 1).unwrap_err();
         assert!(refused.contains("doesn't let perch"), "{refused}");
@@ -1114,7 +1103,7 @@ mod tests {
         let mut h = harness("usage-reads", "1", "reset");
         let pane = parked(&mut h, 1);
         let reads = |h: &Harness| {
-            log(h, "request")
+            h.log("request")
                 .iter()
                 .filter(|m| *m == "account/rateLimits/read")
                 .count()
@@ -1185,7 +1174,7 @@ mod tests {
         usage
     }
 
-    /// The file key of the account of `provider`'s preset.
+    /// What the file keeps the account of the preset `provider` under.
     fn account_key(server: &Server, provider: &str) -> String {
         server
             .usage
@@ -1207,19 +1196,7 @@ mod tests {
     }
 
     fn reads(h: &Harness) -> usize {
-        log(h, "usage_request").len()
-    }
-
-    /// What the file keeps the account of the preset `provider` under.
-    fn key(server: &Server, provider: &str) -> String {
-        server
-            .usage
-            .accounts
-            .iter()
-            .find(|e| e.account.provider == provider)
-            .unwrap()
-            .stable
-            .clone()
+        h.log("usage_request").len()
     }
 
     fn entry<'a>(h: &'a mut Harness, key: &str) -> &'a mut Entry {
@@ -1307,10 +1284,10 @@ mod tests {
         assert_eq!(usage(&h.server, "codex").unwrap().windows[0].used, 3);
         assert!(h.server.panes.is_empty(), "no agent was started");
         assert_eq!(reads(&h), 1);
-        let asked = &log(&h, "usage_request")[0];
+        let asked = &h.log("usage_request")[0];
         assert_eq!(asked["skip_behaviors"], true);
         // No prompt, no tools: only the control request went in.
-        assert!(log(&h, "prompt").is_empty());
+        assert!(h.log("prompt").is_empty());
 
         // Opening the popup again right away reads nothing.
         h.server.usage_refresh();
@@ -1354,9 +1331,9 @@ mod tests {
         ] {
             assert!(!state.contains(said), "{said} reached the clients");
         }
-        let auth_reads = |h: &Harness| log(h, "argv").iter().filter(|a| a[0] == "auth").count();
+        let auth_reads = |h: &Harness| h.log("argv").iter().filter(|a| a[0] == "auth").count();
         let account_reads = |h: &Harness| {
-            log(h, "request")
+            h.log("request")
                 .iter()
                 .filter(|r| *r == "account/read")
                 .count()
@@ -1425,11 +1402,11 @@ mod tests {
         });
         assert_eq!(reads(&h), 0, "no usage was read for it");
         // Later looks ask nothing more.
-        let asked = log(&h, "argv").len() + log(&h, "request").len();
+        let asked = h.log("argv").len() + h.log("request").len();
         h.server.clock = Some(RESETS * 1000 + 2 * IDENTIFY_EVERY_MS);
         h.server.usage_due();
         quiet(&mut h);
-        assert_eq!(log(&h, "argv").len() + log(&h, "request").len(), asked);
+        assert_eq!(h.log("argv").len() + h.log("request").len(), asked);
         // An account that appears later (another environment of the preset
         // is another account) is read as soon as it is there.
         preset(&mut h, "fake-codex")
@@ -1496,8 +1473,10 @@ mod tests {
             usage(s, "claude").is_some_and(|u| u.updated_at > 0)
         });
         let known = usage(&h.server, "claude").unwrap();
-        h.server
-            .usage_probed(&key(&h.server, "claude"), Err("it timed out".into()));
+        h.server.usage_probed(
+            &account_key(&h.server, "claude"),
+            Err("it timed out".into()),
+        );
         let after = usage(&h.server, "claude").unwrap();
         assert_eq!(
             (&after.windows, after.updated_at),
@@ -1510,7 +1489,7 @@ mod tests {
         // A later good read clears it.
         h.server.clock = Some(known.updated_at * 1000 + 600_000);
         h.server
-            .usage_probed(&key(&h.server, "claude"), Ok(Default::default()));
+            .usage_probed(&account_key(&h.server, "claude"), Ok(Default::default()));
         assert!(
             usage(&h.server, "claude")
                 .unwrap()
@@ -1522,7 +1501,8 @@ mod tests {
             super::super::agent::usage::claude_report(&serde_json::json!({"rate_limits": {
             "five_hour": {"utilization": 9, "resets_at": "2026-01-01T16:00:00+00:00"}}}))
             .unwrap();
-        h.server.usage_probed(&key(&h.server, "claude"), Ok(report));
+        h.server
+            .usage_probed(&account_key(&h.server, "claude"), Ok(report));
         let fresh = usage(&h.server, "claude").unwrap();
         assert!(fresh.note.is_none() && fresh.windows[0].used == 9);
         assert!(fresh.updated_at > known.updated_at);
@@ -1586,7 +1566,7 @@ mod tests {
     fn a_read_that_ends_after_an_agent_took_over_is_dropped() {
         let mut h = Harness::new("usage-probe-stale");
         h.server.usage_due();
-        let claude = key(&h.server, "claude");
+        let claude = account_key(&h.server, "claude");
         // A read of claude goes out, then an agent starts and reports.
         let started = h.server.wall_ms();
         h.server.usage.reading.insert(claude.clone(), started);
@@ -1604,7 +1584,7 @@ mod tests {
         assert!(h.server.usage.reading.is_empty(), "the read is over");
 
         // Numbers newer than the read's start also win, with no agent running.
-        let codex = key(&h.server, "codex");
+        let codex = account_key(&h.server, "codex");
         let numbers = &mut entry(&mut h, &codex).usage;
         numbers.windows = report(7).windows;
         numbers.updated_at = 2_000;

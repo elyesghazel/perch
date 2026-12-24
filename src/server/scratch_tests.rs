@@ -8,27 +8,19 @@ use std::time::{Duration, SystemTime};
 use serde_json::Value;
 
 use super::PaneId;
-use super::agent_panes::tests::{Harness, scratch};
+use super::agent_panes::tests::{Harness, lines_at, scratch};
 use crate::proto::{AgentState, ThreadAction};
-
-fn log(dir: &Path) -> Vec<Value> {
-    std::fs::read_to_string(dir.join("fake.log"))
-        .unwrap_or_default()
-        .lines()
-        .filter_map(|l| serde_json::from_str(l).ok())
-        .collect()
-}
 
 /// `PERCH_SCRATCH` as each started process saw it.
 fn seen(dir: &Path) -> Vec<String> {
-    log(dir)
+    lines_at(dir)
         .iter()
         .filter_map(|e| e["env"]["PERCH_SCRATCH"].as_str().map(String::from))
         .collect()
 }
 
 fn notes(dir: &Path) -> usize {
-    log(dir)
+    lines_at(dir)
         .iter()
         .filter(|e| e["scratch_note"] == true)
         .count()
@@ -39,23 +31,15 @@ fn folder(h: &Harness, pane: PaneId) -> PathBuf {
     h.server.scratch_root.join(&agent.id)
 }
 
-fn texts(h: &Harness, pane: PaneId) -> Vec<String> {
-    h.events(pane)
-        .into_iter()
-        .filter(|e| e["kind"] == "text")
-        .filter_map(|e| e["text"].as_str().map(String::from))
-        .collect()
-}
-
 /// One ACP turn.
 fn say(h: &mut Harness, pane: PaneId, prompt: &str) -> String {
-    let before = texts(h, pane).len();
+    let before = h.texts(pane, &["text"]).len();
     h.server.agent_prompt(pane, prompt).unwrap();
     h.pump("the reply", |s| {
         let agent = s.panes[&pane].agent.as_deref().unwrap();
         !agent.busy && s.panes[&pane].state == AgentState::Done
     });
-    texts(h, pane)[before..].join("\n")
+    h.texts(pane, &["text"])[before..].join("\n")
 }
 
 fn acp(name: &str) -> (Harness, PaneId) {
@@ -141,7 +125,7 @@ fn the_first_prompt_after_a_start_says_where_the_folder_is() {
     }
     assert_eq!(notes(&h.dir), 3, "once, not with every prompt");
     // The prompt itself is what the person wrote.
-    let prompts: Vec<_> = log(&h.dir)
+    let prompts: Vec<_> = lines_at(&h.dir)
         .iter()
         .filter_map(|e| e["prompt"].as_str().map(String::from))
         .collect();

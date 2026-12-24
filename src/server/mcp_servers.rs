@@ -780,15 +780,6 @@ mod tests {
     use crate::server::agent::commands::SlashCommand;
     use crate::server::agent_panes::tests::Harness;
 
-    fn log(h: &Harness, key: &str) -> Vec<Value> {
-        fs::read_to_string(h.dir.join("fake.log"))
-            .unwrap_or_default()
-            .lines()
-            .filter_map(|l| serde_json::from_str::<Value>(l).ok())
-            .filter(|v| v.get(key).is_some())
-            .collect()
-    }
-
     fn set(h: &mut Harness, name: &str, change: Value) -> Value {
         let mut req = json!({"op": "mcp_set", "name": name});
         req.as_object_mut()
@@ -817,7 +808,7 @@ mod tests {
         let pane = h.new_agent();
         h.server.agent_prompt(pane, "hi").unwrap();
         h.pump("reply", |s| s.panes[&pane].state == AgentState::Done);
-        let argv = log(&h, "argv")[0]["argv"].to_string();
+        let argv = h.log_entries("argv")[0]["argv"].to_string();
         assert!(argv.contains("--mcp-config"), "{argv}");
         // Untrusted: still only perch's servers, nothing from the folder.
         assert!(argv.contains("--strict-mcp-config"), "{argv}");
@@ -825,7 +816,7 @@ mod tests {
             !argv.contains("tok-secret-1"),
             "secret on the command line: {argv}"
         );
-        let mcp = &log(&h, "mcp")[0];
+        let mcp = &h.log_entries("mcp")[0];
         assert_eq!(mcp["mode"], "0o600");
         assert_eq!(
             mcp["mcp"]["mcpServers"]["perch"]["args"],
@@ -858,7 +849,7 @@ mod tests {
         assert_eq!(reply, json!({"ok": true}));
         let pane = h.new_codex(Some("hi"));
         h.pump("reply", |s| s.panes[&pane].state == AgentState::Done);
-        let argv = log(&h, "argv")[0]["argv"].clone();
+        let argv = h.log_entries("argv")[0]["argv"].clone();
         let text = argv.to_string();
         // The values, not the word: the checkout's path may hold it.
         assert!(
@@ -877,7 +868,7 @@ mod tests {
         assert!(args.contains(
             &r#"mcp_servers.local={command="/opt/local-mcp",args=[],env_vars=["FAKE_MCP_TOKEN"]}"#
         ), "{args:?}");
-        let env = &log(&h, "env")[0]["env"];
+        let env = &h.log_entries("env")[0]["env"];
         assert_eq!(env["PERCH_MCP_TOKEN_0_0"], "Bearer hdr-secret-2");
         assert_eq!(env["FAKE_MCP_TOKEN"], "env-secret-3");
     }
@@ -907,7 +898,7 @@ mod tests {
         let pane = h.new_agent();
         h.server.agent_prompt(pane, "hi").unwrap();
         h.pump("reply", |s| s.panes[&pane].state == AgentState::Done);
-        let servers = &log(&h, "mcp")[0]["mcp"]["mcpServers"];
+        let servers = &h.log_entries("mcp")[0]["mcp"]["mcpServers"];
         let names: Vec<&String> = servers.as_object().unwrap().keys().collect();
         assert_eq!(names, vec!["here", "perch"]);
     }
@@ -920,7 +911,7 @@ mod tests {
         h.server.agent_prompt(pane, "hi").unwrap();
         h.pump("reply", |s| s.panes[&pane].state == AgentState::Done);
         assert!(
-            !log(&h, "argv")[0]["argv"]
+            !h.log_entries("argv")[0]["argv"]
                 .to_string()
                 .contains("--mcp-config")
         );
@@ -1114,12 +1105,13 @@ mod tests {
         let pane = h.new_agent();
         h.server.agent_prompt(pane, "hi").unwrap();
         h.pump("reply", |s| s.panes[&pane].state == AgentState::Done);
-        let servers = &log(&h, "mcp")[0]["mcp"]["mcpServers"];
+        let servers = &h.log_entries("mcp")[0]["mcp"]["mcpServers"];
         let names: Vec<&String> = servers.as_object().unwrap().keys().collect();
         assert_eq!(names, vec!["both", "notes", "perch"]);
         let codex = h.new_codex(Some("hi"));
         h.pump("reply", |s| s.panes[&codex].state == AgentState::Done);
-        let argv = log(&h, "argv")
+        let argv = h
+            .log_entries("argv")
             .into_iter()
             .map(|v| v["argv"].to_string())
             .find(|a| a.contains("mcp_servers."))

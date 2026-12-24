@@ -1129,11 +1129,7 @@ mod tests {
     const T0: u64 = 1_800_000_000;
 
     fn harness(name: &str, store: bool) -> Harness {
-        let mut h = if store {
-            Harness::with_store(name)
-        } else {
-            Harness::new(name)
-        };
+        let mut h = Harness::opened(name, store);
         h.server.zone = cron::utc;
         h.server.clock = Some((T0 - 3600) * 1000);
         h

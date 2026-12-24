@@ -23,7 +23,7 @@ use serde_json::{Value, json};
 
 use super::{
     AgentPane, AgentSpec, MAX_INPUT_JSON, MAX_PERMISSION_INPUT, MAX_TEXT, clip, clip_json, meters,
-    result_text, str_at, usage, valid_session_id, validate_model,
+    request_key, result_text, str_at, usage, valid_session_id, validate_model,
 };
 
 /// Permission modes of a Codex pane: `default` (approval `on-request`, sandbox
@@ -302,19 +302,6 @@ fn reported_sandbox(sent: &str) -> &'static str {
     match sent {
         "workspace-write" => "workspaceWrite",
         _ => "readOnly",
-    }
-}
-
-/// A JSON-RPC id as perch's `request_id`: the process generation, then a
-/// number in decimal or a string with an `s:` prefix, so `7` and `"7"` are
-/// never the same request, and an answer meant for a request of an earlier
-/// process (Codex numbers them from the start again) never reaches a later
-/// one.
-fn request_key(generation: u64, id: &Value) -> Option<String> {
-    match id {
-        Value::String(s) if !s.is_empty() && s.len() <= 200 => Some(format!("{generation}:s:{s}")),
-        Value::Number(n) => Some(format!("{generation}:{n}")),
-        _ => None,
     }
 }
 

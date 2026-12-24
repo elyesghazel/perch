@@ -16,11 +16,7 @@ const T0: u64 = 1_800_000_000_000;
 const CANARY: &str = "canary-7f3a91-hunter2-do-not-leak";
 
 fn harness(name: &str, store: bool) -> Harness {
-    let mut h = if store {
-        Harness::with_store(name)
-    } else {
-        Harness::new(name)
-    };
+    let mut h = Harness::opened(name, store);
     h.server.clock = Some(T0);
     h
 }

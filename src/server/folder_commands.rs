@@ -13,11 +13,12 @@
 //! check included. Scans have their own slots: a stuck one never takes the
 //! `@path` search with it.
 
+use super::slot::{self, Slot};
 use std::fs::File;
 use std::io::Read;
 use std::os::fd::{AsFd, OwnedFd};
 use std::path::{Component, Path, PathBuf};
-use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::atomic::AtomicUsize;
 use std::sync::mpsc;
 use std::time::{Duration, Instant};
 
@@ -48,39 +49,17 @@ const BUILT_IN: &[(&str, &str)] = &[
 const MAX_SCANS: usize = 2;
 static SCANS: AtomicUsize = AtomicUsize::new(0);
 
-/// A scan slot, given back when dropped.
-pub(super) struct Slot(());
-
-impl Slot {
-    pub(super) fn take() -> Option<Self> {
-        SCANS
-            .try_update(Ordering::AcqRel, Ordering::Acquire, |n| {
-                (n < MAX_SCANS).then_some(n + 1)
-            })
-            .ok()
-            .map(|_| Slot(()))
-    }
+pub(super) fn slot() -> Option<Slot> {
+    Slot::take(&SCANS, MAX_SCANS)
 }
 
-impl Drop for Slot {
-    fn drop(&mut self) {
-        SCANS.fetch_sub(1, Ordering::AcqRel);
-    }
-}
-
-/// Keep the worker's slot until it exits, even after the client gets a timeout.
+/// [`slot::with_deadline`] with this request's error texts.
 pub(super) fn with_deadline<T: Send + 'static>(
     slot: Slot,
     timeout: Duration,
     scan: impl FnOnce() -> T + Send + 'static,
 ) -> Result<T, String> {
-    let (tx, rx) = mpsc::sync_channel(1);
-    std::thread::spawn(move || {
-        let result = scan();
-        drop(slot);
-        let _ = tx.send(result);
-    });
-    rx.recv_timeout(timeout).map_err(|error| match error {
+    slot::with_deadline(slot, timeout, scan).map_err(|error| match error {
         mpsc::RecvTimeoutError::Timeout => "folder command lookup timed out".into(),
         mpsc::RecvTimeoutError::Disconnected => "folder command worker stopped".into(),
     })
@@ -468,14 +447,10 @@ mod tests {
 fn stalled_folder_lookup_releases_the_reply_before_the_worker() {
     let (release, blocked) = mpsc::channel();
     let (finished, exited) = mpsc::channel();
-    let result = with_deadline(
-        Slot::take().unwrap(),
-        Duration::from_millis(10),
-        move || {
-            blocked.recv().unwrap();
-            finished.send(()).unwrap();
-        },
-    );
+    let result = with_deadline(slot().unwrap(), Duration::from_millis(10), move || {
+        blocked.recv().unwrap();
+        finished.send(()).unwrap();
+    });
     assert_eq!(result.unwrap_err(), "folder command lookup timed out");
     assert!(matches!(exited.try_recv(), Err(mpsc::TryRecvError::Empty)));
     release.send(()).unwrap();

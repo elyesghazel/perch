@@ -58,16 +58,8 @@ fn start(
     Ok(*h.server.panes.keys().max().unwrap())
 }
 
-fn log(h: &Harness) -> Vec<Value> {
-    std::fs::read_to_string(h.dir.join("fake.log"))
-        .unwrap_or_default()
-        .lines()
-        .filter_map(|l| serde_json::from_str(l).ok())
-        .collect()
-}
-
 fn requests(h: &Harness, method: &str) -> Vec<Value> {
-    log(h)
+    h.log_lines()
         .into_iter()
         .filter(|v| v["request"] == method)
         .map(|v| v["params"].clone())
@@ -114,7 +106,8 @@ fn claude_gets_the_files_named_and_the_image_as_a_block() {
     assert_eq!(std::fs::read(dir.join("shot.png")).unwrap(), PNG);
     assert_eq!(std::fs::read(dir.join("notes.txt")).unwrap(), b"plain text");
 
-    let prompt = log(&h)
+    let prompt = h
+        .log_lines()
         .into_iter()
         .find_map(|v| v.get("prompt").cloned())
         .unwrap();
@@ -256,7 +249,8 @@ fn images_past_the_inline_total_go_as_paths_and_the_thread_says_so() {
         .collect();
     let pane = start(&mut h, None, "fake-agent", Some("look"), ids).unwrap();
     h.pump("reply", |s| s.panes[&pane].state == AgentState::Done);
-    let prompt = log(&h)
+    let prompt = h
+        .log_lines()
         .into_iter()
         .find_map(|v| v.get("prompt").cloned())
         .unwrap();

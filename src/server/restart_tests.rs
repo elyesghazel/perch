@@ -71,16 +71,9 @@ fn pump_once(h: &mut Harness) {
     }
 }
 
-fn idle(h: &mut Harness, pane: PaneId) {
-    h.pump("the turn", |s| {
-        let a = s.panes[&pane].agent.as_deref().unwrap();
-        !a.busy && a.session_id.is_some()
-    });
-}
-
 fn turn(h: &mut Harness, pane: PaneId) {
     h.server.agent_prompt(pane, "hello").unwrap();
-    idle(h, pane);
+    h.idle(pane);
 }
 
 fn ws_of(h: &Harness, pane: PaneId) -> WorkspaceId {
@@ -258,7 +251,7 @@ fn a_delegate_worktree_is_kept_across_a_restart() {
     };
     let reply = request(&mut h, Request::Spawn(req)).unwrap();
     let helper = reply["pane"]["id"].as_u64().unwrap() as PaneId;
-    idle(&mut h, helper);
+    h.idle(helper);
     let wt = meta_of(&h, helper).unwrap();
     // A helper's worktree is not trusted by itself: the person does that.
     h.server.trust.trust(&wt.path).unwrap();

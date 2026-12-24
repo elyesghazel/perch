@@ -48,6 +48,20 @@ pub mod usage;
 
 pub use brief::{Brief, BriefPhase, Links};
 
+/// A JSON-RPC id as perch's `request_id`: the process generation, then a
+/// number in decimal or a string with an `s:` prefix, so `7` and `"7"` are
+/// never the same request, and an answer meant for a request of an earlier
+/// process (Codex numbers them from the start again) never reaches a later
+/// one. None for an id perch won't echo back.
+fn request_key(generation: u64, id: &serde_json::Value) -> Option<String> {
+    use serde_json::Value;
+    match id {
+        Value::String(s) if !s.is_empty() && s.len() <= 200 => Some(format!("{generation}:s:{s}")),
+        Value::Number(n) => Some(format!("{generation}:{n}")),
+        _ => None,
+    }
+}
+
 /// Longest stdout line read from an agent; longer lines are dropped.
 pub const MAX_LINE: usize = 4 << 20;
 /// Longest text kept in one event (assistant text, tool output).

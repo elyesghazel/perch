@@ -23,8 +23,8 @@ use std::path::{Component, Path, PathBuf};
 use serde_json::{Value, json};
 
 use super::{
-    AgentPane, AgentSpec, MAX_INPUT_JSON, MAX_TEXT, PromptImage, clip, clip_json, meters, str_at,
-    valid_session_id,
+    AgentPane, AgentSpec, MAX_INPUT_JSON, MAX_TEXT, PromptImage, clip, clip_json, meters,
+    request_key, str_at, valid_session_id,
 };
 
 /// Permission modes of an ACP pane, applied by perch itself: `default` asks
@@ -123,15 +123,6 @@ pub(super) fn validate(spec: &AgentSpec) -> Result<(), String> {
 
 fn notice(level: &str, text: &str) -> Value {
     json!({"kind": "notice", "level": level, "text": clip(text, MAX_TEXT)})
-}
-
-/// perch's key for a request id of process `generation` (see codex.rs).
-fn request_key(generation: u64, id: &Value) -> Option<String> {
-    match id {
-        Value::String(s) if !s.is_empty() && s.len() <= 200 => Some(format!("{generation}:s:{s}")),
-        Value::Number(n) => Some(format!("{generation}:{n}")),
-        _ => None,
-    }
 }
 
 /// Names an agent may never write through perch: version control, the
