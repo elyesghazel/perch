@@ -893,30 +893,13 @@ mod tests {
     /// A harness whose only agent presets are the fake ones, so a handoff
     /// never finds the real `claude` or `codex`.
     fn harness(name: &str, store: bool) -> Harness {
-        let mut h = if store {
-            Harness::with_store(name)
-        } else {
-            Harness::new(name)
-        };
-        h.server
-            .cfg
-            .presets
-            .retain(|p| p.agent.is_none() || p.name.starts_with("fake"));
+        let mut h = Harness::opened(name, store);
+        h.retain_fakes();
         h
     }
 
     fn agent(h: &Harness, pane: PaneId) -> &AgentPane {
         h.server.panes[&pane].agent.as_deref().unwrap()
-    }
-
-    /// What both fakes logged under `key`, in order.
-    fn log(h: &Harness, key: &str) -> Vec<Value> {
-        std::fs::read_to_string(h.dir.join("fake.log"))
-            .unwrap_or_default()
-            .lines()
-            .map(|l| serde_json::from_str::<Value>(l).unwrap())
-            .filter_map(|v| v.get(key).cloned())
-            .collect()
     }
 
     fn handoff(h: &mut Harness, pane: PaneId, provider: &str) -> Result<(), String> {
@@ -999,7 +982,7 @@ mod tests {
                 .iter()
                 .any(|e| e["kind"] == "user" && e["text"].as_str().unwrap().contains("[perch]"))
         );
-        let prompts = log(&h, "prompt");
+        let prompts = h.log("prompt");
         let given = prompts.last().unwrap().as_str().unwrap().to_string();
         assert!(
             given.contains(r#"{"role":"user","text":"remember the word kumquat"}"#),
@@ -1009,9 +992,10 @@ mod tests {
         assert!(given.contains(&format!("\"cwd\":{}", json!(h.dir.display().to_string()))));
         assert!(!given.contains("FAKE_CLAUDE_LOG") && !given.contains("PERCH_"));
         // Codex started with its usual explicit settings.
-        let threads: Vec<Value> = log(&h, "request")
+        let threads: Vec<Value> = h
+            .log("request")
             .into_iter()
-            .zip(log(&h, "params"))
+            .zip(h.log("params"))
             .filter(|(m, _)| m == "thread/start")
             .map(|(_, p)| p)
             .collect();
@@ -1022,10 +1006,7 @@ mod tests {
         // A daemon restart keeps the thread on Codex with Claude parked.
         let mut h = h.restart();
         let pane = *h.server.panes.keys().next().unwrap();
-        h.server
-            .cfg
-            .presets
-            .retain(|p| p.agent.is_none() || p.name.starts_with("fake"));
+        h.retain_fakes();
         assert_eq!(agent(&h, pane).spec.provider, "codex");
         assert_eq!(agent(&h, pane).meta().parked, ["claude"]);
         h.server.agent_prompt(pane, "meanwhile on codex").unwrap();
@@ -1042,7 +1023,7 @@ mod tests {
                 .iter()
                 .any(|t| t.starts_with("echo: [perch] This conversation continued"))
         });
-        let argv = log(&h, "argv");
+        let argv = h.log("argv");
         let last: Vec<String> = serde_json::from_value(argv.last().unwrap().clone()).unwrap();
         assert!(
             last.contains(&format!("--resume={claude_session}")),
@@ -1054,7 +1035,8 @@ mod tests {
                 .iter()
                 .any(|a| a.contains("dangerously") || a == "bypassPermissions")
         );
-        let given = log(&h, "prompt")
+        let given = h
+            .log("prompt")
             .last()
             .unwrap()
             .as_str()
@@ -1134,10 +1116,11 @@ mod tests {
                 .any(|t| t.starts_with("echo: [perch]"))
         });
         assert!(
-            log(&h, "answer").is_empty(),
+            h.log("answer").is_empty(),
             "nothing answered the old request"
         );
-        let given = log(&h, "prompt")
+        let given = h
+            .log("prompt")
             .last()
             .unwrap()
             .as_str()

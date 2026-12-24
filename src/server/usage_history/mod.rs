@@ -12,6 +12,7 @@ mod scan;
 #[cfg(test)]
 mod tests;
 
+use super::agent_panes::now_ms;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
@@ -53,10 +54,6 @@ fn lower_priority() {
     unsafe {
         libc::setpriority(libc::PRIO_PROCESS, 0, 10);
     }
-}
-
-fn now_ms() -> u64 {
-    super::agent_panes::now_ms()
 }
 
 /// The provider config folders whose logs are read: each preset's, and the

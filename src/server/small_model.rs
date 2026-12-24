@@ -1,11 +1,12 @@
 //! Text-only model requests. No tools, provider SDK or coding agent process.
 
+use super::slot::Slot;
 use std::fs::OpenOptions;
 use std::io::{Read, Write};
 use std::os::unix::fs::{MetadataExt, OpenOptionsExt};
 use std::path::Path;
 use std::process::{Command, Stdio};
-use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::atomic::AtomicUsize;
 
 use serde_json::{Value, json};
 
@@ -20,23 +21,8 @@ const MAX_INPUT: usize = 8192;
 const MAX_RESPONSE: u64 = 65_536;
 static RUNNING: AtomicUsize = AtomicUsize::new(0);
 
-pub(super) struct Slot;
-
-impl Slot {
-    pub(super) fn take() -> Result<Self, String> {
-        RUNNING
-            .try_update(Ordering::Relaxed, Ordering::Relaxed, |n| {
-                (n < 2).then_some(n + 1)
-            })
-            .map(|_| Self)
-            .map_err(|_| "the small model is busy, try again shortly".into())
-    }
-}
-
-impl Drop for Slot {
-    fn drop(&mut self) {
-        RUNNING.fetch_sub(1, Ordering::Relaxed);
-    }
+pub(super) fn slot() -> Result<Slot, String> {
+    Slot::take(&RUNNING, 2).ok_or_else(|| "the small model is busy, try again shortly".into())
 }
 
 pub(super) fn compatible_base(base: &str) -> bool {
@@ -395,8 +381,8 @@ impl Server {
         let agent = agent.id.clone();
         // At most a few at once; a busy daemon names the thread right away.
         let slot: Option<Box<dyn Send>> = match http {
-            true => Slot::take().ok().map(|s| Box::new(s) as Box<dyn Send>),
-            false => titles::Slot::take().map(|s| Box::new(s) as Box<dyn Send>),
+            true => slot().ok().map(|s| Box::new(s) as Box<dyn Send>),
+            false => titles::slot().map(|s| Box::new(s) as Box<dyn Send>),
         };
         let Some(slot) = slot else {
             self.thread_title_done(pane, &agent, fallback);

@@ -5,12 +5,13 @@
 
 use std::ffi::OsStr;
 use std::process::Command;
-use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::atomic::AtomicUsize;
 use std::time::{Duration, Instant};
 
 use serde_json::{Value, json};
 
-use super::{BUSY, Repo, Server, Slot, Step, Target};
+use super::{BUSY, Repo, Server, Step, Target, diff_slot};
+use crate::server::slot::Slot;
 use crate::server::worktree::{Refused, Reply, last_line, run_git_input};
 
 /// A commit with its hooks; a push or a `gh` call over the network.
@@ -32,24 +33,6 @@ const UNTRUSTED: &str =
 static PUSHES: AtomicUsize = AtomicUsize::new(0);
 static GH_CALLS: AtomicUsize = AtomicUsize::new(0);
 const MAX_NET: usize = 2;
-
-struct NetSlot(&'static AtomicUsize);
-
-impl NetSlot {
-    fn take(running: &'static AtomicUsize) -> Option<Self> {
-        if running.fetch_add(1, Ordering::SeqCst) >= MAX_NET {
-            running.fetch_sub(1, Ordering::SeqCst);
-            return None;
-        }
-        Some(NetSlot(running))
-    }
-}
-
-impl Drop for NetSlot {
-    fn drop(&mut self) {
-        self.0.fetch_sub(1, Ordering::SeqCst);
-    }
-}
 
 /// The end of a command's output, at most `MAX_SHOWN` bytes.
 fn tail(text: &str) -> String {
@@ -600,7 +583,7 @@ impl Server {
             Err(e) => return self.deliver(reply, Err(Refused::other(e))),
         };
         if let Some(running) = net {
-            match NetSlot::take(running) {
+            match Slot::take(running, MAX_NET) {
                 Some(slot) => self.worktree_job(reply, move || {
                     let done = work(target);
                     drop(slot);
@@ -614,7 +597,7 @@ impl Server {
                 ),
             }
         } else {
-            match Slot::take() {
+            match diff_slot() {
                 Some(slot) => self.worktree_job(reply, move || {
                     let done = work(target);
                     drop(slot);

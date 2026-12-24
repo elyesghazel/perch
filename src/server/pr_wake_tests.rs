@@ -8,10 +8,6 @@ use super::*;
 use crate::auth::Scope;
 use crate::proto::{ClientMsg, Command, Request};
 
-const FAKE_GH: &str = concat!(
-    env!("CARGO_MANIFEST_DIR"),
-    "/src/server/testdata/fake-gh.py"
-);
 const SHA: &str = "abcdef1234567";
 const PR: &str = "https://github.com/octo/demo/pull/9";
 
@@ -20,13 +16,8 @@ fn t(at: &str) -> u64 {
 }
 
 fn harness(name: &str, store: bool) -> Harness {
-    let mut h = if store {
-        Harness::with_store(name)
-    } else {
-        Harness::new(name)
-    };
-    std::os::unix::fs::symlink(FAKE_GH, h.dir.join("gh")).unwrap();
-    h.server.cfg.watchers.gh = h.dir.join("gh").display().to_string();
+    let mut h = Harness::opened(name, store);
+    h.fake_gh();
     h.server.clock = Some(t("10:00:00"));
     // The daemon ticks from its start: that is when it started.
     h.server.pr_due();
@@ -126,17 +117,10 @@ fn links(h: &Harness, pane: PaneId) -> Vec<PrLink> {
         .clone()
 }
 
-fn idle(h: &mut Harness, pane: PaneId) {
-    h.pump("idle", |s| {
-        let a = s.panes[&pane].agent.as_ref().unwrap();
-        a.session_id.is_some() && !a.busy
-    });
-}
-
 fn send(h: &mut Harness, pane: PaneId, text: &str) {
     h.server.user_agent_prompt(pane, text).unwrap();
     h.pump("the turn", |s| s.panes[&pane].agent.as_ref().unwrap().busy);
-    idle(h, pane);
+    h.idle(pane);
 }
 
 fn watch(pane: PaneId, action: PrAction, confirm: bool) -> Command {
@@ -223,7 +207,7 @@ fn opened(name: &str) -> (Harness, PaneId) {
     h.server.pr.poll_ms = Some(60_000);
     clone_of_demo(&h);
     let pane = h.new_agent();
-    idle(&mut h, pane);
+    h.idle(pane);
     send(&mut h, pane, "open pr");
     (h, pane)
 }
@@ -281,7 +265,7 @@ fn a_pr_in_a_repository_the_folder_does_not_name_is_not_watched() {
     let mut h = harness("prw-foreign", false);
     h.server.pr.poll_ms = Some(60_000);
     let pane = h.new_agent();
-    idle(&mut h, pane);
+    h.idle(pane);
     // No remote at all: the agent printed a URL from somewhere else.
     send(&mut h, pane, "open pr");
     assert_eq!(links(&h, pane).len(), 1);
@@ -441,7 +425,7 @@ fn a_thread_in_auto_or_bypass_keeps_its_mode_and_events_wait_for_a_person() {
             },
         )
         .unwrap();
-    idle(&mut h, pane);
+    h.idle(pane);
     let mode = |h: &Harness| {
         h.server.panes[&pane]
             .agent
@@ -491,7 +475,7 @@ fn a_thread_in_auto_or_bypass_keeps_its_mode_and_events_wait_for_a_person() {
             confirmed(pane, PrAction::AllowElevated, "bypassPermissions"),
         )
         .unwrap();
-    idle(&mut h, pane);
+    h.idle(pane);
     assert_eq!(wakes(&h).len(), 1);
     assert_eq!(mode(&h), "bypassPermissions");
     assert_eq!(
@@ -510,7 +494,7 @@ fn a_thread_in_auto_or_bypass_keeps_its_mode_and_events_wait_for_a_person() {
             },
         )
         .unwrap();
-    idle(&mut h, pane);
+    h.idle(pane);
     github(
         &h,
         json!({"repos/octo/demo/issues/9/comments": [
@@ -545,7 +529,7 @@ fn a_thread_in_auto_or_bypass_keeps_its_mode_and_events_wait_for_a_person() {
     assert!(refused.contains("sent already"), "{refused}");
     assert!(shown(&h, pane)[0].text.ends_with("\nAnd squash"));
     h.server.command(0, send_shown(&h, pane, "auto")).unwrap();
-    idle(&mut h, pane);
+    h.idle(pane);
     assert_eq!(wakes(&h).len(), 2);
     assert_eq!(mode(&h), "auto");
 }
@@ -582,7 +566,7 @@ fn the_daily_cap_holds_further_wakes_until_a_person_sends_them() {
     h.server
         .command(0, watch(pane, PrAction::Deliver, false))
         .unwrap();
-    idle(&mut h, pane);
+    h.idle(pane);
     assert_eq!(wakes(&h).len(), 1);
 }
 
@@ -602,7 +586,7 @@ fn events_wait_while_the_thread_works() {
     assert!(wakes(&h).is_empty());
     // The held turn ends with the next message; then the batch goes.
     h.server.user_agent_prompt(pane, "go on").unwrap();
-    idle(&mut h, pane);
+    h.idle(pane);
     deliver_at(&mut h, pane, "10:07:00");
     assert_eq!(wakes(&h).len(), 1);
 }
@@ -611,7 +595,7 @@ fn events_wait_while_the_thread_works() {
 fn only_a_full_scope_client_outside_panes_can_link_or_allow() {
     let mut h = harness("prw-gate", false);
     let pane = h.new_agent();
-    idle(&mut h, pane);
+    h.idle(pane);
     h.attach_as(7, true);
     // From inside a pane: an agent, or `perch` run by its tools.
     for action in [PrAction::Link, PrAction::AllowElevated, PrAction::Deliver] {
@@ -719,7 +703,7 @@ fn links_and_waiting_events_survive_a_restart() {
     let mut h = harness("prw-restart", true);
     h.server.pr.poll_ms = Some(60_000);
     let pane = h.new_agent();
-    idle(&mut h, pane);
+    h.idle(pane);
     h.server
         .command(0, watch(pane, PrAction::Link, false))
         .unwrap();
@@ -828,7 +812,7 @@ fn send_now_holds_only_for_the_mode_it_was_clicked_in() {
     // Raised before it went: the click was not for this mode.
     set_mode(&mut h, pane, "auto");
     h.server.user_agent_prompt(pane, "go on").unwrap();
-    idle(&mut h, pane);
+    h.idle(pane);
     deliver_at(&mut h, pane, "10:06:00");
     assert!(wakes(&h).is_empty(), "sent in a mode nobody confirmed");
     let l = &links(&h, pane)[0];
@@ -840,7 +824,7 @@ fn send_now_holds_only_for_the_mode_it_was_clicked_in() {
 fn the_accounts_own_comments_wait_for_a_person_in_an_unattended_mode() {
     let (mut h, pane) = opened("prw-own");
     set_mode(&mut h, pane, "bypassPermissions");
-    idle(&mut h, pane);
+    h.idle(pane);
     h.server
         .command(
             0,
@@ -849,7 +833,7 @@ fn the_accounts_own_comments_wait_for_a_person_in_an_unattended_mode() {
         .unwrap();
     // Another thread works at 10:30; what the account writes then is perch's.
     let other = h.new_agent();
-    idle(&mut h, other);
+    h.idle(other);
     h.server.clock = Some(t("10:30:00"));
     send(&mut h, other, "hi");
     github(
@@ -873,7 +857,7 @@ fn the_accounts_own_comments_wait_for_a_person_in_an_unattended_mode() {
     h.server
         .command(0, send_shown(&h, pane, "bypassPermissions"))
         .unwrap();
-    idle(&mut h, pane);
+    h.idle(pane);
     assert_eq!(wakes(&h).len(), 1);
     assert!(wakes(&h)[0].contains("nobody's turn"));
 }
@@ -882,7 +866,7 @@ fn the_accounts_own_comments_wait_for_a_person_in_an_unattended_mode() {
 fn send_now_sends_only_what_was_shown_at_the_click() {
     let (mut h, pane) = opened("prw-send-shown");
     set_mode(&mut h, pane, "bypassPermissions");
-    idle(&mut h, pane);
+    h.idle(pane);
     github(
         &h,
         json!({"repos/octo/demo/issues/9/comments": [
@@ -907,7 +891,7 @@ fn send_now_sends_only_what_was_shown_at_the_click() {
     poll_at(&mut h, pane, "10:51:00");
     assert_eq!(links(&h, pane)[0].pending.len(), 3);
     h.server.user_agent_prompt(pane, "go on").unwrap();
-    idle(&mut h, pane);
+    h.idle(pane);
     deliver_at(&mut h, pane, "10:52:00");
     let sent = wakes(&h);
     assert_eq!(sent.len(), 1, "{sent:?}");
@@ -929,7 +913,7 @@ fn send_now_sends_only_what_was_shown_at_the_click() {
 fn the_preview_shows_everything_that_will_be_sent() {
     let (mut h, pane) = opened("prw-preview");
     set_mode(&mut h, pane, "auto");
-    idle(&mut h, pane);
+    h.idle(pane);
     let long = |n: u64| format!("{n} {}end{n}", "word ".repeat(380));
     let comments: Vec<Value> = (1..=10)
         .map(|n| comment(n, "alice", "MEMBER", &format!("10:0{}:00", n - 1), &long(n)))
@@ -946,7 +930,7 @@ fn the_preview_shows_everything_that_will_be_sent() {
     assert!(fit > 0 && fit < 10, "{fit}");
     assert!(preview[fit..].iter().all(|e| e.left_out));
     h.server.command(0, send_shown(&h, pane, "auto")).unwrap();
-    idle(&mut h, pane);
+    h.idle(pane);
     let sent = &wakes(&h)[0];
     for (i, event) in preview.iter().enumerate() {
         let body = format!("end{}", i + 1);
@@ -988,7 +972,7 @@ fn automations_archived_threads_and_threads_without_a_folder_are_left_alone() {
     let mut h = harness("prw-managed", false);
     clone_of_demo(&h);
     let pane = h.new_agent();
-    idle(&mut h, pane);
+    h.idle(pane);
     let agent = h
         .server
         .panes

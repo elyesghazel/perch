@@ -6,10 +6,11 @@
 //! a time budget, and only hands back plain relative paths a client can show
 //! and insert as text. It returns names, never contents.
 
+use super::slot::Slot;
 use std::collections::VecDeque;
 use std::os::fd::{AsFd, OwnedFd};
 use std::path::{Path, PathBuf};
-use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::atomic::AtomicUsize;
 use std::time::{Duration, Instant};
 
 use rustix::fs::{AtFlags, CWD, Dir, FileType, Mode, OFlags, fstat, openat, statat};
@@ -75,24 +76,8 @@ static WALKS: AtomicUsize = AtomicUsize::new(0);
 #[cfg(test)]
 pub static SLOTS: std::sync::Mutex<()> = std::sync::Mutex::new(());
 
-/// A walk slot, given back when dropped.
-pub struct Walk(());
-
-impl Walk {
-    pub fn take() -> Option<Self> {
-        WALKS
-            .try_update(Ordering::AcqRel, Ordering::Acquire, |n| {
-                (n < MAX_WALKS).then_some(n + 1)
-            })
-            .ok()
-            .map(|_| Walk(()))
-    }
-}
-
-impl Drop for Walk {
-    fn drop(&mut self) {
-        WALKS.fetch_sub(1, Ordering::AcqRel);
-    }
+pub fn walk_slot() -> Option<Slot> {
+    Slot::take(&WALKS, MAX_WALKS)
 }
 
 fn open_dir(at: impl AsFd, name: impl rustix::path::Arg) -> rustix::io::Result<OwnedFd> {
@@ -291,11 +276,11 @@ mod tests {
     #[test]
     fn walks_are_capped_and_bad_queries_refused() {
         let _serial = SLOTS.lock().unwrap_or_else(|e| e.into_inner());
-        let slots: Vec<_> = std::iter::from_fn(Walk::take).take(MAX_WALKS + 1).collect();
+        let slots: Vec<_> = std::iter::from_fn(walk_slot).take(MAX_WALKS + 1).collect();
         assert_eq!(slots.len(), MAX_WALKS);
-        assert!(Walk::take().is_none());
+        assert!(walk_slot().is_none());
         drop(slots);
-        assert!(Walk::take().is_some());
+        assert!(walk_slot().is_some());
         let dir = tempfile::tempdir().unwrap();
         assert!(search(dir.path(), &"q".repeat(MAX_QUERY + 1)).is_err());
         assert!(search(dir.path(), "a\0b").is_err());

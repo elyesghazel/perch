@@ -1056,7 +1056,7 @@ impl Server {
             req @ (Request::RepoSuggest { .. } | Request::RepoCheck { .. }) => {
                 self.repo_lookup(req, reply)
             }
-            Request::SmallModelGenerate { task, text } => match super::small_model::Slot::take() {
+            Request::SmallModelGenerate { task, text } => match super::small_model::slot() {
                 Ok(slot) => {
                     let cfg = self.cfg.small_model.clone();
                     self.worktree_job(reply, move || {
@@ -1075,7 +1075,7 @@ impl Server {
             },
             // The walk reads the disk, so it runs off the daemon's loop.
             Request::AgentFiles { pane, query } => match self.agent_files_root(pane) {
-                Ok(root) => match super::composer::Walk::take() {
+                Ok(root) => match super::composer::walk_slot() {
                     Some(slot) => self.worktree_job(reply, move || {
                         let files = super::composer::search(&root, &query);
                         drop(slot);
@@ -1093,7 +1093,7 @@ impl Server {
                     Ok(Found::Known(commands)) => {
                         self.deliver(reply, Ok(json!({ "ok": true, "commands": commands })))
                     }
-                    Ok(Found::Scan(scan)) => match folder_commands::Slot::take() {
+                    Ok(Found::Scan(scan)) => match folder_commands::slot() {
                         Some(slot) => self.request_worker(reply, move || {
                             folder_commands::with_deadline(
                                 slot,
@@ -1116,7 +1116,7 @@ impl Server {
                 prefix,
                 hidden,
             } => match super::browse_folders::start_dir(path) {
-                Ok(path) => match super::browse_folders::Slot::take() {
+                Ok(path) => match super::browse_folders::slot() {
                     Some(slot) => self.request_worker(reply, move || {
                         super::browse_folders::with_deadline(slot, move || {
                             super::browse_folders::list(&path, &prefix, hidden)

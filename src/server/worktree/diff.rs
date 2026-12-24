@@ -2,10 +2,11 @@
 //! hunk staging, unstaging and reverting, and line comments sent to the
 //! workspace's agent as a prompt.
 
+use crate::server::slot::Slot;
 use std::os::unix::ffi::OsStrExt;
 use std::path::{Path, PathBuf};
 use std::process::Command;
-use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::atomic::AtomicUsize;
 use std::time::{Duration, Instant};
 
 use serde_json::{Value, json};
@@ -45,23 +46,8 @@ static RUNNING: AtomicUsize = AtomicUsize::new(0);
 const MAX_RUNNING: usize = 2;
 const BUSY: &str = "another diff is still being read: try again in a moment";
 
-/// Counts a running scan until dropped.
-struct Slot;
-
-impl Slot {
-    fn take() -> Option<Self> {
-        if RUNNING.fetch_add(1, Ordering::SeqCst) >= MAX_RUNNING {
-            RUNNING.fetch_sub(1, Ordering::SeqCst);
-            return None;
-        }
-        Some(Slot)
-    }
-}
-
-impl Drop for Slot {
-    fn drop(&mut self) {
-        RUNNING.fetch_sub(1, Ordering::SeqCst);
-    }
+fn diff_slot() -> Option<Slot> {
+    Slot::take(&RUNNING, MAX_RUNNING)
 }
 
 impl Target {
@@ -585,7 +571,7 @@ impl Server {
 
     pub(super) fn start_workspace_diff(&mut self, ws: WorkspaceId, reply: Reply) {
         match self.diff_target(ws) {
-            Ok(target) => match Slot::take() {
+            Ok(target) => match diff_slot() {
                 Some(slot) => self.worktree_job(reply, move || {
                     let diff = snapshot(target);
                     drop(slot);
@@ -609,7 +595,7 @@ impl Server {
             return self.deliver(reply, Err(Refused::other("hunk too large")));
         }
         match self.diff_target(ws) {
-            Ok(target) => match Slot::take() {
+            Ok(target) => match diff_slot() {
                 Some(slot) => self.worktree_job(reply, move || {
                     let done = apply(target, path, action, hunk);
                     drop(slot);

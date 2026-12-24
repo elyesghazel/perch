@@ -12,16 +12,11 @@ use crate::server::agent_panes::tests::Harness;
 use crate::server::remote::access;
 use crate::server::worktree::{self, Reply};
 
-const FAKE_GH: &str = concat!(
-    env!("CARGO_MANIFEST_DIR"),
-    "/src/server/testdata/fake-gh.py"
-);
 const SECRET: &str = "ghp_SECRETTOKEN1234567890";
 
 fn harness(name: &str, api: Value) -> Harness {
     let mut h = Harness::new(name);
-    std::os::unix::fs::symlink(FAKE_GH, h.dir.join("gh")).unwrap();
-    h.server.cfg.watchers.gh = h.dir.join("gh").display().to_string();
+    h.fake_gh();
     std::fs::write(h.dir.join("api.json"), api.to_string()).unwrap();
     h
 }

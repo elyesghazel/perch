@@ -11,17 +11,8 @@ use super::remote::access;
 use crate::auth::Scope;
 use crate::proto::{AgentDecision, AgentState, Area, ClientMsg, Command};
 
-fn log(h: &Harness, key: &str) -> Vec<Value> {
-    std::fs::read_to_string(h.dir.join("fake.log"))
-        .unwrap_or_default()
-        .lines()
-        .filter_map(|l| serde_json::from_str::<Value>(l).ok())
-        .filter(|v| v.get(key).is_some())
-        .collect()
-}
-
 fn argvs(h: &Harness) -> Vec<Vec<String>> {
-    log(h, "argv")
+    h.log_entries("argv")
         .into_iter()
         .map(|v| serde_json::from_value(v["argv"].clone()).unwrap())
         .collect()
@@ -165,7 +156,7 @@ fn switching_a_busy_claude_agent_waits_for_the_turn_to_end() {
 fn background_pid(h: &Harness) -> u32 {
     let deadline = Instant::now() + Duration::from_secs(10);
     loop {
-        if let Some(pid) = log(h, "background_pid").pop() {
+        if let Some(pid) = h.log_entries("background_pid").pop() {
             return pid["background_pid"].as_u64().unwrap() as u32;
         }
         assert!(Instant::now() < deadline, "no background command");
@@ -286,7 +277,8 @@ fn codex_takes_the_model_and_effort_with_the_next_turn() {
     h.server.agent_prompt(pane, "again").unwrap();
     let deadline = Instant::now() + Duration::from_secs(10);
     let turn = loop {
-        let turns: Vec<Value> = log(&h, "request")
+        let turns: Vec<Value> = h
+            .log_entries("request")
             .into_iter()
             .filter(|v| v["request"] == "turn/start")
             .collect();
@@ -299,7 +291,7 @@ fn codex_takes_the_model_and_effort_with_the_next_turn() {
     assert_eq!(turn["params"]["model"], "gpt-5.5");
     assert_eq!(turn["params"]["effort"], "xhigh");
     assert_eq!(argvs(&h).len(), 1, "Codex is not restarted");
-    assert!(log(&h, "schema_error").is_empty());
+    assert!(h.log_entries("schema_error").is_empty());
 }
 
 #[test]

@@ -383,11 +383,7 @@ mod tests {
     const AT: &str = "2027-01-15T08:00";
 
     fn harness(name: &str, store: bool) -> Harness {
-        let mut h = if store {
-            Harness::with_store(name)
-        } else {
-            Harness::new(name)
-        };
+        let mut h = Harness::opened(name, store);
         h.server.zone = cron::utc;
         h.server.clock = Some((T0 - 3600) * 1000);
         h

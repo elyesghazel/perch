@@ -9,15 +9,6 @@ use super::PaneId;
 use super::agent_panes::tests::Harness;
 use crate::proto::{AgentDecision, AgentState, Command};
 
-fn log(h: &Harness, key: &str) -> Vec<Value> {
-    std::fs::read_to_string(h.dir.join("fake.log"))
-        .unwrap_or_default()
-        .lines()
-        .filter_map(|l| serde_json::from_str::<Value>(l).ok())
-        .filter_map(|v| v.get(key).cloned())
-        .collect()
-}
-
 fn requests(h: &Harness, method: &str) -> Vec<Value> {
     std::fs::read_to_string(h.dir.join("fake.log"))
         .unwrap_or_default()
@@ -25,14 +16,6 @@ fn requests(h: &Harness, method: &str) -> Vec<Value> {
         .filter_map(|l| serde_json::from_str::<Value>(l).ok())
         .filter(|v| v["request"] == method)
         .map(|v| v["params"].clone())
-        .collect()
-}
-
-fn texts(h: &Harness, pane: PaneId) -> Vec<String> {
-    h.events(pane)
-        .into_iter()
-        .filter(|e| e["kind"] == "text")
-        .filter_map(|e| e["text"].as_str().map(String::from))
         .collect()
 }
 
@@ -52,7 +35,7 @@ fn ask(h: &mut Harness, pane: PaneId, what: &str) -> String {
 }
 
 fn answers(h: &Harness) -> Vec<Value> {
-    log(h, "answer")
+    h.log("answer")
         .into_iter()
         .filter_map(|a| a["result"]["outcome"].as_object().map(|o| json!(o)))
         .collect()
@@ -67,7 +50,7 @@ fn an_acp_pane_starts_a_session_and_streams_a_turn() {
         h.kinds(pane),
         ["user", "session", "reasoning", "text", "turn_end"]
     );
-    assert_eq!(texts(&h, pane), ["echo: hello"]);
+    assert_eq!(h.texts(pane, &["text"]), ["echo: hello"]);
     let agent = h.server.panes[&pane].agent.as_deref().unwrap();
     assert_eq!(agent.meta().provider, "acp");
     assert_eq!(agent.model.as_deref(), Some("fake-acp-model"));
@@ -76,8 +59,8 @@ fn an_acp_pane_starts_a_session_and_streams_a_turn() {
     assert_eq!(agent.meters.total_tokens, Some(42));
     assert!(agent.meters.last_turn_ms.is_some());
 
-    assert!(log(&h, "schema_error").is_empty());
-    assert_eq!(log(&h, "argv")[0], json!(["acp"]));
+    assert!(h.log("schema_error").is_empty());
+    assert_eq!(h.log("argv")[0], json!(["acp"]));
     let init = &requests(&h, "initialize")[0];
     assert_eq!(init["protocolVersion"], 1);
     assert_eq!(init["clientCapabilities"]["terminal"], false);
@@ -153,7 +136,7 @@ fn acp_permissions_are_answered_with_the_agents_options() {
         .map(|o| o["optionId"].clone())
         .collect();
     assert_eq!(picked, ["once", "reject", "always"]);
-    assert!(log(&h, "schema_error").is_empty());
+    assert!(h.log("schema_error").is_empty());
 }
 
 #[test]
@@ -191,7 +174,7 @@ fn acp_file_access_stays_in_the_folder() {
     let pane = h.new_acp(Some(&format!("escape {}", target.display())));
     done(&mut h, pane, "escape refused");
     assert!(!target.exists(), "a write outside the folder went through");
-    let said = texts(&h, pane);
+    let said = h.texts(pane, &["text"]);
     assert!(
         said[0].starts_with("refused: perch refused to write"),
         "{said:?}"
@@ -220,7 +203,7 @@ fn acp_file_access_stays_in_the_folder() {
     done(&mut h, pane, "read");
     h.server.agent_prompt(pane, "terminal").unwrap();
     done(&mut h, pane, "terminal");
-    let said = texts(&h, pane);
+    let said = h.texts(pane, &["text"]);
     assert!(said.contains(&"read: inside".to_string()), "{said:?}");
     assert!(said.contains(&"terminal refused".to_string()), "{said:?}");
     std::fs::remove_dir_all(outside).unwrap();
@@ -234,7 +217,7 @@ fn an_untrusted_folder_gets_no_writes() {
     let pane = h.new_acp(Some(&format!("escape {}", file.display())));
     done(&mut h, pane, "refused");
     assert!(!file.exists());
-    assert!(texts(&h, pane)[0].contains("not trusted"));
+    assert!(h.texts(pane, &["text"])[0].contains("not trusted"));
 }
 
 #[test]
@@ -263,13 +246,16 @@ fn an_acp_session_loads_again_after_a_daemon_restart() {
     assert_eq!(loads[0]["sessionId"], session.as_str());
     // The replayed history is not repeated in the pane.
     assert_eq!(
-        texts(&h, pane)
+        h.texts(pane, &["text"])
             .iter()
             .filter(|t| *t == "echo: first")
             .count(),
         1
     );
-    assert_eq!(texts(&h, pane).last().unwrap(), "echo: after restart");
+    assert_eq!(
+        h.texts(pane, &["text"]).last().unwrap(),
+        "echo: after restart"
+    );
     let prompts = requests(&h, "session/prompt");
     assert_eq!(prompts.last().unwrap()["sessionId"], session.as_str());
 }
@@ -353,7 +339,7 @@ fn review_fixes_hold() {
     assert_eq!(unsafe { libc::mkfifo(c.as_ptr(), 0o600) }, 0);
     h.server.agent_prompt(pane, "read pipe").unwrap();
     done(&mut h, pane, "fifo refused");
-    let said = texts(&h, pane);
+    let said = h.texts(pane, &["text"]);
     assert!(
         said.last().unwrap().contains("not a regular file"),
         "{said:?}"
@@ -369,7 +355,7 @@ fn review_fixes_hold() {
         done(&mut h, pane, "unasked write");
         assert!(!file.exists(), "{name} was written");
     }
-    let said = texts(&h, pane);
+    let said = h.texts(pane, &["text"]);
     assert!(
         said[said.len() - 2].contains("no edit of this file"),
         "{said:?}"
@@ -398,7 +384,7 @@ fn review_fixes_hold() {
     h.server.agent_prompt(pane, "dupe").unwrap();
     done(&mut h, pane, "dupe");
     assert_eq!(
-        texts(&h, pane).last().unwrap(),
+        h.texts(pane, &["text"]).last().unwrap(),
         r#"dupe: {"outcome": "cancelled"}"#
     );
 

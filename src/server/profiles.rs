@@ -957,18 +957,9 @@ memory = "Tabs, not spaces."
         Ok(pane)
     }
 
-    fn log(h: &Harness, key: &str) -> Vec<Value> {
-        std::fs::read_to_string(h.dir.join("fake.log"))
-            .unwrap_or_default()
-            .lines()
-            .map(|line| serde_json::from_str::<Value>(line).unwrap())
-            .filter(|entry| entry.get(key).is_some())
-            .collect()
-    }
-
     /// The command lines of the profile processes, oldest first.
     fn launches(h: &Harness) -> Vec<Vec<String>> {
-        log(h, "argv")
+        h.log_entries("argv")
             .into_iter()
             .map(|e| serde_json::from_value::<Vec<String>>(e["argv"].clone()).unwrap())
             .filter(|argv| argv.iter().any(|a| a == "--append-system-prompt-file"))
@@ -1009,7 +1000,7 @@ memory = "Tabs, not spaces."
         assert_eq!(after(&argv, "--tools"), Some("Read,Grep"));
         assert_eq!(after(&argv, "--model"), Some("haiku"));
         assert!(argv.iter().any(|a| a == "--strict-mcp-config"));
-        let prompt = log(&h, "system_prompt").pop().unwrap();
+        let prompt = h.log_entries("system_prompt").pop().unwrap();
         assert_eq!(prompt["mode"], "0o600");
         let prompt = prompt["system_prompt"].as_str().unwrap();
         assert!(prompt.contains("SECRET-PERSONA") && prompt.contains("Tabs, not spaces."));
@@ -1228,7 +1219,7 @@ memory = "Tabs, not spaces."
 
     /// The command lines of the Codex processes, oldest first.
     fn codex_launches(h: &Harness) -> Vec<Vec<String>> {
-        log(h, "argv")
+        h.log_entries("argv")
             .into_iter()
             .map(|e| serde_json::from_value::<Vec<String>>(e["argv"].clone()).unwrap())
             .filter(|argv| argv.first().is_some_and(|a| a == "app-server"))
@@ -1237,7 +1228,7 @@ memory = "Tabs, not spaces."
 
     /// The params of every `method` request the fake Codex got, oldest first.
     fn codex_requests(h: &Harness, method: &str) -> Vec<Value> {
-        log(h, "request")
+        h.log_entries("request")
             .into_iter()
             .filter(|e| e["request"] == method)
             .map(|e| e["params"].clone())
@@ -1287,7 +1278,11 @@ memory = "Tabs, not spaces."
         let turns = codex_requests(&h, "turn/start");
         assert!(!turns.is_empty());
         assert!(turns.iter().all(|t| !t.to_string().contains("SECRET")));
-        assert!(log(&h, "prompt").iter().any(|p| p["prompt"] == "first"));
+        assert!(
+            h.log_entries("prompt")
+                .iter()
+                .any(|p| p["prompt"] == "first")
+        );
 
         // Closed and mentioned again: the same Codex thread, held the same way.
         let thread_id = session(&h, pane);
@@ -1425,7 +1420,7 @@ memory = "Tabs, not spaces."
 
     /// The position in the fake Codex's log of the last `method` request.
     fn last_request(h: &Harness, method: &str) -> Option<usize> {
-        log(h, "request")
+        h.log_entries("request")
             .iter()
             .rposition(|e| e["request"] == method)
     }
@@ -1447,7 +1442,8 @@ memory = "Tabs, not spaces."
         // again read-only before its turn.
         h.server.agent_mut(thread).unwrap().spec.permission_mode = "read-only".into();
         answered(&mut h, pane, "first");
-        let opens: Vec<Value> = log(&h, "request")
+        let opens: Vec<Value> = h
+            .log_entries("request")
             .into_iter()
             .filter(|e| {
                 matches!(
@@ -2024,7 +2020,7 @@ memory = "Tabs, not spaces."
         // It went out from a new process, with the narrowed tools.
         assert_eq!(launches(&h).len(), runs + 1);
         assert_eq!(after(&launches(&h).pop().unwrap(), "--tools"), Some("Read"));
-        let prompts = log(&h, "prompt");
+        let prompts = h.log_entries("prompt");
         assert_eq!(prompts.last().unwrap()["prompt"], "second");
     }
 

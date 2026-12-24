@@ -59,6 +59,7 @@ mod secrets;
 mod session;
 mod setup;
 mod side_chat;
+mod slot;
 mod small_model;
 mod state;
 mod store;

@@ -14,10 +14,10 @@
 //! each is private, and a fixed sentence for a failure: never `gh` output, a
 //! token or a remote's URL.
 
+use super::slot::with_deadline;
 use std::collections::{HashMap, VecDeque};
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicUsize, Ordering};
-use std::sync::mpsc;
 use std::sync::{Arc, LazyLock, Mutex};
 use std::time::{Duration, Instant};
 
@@ -327,21 +327,7 @@ fn check(gh: &str, repo: &str) -> Value {
     }
 }
 
-/// Run `work` on its own thread, keeping the slot until it exits even when
-/// the client has already got its timeout.
-fn with_deadline(
-    slot: Slot,
-    work: impl FnOnce() -> Value + Send + 'static,
-) -> Result<Value, String> {
-    let (tx, rx) = mpsc::sync_channel(1);
-    std::thread::spawn(move || {
-        let value = work();
-        drop(slot);
-        let _ = tx.send(value);
-    });
-    rx.recv_timeout(REPLY_TIMEOUT)
-        .map_err(|_| "the lookup took too long".to_string())
-}
+const TOO_LONG: &str = "the lookup took too long";
 
 impl Server {
     /// `repo_suggest` and `repo_check`: validated, rate limited and answered
@@ -370,13 +356,15 @@ impl Server {
                 let folders = self.pane_folders();
                 let query = query.trim().to_lowercase();
                 self.request_worker(reply, move || {
-                    with_deadline(slot, move || suggest(&gh, &folders, &query))
+                    with_deadline(slot, REPLY_TIMEOUT, move || suggest(&gh, &folders, &query))
+                        .map_err(|_| TOO_LONG.to_string())
                 });
             }
             Request::RepoCheck { repo } => {
                 let repo = repo.trim().to_string();
                 self.request_worker(reply, move || {
-                    with_deadline(slot, move || check(&gh, &repo))
+                    with_deadline(slot, REPLY_TIMEOUT, move || check(&gh, &repo))
+                        .map_err(|_| TOO_LONG.to_string())
                 });
             }
             _ => {}

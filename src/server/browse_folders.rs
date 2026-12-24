@@ -14,10 +14,11 @@
 //! answers, so the listing runs off the daemon's loop with its own slots and
 //! a deadline.
 
+use super::slot::{self, Slot};
 use std::fs;
 use std::io::ErrorKind;
 use std::path::{Component, Path, PathBuf};
-use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::atomic::AtomicUsize;
 use std::sync::mpsc;
 use std::time::Duration;
 
@@ -46,43 +47,19 @@ const SYSTEM: &[&str] = &["proc", "sys", "dev", "run", "boot", "lost+found"];
 
 static LISTINGS: AtomicUsize = AtomicUsize::new(0);
 
-/// A listing slot, given back when dropped.
-pub(super) struct Slot(());
-
-impl Slot {
-    pub(super) fn take() -> Option<Self> {
-        LISTINGS
-            .try_update(Ordering::AcqRel, Ordering::Acquire, |n| {
-                (n < MAX_LISTINGS).then_some(n + 1)
-            })
-            .ok()
-            .map(|_| Slot(()))
-    }
+pub(super) fn slot() -> Option<Slot> {
+    Slot::take(&LISTINGS, MAX_LISTINGS)
 }
 
-impl Drop for Slot {
-    fn drop(&mut self) {
-        LISTINGS.fetch_sub(1, Ordering::AcqRel);
-    }
-}
-
-/// Run `list` on its own thread, keeping the slot until it exits even when
-/// the client has already got its timeout.
+/// [`slot::with_deadline`] with this request's error texts.
 pub(super) fn with_deadline(
     slot: Slot,
     list: impl FnOnce() -> Result<Value, String> + Send + 'static,
 ) -> Result<Value, String> {
-    let (tx, rx) = mpsc::sync_channel(1);
-    std::thread::spawn(move || {
-        let result = list();
-        drop(slot);
-        let _ = tx.send(result);
-    });
-    rx.recv_timeout(REPLY_TIMEOUT)
-        .map_err(|error| match error {
-            mpsc::RecvTimeoutError::Timeout => "the folder took too long to list".to_string(),
-            mpsc::RecvTimeoutError::Disconnected => "the folder listing stopped".to_string(),
-        })?
+    slot::with_deadline(slot, REPLY_TIMEOUT, list).map_err(|error| match error {
+        mpsc::RecvTimeoutError::Timeout => "the folder took too long to list".to_string(),
+        mpsc::RecvTimeoutError::Disconnected => "the folder listing stopped".to_string(),
+    })?
 }
 
 /// The folder a listing starts from: the one asked for, else the user's home.
@@ -340,7 +317,7 @@ mod tests {
             start_dir(Some("/x".into())).unwrap(),
             Path::new("/x").to_path_buf()
         );
-        let held: Vec<_> = (0..MAX_LISTINGS).map(|_| Slot::take()).collect();
+        let held: Vec<_> = (0..MAX_LISTINGS).map(|_| slot()).collect();
         // Other tests may hold slots too: at most MAX_LISTINGS were given.
         assert!(held.iter().filter(|s| s.is_some()).count() <= MAX_LISTINGS);
         drop(held);

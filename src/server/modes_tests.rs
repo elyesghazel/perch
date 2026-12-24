@@ -9,17 +9,8 @@ use super::remote::access;
 use crate::auth::Scope;
 use crate::proto::{AgentDecision, Area, ClientMsg, Command, Request, SpawnReq};
 
-fn log(h: &Harness, key: &str) -> Vec<Value> {
-    std::fs::read_to_string(h.dir.join("fake.log"))
-        .unwrap_or_default()
-        .lines()
-        .filter_map(|l| serde_json::from_str::<Value>(l).ok())
-        .filter_map(|v| v.get(key).cloned())
-        .collect()
-}
-
 fn last_argv(h: &Harness) -> Vec<String> {
-    serde_json::from_value(log(h, "argv").last().unwrap().clone()).unwrap()
+    serde_json::from_value(h.log("argv").last().unwrap().clone()).unwrap()
 }
 
 fn flag_value(argv: &[String], flag: &str) -> Option<String> {
@@ -135,17 +126,13 @@ fn mode_changes_reach_the_running_agent() {
     for mode in ["acceptEdits", "auto", "plan"] {
         h.server.command(8, set_mode(pane, mode, false)).unwrap();
         let deadline = std::time::Instant::now() + std::time::Duration::from_secs(10);
-        while !log(&h, "set_mode").contains(&json!(mode)) {
+        while !h.log("set_mode").contains(&json!(mode)) {
             assert!(std::time::Instant::now() < deadline, "{mode} never arrived");
             std::thread::sleep(std::time::Duration::from_millis(20));
         }
         assert_eq!(mode_of(&h, pane), mode);
     }
-    assert_eq!(
-        log(&h, "argv").len(),
-        1,
-        "no restart for Claude's own switch"
-    );
+    assert_eq!(h.log("argv").len(), 1, "no restart for Claude's own switch");
     let marks: Vec<Value> = h
         .events(pane)
         .into_iter()
@@ -167,7 +154,7 @@ fn mode_changes_reach_the_running_agent() {
         .command(8, set_mode(pane, "bypassPermissions", true))
         .unwrap();
     let deadline = std::time::Instant::now() + std::time::Duration::from_secs(10);
-    while log(&h, "argv").len() < 2 {
+    while h.log("argv").len() < 2 {
         assert!(std::time::Instant::now() < deadline, "no restart");
         std::thread::sleep(std::time::Duration::from_millis(20));
     }
@@ -187,7 +174,7 @@ fn mode_changes_reach_the_running_agent() {
         .command(8, set_mode(pane, "default", false))
         .unwrap();
     let deadline = std::time::Instant::now() + std::time::Duration::from_secs(10);
-    while log(&h, "argv").len() < 3 {
+    while h.log("argv").len() < 3 {
         assert!(std::time::Instant::now() < deadline, "no restart");
         std::thread::sleep(std::time::Duration::from_millis(20));
     }
@@ -218,11 +205,11 @@ fn leaving_bypass_mid_turn_switches_now_and_restarts_after_the_turn() {
         .unwrap();
     assert_eq!(mode_of(&h, pane), "default");
     let deadline = std::time::Instant::now() + std::time::Duration::from_secs(10);
-    while !log(&h, "set_mode").contains(&json!("default")) {
+    while !h.log("set_mode").contains(&json!("default")) {
         assert!(std::time::Instant::now() < deadline, "no switch now");
         std::thread::sleep(std::time::Duration::from_millis(20));
     }
-    assert_eq!(log(&h, "argv").len(), 1, "the turn is not cut short");
+    assert_eq!(h.log("argv").len(), 1, "the turn is not cut short");
     let request = h.server.panes[&pane].agent.as_ref().unwrap().pending[0]
         .meta
         .request_id
@@ -235,7 +222,7 @@ fn leaving_bypass_mid_turn_switches_now_and_restarts_after_the_turn() {
         s.panes[&pane].agent.as_ref().unwrap().generation > generation
     });
     let deadline = std::time::Instant::now() + std::time::Duration::from_secs(10);
-    while log(&h, "argv").len() < 2 {
+    while h.log("argv").len() < 2 {
         assert!(std::time::Instant::now() < deadline, "no restart");
         std::thread::sleep(std::time::Duration::from_millis(20));
     }
@@ -276,7 +263,7 @@ fn panes_cannot_prompt_an_agent_in_auto_or_bypass() {
             in_pane: true,
         });
         assert_eq!(reply["ok"], false, "{reply}");
-        assert!(log(&h, "prompt").is_empty(), "{mode}: nothing reached it");
+        assert!(h.log("prompt").is_empty(), "{mode}: nothing reached it");
         let notice = h
             .events(pane)
             .into_iter()
@@ -299,11 +286,11 @@ fn panes_cannot_prompt_an_agent_in_auto_or_bypass() {
     });
     h.server.command(7, prompt("from a pane")).unwrap();
     let deadline = std::time::Instant::now() + std::time::Duration::from_secs(10);
-    while log(&h, "prompt").is_empty() {
+    while h.log("prompt").is_empty() {
         assert!(std::time::Instant::now() < deadline, "no prompt");
         std::thread::sleep(std::time::Duration::from_millis(20));
     }
-    assert_eq!(log(&h, "prompt"), vec![json!("from a pane")]);
+    assert_eq!(h.log("prompt"), vec![json!("from a pane")]);
 }
 
 #[test]
@@ -321,7 +308,7 @@ fn bypass_is_refused_mid_turn() {
         .unwrap_err();
     assert!(refused.contains("between turns"), "{refused}");
     assert_eq!(mode_of(&h, pane), "default");
-    assert_eq!(log(&h, "argv").len(), 1, "not restarted");
+    assert_eq!(h.log("argv").len(), 1, "not restarted");
 }
 
 #[test]
@@ -348,7 +335,7 @@ fn clients_inside_panes_cannot_change_or_pick_modes() {
     assert!(refused.contains("inside a perch pane"), "{refused}");
     assert_eq!(h.server.panes.len(), 1);
     assert_eq!(mode_of(&h, pane), "default");
-    assert!(log(&h, "set_mode").is_empty(), "nothing reached the agent");
+    assert!(h.log("set_mode").is_empty(), "nothing reached the agent");
     assert!(running(&h, pane));
 }
 
@@ -391,7 +378,7 @@ fn presets_schedules_and_spawned_agents_never_run_in_auto_or_bypass() {
         }));
         assert_eq!(reply["ok"], false, "{reply}");
         assert!(h.server.panes.is_empty(), "{mode}: nothing started");
-        assert!(log(&h, "argv").is_empty());
+        assert!(h.log("argv").is_empty());
     }
 }
 
@@ -779,11 +766,11 @@ fn an_agent_in_auto_or_bypass_is_never_resumed_unattended() {
             .as_mut()
             .unwrap()
             .resume_at = Some(RESETS + 60);
-        let prompts = log(&h, "prompt").len();
+        let prompts = h.log("prompt").len();
         h.server.clock = Some((RESETS + 3600) * 1000);
         h.server.tick();
         assert!(limit(&h).is_some(), "{mode}: still parked");
-        assert_eq!(log(&h, "prompt").len(), prompts, "{mode}: no resume prompt");
+        assert_eq!(h.log("prompt").len(), prompts, "{mode}: no resume prompt");
         // Resume now, from outside every pane, still works.
         h.server.command(8, Command::AgentResume { pane }).unwrap();
         assert!(limit(&h).is_none());

@@ -168,7 +168,7 @@ impl Server {
                 Ok(Pick::failed("Auto model reads with a Claude account only").json()),
             );
         }
-        let Some(slot) = titles::Slot::take() else {
+        let Some(slot) = titles::slot() else {
             return self.deliver(
                 reply,
                 Ok(Pick::failed("too many model calls running, try again shortly").json()),
@@ -307,17 +307,9 @@ mod tests {
             preset.env.insert("FAKE_ROUTE".into(), answer.into());
         }
 
-        fn log(h: &Harness) -> Vec<Value> {
-            std::fs::read_to_string(h.dir.join("fake.log"))
-                .unwrap_or_default()
-                .lines()
-                .filter_map(|l| serde_json::from_str(l).ok())
-                .collect()
-        }
-
         /// The argv of every agent start, without one-shot calls.
         fn starts(h: &Harness) -> Vec<Vec<String>> {
-            log(h)
+            h.log_lines()
                 .into_iter()
                 .filter_map(|v| serde_json::from_value::<Vec<String>>(v["argv"].clone()).ok())
                 .filter(|argv| !argv.iter().any(|a| a == "--no-session-persistence"))
@@ -402,7 +394,7 @@ mod tests {
             assert_eq!(pick["why"], "live config migration");
             assert_eq!(pick["fallback"], false);
             assert!(h.server.panes.is_empty(), "nothing started");
-            let log = log(&h);
+            let log = h.log_lines();
             let argvs: Vec<Vec<String>> = log
                 .iter()
                 .filter_map(|v| serde_json::from_value(v["argv"].clone()).ok())

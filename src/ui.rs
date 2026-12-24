@@ -1,5 +1,6 @@
 //! Drawing. Pure function of App state.
 
+use crate::now_ms;
 use ratatui::Frame;
 use ratatui::buffer::Buffer;
 use ratatui::layout::{Alignment, Rect};
@@ -430,13 +431,6 @@ fn draw_pane(f: &mut Frame, app: &App, p: &PaneView, rect: Rect) {
             f.set_cursor_position((ir.x + col, ir.y + row));
         }
     }
-}
-
-fn now_ms() -> u64 {
-    std::time::SystemTime::now()
-        .duration_since(std::time::UNIX_EPOCH)
-        .map(|d| d.as_millis() as u64)
-        .unwrap_or_default()
 }
 
 /// The widest the conversation gets: past this it sits in the middle.

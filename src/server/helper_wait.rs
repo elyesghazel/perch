@@ -480,13 +480,6 @@ mod tests {
         h.server.panes[&pane].agent.as_ref().unwrap().busy
     }
 
-    fn idle(h: &mut Harness, pane: PaneId) {
-        h.pump("idle", |s| {
-            let a = s.panes[&pane].agent.as_ref().unwrap();
-            a.session_id.is_some() && !a.busy
-        });
-    }
-
     fn spawn(h: &mut Harness, lead: PaneId, name: &str, task: &str) -> PaneId {
         let reply = h.server.request(Request::Spawn(SpawnReq {
             from: Some(lead),
@@ -530,7 +523,7 @@ mod tests {
     fn waiting_lead(name: &str, mode: Option<&str>) -> (Harness, PaneId, PaneId, PaneId) {
         let mut h = Harness::new(name);
         let lead = h.new_agent();
-        idle(&mut h, lead);
+        h.idle(lead);
         if let Some(mode) = mode {
             h.server
                 .command(
@@ -543,7 +536,7 @@ mod tests {
                     },
                 )
                 .unwrap();
-            idle(&mut h, lead);
+            h.idle(lead);
             let meta = h.server.panes[&lead].agent.as_ref().unwrap().meta();
             assert_eq!(meta.permission_mode, mode);
         }
@@ -564,7 +557,7 @@ mod tests {
         h.server
             .agent_prompt(lead, "waiting for my helpers")
             .unwrap();
-        idle(&mut h, lead);
+        h.idle(lead);
         assert_eq!(
             reply(&h, lead).as_deref(),
             Some("steered: waiting for my helpers")
@@ -594,13 +587,13 @@ mod tests {
             assert_eq!(waiting(&h, lead).map(|w| w.0), Some(2));
 
             finish(&mut h, a, "tests pass");
-            idle(&mut h, lead);
+            h.idle(lead);
             assert!(wakes(&h).is_empty(), "one of two is not a wake");
             assert_eq!(waiting(&h, lead), Some((1, vec!["docs".to_string()])));
             finish(&mut h, b, "docs written");
             let dir = h.dir.clone();
             h.pump("the wake", |_| !wakes_at(&dir).is_empty());
-            idle(&mut h, lead);
+            h.idle(lead);
             let all = wakes(&h);
             assert_eq!(all.len(), 1, "{all:?}");
             let wake = &all[0];
@@ -621,7 +614,7 @@ mod tests {
             assert!(reply(&h, lead).unwrap().starts_with("echo: [perch]"));
             // Nothing wakes it again.
             h.server.helpers_tick();
-            idle(&mut h, lead);
+            h.idle(lead);
             assert_eq!(wakes(&h).len(), 1);
         }
     }
@@ -655,7 +648,7 @@ mod tests {
         h.server.agent_prompt(lead, "anything else").unwrap();
         let dir = h.dir.clone();
         h.pump("the wake", |_| !wakes_at(&dir).is_empty());
-        idle(&mut h, lead);
+        h.idle(lead);
         let all = prompts(&h);
         let queued = all.iter().position(|p| p == "queued question").unwrap();
         let wake = all.iter().position(|p| p.starts_with(WAKE)).unwrap();
@@ -668,7 +661,7 @@ mod tests {
     fn a_helper_that_needs_approval_wakes_the_lead_once() {
         let mut h = Harness::new("helper-wait-approval");
         let lead = h.new_agent();
-        idle(&mut h, lead);
+        h.idle(lead);
         let asking = spawn(&mut h, lead, "asker", "hang");
         let working = spawn(&mut h, lead, "worker", "hold");
         h.pump("the approval", |s| {
@@ -677,7 +670,7 @@ mod tests {
         assert_eq!(watch(&mut h, lead, false)["waiting"], true);
         let dir = h.dir.clone();
         h.pump("the early wake", |_| !wakes_at(&dir).is_empty());
-        idle(&mut h, lead);
+        h.idle(lead);
         let early = wakes(&h);
         assert_eq!(early.len(), 1, "{early:?}");
         assert!(early[0].starts_with(EARLY), "{}", early[0]);
@@ -697,13 +690,13 @@ mod tests {
         h.server.helpers_tick();
         assert_eq!(watch(&mut h, lead, false)["waiting"], true);
         h.server.helpers_tick();
-        idle(&mut h, lead);
+        h.idle(lead);
         assert_eq!(wakes(&h).len(), 1);
         // The worker finishes: the final wake.
         finish(&mut h, working, "built");
         let dir = h.dir.clone();
         h.pump("the final wake", |_| wakes_at(&dir).len() == 2);
-        idle(&mut h, lead);
+        h.idle(lead);
         let last = &wakes(&h)[1];
         assert!(last.starts_with(WAKE), "{last}");
         assert!(last.contains("steered: built"), "{last}");
@@ -720,7 +713,7 @@ mod tests {
     fn settled_helpers_answer_at_once_and_closed_ones_end_the_wait() {
         let mut h = Harness::new("helper-wait-settled");
         let lead = h.new_agent();
-        idle(&mut h, lead);
+        h.idle(lead);
         let quick = spawn(&mut h, lead, "quick", "count");
         h.pump("quick finished", |s| s.panes[&quick].reply.is_some());
         let answer = watch(&mut h, lead, false);
@@ -763,14 +756,14 @@ mod tests {
     fn until_any_wakes_on_the_first_helper() {
         let mut h = Harness::new("helper-wait-any");
         let lead = h.new_agent();
-        idle(&mut h, lead);
+        h.idle(lead);
         let a = spawn(&mut h, lead, "first", "hold");
         let _b = spawn(&mut h, lead, "second", "hold");
         assert_eq!(watch(&mut h, lead, true)["waiting"], true);
         finish(&mut h, a, "first done");
         let dir = h.dir.clone();
         h.pump("the wake", |_| !wakes_at(&dir).is_empty());
-        idle(&mut h, lead);
+        h.idle(lead);
         let wake = &wakes(&h)[0];
         assert!(wake.starts_with(WAKE), "{wake}");
         assert!(wake.contains("steered: first done"), "{wake}");

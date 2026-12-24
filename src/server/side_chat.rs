@@ -198,29 +198,9 @@ pub(super) fn history_brief<S: AsRef<str>>(rows: &[(u64, S)]) -> String {
 mod tests {
     use serde_json::json;
 
-    use super::super::agent_panes::tests::Harness;
+    use super::super::agent_panes::tests::{Harness, log_at};
     use super::*;
     use crate::proto::{AgentState, Command};
-
-    fn log(h: &Harness, key: &str) -> Vec<Value> {
-        log_at(&h.dir, key)
-    }
-
-    fn log_at(dir: &std::path::Path, key: &str) -> Vec<Value> {
-        std::fs::read_to_string(dir.join("fake.log"))
-            .unwrap_or_default()
-            .lines()
-            .filter_map(|l| serde_json::from_str::<Value>(l).ok())
-            .filter_map(|v| v.get(key).cloned())
-            .collect()
-    }
-
-    fn idle(h: &mut Harness, pane: PaneId) {
-        h.pump("idle", |s| {
-            let a = s.panes[&pane].agent.as_ref().unwrap();
-            a.session_id.is_some() && !a.busy
-        });
-    }
 
     fn side(h: &mut Harness, pane: PaneId, question: Option<&str>) -> Result<PaneId, String> {
         let agent = h.server.panes[&pane].agent.as_ref().unwrap().id.clone();
@@ -242,19 +222,11 @@ mod tests {
             .expect("a new pane"))
     }
 
-    fn texts(h: &Harness, pane: PaneId) -> Vec<String> {
-        h.events(pane)
-            .iter()
-            .filter(|e| e["kind"] == "user" || e["kind"] == "text")
-            .filter_map(|e| e["text"].as_str().map(String::from))
-            .collect()
-    }
-
     #[test]
     fn a_side_chat_answers_from_a_fork_while_the_main_turn_runs() {
         let mut h = Harness::with_store("side-chat-fork");
         let main = h.new_agent();
-        idle(&mut h, main);
+        h.idle(main);
         let session = h.server.panes[&main]
             .agent
             .as_ref()
@@ -266,7 +238,7 @@ mod tests {
         h.pump("the main turn", |s| {
             s.panes[&main].agent.as_ref().unwrap().busy
         });
-        let before = texts(&h, main);
+        let before = h.texts(main, &["user", "text"]);
 
         let copy = side(&mut h, main, Some("what file are you editing?")).unwrap();
         h.pump("the side answer", |s| {
@@ -277,7 +249,8 @@ mod tests {
         });
 
         // The side chat forks the parent's session and is read-only.
-        let argv: Vec<Vec<String>> = log(&h, "argv")
+        let argv: Vec<Vec<String>> = h
+            .log("argv")
             .into_iter()
             .map(|a| serde_json::from_value(a).unwrap())
             .collect();
@@ -298,7 +271,7 @@ mod tests {
         // transcript, and it names no side chat.
         let main_agent = h.server.panes[&main].agent.as_ref().unwrap();
         assert!(main_agent.busy, "the main turn continues");
-        assert_eq!(texts(&h, main), before);
+        assert_eq!(h.texts(main, &["user", "text"]), before);
         assert!(main_agent.meta().side_of.is_none());
         assert!(
             !h.events(main)
@@ -306,11 +279,14 @@ mod tests {
                 .any(|e| e.to_string().contains("what file are you editing"))
         );
         // The question is the side chat's own first message, shown as typed.
-        assert_eq!(texts(&h, copy)[0], "what file are you editing?");
+        assert_eq!(
+            h.texts(copy, &["user", "text"])[0],
+            "what file are you editing?"
+        );
         // It sits next to its parent.
         assert_eq!(h.server.ws_of(copy), h.server.ws_of(main));
         // The note travelled with the prompt.
-        assert!(log(&h, "prompt").iter().any(|p| {
+        assert!(h.log("prompt").iter().any(|p| {
             p.as_str()
                 .is_some_and(|p| p.starts_with("This is a side chat"))
         }));
@@ -340,7 +316,7 @@ mod tests {
     fn keep_makes_a_normal_thread_and_a_side_chat_has_no_side_chat() {
         let mut h = Harness::with_store("side-chat-keep");
         let main = h.new_agent();
-        idle(&mut h, main);
+        h.idle(main);
         let copy = side(&mut h, main, None).unwrap();
         assert!(side(&mut h, copy, None).is_err());
         let id = h.server.panes[&copy].agent.as_ref().unwrap().id.clone();

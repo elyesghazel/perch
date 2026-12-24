@@ -297,15 +297,8 @@ mod tests {
     const RESETS: u64 = 1_800_000_000;
 
     fn harness(name: &str, store: bool) -> Harness {
-        let mut h = if store {
-            Harness::with_store(name)
-        } else {
-            Harness::new(name)
-        };
-        h.server
-            .cfg
-            .presets
-            .retain(|p| p.agent.is_none() || p.name.starts_with("fake"));
+        let mut h = Harness::opened(name, store);
+        h.retain_fakes();
         h.server.zone = cron::utc;
         h.server.clock = Some((RESETS - 3600) * 1000);
         h
@@ -327,18 +320,6 @@ mod tests {
         });
     }
 
-    /// The fake agent's log so far. It may be mid-write: only whole lines
-    /// (those ending in a newline) are read.
-    fn log(h: &Harness, key: &str) -> Vec<Value> {
-        let text = std::fs::read_to_string(h.dir.join("fake.log")).unwrap_or_default();
-        let whole = &text[..text.rfind('\n').map_or(0, |i| i + 1)];
-        whole
-            .lines()
-            .map(|l| serde_json::from_str::<Value>(l).unwrap())
-            .filter_map(|v| v.get(key).cloned())
-            .collect()
-    }
-
     /// The command lines of the agent sessions, without the sign-in and
     /// usage reads that run beside them.
     fn sessions(h: &Harness) -> Vec<Value> {
@@ -346,7 +327,7 @@ mod tests {
             argv.as_array()
                 .is_some_and(|a| a.iter().any(|a| a == "--input-format"))
         };
-        log(h, "argv").into_iter().filter(session).collect()
+        h.log("argv").into_iter().filter(session).collect()
     }
 
     fn resumed(h: &mut Harness, pane: PaneId) {
@@ -387,7 +368,7 @@ mod tests {
         h.server.clock = Some((RESETS + 59) * 1000);
         h.server.tick();
         assert!(limit(&h, pane).is_some());
-        assert!(!log(&h, "prompt").iter().any(|p| p == RESUME_PROMPT));
+        assert!(!h.log("prompt").iter().any(|p| p == RESUME_PROMPT));
         // Then the same session (same process) gets the continuation prompt,
         // shown in the pane.
         h.server.clock = Some((RESETS + 60) * 1000);
@@ -402,11 +383,11 @@ mod tests {
         assert_eq!(user["text"], RESUME_PROMPT);
         resumed(&mut h, pane);
         assert_eq!(sessions(&h).len(), 1, "one process, same session");
-        assert_eq!(log(&h, "prompt").last().unwrap(), RESUME_PROMPT);
+        assert_eq!(h.log("prompt").last().unwrap(), RESUME_PROMPT);
         // Once only.
         h.server.tick();
         assert_eq!(
-            log(&h, "prompt")
+            h.log("prompt")
                 .iter()
                 .filter(|p| *p == RESUME_PROMPT)
                 .count(),
@@ -484,7 +465,7 @@ mod tests {
     }
 
     fn resumes(h: &Harness) -> usize {
-        log(h, "prompt")
+        h.log("prompt")
             .iter()
             .filter(|p| *p == RESUME_PROMPT)
             .count()
@@ -596,6 +577,6 @@ mod tests {
         assert!(limit(&h, pane).is_none());
         h.server.clock = Some((RESETS + 3600) * 1000);
         h.server.tick();
-        assert!(!log(&h, "prompt").iter().any(|p| p == RESUME_PROMPT));
+        assert!(!h.log("prompt").iter().any(|p| p == RESUME_PROMPT));
     }
 }

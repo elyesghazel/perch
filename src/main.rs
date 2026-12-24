@@ -195,6 +195,15 @@ fn main() {
     std::process::exit(1);
 }
 
+/// Milliseconds since the Unix epoch.
+#[cfg(unix)]
+fn now_ms() -> u64 {
+    std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .unwrap_or_default()
+        .as_millis() as u64
+}
+
 #[cfg(unix)]
 fn main() {
     // A reader that closes the pipe early (`perch ls | head`) ends the
